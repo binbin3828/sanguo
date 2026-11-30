@@ -12,7 +12,7 @@ export const CITY_POSITIONS = {
   桂阳: [335, 405], 建宁: [452, 382]
 };
 
-// Compact portrait layout for the phone's always-visible strategic map.
+// Coordinates for the full strategy map.
 // Gameplay adjacency remains defined exclusively by CITY_ROUTES below.
 export const WORLD_MAP_SIZE = { width: 360, height: 300 };
 export const WORLD_MAP_POSITIONS = {
@@ -27,6 +27,27 @@ export const WORLD_MAP_POSITIONS = {
   武陵: [146, 251], 长沙: [221, 251], 柴桑: [283, 251], 零陵: [158, 282],
   桂阳: [204, 284], 建宁: [286, 280]
 };
+
+// The eastern shore is simplified to fit the strategy map's city positions.
+export const WORLD_COAST_PATH = [
+  'M360 28 C351 29 347 37 339 39 C333 41 332 35 326 39',
+  'C322 45 318 46 314 45 C309 45 305 49 303 54 C300 60 307 61 311 63',
+  'C317 69 325 63 332 62 C342 60 346 67 350 67 C356 68 355 73 349 76',
+  'C346 80 341 81 337 81 C334 85 328 86 327 92 C329 102 334 106 333 113',
+  'C332 122 336 131 337 140 C336 146 342 150 340 157 C339 167 346 175 347 180',
+  'C350 185 352 187 350 190 C348 193 344 194 347 197 C350 200 354 200 353 205',
+  'C352 211 350 213 346 216 C342 218 343 221 348 224 C354 227 351 232 349 236',
+  'C347 240 352 243 347 249 C343 254 346 257 342 263 C338 268 342 272 336 278',
+  'C332 282 336 288 329 293 L325 300 H360 Z'
+].join(' ');
+
+// Schematic river courses in the strategy map's own coordinate system.
+export const WORLD_RIVER_PATHS = [
+  { kind: 'yellow', path: 'M32 118 C52 112 54 95 62 84 C71 72 68 55 79 47 C98 31 121 31 132 49 C144 68 132 86 139 102 C145 114 150 119 160 118 C173 117 180 106 192 104 C206 101 214 106 224 96 C239 79 255 75 269 68 C281 61 293 58 303 54' },
+  { kind: 'yangtze', path: 'M0 279 C21 274 36 258 57 258 C75 258 93 261 108 252 C128 242 138 232 149 231 C169 229 180 219 204 225 C223 231 236 233 251 229 C269 224 280 206 293 195 C310 182 331 190 351 188' },
+  { kind: 'han', path: 'M57 158 C70 154 80 151 91 154 C105 157 113 160 125 174 C138 189 142 194 155 207 C169 221 183 221 204 225' },
+  { kind: 'wei', path: 'M67 98 C85 95 94 98 104 103 C117 109 129 105 144 110' }
+];
 
 // Route drawings may bend around nearby roads; CITY_ROUTES below remains the rule source.
 export const WORLD_ROUTE_PATHS = {

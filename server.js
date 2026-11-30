@@ -7,11 +7,20 @@ const os = require('node:os');
 const root = __dirname;
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || '127.0.0.1';
-const files = new Set(['/index.html', '/styles.css', '/data/dat.xml']);
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml' };
+const files = new Set([
+  '/index.html', '/styles.css', '/data/dat.xml',
+  '/src/assets/images/campaign-shanchuan.webp', '/src/assets/images/campaign-home.webp', '/src/assets/images/campaign-title-wordmark.webp',
+  '/src/assets/images/campaign-world-map.webp', '/src/assets/images/campaign-world-header.webp',
+  '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg'
+]);
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 
 function allowed(pathname) {
-  return files.has(pathname) || /^\/src\/(?:main\.js|game\/[\w-]+\.js|assets\/images\/(?:terrain|army)\/[\w-]+\.svg)$/.test(pathname);
+  return files.has(pathname)
+    || /^\/src\/(?:main\.js|game\/[\w-]+\.js|assets\/images\/(?:terrain|army)\/[\w-]+\.svg)$/.test(pathname)
+    || /^\/src\/assets\/images\/scenarios\/(?:header|wood|190|198|208|225)\.webp$/.test(pathname)
+    || /^\/src\/assets\/images\/rulers\/(?:header|\p{Script=Han}{2,3})\.webp$/u.test(pathname)
+    || pathname === '/src/assets/fonts/ma-shan-zheng-scenarios.woff2';
 }
 
 const server = http.createServer((request, response) => {
@@ -37,8 +46,9 @@ const server = http.createServer((request, response) => {
       response.writeHead(404).end('Not found');
       return;
     }
+    const type = mime[path.extname(file)];
     response.writeHead(200, {
-      'Content-Type': `${mime[path.extname(file)]}; charset=utf-8`,
+      'Content-Type': /^(?:image\/webp|font\/)/.test(type) ? type : `${type}; charset=utf-8`,
       'Cache-Control': 'no-store'
     });
     response.end(request.method === 'HEAD' ? undefined : content);

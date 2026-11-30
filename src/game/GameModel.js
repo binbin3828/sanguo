@@ -3,6 +3,9 @@ import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canA
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
+const COUNTER_DAMAGE_MULTIPLIER = .25;
+const attackHealthLoss = damage => Math.max(2, Math.floor(damage / 45));
+const skillHealthLoss = damage => Math.max(2, Math.floor(damage / 40));
 export const ORDER_RULES = Object.freeze({
   farm: { label: '开垦', money: 50, stamina: 8 },
   trade: { label: '招商', money: 50, stamina: 8 },
@@ -716,6 +719,11 @@ export class GameModel {
     return reports;
   }
 
+  monthlyFoodBalance(city) {
+    const harvest = Math.max(20, Math.floor(city.farming / 95));
+    return harvest - Math.ceil(this.totalTroops(city) / 100);
+  }
+
   endMonth() {
     if (this.battle || this.state.winner) throw new Error('当前无法结束月份');
     const year = this.state.year, month = this.state.month;
@@ -724,9 +732,8 @@ export class GameModel {
     const monthlyReports = this.resolveOrders();
     for (const city of this.cities) {
       const income = Math.max(15, Math.floor(city.commerce / 110));
-      const harvest = Math.max(20, Math.floor(city.farming / 95));
       city.money += income;
-      city.food += harvest - Math.ceil(this.totalTroops(city) / 100);
+      city.food += this.monthlyFoodBalance(city);
       if (city.food < 0) {
         if (city.owner) events.push({ type: 'famine', ruler: city.owner, cityId: city.id, text: `${city.name}粮草不足，发生兵力损失，民忠下降。` });
         let losses = -city.food * 8;
@@ -1007,8 +1014,8 @@ export class GameModel {
     this.battle.log.length = Math.min(30, this.battle.log.length);
   }
 
-  battleExperience(attacker, targetLevel, losses, defeated = false) {
-    if (!attacker?.personId || losses <= 0) return 0;
+  battleExperienceAward(attacker, targetLevel, losses, defeated) {
+    if (!attacker?.personId || losses <= 0) return { general: null, total: 0 };
     const level = attacker.level || 1;
     const base = Math.floor(Math.sqrt(losses) / 4);
     const gain = (level < targetLevel ? base + targetLevel - level : Math.max(0, base - (level - targetLevel))) + 2;
@@ -1020,6 +1027,11 @@ export class GameModel {
       ? attacker.side === 'player' ? this.battle.toId : this.battle.fromId
       : attacker.side === 'player' ? this.battle.fromId : this.battle.toId;
     const general = this.city(cityId)?.generals.find(person => person.id === attacker.personId);
+    return { general, total };
+  }
+
+  battleExperience(attacker, targetLevel, losses, defeated = false) {
+    const { general, total } = this.battleExperienceAward(attacker, targetLevel, losses, defeated);
     if (!general) return total;
     general.experience = (general.experience || 0) + total;
     let leveled = false;
@@ -1051,13 +1063,36 @@ export class GameModel {
       loss: before - target.troops });
   }
 
+  battleStrikePreview(attacker, target, skillId = null) {
+    const battle = this.battle;
+    if (!battle || !target) return null;
+    if (skillId) {
+      if (skillError(battle, attacker, skillId, target) || SKILLS[skillId].target !== 'enemy' || skillId === 'bind') return null;
+    } else if (attackError(battle, attacker, target)) return null;
+
+    const damage = skillId ? skillDamage(battle, attacker, target, skillId) : attackDamage(battle, attacker, target);
+    const losses = Math.min(target.troops, damage);
+    const healthLoss = Math.min(target.hp, skillId ? skillHealthLoss(damage) : attackHealthLoss(damage));
+    // Retaliation uses the defender's remaining troops and any promotion earned by the attacker.
+    const defender = { ...target, troops: target.troops - losses, hp: target.hp - healthLoss };
+    const chance = skillId ? 0 : counterattackChance(battle, defender, attacker);
+    let counterLoss = 0;
+    if (chance) {
+      const { general, total } = this.battleExperienceAward(attacker, target.level || 1, losses, defender.troops <= 0);
+      const promoted = general && general.level < 20 && (general.experience || 0) + total >= 100;
+      const recipient = promoted ? { ...attacker, level: general.level + 1 } : attacker;
+      counterLoss = Math.min(attacker.troops, attackDamage(battle, defender, recipient, COUNTER_DAMAGE_MULTIPLIER));
+    }
+    return { losses, healthLoss, defeated: !alive(defender), chance, counterLoss };
+  }
+
   battleAttack(unit, target, multiplier = 1) {
     const error = attackError(this.battle, unit, target);
     if (error) throw new Error(error);
     const damage = attackDamage(this.battle, unit, target, multiplier);
     const before = target.troops;
     target.troops = Math.max(0, target.troops - damage);
-    target.hp = Math.max(0, target.hp - Math.max(2, Math.floor(damage / 45)));
+    target.hp = Math.max(0, target.hp - attackHealthLoss(damage));
     this.recordBattleHit(unit, target, before);
     this.battleExperience(unit, target.level || 1, before - target.troops, target.troops <= 0);
     unit.acted = true;
@@ -1071,7 +1106,7 @@ export class GameModel {
     if (!chance) return 0;
     this.battle.rngState = (Math.imul(this.battle.rngState || 0, 1664525) + 1013904223) >>> 0;
     if (this.battle.rngState / 0x100000000 >= chance) return 0;
-    const damage = attackDamage(this.battle, defender, attacker, .25);
+    const damage = attackDamage(this.battle, defender, attacker, COUNTER_DAMAGE_MULTIPLIER);
     const before = attacker.troops;
     attacker.troops = Math.max(0, attacker.troops - damage);
     attacker.hp = Math.max(0, attacker.hp - Math.max(1, Math.floor(damage / 55)));
@@ -1113,7 +1148,7 @@ export class GameModel {
       const damage = skillDamage(battle, unit, target, skillId);
       const before = target.troops;
       target.troops = Math.max(0, target.troops - damage);
-      target.hp = Math.max(0, target.hp - Math.max(2, Math.floor(damage / 40)));
+      target.hp = Math.max(0, target.hp - skillHealthLoss(damage));
       this.recordBattleHit(unit, target, before, 'skill');
       let totalLosses = before - target.troops;
       if (skillId === 'arrows') {
@@ -1184,7 +1219,7 @@ export class GameModel {
         const victim = attackable[0], damage = attackDamage(battle, enemy, victim);
         const before = victim.troops;
         victim.troops = Math.max(0, victim.troops - damage);
-        victim.hp = Math.max(0, victim.hp - Math.max(2, Math.floor(damage / 45)));
+        victim.hp = Math.max(0, victim.hp - attackHealthLoss(damage));
         this.recordBattleHit(enemy, victim, before);
         this.battleExperience(enemy, victim.level || 1, before - victim.troops, victim.troops <= 0);
         const counter = this.battleCounterattack(victim, enemy);
