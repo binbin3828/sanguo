@@ -11,6 +11,8 @@ const files = new Set([
   '/index.html', '/styles.css', '/data/dat.xml',
   '/src/assets/images/campaign-shanchuan.webp', '/src/assets/images/campaign-home.webp', '/src/assets/images/campaign-title-wordmark.webp',
   '/src/assets/images/campaign-world-map.webp', '/src/assets/images/campaign-world-header.webp',
+  '/src/assets/images/battle-terrain.webp', '/src/assets/images/battle-terrain-regional.webp',
+  '/src/assets/images/battle-figures-player.webp', '/src/assets/images/battle-figures-enemy.webp',
   '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg'
 ]);
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };

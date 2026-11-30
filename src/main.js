@@ -5,6 +5,8 @@ import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/
 import { TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, alive, occupantAt, rangeCells, battleRangeRule } from './game/BattleCore.js?v=20260929-expedition-ten';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20260929-seam-fix';
+import { drawPaintedTerrain } from './game/PaintedBattleTerrain.js';
+import { playBattleCue } from './game/BattleEffects.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20260929-auto-battle';
 import { playButtonSound } from './game/InterfaceAudio.js';
 
@@ -783,6 +785,23 @@ function battleHeader(battle, city) {
   </header>`;
 }
 
+const battleArms = ['骑兵', '步兵', '弓兵', '水军', '极兵', '玄兵'];
+
+function battleFigure(arms, side = 'player') {
+  const type = arms === '水兵' ? '水军' : arms;
+  const index = battleArms.indexOf(type);
+  const slot = index < 0 ? 1 : index;
+  const column = slot % 3 * 50;
+  const row = Math.floor(slot / 3) * 100;
+  const wide = type === '骑兵' || type === '水军' || type === '极兵';
+  return `<i class="battle-figure${side === 'enemy' ? ' enemy-figure' : ''}${wide ? ' wide-figure' : ''}" style="--figure-col:${column}%;--figure-row:${row}%" aria-hidden="true"></i>`;
+}
+
+function troopStrength(troops, initialTroops = troops) {
+  const capacity = initialTroops > 0 ? initialTroops : troops;
+  return capacity > 0 ? Math.max(0, Math.min(1, troops / capacity)) : 0;
+}
+
 function battleDock(game, battle, chosen, attackReady, anySkillReady) {
   const busy = ui.battleAnimating || autoEnemyTurnPending;
   const active = chosen && !chosen.acted && !busy && !autoBattleEnabled;
@@ -794,7 +813,7 @@ function battleDock(game, battle, chosen, attackReady, anySkillReady) {
     const selected = chosen?.id === unit.id;
     const state = !alive(unit) ? '失能' : unit.acted ? '已行动' : '待行动';
     return `<button class="unit-item ${selected ? 'selected' : ''} ${unit.acted ? 'unit-acted' : 'unit-ready'}" data-action="unit" data-id="${unit.id}" aria-pressed="${selected}" ${!alive(unit) || busy || autoBattleEnabled ? 'disabled' : ''}>
-      <img class="battle-roster-logo" src="${armyLogo(unit.armsType)}" alt="${safe(unit.armsType)}">
+      <span class="battle-roster-logo" role="img" aria-label="${safe(unit.armsType)}">${battleFigure(unit.armsType)}</span>
       <span class="battle-roster-copy"><strong>${safe(unit.name)}</strong><small>${fmt(unit.troops)} 兵 · ${state}</small>${selected ? `<small class="battle-roster-stats">体力 ${unit.hp}/${unit.maxHp} · 计谋 ${unit.mp}/${unit.maxMp}</small>` : ''}</span>
     </button>`;
   }).join('');
@@ -839,7 +858,7 @@ function battleScreen() {
   }
   const chosen = b.units.find(u => u.id === ui.unitId && u.side === 'player' && alive(u));
   const skill = SKILLS[ui.battleSkillId];
-  const active = chosen && !chosen.acted;
+  const active = !ui.battleReplay && chosen && !chosen.acted;
   const { attackReady, anySkillReady } = battleCombatOptions(b, chosen);
   const moves = new Set(active && ui.battleMode === 'move' ? reachableTiles(b, chosen).map(tile => `${tile.x},${tile.y}`) : []);
   const coverage = new Set(active && ['attack', 'skill'].includes(ui.battleMode) ? rangeCells(b, chosen, ui.battleMode === 'skill' ? ui.battleSkillId : null).map(tile => `${tile.x},${tile.y}`) : []);
@@ -852,7 +871,21 @@ function battleScreen() {
     const validTarget = active && unit && ['attack', 'skill'].includes(ui.battleMode) && targetError(unit) === null;
     const skillTarget = validTarget && ui.battleMode === 'skill';
     const blocked = active && unit && coverage.has(point) && !validTarget && (ui.battleMode === 'attack' && unit.side === 'enemy' || ui.battleMode === 'skill' && unit.side === (skill?.target === 'ally' ? 'player' : 'enemy'));
-    return `<button class="tile terrain-${terrain} ${moves.has(point) ? 'reachable' : ''} ${coverage.has(point) ? 'range-covered' : ''} ${validTarget ? 'targetable' : ''} ${skillTarget ? 'skill-target' : ''} ${unit && previewTarget?.id === unit.id ? 'preview-target' : ''} ${blocked ? 'range-blocked' : ''} ${unit?.side || ''} ${unit?.side === 'player' ? unit.acted ? 'unit-acted' : 'unit-ready' : ''} ${chosen && unit && chosen.id === unit.id ? 'selected' : ''} ${x === b.map.objective.x && y === b.map.objective.y ? 'objective' : ''}" data-action="tile" data-x="${x}" data-y="${y}" title="${safe(info.name)}${unit ? ` · ${safe(unit.name)} · ${safe(unit.armsType)} · ${fmt(unit.troops)}兵${unit.side === 'player' ? unit.acted ? ' · 已行动' : ' · 可行动' : ''}` : ''}" aria-label="${safe(info.name)}${unit ? `，${safe(unit.name)}，${safe(unit.armsType)}，${fmt(unit.troops)}兵${unit.side === 'player' ? unit.acted ? '，已行动' : '，可行动' : ''}` : ''}${validTarget && ui.battleMode === 'attack' ? '，可预览攻击' : skillTarget ? '，可点击施计' : blocked ? '，当前不可选择' : ''}">${blocked ? '<em>×</em>' : ''}${unit ? `<b class="battle-unit-logo"><img src="${armyLogo(unit.armsType)}" alt=""></b><small>${fmt(unit.troops)}</small>` : ''}${validTarget && ui.battleMode === 'attack' ? '<img class="battle-attack-mark" src="./src/assets/images/attack-target.svg" alt="" aria-hidden="true">' : ''}${skillTarget ? '<img class="battle-skill-mark" src="./src/assets/images/skill-target.svg" alt="" aria-hidden="true">' : ''}</button>`;
+    const friendly = unit?.side === 'player';
+    const hasUnitAbove = unit && occupantAt(b, x, y - 1);
+    const state = friendly ? (unit.acted ? '已行动' : '可行动') : '';
+    const details = unit ? [friendly ? '我方' : '敌方', unit.name, unit.armsType, `${fmt(unit.troops)}兵`, state].filter(Boolean) : [];
+    const actionHint = skillTarget ? '可点击施计' : validTarget ? '可预览攻击' : blocked ? '当前不可选择' : '';
+    const classes = [
+      'tile', `terrain-${terrain}`, moves.has(point) && 'reachable', coverage.has(point) && 'range-covered',
+      validTarget && 'targetable', skillTarget && 'skill-target', unit && previewTarget?.id === unit.id && 'preview-target',
+      blocked && 'range-blocked', unit?.side, hasUnitAbove && 'unit-below', friendly && (unit.acted ? 'unit-acted' : 'unit-ready'),
+      unit && chosen?.id === unit.id && 'selected', x === b.map.objective.x && y === b.map.objective.y && 'objective'
+    ].filter(Boolean).join(' ');
+    const figure = unit ? `<span class="battle-unit-logo" aria-hidden="true">${battleFigure(unit.armsType, unit.side)}</span>
+      <span class="battle-strength" style="--strength:${troopStrength(unit.troops, unit.initialTroops)}" aria-hidden="true"><i></i></span>` : '';
+    const label = [info.name, ...details, actionHint].filter(Boolean).join('，');
+    return `<button class="${classes}" data-action="tile" data-x="${x}" data-y="${y}" title="${safe([info.name, ...details].join(' · '))}" aria-label="${safe(label)}">${figure}</button>`;
   }).join('');
   const modeHint = autoBattleEnabled ? '自动作战中，可随时接管' : ui.battleAnimating ? '战斗进行中' :
     ui.battlePreview ? '确认攻击或改选目标' :
@@ -907,8 +940,7 @@ function battlePanels(game, battle) {
 }
 
 function battleIconLegend() {
-  const armies = [['骑兵','cavalry'], ['步兵','infantry'], ['弓兵','archer'], ['水军','navy'], ['极兵','elite'], ['玄兵','mystic']];
-  return `<div class="battle-icon-legend"><strong>兵种</strong><div>${armies.map(([name, file]) => `<span><img src="${ARMY_ART[file]}" alt="">${name}</span>`).join('')}</div><strong>地形</strong><div>${Object.entries(TERRAIN).map(([file, info]) => `<span><img src="${TERRAIN_ART[file]}" alt="">${safe(info.name)}</span>`).join('')}</div></div>`;
+  return `<div class="battle-icon-legend"><strong>兵种</strong><div>${battleArms.map(name => `<span>${battleFigure(name)}${name}</span>`).join('')}</div><strong>地形</strong><div>${Object.entries(TERRAIN).map(([file, info]) => `<span><img src="${TERRAIN_ART[file]}" alt="">${safe(info.name)}</span>`).join('')}</div></div>`;
 }
 
 function terrainImage(name) {
@@ -921,15 +953,15 @@ function terrainImage(name) {
   return terrainImageCache.get(name);
 }
 
-function drawBattleTerrain() {
-  const canvas = app.querySelector('.battle-terrain-canvas'), map = (ui.battleReplay || ui.game?.battle)?.map;
-  if (!canvas || !map) return;
+function drawClassicBattleTerrain(canvas, map) {
   const cells = Array.from({ length: map.width * map.height }, (_, index) =>
     terrainVisual(map, index % map.width, Math.floor(index / map.width)));
   const names = [...new Set(cells)];
   Promise.all(names.map(terrainImage)).then(pictures => {
     if (!canvas.isConnected) return;
     const art = new Map(names.map((name, index) => [name, pictures[index]]));
+    canvas.width = map.width * 32;
+    canvas.height = map.height * 32;
     const context = canvas.getContext('2d');
     if (!context) return;
     context.imageSmoothingEnabled = false;
@@ -939,6 +971,18 @@ function drawBattleTerrain() {
       if (picture) context.drawImage(picture, x * 32, y * 32, 32, 32);
     }
   });
+}
+
+function drawBattleTerrain() {
+  const canvas = app.querySelector('.battle-terrain-canvas');
+  const battle = ui.battleReplay || ui.game?.battle;
+  if (!canvas || !battle?.map) return;
+  const cityName = ui.game.city(battle.toId)?.name || battle.map.cityName;
+  drawPaintedTerrain(canvas, battle, cityName, ui.game.state.month)
+    .catch(error => { console.warn('彩绘战图载入失败', error); return false; })
+    .then(painted => {
+      if (!painted && canvas.isConnected) drawClassicBattleTerrain(canvas, battle.map);
+    });
 }
 
 function drawBattleOverview() {
@@ -1201,54 +1245,34 @@ async function finishBattleMarch(preview, unitId) {
 
 const battleMotionReduced = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-async function playBattleHit(effect, quick = false) {
+function applyBattleImpact(grid, impact, quick) {
+  const targetUnit = ui.battleReplay.units.find(unit => unit.id === impact.targetId);
+  if (!targetUnit) return;
+  const initialTroops = targetUnit.initialTroops > 0 ? targetUnit.initialTroops : targetUnit.troops;
+  const before = troopStrength(targetUnit.troops, initialTroops);
+  targetUnit.troops = impact.after;
+  targetUnit.hp = impact.afterHp;
+  targetUnit.status = impact.status;
+  const after = troopStrength(targetUnit.troops, initialTroops);
+  const { x, y } = impact.to;
+  const strength = grid?.querySelector(`[data-x="${x}"][data-y="${y}"] .battle-strength`);
+  strength?.style.setProperty('--strength', after);
+  if (before !== after && !battleMotionReduced()) strength?.firstElementChild?.animate(
+    [{ transform: `scaleX(${before})` }, { transform: `scaleX(${after})` }],
+    { duration: quick ? 150 : 230, easing: 'ease-out' }
+  );
+}
+
+function playBattleExchange(effect, quick) {
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
-  const targetUnit = ui.battleReplay?.units.find(unit => unit.id === effect.targetId);
-  if (!grid || !viewport || !targetUnit) return;
-  const cell = grid.querySelector('.tile')?.getBoundingClientRect().width || 32;
-  viewport.scrollLeft = Math.max(0, effect.to.x * cell - viewport.clientWidth / 2 + cell / 2);
-  viewport.scrollTop = Math.max(0, effect.to.y * cell - viewport.clientHeight / 2 + cell / 2);
-  const source = grid.querySelector(`[data-x="${effect.from.x}"][data-y="${effect.from.y}"]`);
-  const target = grid.querySelector(`[data-x="${effect.to.x}"][data-y="${effect.to.y}"]`);
-  if (!target) return;
-  const reduced = battleMotionReduced();
-  source?.classList.add('battle-strike-source');
-  if (!reduced) {
-    const shot = document.createElement('span');
-    shot.className = effect.kind === 'skill' ? 'battle-shot skill' : ['弓兵', '水军', '玄兵'].includes(effect.armsType) ? 'battle-shot ranged' : 'battle-shot melee';
-    shot.style.left = `${(effect.from.x + .5) * cell}px`;
-    shot.style.top = `${(effect.from.y + .5) * cell}px`;
-    grid.append(shot);
-    const dx = (effect.to.x - effect.from.x) * cell, dy = (effect.to.y - effect.from.y) * cell;
-    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-    try {
-      await shot.animate([
-        { transform: `translate(-50%,-50%) rotate(${angle}deg) scale(.55)`, opacity: 0 },
-        { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) rotate(${angle}deg) scale(1.1)`, opacity: 1 }
-      ], { duration: quick ? 135 : effect.kind === 'counter' ? 180 : 220, easing: 'ease-out', fill: 'forwards' }).finished;
-    } finally { shot.remove(); }
-  }
-  source?.classList.remove('battle-strike-source');
-  target.classList.add('battle-hit-impact');
-  targetUnit.troops = effect.after;
-  targetUnit.hp = effect.afterHp;
-  const counter = target.querySelector('small');
-  if (counter) counter.textContent = fmt(effect.after);
-  const float = document.createElement('span');
-  float.className = `battle-damage-float ${effect.side === 'player' ? 'friendly-loss' : 'enemy-loss'}`;
-  float.textContent = `−${fmt(effect.loss)}`;
-  float.style.left = `${(effect.to.x + .5) * cell}px`;
-  float.style.top = `${(effect.to.y + .25) * cell}px`;
-  grid.append(float);
-  try {
-    if (!reduced) await float.animate([
-      { transform: 'translate(-50%,4px) scale(.7)', opacity: 0 },
-      { transform: 'translate(-50%,-12px) scale(1.18)', opacity: 1, offset: .22 },
-      { transform: 'translate(-50%,-35px) scale(1)', opacity: 0 }
-    ], { duration: quick ? 440 : 640, easing: 'ease-out', fill: 'forwards' }).finished;
-    else await new Promise(resolve => setTimeout(resolve, 160));
-  } finally { float.remove(); target.classList.remove('battle-hit-impact'); }
+  const impacts = effect.type === 'cast' ? effect.impacts : [effect];
+  return playBattleCue({ grid, viewport, effect, impacts, quick,
+    onImpact: () => {
+      if (effect.forecast) ui.battleReplay.forecast = effect.forecast;
+      for (const impact of impacts) applyBattleImpact(grid, impact, quick);
+    }
+  });
 }
 
 async function playBattleEffects(effects, targetCityId, quick = false, completedId = null) {
@@ -1259,8 +1283,8 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
         const unit = ui.battleReplay.units.find(item => item.id === effect.unitId);
         if (unit) { unit.x = effect.path.at(-1).x; unit.y = effect.path.at(-1).y; }
         render();
-      } else if (effect.type === 'hit') {
-        await playBattleHit(effect, quick);
+      } else if (effect.type === 'hit' || effect.type === 'cast') {
+        await playBattleExchange(effect, quick || autoBattleEnabled);
         render();
       }
     }

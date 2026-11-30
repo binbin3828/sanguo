@@ -1055,12 +1055,16 @@ export class GameModel {
     return effects;
   }
 
+  battleImpact(target, before) {
+    return { targetId: target.id, to: { x: target.x, y: target.y }, side: target.side,
+      after: target.troops, afterHp: target.hp, status: { ...target.status },
+      loss: before - target.troops, exit: alive(target) ? null : 'rout' };
+  }
+
   recordBattleHit(attacker, target, before, kind = 'attack') {
     if (!this.battleEffects) return;
-    this.battleEffects.push({ type: 'hit', kind, attackerId: attacker.id, targetId: target.id,
-      from: { x: attacker.x, y: attacker.y }, to: { x: target.x, y: target.y },
-      armsType: attacker.armsType, side: target.side, before, after: target.troops, afterHp: target.hp,
-      loss: before - target.troops });
+    this.battleEffects.push({ type: 'hit', kind, armsType: attacker.armsType,
+      from: { x: attacker.x, y: attacker.y }, ...this.battleImpact(target, before) });
   }
 
   battleStrikePreview(attacker, target, skillId = null) {
@@ -1127,6 +1131,8 @@ export class GameModel {
     if (error) throw new Error(error);
     const skill = SKILLS[skillId];
     if (skill.target !== 'none' && !target) throw new Error('请选择计谋目标');
+    const before = target?.troops;
+    const splashImpacts = [];
     unit.mp -= skill.cost;
     unit.acted = true;
     if (skillId === 'change') {
@@ -1146,10 +1152,8 @@ export class GameModel {
       this.battleLog(`${unit.name}定住${target.name}，对方下回合无法移动。`);
     } else {
       const damage = skillDamage(battle, unit, target, skillId);
-      const before = target.troops;
       target.troops = Math.max(0, target.troops - damage);
       target.hp = Math.max(0, target.hp - skillHealthLoss(damage));
-      this.recordBattleHit(unit, target, before, 'skill');
       let totalLosses = before - target.troops;
       if (skillId === 'arrows') {
         for (const other of battle.units.filter(item => item.side !== unit.side && item.id !== target.id && alive(item) && Math.abs(item.x - target.x) + Math.abs(item.y - target.y) === 1)) {
@@ -1157,13 +1161,19 @@ export class GameModel {
           const otherBefore = other.troops;
           other.troops = Math.max(0, other.troops - splash);
           other.hp = Math.max(0, other.hp - Math.max(1, Math.floor(splash / 45)));
-          this.recordBattleHit(unit, other, otherBefore, 'skill');
+          if (this.battleEffects) splashImpacts.push(this.battleImpact(other, otherBefore));
           totalLosses += otherBefore - other.troops;
         }
       }
       if (skillId === 'flood') target.status.bind = 2;
       this.battleExperience(unit, target.level || 1, totalLosses);
       this.battleLog(`${unit.name}施展${skill.name}，${target.name}损失 ${before - target.troops} 兵。`);
+    }
+    if (this.battleEffects) {
+      const from = { x: unit.x, y: unit.y };
+      const impacts = target ? [this.battleImpact(target, before), ...splashImpacts] : [];
+      this.battleEffects.push({ type: 'cast', skillId, from, to: impacts[0]?.to || from,
+        impacts, forecast: skillId === 'change' ? battle.forecast : undefined });
     }
     this.finishBattleIfNeeded();
   }

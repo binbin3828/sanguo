@@ -3169,13 +3169,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-actions .button.quiet { width:100%; flex:auto; }
 .battle-shell .battle-actions .button { font-size:clamp(10px,2.8vw,13px); }
 .battle-shell .tile.range-covered { box-shadow:inset 0 0 0 2px #f1bd5a; }
-.battle-shell .tile.targetable { box-shadow:inset 0 0 0 3px #ffdc76,0 0 9px #ffdc76; z-index:2; }
-.battle-shell .tile .battle-attack-mark { position:absolute; z-index:7; top:50%; left:50%; display:block; width:calc(var(--battle-cell) - 3px); height:calc(var(--battle-cell) - 3px); max-width:none; max-height:none; transform:translate(-50%,-50%); filter:drop-shadow(0 2px 3px #20150c); pointer-events:none; }
-.battle-shell .tile .battle-skill-mark { position:absolute; z-index:7; top:50%; left:50%; display:block; width:calc(var(--battle-cell) - 3px); height:calc(var(--battle-cell) - 3px); max-width:none; max-height:none; transform:translate(-50%,-50%); filter:drop-shadow(0 2px 3px #102c45); pointer-events:none; }
-.battle-shell .tile.targetable.skill-target { box-shadow:inset 0 0 0 3px #9de3ff,0 0 9px #74caff; }
-.battle-shell .tile.preview-target { outline:3px solid #fff5ba; outline-offset:-3px; box-shadow:inset 0 0 0 3px #f0a74b,0 0 13px #ffe6a0; z-index:4; }
-.battle-shell .tile.range-blocked { box-shadow:inset 0 0 0 2px #cb765f; }
-.battle-shell .tile.range-blocked em { position:absolute; top:0; right:2px; font-style:normal; color:#ffd5c6; font-weight:800; text-shadow:0 1px 2px #111; }
+.battle-shell .tile.targetable { box-shadow:none; z-index:2; }
+.battle-shell .tile.range-blocked { box-shadow:none; outline:1px dashed #ad4e39; outline-offset:-2px; }
 .battle-shell .battle-guide { min-height:22px; padding:3px 5px; color:#f5d999; font-size:11px; }
 .battle-shell .battle-skill-list h3 { margin:0 0 7px; font-size:14px; grid-column:1/-1; }
 .battle-shell .battle-skill-list button strong { display:block; font-size:12px; }
@@ -3211,37 +3206,70 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-viewport::-webkit-scrollbar { display:none; }
 .battle-map-content { position:relative; width:max-content; height:max-content; }
 .battle-terrain-canvas { position:absolute; inset:0; display:block; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; }
+.battle-terrain-canvas.is-painted { image-rendering:auto; }
 .battle-shell .battle-grid { position:relative; z-index:1; display:grid; gap:0; max-width:none; min-width:0; max-height:none; margin:0; padding:0; border:0; border-radius:0; aspect-ratio:auto; box-shadow:none; }
 .battle-shell .battle-grid .tile { width:var(--battle-cell); height:var(--battle-cell); min-width:var(--battle-cell); min-height:var(--battle-cell); margin:0; padding:0; border:0; appearance:none; -webkit-appearance:none; background:transparent; }
-.battle-shell .battle-grid .tile span { font-size:13px; }
-.battle-shell .battle-grid .tile.player .battle-unit-logo,.battle-shell .battle-grid .tile.enemy .battle-unit-logo { position:relative; width:var(--battle-cell); height:var(--battle-cell); border:0; border-radius:0; background:transparent; box-shadow:none; }
-.battle-shell .battle-grid .tile .battle-unit-logo::before { content:''; position:absolute; left:5%; right:5%; bottom:7px; height:8px; border:1px solid #b9f4ef; border-radius:50%; background:#267f88; box-shadow:0 0 5px 2px #9ce7e5; }
-.battle-shell .battle-grid .tile.enemy .battle-unit-logo::before { background:#b54d3f; border-color:#ffd9a7; box-shadow:0 0 5px 2px #f2a07a; }
-.battle-shell .battle-grid .tile .battle-unit-logo img { position:relative; z-index:1; display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 1px 1px #10241e); }
-.battle-shell .battle-grid .tile.player::after,.battle-shell .battle-grid .tile.enemy::after { position:absolute; z-index:4; top:1px; left:1px; width:12px; height:12px; display:grid; place-items:center; border:1px solid #fff9; border-radius:2px; color:white; font-size:9px; font-weight:800; line-height:1; text-shadow:0 1px #0009; pointer-events:none; }
-.battle-shell .battle-grid .tile.player::after { content:'我'; background:#168392; }
-.battle-shell .battle-grid .tile.enemy::after { content:'敌'; background:#bd4b38; }
-.battle-shell .battle-grid .tile.player small { background:#164c56e8; border-top:1px solid #9de6eb; }
-.battle-shell .battle-grid .tile.enemy small { background:#6f302be8; border-top:1px solid #ffc396; }
+.battle-shell .battle-grid .tile:is(.player,.enemy) { overflow:visible; }
+.battle-figure {
+  display:block; width:100%; height:100%;
+  background:url('./src/assets/images/battle-figures-player.webp') var(--figure-col) var(--figure-row) / 300% 200% no-repeat;
+}
+.battle-figure.enemy-figure { background-image:url('./src/assets/images/battle-figures-enemy.webp'); }
+.battle-shell .battle-grid .battle-unit-logo {
+  position:absolute; z-index:1; bottom:5px; left:50%; translate:-50% 0;
+  width:calc(var(--battle-cell) - 2px); height:calc(var(--battle-cell) - 2px);
+  opacity:1; pointer-events:none;
+}
+.battle-unit-logo .battle-figure {
+  --figure-size:calc(var(--battle-cell) * 1.36);
+  position:absolute; z-index:1; bottom:2px; left:50%; translate:-50% 0;
+  width:var(--figure-size); height:var(--figure-size);
+  filter:contrast(1.12) saturate(1.16) drop-shadow(0 1px 1px #17251de6);
+}
+.battle-unit-logo .wide-figure { --figure-size:calc(var(--battle-cell) * 1.16); }
+/* Keep vertically adjacent figures clear of each other's bases. */
+.tile.unit-below .battle-unit-logo .battle-figure { --figure-size:var(--battle-cell); }
+.battle-unit-logo::before,.tile.enemy .battle-unit-logo::after {
+  content:''; position:absolute; left:13%; right:13%; bottom:0; height:7px;
+}
+.tile.player .battle-unit-logo::before { border:1px solid #c8ebd6; border-radius:50%; background:#377d78; }
+.tile.enemy .battle-unit-logo::before,.tile.enemy .battle-unit-logo::after { clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); }
+.tile.enemy .battle-unit-logo::before { background:#e8ad83; }
+.tile.enemy .battle-unit-logo::after { left:19%; right:19%; bottom:1px; height:5px; background:#a94435; }
+.battle-strength {
+  display:none; position:absolute; z-index:2; bottom:0; left:50%; translate:-50% 0;
+  width:58%; height:4px; overflow:hidden; border:1px solid #ddc68e; border-radius:2px;
+  background:#2a251ce8; pointer-events:none;
+}
+.battle-strength i {
+  display:block; width:100%; height:100%; background:#e5c484;
+  transform:scaleX(var(--strength)); transform-origin:left center;
+}
+.battle-grid .tile:is(.selected,.preview-target,.battle-hit-impact) .battle-strength { display:block; opacity:1; }
+.battle-grid .tile:is(.selected,.targetable,.preview-target)::after {
+  content:''; position:absolute; inset:1px; pointer-events:none; border:1px solid var(--battle-corner,#ffdf97);
+  mask:linear-gradient(#000 0 0) top left / 6px 6px no-repeat,
+    linear-gradient(#000 0 0) top right / 6px 6px no-repeat,
+    linear-gradient(#000 0 0) bottom left / 6px 6px no-repeat,
+    linear-gradient(#000 0 0) bottom right / 6px 6px no-repeat;
+}
+.battle-grid .tile.targetable { --battle-corner:#f5be94; }
+.battle-grid .tile.skill-target { --battle-corner:#a8e5f5; }
+.battle-grid .tile.preview-target::after { border-width:2px; }
 .battle-shell .battle-grid .tile.march-route::before { content:''; position:absolute; z-index:2; width:11px; height:11px; border:2px solid #fff0a2; border-radius:50%; background:#e8ae4b99; box-shadow:0 0 10px #ffe18a; pointer-events:none; }
-.battle-shell .battle-grid .tile.march-origin .battle-unit-logo,.battle-shell .battle-grid .tile.march-origin small,.battle-shell .battle-grid .tile.march-origin::after { visibility:hidden; }
+.battle-shell .battle-grid .tile.march-origin :is(.battle-unit-logo,.battle-strength),.battle-shell .battle-grid .tile.march-origin::after { visibility:hidden; }
 .battle-shell .battle-grid .tile.march-sprite { position:absolute; z-index:8; pointer-events:none; box-shadow:none; outline:none; }
-.battle-shell .battle-grid .tile.battle-strike-source .battle-unit-logo { animation:battle-lunge .22s ease-out; }
-.battle-shell .battle-grid .tile.battle-hit-impact .battle-unit-logo img { animation:battle-hit-flash .3s ease-out; }
-.battle-shell .battle-grid .tile.battle-hit-impact::before { content:''; position:absolute; z-index:5; inset:2px; border:2px solid #ffe9a0; border-radius:50%; background:#ffdf8d55; box-shadow:0 0 13px #ffd282; pointer-events:none; animation:battle-impact-ring .36s ease-out forwards; }
-.battle-shell .battle-grid .battle-shot { position:absolute; z-index:10; display:grid; place-items:center; width:28px; height:28px; pointer-events:none; color:#ffe8a1; font-size:25px; line-height:1; text-shadow:0 0 5px #4a1f0b,0 0 9px #fff1b4; }
-.battle-shell .battle-grid .battle-shot::before { content:'✦'; }
-.battle-shell .battle-grid .battle-shot.ranged::before { content:'➤'; }
-.battle-shell .battle-grid .battle-shot.skill { color:#b7dfff; text-shadow:0 0 8px #54c9ff; }
-.battle-shell .battle-grid .battle-damage-float { position:absolute; z-index:12; width:max-content; padding:1px 5px; border-radius:4px; pointer-events:none; font-size:clamp(17px,4.5vw,23px); font-weight:900; font-variant-numeric:tabular-nums; line-height:1.1; -webkit-text-stroke:.4px #281a14; text-shadow:0 2px 2px #201711,0 0 8px #201711; }
-.battle-shell .battle-grid .battle-damage-float.enemy-loss { color:#ffe08c; }
-.battle-shell .battle-grid .battle-damage-float.friendly-loss { color:#ff897c; }
-@keyframes battle-lunge { 0%,100% { transform:scale(1); } 50% { transform:scale(1.22); } }
-@keyframes battle-hit-flash { 0%,100% { filter:drop-shadow(0 1px 1px #10241e); } 45% { filter:brightness(2) sepia(.5) drop-shadow(0 0 7px #fff5a9); transform:translateX(2px); } }
-@keyframes battle-impact-ring { from { transform:scale(.4); opacity:1; } to { transform:scale(1.35); opacity:0; } }
-@media(prefers-reduced-motion:reduce) { .battle-shell .battle-grid .tile.battle-strike-source .battle-unit-logo,.battle-shell .battle-grid .tile.battle-hit-impact .battle-unit-logo img,.battle-shell .battle-grid .tile.battle-hit-impact::before { animation:none; } }
-.battle-shell .battle-grid .tile.selected.player { outline:2px solid #ffe083; outline-offset:-2px; z-index:3; }
-.battle-shell .battle-grid .tile small { position:absolute; bottom:0; left:0; right:0; min-height:8px; padding:0 1px; background:#142820cc; color:#fff3d3; font-size:7px; line-height:8px; text-shadow:0 1px #000; }
+.battle-effect-canvas { position:absolute; z-index:12; inset:0; width:100%; height:100%; pointer-events:none; }
+.battle-effect-label {
+  position:absolute; z-index:14; top:0; left:0; opacity:0; pointer-events:none;
+  color:#ffdf99; white-space:nowrap; font:800 clamp(16px,4vw,19px)/1 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #1f1813,0 0 4px #201710;
+  -webkit-text-stroke:.35px #241a15;
+}
+.battle-effect-label.own-loss { color:#ffc3a2; }
+.battle-effect-label.gain { color:#bcf1cf; }
+.battle-effect-label.condition { color:#f0e6c9; font-size:clamp(14px,3.6vw,17px); }
+.battle-shell .battle-grid .tile.selected.player { z-index:3; }
 .battle-shell .battle-guide { flex:none; min-height:18px; height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:1px 3px; }
 .battle-selected-info { flex:none; min-height:24px; height:24px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:3px 5px; color:#dce6d0; font-size:11px; }
 .battle-selected-logo { display:inline-block; width:17px; height:17px; margin:-2px 4px -4px 0; vertical-align:middle; }
@@ -3264,7 +3292,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-icon-legend>strong { color:#e5c58d; font-size:11px; }
 .battle-icon-legend>div { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
 .battle-icon-legend span { display:flex; flex:none; align-items:center; gap:3px; min-width:56px; padding:2px 4px; border:1px solid #9b855d; border-radius:5px; background:#304537; color:#e7e4d0; font-size:10px; }
-.battle-icon-legend img { width:22px; height:22px; object-fit:cover; border-radius:3px; }
+.battle-icon-legend img,.battle-icon-legend .battle-figure { width:22px; height:22px; object-fit:cover; border-radius:3px; }
 .general-arms-logo { display:inline-block; width:20px; height:20px; vertical-align:middle; object-fit:contain; }
 .battle-overview-dialog>.button { width:100%; min-height:44px; }
 @media(max-height:600px) { .battle-shell .battle-header { min-height:45px; } .battle-shell .battle-status { max-height:21px; min-height:21px; } .battle-selected-info { height:21px; min-height:21px; } }
@@ -3329,7 +3357,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-forecast dt,.battle-forecast dd { margin:0 }
 .battle-forecast dd { font-weight:700; text-align:right; font-variant-numeric:tabular-nums }
 .battle-forecast .is-risk { color:#ffbc9b }
-.battle-shell .battle-grid .tile.preview-target { outline:2px dashed #fff1b5; outline-offset:-3px; z-index:6 }
+.battle-shell .battle-grid .tile.preview-target { z-index:6 }
 .battle-command-tray { min-height:0; max-height:28dvh; overflow:auto; overscroll-behavior:contain; padding:0 4px 4px }
 .battle-context-head { display:flex; align-items:center; justify-content:space-between; min-height:44px; margin-bottom:3px; color:var(--battle-ink); font-size:15px }
 .battle-side .battle-context-head>button { width:auto; padding-inline:9px }
@@ -3361,18 +3389,10 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 
 /* Action state stays visible on the map and in the general strip. */
-.battle-shell .battle-grid .tile.player.unit-ready .battle-unit-logo::before { box-shadow:0 0 7px 3px #8ce9e4; }
-.battle-shell .battle-grid .tile.player.unit-acted .battle-unit-logo img { filter:grayscale(.85) brightness(.72) drop-shadow(0 1px 1px #10241e); }
-.battle-shell .battle-grid .tile.player.unit-acted .battle-unit-logo::before { background:#53605b; border-color:#97a19a; box-shadow:0 0 3px #4a5751; }
-.battle-shell .battle-grid .tile.player.unit-acted::after { content:'✓'; background:#5a685f; border-color:#c3c9ba; }
-.battle-shell .battle-grid .tile.player.unit-acted small { background:#39463fe8; border-color:#9ca99d; }
-.battle-shell .battle-grid .tile.player.unit-ready.selected { outline:2px solid #ffe083; box-shadow:inset 0 0 0 1px #fff4bd,0 0 9px #ffd866; }
-.battle-shell .battle-grid .tile.player.unit-acted.selected { outline:2px solid #a9b3a7; box-shadow:none; }
+.battle-shell .battle-grid .tile.player.unit-acted .battle-figure { filter:grayscale(.35) brightness(.78) drop-shadow(0 1px 1px #10241e); }
+.battle-shell .battle-grid .tile.player.unit-acted .battle-unit-logo::before { background:#43726e; border-color:#9cc1ba; }
+.battle-shell .battle-grid .tile.player.unit-acted.selected { --battle-corner:#c1c6b8; }
 .battle-shell .battle-unit-strip .unit-item.unit-acted .battle-roster-logo { filter:grayscale(.85) brightness(.7); }
-
-/* Keep troop counts above soldier art and target icons. */
-.battle-shell .battle-grid .tile.player small,
-.battle-shell .battle-grid .tile.enemy small { z-index:9; min-height:11px; padding:0 2px; font-size:9px; font-weight:800; font-variant-numeric:tabular-nums; line-height:11px; text-align:right; text-shadow:0 1px 2px #000,0 0 2px #000; }
 
 /* The campaign uses a shared seal, wood surfaces and an illustrated survey map. */
 :root {
@@ -3591,6 +3611,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-command-sheet .command-head small,.strategy-order-head small { color:var(--strategy-muted); font-size:12px; line-height:1.3; overflow-wrap:anywhere }
 .strategy-command-sheet .command-head h2,.strategy-order-head h2 { margin:2px 0 0; font:700 23px/1.1 serif; }
 .strategy-command-sheet .command-body { padding:9px 12px 10px }
+.strategy-command-sheet .command-log { border-color:var(--strategy-border); background:var(--strategy-key); color:var(--campaign-ink) }
+.strategy-command-sheet :is(.command-log small,.command-empty) { color:var(--strategy-muted) }
 .strategy-command-sheet .command-body.menu-grid { align-items:stretch; grid-auto-rows:auto }
 .strategy-command-sheet .command-body.menu-grid .command-entry { align-items:center; min-height:66px; padding:8px 9px }
 .strategy-command-sheet .general-list-entry .campaign-seal { --seal-size:30px; margin-inline-end:8px }
