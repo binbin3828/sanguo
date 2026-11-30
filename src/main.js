@@ -872,14 +872,13 @@ function battleScreen() {
     const skillTarget = validTarget && ui.battleMode === 'skill';
     const blocked = active && unit && coverage.has(point) && !validTarget && (ui.battleMode === 'attack' && unit.side === 'enemy' || ui.battleMode === 'skill' && unit.side === (skill?.target === 'ally' ? 'player' : 'enemy'));
     const friendly = unit?.side === 'player';
-    const hasUnitAbove = unit && occupantAt(b, x, y - 1);
     const state = friendly ? (unit.acted ? '已行动' : '可行动') : '';
     const details = unit ? [friendly ? '我方' : '敌方', unit.name, unit.armsType, `${fmt(unit.troops)}兵`, state].filter(Boolean) : [];
     const actionHint = skillTarget ? '可点击施计' : validTarget ? '可预览攻击' : blocked ? '当前不可选择' : '';
     const classes = [
       'tile', `terrain-${terrain}`, moves.has(point) && 'reachable', coverage.has(point) && 'range-covered',
       validTarget && 'targetable', skillTarget && 'skill-target', unit && previewTarget?.id === unit.id && 'preview-target',
-      blocked && 'range-blocked', unit?.side, hasUnitAbove && 'unit-below', friendly && (unit.acted ? 'unit-acted' : 'unit-ready'),
+      blocked && 'range-blocked', unit?.side, friendly && (unit.acted ? 'unit-acted' : 'unit-ready'),
       unit && chosen?.id === unit.id && 'selected', x === b.map.objective.x && y === b.map.objective.y && 'objective'
     ].filter(Boolean).join(' ');
     const figure = unit ? `<span class="battle-unit-logo" aria-hidden="true">${battleFigure(unit.armsType, unit.side)}</span>

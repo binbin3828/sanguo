@@ -3227,8 +3227,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   filter:contrast(1.12) saturate(1.16) drop-shadow(0 1px 1px #17251de6);
 }
 .battle-unit-logo .wide-figure { --figure-size:calc(var(--battle-cell) * 1.16); }
-/* Keep vertically adjacent figures clear of each other's bases. */
-.tile.unit-below .battle-unit-logo .battle-figure { --figure-size:var(--battle-cell); }
 .battle-unit-logo::before,.tile.enemy .battle-unit-logo::after {
   content:''; position:absolute; left:13%; right:13%; bottom:0; height:7px;
 }
