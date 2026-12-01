@@ -5,6 +5,7 @@ const casts = {
   fire: ['fire', 360], rock: ['rock', 390], flood: ['water', 415],
   bind: ['bind', 295], reinforce: ['help', 300], ward: ['ward', 320], change: ['weather', 360]
 };
+const promotionDuration = 820;
 const rangedArms = new Set(['弓兵', '水军', '水兵', '玄兵']);
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const phase = (time, start, end) => clamp((time - start) / (end - start));
@@ -243,24 +244,37 @@ function labelElement(frame, label, point) {
   element.textContent = label.text;
   element.setAttribute('aria-hidden', 'true');
   frame.append(element);
-  return { element, point, halfWidth: element.getBoundingClientRect().width / 2 + 4 };
+  const { width, height } = element.getBoundingClientRect();
+  return { element, point, tone: label.tone, halfWidth: width / 2 + 4, halfHeight: height / 2 + 2 };
 }
 
 function moveLabels(labels, viewport, project, target, heading, time, contact, reduced, cell) {
-  const progress = phase(time, contact, contact + 540);
-  const opacity = reduced ? 1 : clamp(Math.min(progress * 11, (1 - progress) * 5));
   const taken = [];
-  for (const {element, point, halfWidth: w} of labels) {
+  for (const {element, point, tone, halfWidth: w, halfHeight: h} of labels) {
+    const promotion = tone === 'promotion';
+    const progress = phase(time, contact, contact + (promotion ? promotionDuration : 540));
     if (time < contact || progress >= 1) { element.style.opacity = '0'; continue; }
-    element.style.opacity = String(opacity);
+    element.style.opacity = String(reduced ? 1 : clamp(Math.min(progress * 11, (1 - progress) * 5)));
     const p = project(point);
-    const x = clamp(p.x + (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38, w, Math.max(w, viewport.clientWidth - w));
-    const base = p.y - cell * 1.18 - (reduced ? 0 : easeOut(progress) * 14);
-    const positions = [0, -18, 18, -36, 36].map(offset => clamp(base + offset, 13, viewport.clientHeight - 12));
-    const y = positions.find(py => taken.every(other => Math.abs(other.x - x) >= w + other.w || Math.abs(other.y - py) >= 16)) ?? positions[0];
-    taken.push({x,y,w});
+    const offsetX = promotion ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
+    const x = clamp(p.x + offsetX, w, Math.max(w, viewport.clientWidth - w));
+    const base = p.y - cell * 1.18 - (reduced ? 0 : easeOut(progress) * (promotion ? 19 : 14));
+    const positions = [0, -1, 1, -2, 2].map(step => clamp(base + step * h * 2, h, viewport.clientHeight - h));
+    const y = positions.find(py => taken.every(other => Math.abs(other.x - x) >= w + other.w || Math.abs(other.y - py) >= h + other.h)) ?? positions[0];
+    taken.push({x,y,w,h});
     element.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
   }
+}
+
+function paintPromotion(ctx, point, time, contact, cell) {
+  if (time < contact) return;
+  const progress = phase(time, contact, contact + 540);
+  if (progress >= 1) return;
+  const opacity = 1 - progress;
+  const radius = cell * (.34 + .31 * easeOut(progress));
+  oval(ctx, point.x, point.y, radius, radius * .34, '#ffd689', opacity * .83, true);
+  oval(ctx, point.x, point.y, radius * .84, radius * .27, '#ffd689', opacity * .16);
+  scatter(ctx, point.x, point.y - cell * (.20 + progress * .58), progress, 10, '#ffe5a2', cell);
 }
 
 function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project) {
@@ -339,6 +353,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     const label = labelText(effect);
     if (label) labels.push(labelElement(frame, label, effect.from));
   }
+  const promotion = effect.promotion;
+  if (promotion) labels.unshift(labelElement(frame, { text: '升至 Lv.' + promotion.level, tone: 'promotion' }, effect.from));
   const canvas = document.createElement('canvas');
   canvas.className = 'battle-effect-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -359,8 +375,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     onImpact();
   };
   try {
-    const duration = reduced ? 560 : contact + (entries.some(entry => entry.exit) ? 690 : 550);
-    await runTimeline(duration, quick ? .56 : 1, time => {
+    const tail = promotion ? promotionDuration : reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
+    await runTimeline(contact + tail, quick ? (promotion ? .78 : .56) : 1, time => {
       if (time >= contact) apply();
       const from = project(effect.from), to = project(effect.to);
       const heading = direction(from, to);
@@ -368,6 +384,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         ctx.clearRect(0, 0, span.width, span.height);
         paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
         applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
+        if (promotion) paintPromotion(ctx, from, time, contact, cell);
       } else if (reduced && time >= contact + 390) {
         for (const entry of entries) if (entry.exit && entry.logo) entry.logo.style.opacity = '0';
       }

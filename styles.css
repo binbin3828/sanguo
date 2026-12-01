@@ -2981,8 +2981,10 @@ body.playing,body.playing #app { height:100dvh; min-height:0; overflow:hidden }
 .world-city-neighbors { grid-template-columns:1fr }
 .world-city-neighbors button { padding-inline:10px; text-align:left }
 .world-city-foreign { display:grid; place-items:center; min-height:54px; margin:0; padding-top:6px; color:var(--strategy-muted); font-size:13px }
-.world-target-hint { margin:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); color:var(--strategy-muted); font-size:13px }
+.world-target-hint { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 10px; margin:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); color:var(--strategy-muted); font-size:13px }
+.world-target-hint p { margin:0 }
 .world-target-hint b { color:#f1d398 }
+.world-target-hint .button { min-height:44px; padding:4px 10px; }
 .play-command-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding-top:6px }
 .play-command-grid button,.strategy-footer-key { display:flex; align-items:center; justify-content:center; gap:4px; width:100%; min-height:48px; padding:3px; border:1px solid var(--strategy-border); border-radius:11px; background:var(--strategy-key); color:var(--campaign-ink); font-size:14px; font-weight:800; white-space:nowrap }
 .strategy-command-mark { display:grid; flex:none; place-items:center; width:22px; height:22px; border:1px solid #c58b63; border-radius:4px; background:#884534; color:#fff0d1; font:700 14px/1 serif }
@@ -3332,6 +3334,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-effect-label.own-loss { color:#ffc3a2; }
 .battle-effect-label.gain { color:#bcf1cf; }
 .battle-effect-label.condition { color:#f0e6c9; font-size:clamp(14px,3.6vw,17px); }
+.battle-effect-label.promotion {
+  z-index:15; padding:4px 8px; border:1px solid #cf9f56; border-radius:4px;
+  background:#35271bf5; color:#ffdf96; text-shadow:0 1px 2px #1f1813;
+  font-size:clamp(13px,3.4vw,17px); -webkit-text-stroke:0;
+  box-shadow:0 0 8px #efba6270;
+}
 .battle-shell .battle-grid .tile.selected.player { z-index:calc(11 + 2 * var(--battle-row)); }
 .battle-shell .battle-guide { flex:none; min-height:18px; height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:1px 3px; }
 .battle-selected-info { flex:none; min-height:24px; height:24px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:3px 5px; color:#dce6d0; font-size:11px; }
@@ -3406,6 +3414,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-side .battle-roster-logo { width:24px; height:24px }
 .battle-roster-copy { grid-template-columns:1fr; gap:0 }
 .battle-shell .battle-side .battle-roster-copy strong { color:inherit; font-size:14px; line-height:1.2 }
+.battle-level { color:var(--roster-state,#b9d9ff); font:700 11px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap }
 .battle-shell .battle-side .battle-roster-copy small { color:var(--roster-detail,#d0dbe8); font-size:12px; line-height:1.2 }
 .battle-roster-state { color:var(--roster-state,#b9d9ff); font-weight:700; white-space:nowrap }
 .battle-roster-stats { white-space:nowrap; font-variant-numeric:tabular-nums }
@@ -3420,8 +3429,10 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-side :is(.battle-end-turn,.battle-forecast-actions>.button.primary) { background:#e2af66; color:#261c13; border-color:#f0c789 }
 .battle-side .battle-auto-toggle.active { border-color:#e6ba85; background:var(--campaign-seal); color:#fff1d8 }
 .battle-forecast { padding:4px 6px; border:1px solid #a08056; border-radius:7px; background:#3b2b20; color:var(--battle-ink) }
-.battle-forecast h2 { margin:0 0 4px; font:700 17px/1.25 serif }
-.battle-forecast h2 span { color:#ebc58a }
+.battle-forecast h2 { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; margin:0 0 4px; font:700 17px/1.25 serif }
+.battle-forecast-matchup { display:inline-flex; flex-wrap:wrap; gap:0 5px; color:#ebc58a; font-size:14px }
+.battle-forecast-matchup>span { white-space:nowrap }
+.battle-forecast-matchup .battle-level { color:#ffdfa2 }
 .battle-forecast dl { margin:0 0 4px; font-size:13px; line-height:1.3 }
 .battle-forecast dl div { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; justify-items:end; column-gap:5px; padding:3px 0; border-top:1px solid #a080565a }
 .battle-forecast dt,.battle-forecast dd { margin:0 }
@@ -3733,6 +3744,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-recruit button.selected { border-color:#e8b674; background:#785035 }
 .strategy-personnel-review { padding:9px 11px; border:1px solid var(--strategy-border); border-radius:11px; background:var(--strategy-key) }
 .strategy-personnel-review strong { color:var(--campaign-ink); font-size:17px }
+.disposal-review-names { display:grid; grid-template-columns:repeat(auto-fit,minmax(6em,1fr)); gap:4px 12px; margin:8px 0; padding-inline-start:1.2em; color:var(--campaign-ink); overflow-wrap:anywhere }
 .strategy-personnel-review p,.strategy-distribution-summary { margin:4px 0 2px; color:var(--strategy-muted); font-size:14px; line-height:1.45 }
 .strategy-distribution-summary { margin:0 0 7px; }
 @media (orientation:landscape) and (max-height:440px) {
