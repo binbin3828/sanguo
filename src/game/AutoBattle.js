@@ -1,4 +1,4 @@
-import { TERRAIN, alive, attackDamage, attackError, counterattackChance, distance, distanceField, reachableTiles, tileAt } from './BattleCore.js?v=20260929-classic-attack';
+import { TERRAIN, alive, attackDamage, attackError, counterattackChance, distance, distanceField, reachableTiles, tileAt } from './BattleCore.js?v=20261201-river-wading';
 
 const fieldDistance = (field, point) => field.get(`${point.x},${point.y}`) ?? Infinity;
 

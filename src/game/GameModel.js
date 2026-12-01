@@ -1,5 +1,5 @@
 import { adjacentCityNames } from './MapData.js';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, alive, attackDamage, counterattackChance, skillDamage, nextWeather, WEATHER, skillError, SKILLS, tileAt, occupantAt } from './BattleCore.js?v=20260929-expedition-ten';
+import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, alive, attackDamage, counterattackChance, skillDamage, nextWeather, WEATHER, skillError, SKILLS, tileAt, occupantAt } from './BattleCore.js?v=20261201-river-wading';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -102,6 +102,9 @@ export class GameModel {
       game.state.battle.rangeRule ||= 'modern';
       game.state.battle.money ||= { player: 0, enemy: 0 };
       game.state.battle.initialSupplies ||= copy(game.state.battle.supplies);
+      for (const unit of game.state.battle.units) {
+        if (unit.armsType === '水兵') unit.armsType = '水军';
+      }
     }
     game.state.version = 8;
     return game;

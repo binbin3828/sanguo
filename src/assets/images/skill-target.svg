@@ -1,6 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="施计目标">
-  <circle cx="20" cy="20" r="18" fill="#123c5c" stroke="#c7f1ff" stroke-width="3"/>
-  <circle cx="20" cy="20" r="14.5" fill="#2873a0"/>
-  <path d="M22 5 10 21h9l-2 14 13-18h-9z" fill="#f8ecab" stroke="#183e58" stroke-width="1.5" stroke-linejoin="round"/>
-  <path d="M8 8h4m-2-2v4M30 29h4m-2-2v4" stroke="#e9fbff" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bronze" x2=".64" y2="1">
+      <stop stop-color="#9ba9a3"/>
+      <stop offset=".38" stop-color="#ffebba"/>
+      <stop offset=".76" stop-color="#aa8353"/>
+      <stop offset="1" stop-color="#dedcc1"/>
+    </linearGradient>
+    <radialGradient id="enamel">
+      <stop stop-color="#5a8991"/>
+      <stop offset=".68" stop-color="#294851"/>
+      <stop offset="1" stop-color="#203538"/>
+    </radialGradient>
+    <linearGradient id="silver" x2="1" y2="1">
+      <stop stop-color="#fbf9e0"/>
+      <stop offset=".42" stop-color="#d9e3d8"/>
+      <stop offset=".63" stop-color="#b1ccce"/>
+      <stop offset="1" stop-color="#f4d492"/>
+    </linearGradient>
+    <path id="seal" d="m50 0 20 20 9 1 1 9 20 20-20 20-1 9-9 1-20 20-20-20-9-1-1-9L0 50l20-20 1-9 9-1z"/>
+  </defs>
+  <g transform="translate(3 3) scale(.94)">
+    <use href="#seal" fill="url(#bronze)" stroke="#152a2b" stroke-width="2"/>
+    <use href="#seal" fill="url(#enamel)" transform="translate(6 6) scale(.88)"/>
+    <path fill="url(#silver)" d="m50 18 7.7 23.7L82 50l-24.3 7.7L50 82l-7.7-24.3L18 50l24.3-8.3z"/>
+  </g>
 </svg>

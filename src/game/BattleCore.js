@@ -61,10 +61,14 @@ export function makeBattleMap(fromId, toId) {
   return makeLargeBattleMap(fromId, toId);
 }
 
+export function riverStance(unit, terrain) {
+  if (terrain !== 'river') return '';
+  return unit.armsType === '水军' || unit.armsType === '水兵' ? 'aboard' : 'wading';
+}
+
 export function movementCost(unit, tile) {
   if (!tile) return Infinity;
-  if (tile === 'river' && unit.armsType !== '水军') return Infinity;
-  if (tile === 'river' && unit.armsType === '水军') return 1;
+  if (tile === 'river') return riverStance(unit, tile) === 'aboard' ? 1 : 3;
   if (tile === 'bridge') return unit.armsType === '水军' ? 1 : 2;
   if (tile === 'mountain') return unit.armsType === '骑兵' ? 4 : 3;
   if (tile === 'forest') return unit.armsType === '骑兵' ? 3 : 2;
@@ -210,7 +214,7 @@ export function skillError(battle, unit, skillId, target = null) {
   if (skillId === 'fire' && ['雨','冰雹'].includes(battle.weather)) return '雨雪天气无法火攻';
   if (skillId === 'rock' && tileAt(battle, unit.x, unit.y) !== 'mountain') return '须在山地施展落石';
   if (skillId === 'flood' && battle.weather !== '雨' && tileAt(battle, unit.x, unit.y) !== 'river') return '须在河流或雨天施展水淹';
-  if (skillId === 'charge' && (!unit.moved || ['mountain','forest'].includes(tileAt(battle, unit.x, unit.y)))) return '须在开阔地移动后冲锋';
+  if (skillId === 'charge' && (!unit.moved || ['mountain','forest','river'].includes(tileAt(battle, unit.x, unit.y)))) return '须在开阔地移动后冲锋';
   if (skill.target === 'none') return null;
   if (!target) return null;
   if (!alive(target) || !skillRangeContains(battle, unit, skillId, target)) return '目标不在施展范围';

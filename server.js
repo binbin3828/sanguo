@@ -13,9 +13,10 @@ const files = new Set([
   '/src/assets/images/campaign-world-map.webp', '/src/assets/images/campaign-world-header.webp',
   '/src/assets/images/battle-terrain.webp', '/src/assets/images/battle-terrain-regional.webp',
   '/src/assets/images/battle-figures-player.webp', '/src/assets/images/battle-figures-enemy.webp',
+  '/src/assets/images/battle-commanders-player.png', '/src/assets/images/battle-commanders-enemy.png',
   '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg'
 ]);
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 function allowed(pathname) {
   return files.has(pathname)
@@ -50,7 +51,7 @@ const server = http.createServer((request, response) => {
     }
     const type = mime[path.extname(file)];
     response.writeHead(200, {
-      'Content-Type': /^(?:image\/webp|font\/)/.test(type) ? type : `${type}; charset=utf-8`,
+      'Content-Type': /^(?:image\/(?:webp|png)|font\/)/.test(type) ? type : `${type}; charset=utf-8`,
       'Cache-Control': 'no-store'
     });
     response.end(request.method === 'HEAD' ? undefined : content);
