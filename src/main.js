@@ -89,8 +89,12 @@ function economyReason(city, draft) {
   if (overflow) return `${overflow[1]}不足`;
   return fields.some(([key]) => draft[key] > 0) ? '' : '未选物资';
 }
-const MAP_LANDMARKS = new Set(['北平', '邺', '长安', '洛阳', '汉中', '成都', '襄阳', '建业', '长沙']);
-const FACTION_COLORS = ['#d8a966', '#92baca', '#d98f78', '#b5a3cf', '#b3c77c', '#d2a5bd', '#8cc6aa', '#c7ad8b', '#91a9d4', '#c7b66f'];
+const FACTION_FLAG_COLORS = [
+  '#72b9ef', '#e7bb56', '#aa8ae4', '#6ec495', '#e49fba', '#4fbab7',
+  '#adce75', '#e79a60', '#8295e9', '#c49cd9', '#dedf83', '#78a66a',
+  '#a5ddeb', '#b39270', '#b5bdce', '#729ba0', '#efd0a0', '#9e9dc1'
+];
+const MAP_CITY_LABEL_PLACEMENT = { 西凉: 'upper-left-edge', 襄阳: 'lower-right', 江夏: 'above', 建业: 'left-of-city', 长沙: 'lower-right' };
 const ARMY_LOGOS = { 骑兵: 'cavalry', 步兵: 'infantry', 弓兵: 'archer', 水军: 'navy', 水兵: 'navy', 极兵: 'elite', 玄兵: 'mystic' };
 const armyLogo = armsType => ARMY_ART[ARMY_LOGOS[armsType] || 'infantry'];
 const rulerPortrait = name => `./src/assets/images/rulers/${encodeURIComponent(name)}.webp`;
@@ -148,13 +152,11 @@ function rulers() {
     <footer class="selection-bottom campaign-opening-dock"><button class="campaign-touch primary" data-action="start" ${ui.ruler ? '' : 'disabled'}><span>进入游戏<small>${ui.ruler ? `已选 ${safe(ui.ruler)}` : '请先选择势力'}</small></span></button></footer></main>`;
 }
 
-function cityMarker(kind) {
-  const castle = `<path d="M3 11h3V8h3v3h6V8h3v3h3v10H3Z" fill="currentColor" stroke="#132b20" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 21v-5a2 2 0 0 1 4 0v5" fill="#173429"/><path d="M6 14v2M18 14v2" stroke="#173429" stroke-width="1.5"/>`;
-  const friendlyCastle = `<path d="M2 13h2V10h4v3h1V7h6v6h1v-3h4v3h2v9H2Z" fill="currentColor" stroke="#65472c" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 22v-5a3 3 0 0 1 6 0v5" fill="#493727"/><path d="M6 14v2M18 14v2M12 10v2" stroke="#493727" stroke-width="1.5"/>`;
-  const flagColor = kind === 'friendly' ? '#d64b42' : '#69a9e4';
-  const poleColor = kind === 'friendly' ? '#ffe7b0' : '#c6d4de';
-  const flag = `<path d="M12 1v${kind === 'friendly' ? 7 : 11}" fill="none" stroke="${poleColor}" stroke-width="1.4" stroke-linecap="round"/><path d="M12 1h6l-2 2 2 2h-6Z" fill="${flagColor}" stroke="${flagColor}" stroke-width=".6" stroke-linejoin="round"/>`;
-  return `<svg class="city-marker" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${kind === 'neutral' ? castle : `${flag}${kind === 'friendly' ? friendlyCastle : castle}`}</svg>`;
+function cityMarker(kind, factionFlag) {
+  const flag = kind === 'neutral' ? '' : `<span class="city-flagpole"></span><span class="city-flag"${kind === 'hostile' ? ` style="--city-flag:${factionFlag}"` : ''}></span>`;
+  return `<span class="city-marker" aria-hidden="true"><span class="city-keep">
+    ${flag}<span class="city-wall"></span><span class="city-door"></span>
+  </span></span>`;
 }
 
 const MAP_ORDERS = {
@@ -189,9 +191,12 @@ function map(game, selected, order) {
   const positions = WORLD_MAP_POSITIONS;
   const targets = new Set(order?.targets.map(city => city.id));
   const { width, height } = WORLD_MAP_SIZE;
-  const neighbors = new Set(game.adjacent(selected).map(city => city.name));
   const recent = new Set(game.worldHistory[0]?.events.filter(event => event.type === 'capture').map(event => event.cityId) || []);
   const rulers = ui.catalog.scenarios[game.state.scenarioId].rulers;
+  const factions = [...new Set([...rulers, ...game.cities.map(city => city.owner).filter(Boolean)])];
+  const flags = new Map(factions.map((owner, index) => [
+    owner, FACTION_FLAG_COLORS[index] || `hsl(${30 + (index * 137.508) % 290} 56% 68%)`
+  ]));
   const canMarch = selected.owner === game.player && game.availableGenerals(selected.id, 'battle').length > 0;
   const routes = CITY_ROUTES.map(([a, b], index) => {
     const [x1, y1] = positions[a], [x2, y2] = positions[b];
@@ -208,14 +213,14 @@ function map(game, selected, order) {
     const [x, y] = positions[c.name];
     const kind = c.owner === game.player ? 'friendly' : c.owner ? 'hostile' : 'neutral';
     const isTarget = targets.has(c.id);
-    const visible = order ? c.id === order.source.id || isTarget : kind === 'friendly' || MAP_LANDMARKS.has(c.name) || selected.id === c.id || neighbors.has(c.name);
-    const color = c.owner ? FACTION_COLORS[rulers.indexOf(c.owner) % FACTION_COLORS.length] || '#b7b6a2' : '#a8afa3';
-    const style = `left:${x / width * 100}%;top:${y / height * 100}%;--faction:${color}`;
-    const labelClass = `${kind} ${y > 250 ? 'above' : ''} ${x > 315 ? 'edge-right' : ''} ${x < 45 ? 'edge-left' : ''}`;
+    const visible = !order || c.id === order.source.id || isTarget;
+    const style = `left:${x / width * 100}%;top:${y / height * 100}%`;
+    const placement = (!order && MAP_CITY_LABEL_PLACEMENT[c.name]) || (y > 250 ? 'above' : '');
+    const labelClass = `${kind} ${placement} ${x > 315 ? 'edge-right' : ''} ${x < 45 ? 'edge-left' : ''}`;
     const selectedClass = selected.id === c.id ? 'selected' : '';
     const targetClass = order ? isTarget ? 'move-target' : c.id === order.source.id ? 'move-source' : 'move-unavailable' : '';
     const description = isTarget ? MAP_ORDERS[order.type].targetLabel : safe(c.owner || '无主城');
-    return `<button class="map-city ${kind} ${selectedClass} ${recent.has(c.id) ? 'recent' : ''} ${targetClass}" data-action="city" data-id="${c.id}" style="${style}" aria-label="${safe(c.name)}，${description}" ${order ? '' : `aria-pressed="${selected.id === c.id}"`} ${order && !isTarget ? 'disabled' : ''}>${cityMarker(kind)}</button>${visible ? `<span class="map-city-label ${labelClass} ${selectedClass} ${isTarget ? 'move-target' : ''}" style="${style}">${safe(c.name)}</span>` : ''}`;
+    return `<button class="map-city ${kind} ${selectedClass} ${recent.has(c.id) ? 'recent' : ''} ${targetClass}" data-action="city" data-id="${c.id}" style="${style}" aria-label="${safe(c.name)}，${description}" ${order ? '' : `aria-pressed="${selected.id === c.id}"`} ${order && !isTarget ? 'disabled' : ''}>${cityMarker(kind, flags.get(c.owner))}</button>${visible ? `<span class="map-city-label ${labelClass} ${selectedClass} ${isTarget ? 'move-target' : ''}" style="${style}" aria-hidden="true">${safe(c.name)}</span>` : ''}`;
   }).join('');
   return `<div class="map-outer"><div class="map-surface${order ? ' choosing-move-target' : ''}" data-action="map-pick" role="group" aria-label="天下地图${order ? '，选择目标城池' : ''}">
     <svg class="world-map-art" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">

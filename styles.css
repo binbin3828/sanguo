@@ -2938,10 +2938,62 @@ body.playing,body.playing #app { height:100dvh; min-height:0; overflow:hidden }
 .play-map .world-route.linked { stroke:#ffe0a0; stroke-width:2.2; filter:none }
 .play-map .world-route.attack { stroke:#eaa47b; stroke-width:2.2; filter:none }
 .play-map .map-city { z-index:3; display:grid; place-items:center; width:23px; min-width:23px; height:23px; min-height:23px; padding:0; border:0; border-radius:50%; background:transparent; font-size:0; cursor:pointer }
-/* Castle shape and flag distinguish ownership independently of faction color. */
-.play-map .map-city .city-marker { width:19px; height:19px; color:var(--faction); pointer-events:none; overflow:visible; filter:drop-shadow(0 1px 2px #000a); }
-.play-map .map-city.friendly .city-marker { width:22px; height:22px; color:#ffe7b0; filter:drop-shadow(0 1px 2px #09170dcc); }
-.play-map .map-city.neutral .city-marker { color:#96a899; }
+/* All three keeps share a footprint and grow upward from its baseline. */
+.play-map .map-city .city-marker {
+  --city-size:22px;
+  --city-base-gap:calc(var(--city-size) * .05);
+  position:relative; display:block; width:var(--city-size); height:var(--city-size);
+  pointer-events:none; filter:drop-shadow(0 1px 1px #292017d9);
+}
+.city-marker .city-keep { position:absolute; inset:auto 0 0; height:var(--keep-height,100%); }
+.city-marker .city-wall {
+  position:absolute; inset:var(--wall-top) 1% var(--city-base-gap);
+  clip-path:var(--city-outline); background:var(--city-edge);
+}
+.city-marker .city-wall::after {
+  content:''; position:absolute; inset:1px; clip-path:var(--city-outline); background:var(--city-walls);
+}
+.city-marker .city-door {
+  position:absolute; z-index:2; left:39%; bottom:var(--city-base-gap);
+  width:22%; height:var(--city-door); border-radius:60% 60% 0 0; background:var(--city-edge);
+}
+.city-marker .city-flagpole {
+  position:absolute; z-index:3; top:1%; left:48%; width:1px; height:41%;
+  background:linear-gradient(#e8d6ac,#8f784c);
+}
+.city-marker .city-flag {
+  position:absolute; z-index:4; inset:1% 7% 71% 51%;
+  clip-path:polygon(0 0,100% 0,77% 50%,100% 100%,0 100%);
+  background:linear-gradient(#ffffff32,transparent 65%),var(--city-flag);
+}
+.map-city.friendly .city-marker {
+  --keep-height:136%; --wall-top:24%; --city-door:18%; --city-flag:#d8493d;
+  --city-edge:#234b43;
+  --city-outline:polygon(15% 4%,85% 4%,85% 13%,75% 13%,75% 33%,90% 33%,90% 41%,79% 41%,79% 62%,100% 62%,100% 100%,0 100%,0 62%,21% 62%,21% 41%,10% 41%,10% 33%,25% 33%,25% 13%,15% 13%);
+  --city-walls:linear-gradient(180deg,#c8f0d9 0 13%,#91cdb3 13% 33%,#3c7868 33% 41%,#7fbba1 41% 62%,#397663 62% 70%,#68a88e 70% 100%);
+}
+.map-city.hostile .city-marker {
+  --wall-top:31%; --city-door:22%; --city-edge:#30233a;
+  --city-outline:polygon(10% 0,90% 0,90% 12%,79% 12%,79% 43%,100% 43%,100% 100%,0 100%,0 43%,21% 43%,21% 12%,10% 12%);
+  --city-walls:linear-gradient(180deg,#c5b2ce 0 12%,#746181 12% 43%,#493954 43% 55%,#746181 55% 100%);
+}
+.map-city.neutral .city-marker {
+  --wall-top:28%; --city-door:24%; --city-edge:#402524;
+  --city-outline:polygon(0 47%,14% 47%,14% 31%,27% 31%,27% 47%,36% 47%,36% 0,64% 0,64% 47%,73% 47%,73% 31%,86% 31%,86% 47%,100% 47%,100% 100%,0 100%);
+  --city-walls:linear-gradient(164deg,#dfae9a,#9b5c4b 56%,#6a3a32);
+}
+.map-city:is(.friendly,.hostile) .city-wall::before {
+  content:''; position:absolute; z-index:1; top:20%; left:39%; width:7%;
+  border-radius:1px 1px 0 0; background:var(--city-edge);
+  box-shadow:calc(var(--city-size) * .16) 0 var(--city-edge);
+}
+.map-city.friendly .city-wall::before {
+  height:9%;
+  box-shadow:calc(var(--city-size) * .16) 0 var(--city-edge),
+    0 calc(var(--city-size) * .28) var(--city-edge),
+    calc(var(--city-size) * .16) calc(var(--city-size) * .28) var(--city-edge);
+}
+.map-city.hostile .city-wall::before { height:15%; }
 .play-map .map-city.selected { z-index:6; }
 .play-map .map-city.selected:before { content:''; position:absolute; inset:0; border:1px solid #fff4dc; border-radius:50%; pointer-events:none; }
 .play-map .map-city.recent:not(.selected):after { content:''; position:absolute; inset:0; border:1px dashed #f6cb87; border-radius:50% }
@@ -2950,6 +3002,9 @@ body.playing,body.playing #app { height:100dvh; min-height:0; overflow:hidden }
 .play-map .map-city-label.edge-right { transform:translate(-100%,10px) }
 .play-map .map-city-label.edge-right.above { transform:translate(-100%,-23px) }
 .play-map .map-city-label.edge-left { transform:translate(0,10px) }
+.play-map .map-city-label.upper-left-edge { transform:translate(0,-23px) }
+.play-map .map-city-label.lower-right { transform:translate(13px,3px) }
+.play-map .map-city-label.left-of-city { transform:translate(calc(-100% - 13px),-50%) }
 .play-map .map-city-label.friendly { color:#ffe7b0; text-shadow:0 1px 3px #06130f,1px 0 2px #06130f; }
 .play-map .map-city-label.selected { z-index:7; color:#ffdf91; font-size:12px }
 .play-map .choosing-move-target .map-city.move-unavailable { opacity:.32 }
@@ -3610,7 +3665,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .play-map .world-river.han { stroke:#789992c9; stroke-width:2.5 }
 .play-map .world-river.wei { stroke:#a9986be2; stroke-width:2 }
 .play-map .world-route {
-  stroke:#593319ed; stroke-width:1.45; vector-effect:non-scaling-stroke;
+  stroke:#593319ac; stroke-width:1.45; vector-effect:non-scaling-stroke;
   filter:drop-shadow(0 1px 0 #efbb7666);
 }
 .play-map .world-route.linked { stroke:#a8522a; stroke-width:2.15; filter:drop-shadow(0 0 1px #ffe0a0) }
@@ -3621,6 +3676,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   -webkit-text-stroke:.14px currentColor;
   text-shadow:0 1px 2px #241509,1px 0 2px #241509,-1px 0 2px #241509,0 -1px 2px #241509;
 }
+.play-map .map-city-label.hostile { color:#eef0e8 }
+.play-map .map-city-label.neutral { color:#e5dfd2 }
 .play-map .map-city-label.selected { color:#fff0bc; font-size:clamp(13px,3.7vw,16px) }
 .play-map .map-compass { z-index:2; color:#fff0cc; text-shadow:0 1px 2px #392311 }
 @media (orientation:landscape) {
