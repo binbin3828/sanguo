@@ -3,6 +3,8 @@
     package="com.sanguo.baye"
     android:versionCode="1"
     android:versionName="1.0.0">
+    <!-- WebView checks this permission before dispatching intercepted HTTPS requests. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

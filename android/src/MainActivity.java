@@ -142,7 +142,8 @@ public final class MainActivity extends Activity {
             if (mime == null) mime = "application/octet-stream";
             String charset = mime.startsWith("text/") || mime.endsWith("xml") ? "UTF-8" : null;
             try {
-                return new WebResourceResponse(mime, charset, getAssets().open("www/" + relative));
+                return new WebResourceResponse(mime, charset, 200, "OK",
+                    Collections.singletonMap("Cache-Control", "no-store"), getAssets().open("www/" + relative));
             } catch (IOException error) {
                 return errorResponse(404, "Not Found");
             }
