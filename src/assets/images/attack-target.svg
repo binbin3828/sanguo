@@ -1,29 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 34 34">
   <defs>
-    <linearGradient id="blade">
-      <stop stop-color="#859394"/>
-      <stop offset=".18" stop-color="#dae0d8"/>
-      <stop offset=".46" stop-color="#fdfff1"/>
-      <stop offset=".52" stop-color="#919e9e"/>
-      <stop offset=".86" stop-color="#dce2d9"/>
-      <stop offset="1" stop-color="#fafff2"/>
-    </linearGradient>
-    <linearGradient id="guard" x2="0" y2="1">
-      <stop stop-color="#ffe3a1"/>
-      <stop offset=".66" stop-color="#c58a40"/>
-      <stop offset="1" stop-color="#99632d"/>
-    </linearGradient>
-    <pattern id="grip" width="3.5" height="3.5" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
-      <path fill="#553022" d="M0 0h3.5v3.5H0z"/>
-      <path fill="#8d4c31" d="M0 0h3.5v1.75H0z"/>
-    </pattern>
-    <g id="sword" stroke="#372117" stroke-width=".7" stroke-linejoin="round">
-      <path fill="url(#blade)" d="m20 .8 3 5.4-.6 21.5h-4.8L17 6.2z"/>
-      <rect x="18.1" y="29" width="3.8" height="9.8" rx=".9" fill="url(#grip)"/>
-      <path d="M18.4 37.7h3.2" fill="none" stroke="#e0ac61" stroke-width="1.4"/>
-      <rect x="14" y="26.9" width="12" height="3.1" rx="1.1" fill="url(#guard)"/>
+    <g id="sword" stroke="#241a16" stroke-width="1.3" stroke-linejoin="round">
+      <path fill="#fff7de" d="M20 .8 22 8l-.4 19.4h-3.2L18 8Z"/>
+      <path fill="#aabece" stroke="none" d="M20 3.5 21.35 8l-.37 18.7H20Z"/>
+      <path fill="#62402c" d="M18.6 28h2.8v10h-2.8z"/>
+      <path fill="#f3c579" d="M15 26.4h10l-1.2 2.3h-7.6zM18.2 36.6h3.6l.5 2.2h-4.6z"/>
     </g>
   </defs>
-  <use href="#sword" transform="rotate(-43 20 20)"/>
-  <use href="#sword" transform="rotate(43 20 20)"/>
+  <use href="#sword" transform="rotate(-45 20 20)"/>
+  <use href="#sword" transform="rotate(45 20 20)"/>
 </svg>

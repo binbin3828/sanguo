@@ -1,19 +1,20 @@
 import { loadCatalog } from './game/GameData.js';
-import { GameModel, ORDER_RULES, battleFoodConsumption } from './game/GameModel.js?v=20261201-batch-move';
+import { GameModel, ORDER_RULES, battleFoodConsumption } from './game/GameModel.js?v=20261202-general-names';
 import { CITY_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS, WORLD_ROUTE_PATHS } from './game/MapData.js';
 import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js';
 import { TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, alive, occupantAt, rangeCells, battleRangeRule, riverStance, tileAt } from './game/BattleCore.js?v=20261201-river-wading';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
-import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20260929-seam-fix';
+import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
 import { drawPaintedTerrain } from './game/PaintedBattleTerrain.js';
-import { playBattleCue } from './game/BattleEffects.js?v=20261201-battle-levels';
+import { playBattleCue } from './game/BattleEffects.js?v=20261202-battle-sounds';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261201-river-wading';
-import { playButtonSound } from './game/InterfaceAudio.js';
+import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261202-battle-sounds';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
 const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportIndex: 0, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
 Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [] });
+let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
 let battlePointer = null;
@@ -822,17 +823,20 @@ function advanceBattleSelection(completedId = null) {
   return false;
 }
 
+function battleObjective(battle) {
+  return battle.mode === 'defend' ? '守住城池核心直到回合耗尽，或击溃敌军' : '夺取核心并守过敌军回合，或击溃守军';
+}
+
 function battleHeader(battle, city) {
   const limit = battle.turnLimit || 12;
   const remaining = Math.max(0, limit - battle.turn + 1);
   const troops = battle.units.filter(unit => unit.side === 'player' && alive(unit)).reduce((total, unit) => total + unit.troops, 0);
   const upkeep = battleFoodConsumption(troops);
   const defending = battle.mode === 'defend';
-  const objective = defending ? '守住城池核心直到回合耗尽，或击溃敌军' : '夺取核心并守过敌军回合，或击溃守军';
   const busy = ui.battleAnimating || autoBattleEnabled;
   return `<header class="battle-header battle-briefing">
     <div class="battle-briefing-title"><span class="campaign-seal" aria-hidden="true">戰</span><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>${btn('战况', 'battle-log', 'quiet', busy)}${btn('更多', 'battle-more', 'quiet', busy)}</div>
-    <p class="battle-objective">${objective}</p>
+    <p class="battle-objective">${battleObjective(battle)}</p>
     <dl class="battle-briefing-stats">
       <div><dt>剩余回合</dt><dd>${remaining}<small> / ${limit}</small></dd></div>
       <div class="${battle.supplies.player <= upkeep ? 'is-low' : ''}"><dt>我军粮草</dt><dd>${fmt(battle.supplies.player)}</dd></div>
@@ -843,12 +847,19 @@ function battleHeader(battle, city) {
 
 const battleFigureSlots = { 骑兵: 0, 步兵: 1, 弓兵: 2, 水军: 3, 极兵: 5, 玄兵: 6 };
 const wadingDescription = '涉水 · 普攻与防御下降';
+const unavailableBattleFigureSheets = new Set();
 
 function battleFigure(arms, side = 'player', stance = '') {
   const slot = stance === 'aboard' ? 4 : battleFigureSlots[arms === '水兵' ? '水军' : arms] ?? 1;
   const column = slot % 4 / 3 * 100;
   const row = Math.floor(slot / 4) * 100;
-  return `<i class="battle-figure${side === 'enemy' ? ' enemy-figure' : ''}${slot === 0 ? ' cavalry-figure' : ''}" style="--figure-col:${column}%;--figure-row:${row}%" aria-hidden="true"></i>`;
+  const logo = ARMY_LOGOS[stance === 'aboard' ? '水军' : arms] || 'infantry';
+  const elite = logo === 'elite';
+  const sheet = elite ? `battle-elite-${side}.png` : `battle-commanders-${side}.png`;
+  const fallback = unavailableBattleFigureSheets.has(sheet);
+  const artwork = fallback ? `--figure-fallback:url(${ARMY_ART[logo]})` :
+    elite ? `--figure-art:url(./src/assets/images/${sheet})` : `--figure-col:${column}%;--figure-row:${row}%`;
+  return `<i class="battle-figure${side === 'enemy' ? ' enemy-figure' : ''}${slot === 0 ? ' cavalry-figure' : ''}${elite ? ' elite-figure' : ''}${fallback ? ' figure-fallback' : ''}" data-figure-sheet="${sheet}" data-figure-logo="${logo}" style="${artwork}" aria-hidden="true"></i>`;
 }
 
 function battleTileFigure(unit, stance) {
@@ -913,6 +924,71 @@ function battleDock(game, battle, chosen, attackReady, anySkillReady) {
   </aside>`;
 }
 
+function battleLoadingScreen(battle) {
+  const from = safe(ui.game.city(battle.fromId)?.name);
+  const to = safe(ui.game.city(battle.toId)?.name);
+  return `<section class="battle-loading" aria-labelledby="battle-loading-title">
+    <div class="battle-loading-brief">
+      <p class="battle-loading-route">${from} <span aria-hidden="true">⟶</span> ${to}</p>
+      <h1 id="battle-loading-title" tabindex="-1">攻取${to}</h1>
+      <p class="battle-loading-objective">${battleObjective(battle)}</p>
+      <div class="battle-loading-progress">
+        <p role="status">正在绘制战场</p><span aria-hidden="true">0%</span>
+      </div>
+      <progress max="100" value="0" aria-label="战场加载进度"></progress>
+    </div>
+  </section>`;
+}
+
+async function revealBattle(terrain) {
+  const overlay = app.querySelector('.battle-loading');
+  const title = overlay.querySelector('h1');
+  const progress = overlay.querySelector('progress');
+  const label = overlay.querySelector('[role="status"]');
+  const percent = overlay.querySelector('.battle-loading-progress span');
+  title.focus({ preventScroll: true });
+
+  let completed = 0;
+  const advance = () => {
+    progress.value = Math.round(++completed / 3 * 100);
+    percent.textContent = `${progress.value}%`;
+  };
+  const sheets = new Set(Array.from(app.querySelectorAll('[data-figure-sheet]'), figure => figure.dataset.figureSheet));
+  const figures = Array.from(sheets, async sheet => {
+    const sprite = new Image();
+    sprite.src = new URL(`./assets/images/${sheet}`, import.meta.url).href;
+    try {
+      await sprite.decode();
+    } catch (error) {
+      console.warn('武将图集载入失败', error);
+      unavailableBattleFigureSheets.add(sheet);
+      for (const figure of app.querySelectorAll(`[data-figure-sheet="${sheet}"]`)) {
+        figure.style.setProperty('--figure-fallback', `url(${ARMY_ART[figure.dataset.figureLogo]})`);
+        figure.classList.add('figure-fallback');
+      }
+    }
+  });
+  await Promise.all([
+    terrain.then(() => {
+      advance();
+      if (completed < 2) label.textContent = '正在集结武将';
+    }),
+    Promise.all(figures).then(advance)
+  ]);
+  label.textContent = '正在准备战场界面';
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  advance();
+  label.textContent = '即将进入战场';
+  await new Promise(resolve => requestAnimationFrame(resolve));
+
+  const shell = app.querySelector('.battle-shell');
+  const restoreFocus = document.activeElement === title;
+  battleLoading = false;
+  shell.inert = false;
+  overlay.remove();
+  if (restoreFocus) shell.querySelector('.battle-unit-strip [aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+
 function battleScreen() {
   const g = ui.game, b = ui.battleReplay || g.battle;
   if (!b) { ui.screen = 'game'; return gameScreen(); }
@@ -971,7 +1047,7 @@ function battleScreen() {
     ui.battleMode === 'skills' ? '从下方选取计谋' :
     chosen.moved ? '可继续攻击、施计，或待机' : '点亮格行军，拖动地图查看战场';
   const chosenWading = chosen && riverStance(chosen, tileAt(b, chosen.x, chosen.y)) === 'wading';
-  return `<div class="battle-shell">
+  return `<div class="battle-shell"${battleLoading ? ' inert' : ''}>
     ${battleHeader(b, to)}
     <main class="battle-layout">
       <div class="battle-main">
@@ -992,7 +1068,7 @@ function battleScreen() {
       ${battleDock(g, b, chosen, attackReady, anySkillReady)}
     </main>
     ${battlePanels(g, b)}
-  </div>`;
+  </div>${battleLoading ? battleLoadingScreen(b) : ''}`;
 }
 
 function battlePanels(game, battle) {
@@ -1033,42 +1109,44 @@ function terrainImage(name) {
   return terrainImageCache.get(name);
 }
 
-function drawClassicBattleTerrain(canvas, map) {
+async function drawClassicBattleTerrain(canvas, map) {
   const cells = Array.from({ length: map.width * map.height }, (_, index) =>
     terrainVisual(map, index % map.width, Math.floor(index / map.width)));
   const names = [...new Set(cells)];
-  Promise.all(names.map(terrainImage)).then(pictures => {
-    if (!canvas.isConnected) return;
-    const art = new Map(names.map((name, index) => [name, pictures[index]]));
-    canvas.width = map.width * 32;
-    canvas.height = map.height * 32;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    context.imageSmoothingEnabled = false;
-    for (let index = 0; index < cells.length; index++) {
-      const x = index % map.width, y = Math.floor(index / map.width);
-      const picture = art.get(cells[index]);
-      if (picture) context.drawImage(picture, x * 32, y * 32, 32, 32);
-    }
-  });
+  const pictures = await Promise.all(names.map(terrainImage));
+  if (!canvas.isConnected) return;
+  const art = new Map(names.map((name, index) => [name, pictures[index]]));
+  canvas.width = map.width * 32;
+  canvas.height = map.height * 32;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.imageSmoothingEnabled = false;
+  for (let index = 0; index < cells.length; index++) {
+    const x = index % map.width, y = Math.floor(index / map.width);
+    const picture = art.get(cells[index]);
+    if (picture) context.drawImage(picture, x * 32, y * 32, 32, 32);
+  }
 }
 
-function drawBattleTerrain() {
+async function drawBattleTerrain() {
   const canvas = app.querySelector('.battle-terrain-canvas');
   const battle = ui.battleReplay || ui.game?.battle;
   if (!canvas || !battle?.map) return;
   const cityName = ui.game.city(battle.toId)?.name || battle.map.cityName;
-  drawPaintedTerrain(canvas, battle, cityName, ui.game.state.month)
-    .catch(error => { console.warn('彩绘战图载入失败', error); return false; })
-    .then(painted => {
-      if (!painted && canvas.isConnected) drawClassicBattleTerrain(canvas, battle.map);
-    });
+  const painted = await drawPaintedTerrain(canvas, battle, cityName, ui.game.state.month)
+    .catch(error => { console.warn('彩绘战图载入失败', error); return false; });
+  if (!painted && canvas.isConnected) await drawClassicBattleTerrain(canvas, battle.map);
 }
 
 function drawBattleOverview() {
   const viewport = app.querySelector('.battle-viewport');
   const battle = ui.battleReplay || ui.game?.battle;
   if (!viewport || !battle) return;
+  const palette = getComputedStyle(viewport);
+  const sides = {
+    player: palette.getPropertyValue('--battle-player-marker').trim(),
+    enemy: palette.getPropertyValue('--battle-enemy-marker').trim()
+  };
   const colors = { plain: '#b6a577', grass: '#7e9b68', mountain: '#77786c', forest: '#426e50', river: '#4b8ba2', bridge: '#c8a975', city: '#e3bb80', village: '#bda070', camp: '#9b7558' };
   for (const canvas of app.querySelectorAll('.battle-overview-map, .battle-minimap')) {
     const context = canvas.getContext('2d');
@@ -1085,7 +1163,7 @@ function drawBattleOverview() {
       context.fillRect(x * scale, y * scale, Math.max(1, scale * .65), Math.max(1, scale * .65));
     }
     for (const unit of battle.units.filter(alive)) {
-      context.fillStyle = unit.side === 'player' ? '#88b5f1' : '#f19872';
+      context.fillStyle = sides[unit.side];
       context.fillRect(unit.x * scale - 1, unit.y * scale - 1, Math.max(5, scale * 1.4), Math.max(5, scale * 1.4));
     }
     context.strokeStyle = '#fff1c7';
@@ -1133,8 +1211,10 @@ function render() {
   } else if (previousMapPanel && !ui.commandMenu && !ui.pendingOrder) {
     app.querySelector(`[data-action="open-map-panel"][data-id="${previousMapPanel}"]`)?.focus({ preventScroll: true });
   }
+  let terrain;
   const viewport = app.querySelector('.battle-viewport');
   if (viewport) {
+    prepareBattleSounds();
     const roster = app.querySelector('.battle-unit-strip');
     roster.scrollLeft = rosterScroll;
     const selected = roster.querySelector('[aria-pressed="true"]');
@@ -1158,7 +1238,7 @@ function render() {
       viewport.scrollTop = Math.max(0, (first?.y ?? 16) * cell - viewport.clientHeight / 2);
     }
     ui.battleViewport = { left: viewport.scrollLeft, top: viewport.scrollTop };
-    drawBattleTerrain();
+    terrain = drawBattleTerrain().catch(error => console.warn('战场地形载入失败', error));
     drawBattleOverview();
   }
   const newOrderList = app.querySelector('.strategy-order-scroll, .order-person-list');
@@ -1167,6 +1247,7 @@ function render() {
   if (commandBody) commandBody.scrollTop = commandScroll.get(commandBody.dataset.commandMenu) || 0;
   if (renderedScreen !== ui.screen) window.scrollTo(0, 0);
   renderedScreen = ui.screen;
+  return terrain;
 }
 
 function loadSlot(slot) {
@@ -1231,7 +1312,9 @@ function selectMapDestination(targetId) {
 }
 
 async function animateBattleMarch(path, stepDuration = 165) {
-  if (path.length < 2 || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (path.length < 2 || document.hidden) return;
+  playBattleMarchSound();
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
   const battle = ui.battleReplay || ui.game?.battle;
@@ -1364,6 +1447,29 @@ function playBattleExchange(effect, quick) {
   });
 }
 
+async function showBattleTurnNotice(side, day) {
+  const shell = app.querySelector('.battle-shell');
+  if (!shell || document.hidden) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'battle-day-overlay';
+  overlay.dataset.side = side;
+  overlay.setAttribute('role', 'status');
+  overlay.innerHTML = `<div class="battle-day-band">${side === 'enemy'
+    ? '<p class="battle-day-title">敌军行动</p>'
+    : `<p class="battle-day-title">第 <span>${safe(day)}</span> 天</p>
+       <p class="battle-day-action">我军行动</p>`}</div>`;
+  shell.inert = true;
+  app.append(overlay);
+  try {
+    // Read the overlay animation so controls stay locked until it fades away.
+    const [fade] = overlay.getAnimations();
+    if (fade) await fade.finished;
+  } finally {
+    overlay.remove();
+    shell.inert = false;
+  }
+}
+
 async function playBattleEffects(effects, targetCityId, quick = false, completedId = null) {
   try {
     for (const effect of effects) {
@@ -1379,6 +1485,10 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
     }
   } catch (error) { console.warn('战斗特效中断，显示最终战况', error); }
   finally {
+    const day = ui.game.battle?.turn;
+    if (day > ui.battleReplay.turn) {
+      await showBattleTurnNotice('player', day).catch(error => console.warn('战场换日动画中断', error));
+    }
     ui.battleReplay = null;
     ui.battleAnimating = false;
     if (!ui.game.battle) { ui.screen = 'game'; ui.unitId = null; showBattleReport(targetCityId); }
@@ -1394,22 +1504,25 @@ function scheduleEnemyTurnIfReady() {
   if (autoEnemyTurnPending || ui.screen !== 'battle' || !battle) return false;
   const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
   if (!players.length || players.some(unit => !unit.acted)) return false;
+  void startEnemyTurn(battle);
+  return true;
+}
+
+async function startEnemyTurn(battle) {
   autoEnemyTurnPending = true;
   ui.battleAnimating = true;
   ui.unitId = null;
   ui.battleMode = 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
-  battle.message = '我军本回合行动完毕，敌军开始行动。';
+  battle.message = '敌军开始行动。';
   render();
-  setTimeout(() => {
-    autoEnemyTurnPending = false;
-    if (ui.screen !== 'battle' || ui.game?.battle !== battle) { ui.battleAnimating = false; return; }
-    ui.battleAnimating = false;
-    try { if (!startBattleEffects(() => ui.game.endBattleTurn(), { resetSelection: true })) { render(); queueAutoBattleStep(); } }
-    catch (error) { console.error('敌军回合失败', error); stopAutoBattle(); ui.toast = error.message; render(); }
-  }, 480);
-  return true;
+  await showBattleTurnNotice('enemy').catch(error => console.warn('敌军过场动画中断', error));
+  autoEnemyTurnPending = false;
+  ui.battleAnimating = false;
+  if (ui.screen !== 'battle' || ui.game?.battle !== battle) return;
+  try { if (!startBattleEffects(() => ui.game.endBattleTurn(), { resetSelection: true })) { render(); queueAutoBattleStep(); } }
+  catch (error) { console.error('敌军回合失败', error); stopAutoBattle(); ui.toast = error.message; render(); }
 }
 
 function startBattleEffects(action, { resetSelection = false } = {}) {
@@ -1423,7 +1536,8 @@ function startBattleEffects(action, { resetSelection = false } = {}) {
   ui.battlePreview = null;
   ui.battleSkillId = null;
   ui.battleMode = 'move';
-  if (!effects.length) {
+  const advancesDay = ui.game.battle?.turn > before.turn;
+  if (!effects.length && !advancesDay) {
     if (!ui.game.battle) { ui.screen = 'game'; showBattleReport(before.toId); }
     else if (resetSelection) advanceBattleSelection();
     return false;
@@ -1495,6 +1609,7 @@ function runAutoBattleStep() {
 }
 
 app.addEventListener('click', event => {
+  if (battleLoading) return;
   if (event.target.matches('.world-map-dialog')) {
     ui.mapPanel = null;
     render();
@@ -1503,7 +1618,7 @@ app.addEventListener('click', event => {
   const t = event.target.closest('[data-action]') ||
     (event.target.matches('.play-shell .command-overlay, .strategy-order-overlay') ?
       event.target.querySelector('[data-action="close-command"], [data-action="cancel-distribution"], [data-action="cancel-order"]') : null);
-  if (!t || t.disabled) return;
+  if (!t || t.disabled || t.closest('.battle-shell[inert]')) return;
   if (t.dataset.action === 'tile' && Date.now() - battleDragAt < 350) return;
   if (ui.battleAnimating && t.dataset.action !== 'battle-auto-toggle') return;
   try {
@@ -1713,7 +1828,18 @@ app.addEventListener('click', event => {
       if (!pending?.selectedIds.length) throw new Error('请选择执行武将');
       const selectedIds = ui.game.rankedGenerals(pending.cityId, pending.type, { targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner })
         .filter(item => pending.selectedIds.includes(item.general.id)).map(item => item.general.id);
-      if (pending.type === 'battle') { ui.game.startBattle(pending.cityId, pending.targetId, selectedIds, { food: battleCargoPlan(ui.game, pending).food, money: battleCargoPlan(ui.game, pending).money }); ui.screen = ui.game.battle ? 'battle' : 'game'; ui.unitId = null; ui.battleMode = 'move'; ui.battlePreview = null; ui.battleViewport = null; if (!ui.game.battle) showBattleReport(pending.targetId); }
+      if (pending.type === 'battle') {
+        const { food, money } = battleCargoPlan(ui.game, pending);
+        ui.game.startBattle(pending.cityId, pending.targetId, selectedIds, { food, money });
+        battleLoading = !!ui.game.battle;
+        if (battleLoading) unavailableBattleFigureSheets.clear();
+        ui.screen = battleLoading ? 'battle' : 'game';
+        ui.unitId = null;
+        ui.battleMode = 'move';
+        ui.battlePreview = null;
+        ui.battleViewport = null;
+        if (!battleLoading) showBattleReport(pending.targetId);
+      }
       else {
         const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
         if (['search', 'surrender', 'transport', 'move', 'raid'].includes(pending.type)) ui.toast = pending.type === 'search' ? `${orders.length} 名武将已出发寻访，结束本月后呈报结果。` : pending.type === 'surrender' ? '武将已受命招降，结束本月后呈报结果。' : pending.type === 'move' ? `${orders.length} 名武将已启程，月末抵达${ui.game.city(pending.targetId).name}。` : pending.type === 'raid' ? `${orders.length} 名武将已受命分别掠夺本城，月末逐件呈报。` : '物资已从出发城扣除，月末呈报输送结果。';
@@ -1723,6 +1849,7 @@ app.addEventListener('click', event => {
       if (ui.mapOrderDraft?.type === pending.type) endMapOrder();
       if (pending.returnMenu === 'diplomacy-targets') ui.diplomacyAction = null;
       ui.economyDraft = null;
+      if (battleLoading) return void revealBattle(render());
     }
     else if (a === 'close-report') {
       ui.report = null;
@@ -1848,13 +1975,13 @@ app.addEventListener('click', event => {
     }
     else if (a === 'battle-wait') { const completedId = ui.unitId; ui.game.battleWait(completedId); ui.battleMode = 'move'; ui.battleSkillId = null; ui.battlePreview = null; if (advanceBattleSelection(completedId)) return; }
     else if (a === 'battle-undo') { ui.game.battleUndoMove(ui.unitId); ui.battleMode = 'move'; ui.battlePreview = null; }
-    else if (a === 'battle-turn') { if (!startBattleEffects(() => ui.game.endBattleTurn(), { resetSelection: true })) render(); return; }
+    else if (a === 'battle-turn') { void startEnemyTurn(ui.game.battle); return; }
     else if (a === 'retreat') { if (!ui.game.battle) throw new Error('当前没有战斗'); stopAutoBattle(); ui.battleMoreOpen = false; ui.retreatConfirm = true; }
     else if (a === 'cancel-retreat') ui.retreatConfirm = false;
     else if (a === 'confirm-retreat') { const toId = ui.game.battle.toId; ui.game.retreat(); ui.unitId = null; ui.battleMoreOpen = false; ui.retreatConfirm = false; ui.screen = 'game'; showBattleReport(toId, true); }
     render();
     if (event.detail === 0 && a === 'city' && !ui.pendingOrder) app.querySelector('.map-city[aria-pressed="true"]')?.focus({ preventScroll: true });
-  } catch (error) { console.error('游戏交互失败', error); ui.toast = error.message; render(); }
+  } catch (error) { battleLoading = false; console.error('游戏交互失败', error); ui.toast = error.message; render(); }
 });
 
 app.addEventListener('pointerdown', event => {
@@ -1878,7 +2005,7 @@ app.addEventListener('scroll', event => {
   drawBattleOverview();
 }, true);
 
-window.addEventListener('resize', () => { if (ui.screen === 'battle' && !ui.battleAnimating) render(); });
+window.addEventListener('resize', () => { if (ui.screen === 'battle' && !ui.battleAnimating && !battleLoading) render(); });
 
 app.addEventListener('input', event => {
   if (event.target.matches('[data-battle-cargo]') && ui.pendingOrder?.type === 'battle') {

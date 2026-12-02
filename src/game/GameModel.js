@@ -34,6 +34,10 @@ const DIPLOMACY_CHARACTER_ODDS = Object.freeze({
   induce: [10, 1, 20, 5, 15]
 });
 const CHARACTER_NAMES = ['卤莽', '怕死', '贪财', '大志', '忠义'];
+const legacyGeneralNames = new Map([
+  ['南方小鬼', '郭大侠'],
+  ['通宵虫', 'Bobby哥']
+]);
 
 // iBaye FgtCount.c::CountProvUse: integer square root of living troops / 3.
 export const battleFoodConsumption = troops => Math.floor(Math.floor(Math.sqrt(Math.max(0, troops))) / 3);
@@ -66,9 +70,14 @@ export class GameModel {
     game.state.goods ||= [];
     game.state.itemSystemInitialized ??= false;
     game.state.worldHistory = Array.isArray(game.state.worldHistory) ? game.state.worldHistory.slice(0, 12) : [];
+    for (const order of game.state.orders) {
+      if (legacyGeneralNames.has(order.personName)) order.personName = legacyGeneralNames.get(order.personName);
+      if (legacyGeneralNames.has(order.traveler?.name)) order.traveler.name = legacyGeneralNames.get(order.traveler.name);
+    }
     game.cities.forEach(city => {
       city.items ||= [];
       city.generals.forEach(general => {
+        if (legacyGeneralNames.has(general.name)) general.name = legacyGeneralNames.get(general.name);
         general.stamina ??= 100;
         general.level ??= 1;
         general.experience ??= 0;
@@ -103,6 +112,7 @@ export class GameModel {
       game.state.battle.money ||= { player: 0, enemy: 0 };
       game.state.battle.initialSupplies ||= copy(game.state.battle.supplies);
       for (const unit of game.state.battle.units) {
+        if (legacyGeneralNames.has(unit.name)) unit.name = legacyGeneralNames.get(unit.name);
         if (unit.armsType === '水兵') unit.armsType = '水军';
       }
     }
@@ -337,9 +347,6 @@ export class GameModel {
     if (!['execute', 'banish'].includes(action)) return [];
     return city.generals.filter(person => person.status === 'captive' ||
       action === 'banish' && person.owner === this.player && person.status === 'active' && !city.acted && !this.orderFor(person.id));
-  }
-  disposeGeneral(cityId, personId, action) {
-    return this.disposeGenerals(cityId, [personId], action)[0];
   }
   disposeGenerals(cityId, personIds, action) {
     const city = this.city(cityId);

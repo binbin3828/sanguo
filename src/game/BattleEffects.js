@@ -1,3 +1,5 @@
+import { playBattleAttackSound } from './InterfaceAudio.js?v=20261202-battle-sounds';
+
 // Paint short-lived effects over the viewport. The model commits the result;
 // the replay applies it at contact so the bar and the number agree.
 const casts = {
@@ -367,14 +369,17 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   ctx?.scale(ratio, ratio);
 
   let applied = false;
+  const bowAttack = effect.type === 'hit' && effect.armsType === '弓兵';
   const apply = () => {
     if (applied) return;
     applied = true;
+    if (effect.type === 'hit' && !bowAttack) playBattleAttackSound(effect.armsType);
     for (const entry of entries)
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
   };
   try {
+    if (bowAttack) playBattleAttackSound(effect.armsType);
     const tail = promotion ? promotionDuration : reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
     await runTimeline(contact + tail, quick ? (promotion ? .78 : .56) : 1, time => {
       if (time >= contact) apply();

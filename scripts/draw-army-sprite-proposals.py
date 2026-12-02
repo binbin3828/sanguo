@@ -60,16 +60,23 @@ ART = {
 <path d="M2 59c4-2 8-2 12 0 4-2 8-2 12 0 4-2 8-2 12 0 4-2 8-2 12 0 4-2 8-2 12 0" fill="none" stroke="#87c9c9" stroke-width="2"/>
 ''',
     "elite": f'''
-<path d="M18 25l-8 22 12 10h25l10-12-10-24" fill="#9e4d4d" stroke="{INK}" stroke-width="2"/>
-<path d="M26 43l-3 15h8l4-14m6-1 4 15h8l-4-16" fill="#485057" stroke="{INK}" stroke-width="2"/>
-<path d="M22 24l10-5 13 4 6 21-9 5H27l-9-8z" fill="#9aaeb0" stroke="{INK}" stroke-width="2"/>
-<path d="M29 27h14m-13 7h14m-12 7h10" stroke="#e8d49e" stroke-width="2"/>
-<path d="M29 18l-2-9 8-7 9 6 1 10-8 7z" fill="{SKIN}" stroke="{INK}" stroke-width="2"/>
-<path d="M25 12l5-10h14l5 11-5 5-17-1z" fill="{STEEL}" stroke="{INK}" stroke-width="2"/>
-<path d="M34 5l-2-5h10l-2 5" fill="{GOLD}"/>
-<path d="M22 27L9 36m39-9 9 9" stroke="{SKIN}" stroke-width="5"/>
-<path d="M10 8v50M56 8v50" stroke="#a8794e" stroke-width="3"/>
-<path d="M4 6l6-5 6 5-2 9-4-4-4 4zM50 6l6-5 6 5-2 9-4-4-4 4z" fill="{STEEL}" stroke="{INK}" stroke-width="1.5"/>
+<path d="M12 34l-8 6-1 13 9-5 5-11m0 6-2 15h6l5-13m14 0 1 13h6l3-16" fill="#42434b" stroke="{INK}" stroke-width="2" stroke-linejoin="round"/>
+<path d="M10 33l12-5 18 1 8-11 7 3 6 11-3 6-9-2-4 11H14z" fill="#727e82" stroke="{INK}" stroke-width="2" stroke-linejoin="round"/>
+<path d="M47 22l1-8 6 5 4-3 1 8m-8 5 8-2M13 36h29m-28 5h25m-15-7v12m10-13v13" fill="none" stroke="#c0c9bd" stroke-width="2"/>
+<path d="M15 46h28" stroke="#a95549" stroke-width="3"/>
+<path d="M25 18l7-5 8 5-2 13-7 5-9-7z" fill="#9aa8a9" stroke="{INK}" stroke-width="2"/>
+<path d="M30 14l-1-7 6-4 7 4 1 6-7 4z" fill="{SKIN}" stroke="{INK}" stroke-width="2"/>
+<path d="M27 9l6-7 9 3 3 5-10 2-3 5-5-2z" fill="{STEEL}" stroke="{INK}" stroke-width="2"/>
+<path d="M32 3l-9 2-5 5 10-2 7-4" fill="#a95549" stroke="{INK}" stroke-width="1.5"/>
+<path d="M25 25l8 2 6-5" fill="none" stroke="{SKIN}" stroke-width="3"/>
+<circle cx="56" cy="27" r="1.5" fill="{INK}"/>
+<g transform="translate(50 12) rotate(-39)" stroke-linejoin="round">
+<path d="M-54 0H6" stroke="{INK}" stroke-width="3.5"/>
+<path d="M-54 0H6" stroke="#b1885c" stroke-width="2"/>
+<path d="M-9 0v5.5M0 0v5.5" stroke="{STEEL}" stroke-width="2"/>
+<path d="M-15 10Q-12 3.5-4.5 4.5T6 10Q-4.5 6.5-15 10ZM2 0l4-2.4L13 0 6 2.4z" fill="{STEEL}" stroke="{INK}" stroke-width="1.3"/>
+<path d="M-12 0q0 5-4 9l-1-4z" fill="#b64b3c"/>
+</g>
 ''',
     "mystic": f'''
 <path d="M16 27L9 57h46l-8-31-12-8z" fill="#6a6780" stroke="{INK}" stroke-width="2"/>
@@ -86,7 +93,7 @@ ART = {
 
 NAMES = {
     "cavalry": "骑兵 · 骑士与战马", "infantry": "步兵 · 盾与长矛", "archer": "弓兵 · 挽弓射手",
-    "navy": "水军 · 船上士兵", "elite": "极兵 · 双戟重甲", "mystic": "玄兵 · 阵法术士",
+    "navy": "水军 · 船上士兵", "elite": "极兵 · 重甲铁骑", "mystic": "玄兵 · 阵法术士",
 }
 
 

@@ -12,11 +12,14 @@ const files = new Set([
   '/src/assets/images/campaign-shanchuan.webp', '/src/assets/images/campaign-home.webp', '/src/assets/images/campaign-title-wordmark.webp',
   '/src/assets/images/campaign-world-map.webp', '/src/assets/images/campaign-world-header.webp',
   '/src/assets/images/battle-terrain.webp', '/src/assets/images/battle-terrain-regional.webp',
-  '/src/assets/images/battle-figures-player.webp', '/src/assets/images/battle-figures-enemy.webp',
   '/src/assets/images/battle-commanders-player.png', '/src/assets/images/battle-commanders-enemy.png',
-  '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg'
+  '/src/assets/images/battle-elite-player.png', '/src/assets/images/battle-elite-enemy.png',
+  '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg',
+  '/src/assets/audio/battle/attack-cavalry.mp3', '/src/assets/audio/battle/attack-infantry.mp3',
+  '/src/assets/audio/battle/attack-navy.mp3', '/src/assets/audio/battle/attack-archer.mp3',
+  '/src/assets/audio/battle/march.mp3'
 ]);
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 
 function allowed(pathname) {
   return files.has(pathname)
@@ -51,7 +54,7 @@ const server = http.createServer((request, response) => {
     }
     const type = mime[path.extname(file)];
     response.writeHead(200, {
-      'Content-Type': /^(?:image\/(?:webp|png)|font\/)/.test(type) ? type : `${type}; charset=utf-8`,
+      'Content-Type': /^(?:image\/(?:webp|png)|font\/|audio\/)/.test(type) ? type : `${type}; charset=utf-8`,
       'Cache-Control': 'no-store'
     });
     response.end(request.method === 'HEAD' ? undefined : content);

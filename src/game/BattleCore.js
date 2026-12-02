@@ -1,9 +1,7 @@
 import { CLASSIC_ATTACK_ROWS, CLASSIC_SKILL_ROWS } from './ClassicBattleRanges.js';
-import { makeLargeBattleMap, MAP_NAMES, MAX_BATTLE_GENERALS } from './BattleMaps.js?v=20260929-expedition-ten';
+import { makeLargeBattleMap, MAX_BATTLE_GENERALS } from './BattleMaps.js?v=20260929-expedition-ten';
 
-export const BATTLE_WIDTH = 32;
-export const BATTLE_HEIGHT = 32;
-export { MAP_NAMES, MAX_BATTLE_GENERALS };
+export { MAX_BATTLE_GENERALS };
 export const WEATHER = ['晴', '阴', '风', '雨', '冰雹'];
 export const TERRAIN = {
   plain: { name: '平原', defense: 1 }, grass: { name: '草地', defense: 1 },
@@ -126,11 +124,6 @@ export function reachableTiles(battle, unit) {
     const { x, y } = path[path.length - 1];
     return { x, y, cost, path };
   });
-}
-
-export function inRange(unit, target, range = army(unit).range) {
-  const d = distance(unit, target);
-  return d >= range[0] && d <= range[1];
 }
 
 export const battleRangeRule = battle => battle?.rangeRule === 'classic' ? 'classic' : 'modern';

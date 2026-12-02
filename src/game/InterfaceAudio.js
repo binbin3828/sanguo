@@ -12,9 +12,77 @@ const confirmations = new Set([
   'battle-preview-confirm', 'battle-turn'
 ]);
 const selections = new Set(['scenario', 'ruler', 'city', 'unit', 'choose-general', 'battle-skill-pick']);
+const battleAttackClips = {
+  骑兵: 'attack-cavalry', 极兵: 'attack-cavalry',
+  步兵: 'attack-infantry', 水军: 'attack-navy', 水兵: 'attack-navy', 弓兵: 'attack-archer'
+};
+const battleClips = new Set(['march', ...Object.values(battleAttackClips)]);
 let context;
 let lastPlayed = -Infinity;
 const buffers = new Map();
+const sampleBuffers = new Map();
+
+function audioContext() {
+  const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (Audio) context ??= new Audio();
+  return context;
+}
+
+function loadBattleSample(audio, clip) {
+  if (!sampleBuffers.has(clip)) {
+    const url = new URL(`../assets/audio/battle/${clip}.mp3`, import.meta.url);
+    const pending = fetch(url).then(response => {
+      if (!response.ok) throw new Error(`音效载入失败 (${response.status})`);
+      return response.arrayBuffer();
+    }).then(data => audio.decodeAudioData(data)).catch(() => {
+      sampleBuffers.delete(clip);
+      return null;
+    });
+    sampleBuffers.set(clip, pending);
+  }
+  return sampleBuffers.get(clip);
+}
+
+export function prepareBattleSounds() {
+  if (sampleBuffers.size === battleClips.size || document.hidden) return;
+  try {
+    const audio = audioContext();
+    if (audio) for (const clip of battleClips) loadBattleSample(audio, clip);
+  } catch {
+    // A missing audio device does not block the battle.
+  }
+}
+
+function playBattleSample(clip, volume) {
+  if (!clip || document.hidden) return;
+  const requestedAt = performance.now();
+  try {
+    const audio = audioContext();
+    if (!audio) return;
+    const running = audio.state === 'running' ? Promise.resolve() : audio.resume();
+    void Promise.all([running, loadBattleSample(audio, clip)]).then(([, buffer]) => {
+      if (!buffer || document.hidden || performance.now() - requestedAt > 150) return;
+      const source = audio.createBufferSource();
+      const gain = audio.createGain();
+      gain.gain.value = volume;
+      source.buffer = buffer;
+      source.connect(gain);
+      gain.connect(audio.destination);
+      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      source.start();
+    }).catch(() => {});
+  } catch {
+    // Audio availability should never prevent an action from running.
+  }
+}
+
+export function playBattleAttackSound(armsType) {
+  playBattleSample(battleAttackClips[armsType], .55);
+}
+
+export function playBattleMarchSound() {
+  playBattleSample('march', .42);
+}
 
 function buttonCue(button) {
   const action = button.dataset.action;
@@ -51,14 +119,13 @@ function synthesizeCue(audio, { duration, strikes }) {
 export function playButtonSound(control) {
   if (!control.matches('button,[role="button"]') || control.matches(':disabled,[aria-disabled="true"]')) return;
   const cue = buttonCue(control);
-  const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!cue || !Audio || document.hidden) return;
+  if (!cue || document.hidden) return;
 
   const now = performance.now();
   if (now - lastPlayed < 35) return;
   lastPlayed = now;
   try {
-    context ??= new Audio();
+    if (!audioContext()) return;
     const play = () => {
       if (!buffers.has(cue)) buffers.set(cue, synthesizeCue(context, cues[cue]));
       const source = context.createBufferSource();
