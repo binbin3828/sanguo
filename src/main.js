@@ -154,9 +154,9 @@ function rulers() {
 
 function cityMarker(kind, factionFlag) {
   const flag = kind === 'neutral' ? '' : `<span class="city-flagpole"></span><span class="city-flag"${kind === 'hostile' ? ` style="--city-flag:${factionFlag}"` : ''}></span>`;
-  return `<span class="city-marker" aria-hidden="true"><span class="city-keep">
+  return `<span class="city-marker" aria-hidden="true">
     ${flag}<span class="city-wall"></span><span class="city-door"></span>
-  </span></span>`;
+  </span>`;
 }
 
 const MAP_ORDERS = {
