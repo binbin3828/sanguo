@@ -13,7 +13,7 @@ export const CITY_POSITIONS = {
 };
 
 // Coordinates for the full strategy map.
-// Gameplay adjacency remains defined exclusively by CITY_ROUTES below.
+// Gameplay adjacency comes from the 1.6 road table below.
 export const WORLD_MAP_SIZE = { width: 360, height: 300 };
 export const WORLD_MAP_POSITIONS = {
   西凉: [28, 35], 安定: [66, 55], 晋阳: [149, 45], 平原: [198, 63],
@@ -49,29 +49,58 @@ export const WORLD_RIVER_PATHS = [
   { kind: 'wei', path: 'M67 98 C85 95 94 98 104 103 C117 109 129 105 144 110' }
 ];
 
-// Route drawings may bend around nearby roads; CITY_ROUTES below remains the rule source.
+// Curves affect the drawing only.
 export const WORLD_ROUTE_PATHS = {
   '晋阳:长安': 'M149 45 C111 51 87 88 113 111',
   '河内:长安': 'M138 78 C147 88 136 106 113 111'
 };
 
-export const CITY_ROUTES = [
-  ['西凉', '安定'], ['西凉', '晋阳'], ['安定', '天水'], ['天水', '汉中'],
-  ['天水', '长安'], ['晋阳', '平原'], ['晋阳', '长安'], ['北平', '襄平'],
-  ['北平', '南皮'], ['北平', '北海'], ['平原', '南皮'], ['平原', '邺'],
-  ['南皮', '邺'], ['南皮', '濮阳'], ['北海', '徐州'], ['邺', '濮阳'],
-  ['邺', '洛阳'], ['濮阳', '徐州'], ['濮阳', '许昌'], ['河内', '长安'],
-  ['河内', '洛阳'], ['长安', '洛阳'], ['长安', '汉中'], ['长安', '宛城'],
-  ['洛阳', '许昌'], ['许昌', '宛城'], ['许昌', '寿春'], ['徐州', '小沛'],
-  ['小沛', '下邳'], ['下邳', '建业'], ['汉中', '梓潼'], ['汉中', '宛城'],
-  ['梓潼', '成都'], ['成都', '棉竹'], ['成都', '云南'], ['成都', '巴郡'],
-  ['宛城', '襄阳'], ['宛城', '寿春'], ['襄阳', '江夏'], ['襄阳', '武陵'],
-  ['襄阳', '长沙'], ['江夏', '庐江'], ['江夏', '长沙'], ['寿春', '建业'],
-  ['庐江', '建业'], ['庐江', '柴桑'], ['建业', '吴'], ['建业', '会稽'],
-  ['会稽', '柴桑'], ['巴郡', '武陵'], ['武陵', '零陵'], ['零陵', '桂阳'],
-  ['桂阳', '长沙'], ['桂阳', '建宁'], ['长沙', '柴桑'], ['柴桑', '建宁']
-];
-
-export function adjacentCityNames(name) {
-  return CITY_ROUTES.flatMap(([a, b]) => a === name ? [b] : b === name ? [a] : []);
-}
+// The 1.6 CITY_LINKR order also breaks ties between expedition targets.
+export const EXPEDITION_NEIGHBORS = {
+  西凉: ['安定'],
+  北平: ['襄平', '北海', '南皮'],
+  襄平: ['北平'],
+  安定: ['天水', '西凉'],
+  晋阳: ['平原', '长安'],
+  平原: ['南皮', '邺', '晋阳'],
+  南皮: ['北平', '濮阳', '平原'],
+  北海: ['徐州', '北平'],
+  天水: ['河内', '汉中', '安定'],
+  河内: ['长安', '天水'],
+  长安: ['晋阳', '洛阳', '宛城', '汉中', '河内'],
+  邺: ['平原', '濮阳', '洛阳'],
+  濮阳: ['南皮', '徐州', '许昌', '邺'],
+  徐州: ['北海', '下邳', '小沛', '濮阳'],
+  汉中: ['天水', '长安', '宛城', '梓潼'],
+  洛阳: ['邺', '许昌', '寿春', '长安'],
+  许昌: ['濮阳', '建业', '洛阳'],
+  小沛: ['徐州', '下邳', '建业'],
+  下邳: ['小沛', '徐州'],
+  梓潼: ['汉中', '成都'],
+  宛城: ['长安', '寿春', '襄阳', '汉中'],
+  寿春: ['洛阳', '建业', '宛城'],
+  建业: ['小沛', '吴', '会稽', '庐江', '寿春', '许昌'],
+  吴: ['建业'],
+  成都: ['梓潼', '棉竹', '巴郡', '云南'],
+  棉竹: ['成都'],
+  襄阳: ['宛城', '江夏', '长沙', '武陵'],
+  江夏: ['庐江', '长沙', '襄阳'],
+  庐江: ['建业', '柴桑', '江夏'],
+  会稽: ['柴桑', '建业'],
+  云南: ['成都'],
+  巴郡: ['武陵', '成都'],
+  武陵: ['襄阳', '零陵', '巴郡'],
+  长沙: ['江夏', '柴桑', '桂阳', '襄阳'],
+  柴桑: ['会稽', '建宁', '长沙', '庐江'],
+  零陵: ['桂阳', '武陵'],
+  桂阳: ['长沙', '建宁', '零陵'],
+  建宁: ['柴桑', '桂阳'],
+};
+const expeditionPairs = new Set();
+export const EXPEDITION_ROUTES = Object.entries(EXPEDITION_NEIGHBORS).flatMap(([city, neighbors]) =>
+  neighbors.flatMap(neighbor => {
+    const key = [city, neighbor].sort().join(':');
+    if (expeditionPairs.has(key)) return [];
+    expeditionPairs.add(key);
+    return [[city, neighbor]];
+  }));

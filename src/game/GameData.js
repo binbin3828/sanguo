@@ -20,41 +20,45 @@ export async function loadCatalog() {
   const goodsByName = new Map(goods.map(good => [good.name, good]));
 
   const names = children(first(patch, '城池清单'), '城池').map(node => node.getAttribute('名称'));
+  const initialGeneralTroops = 100;
   const scenarios = children(first(patch, '时期清单'), '时期').map((period, index) => {
+    const personIds = new Set();
+    const readGeneral = (person, cityId, fallbackId) => {
+      const id = person.getAttribute('编号') || fallbackId;
+      if (personIds.has(id)) throw new Error(`剧本 ${index + 1} 的武将编号重复：${id}`);
+      personIds.add(id);
+      const equipmentNames = [1, 2].map(slot => person.getAttribute(`道具${slot}`)).filter(Boolean);
+      for (const itemName of equipmentNames) if (!goodsByName.has(itemName)) throw new Error(`未知武将道具：${itemName}`);
+      const owner = person.getAttribute('归属') || null;
+      return {
+        id, name: person.getAttribute('名称'), owner, status: owner ? 'active' : 'free', formerOwner: null, cityId,
+        force: number(person, '武力', 50) - equipmentNames.reduce((sum, name) => sum + goodsByName.get(name).force, 0),
+        intelligence: number(person, '智力', 50) - equipmentNames.reduce((sum, name) => sum + goodsByName.get(name).intelligence, 0),
+        level: number(person, '等级', 1), troops: 0, stamina: 100, ...(owner ? {} : { searchTroops: 100 }),
+        loyalty: number(person, '忠诚', 0), character: number(person, '性格', 0), age: number(person, '年龄'),
+        armsType: person.getAttribute('兵种') || '步兵',
+        specialty: person.getAttribute('专长') || '', patron: person.getAttribute('伯乐') || '',
+        equipment: equipmentNames.map((name, slot) => ({ id: `${index}:g:${id.replace('-', ':')}:${slot}`, name }))
+      };
+    };
     const configuredCities = new Map(children(first(period, '城池清单'), '城池')
       .map(city => [city.getAttribute('名称'), city]));
     const cities = names.map((name, id) => {
       const node = configuredCities.get(name);
       if (!node) throw new Error(`剧本 ${index + 1} 缺少城池：${name}`);
       const people = first(node, '城中人物');
-      const generals = people ? children(people, '人物').map((person, personIndex) => {
-        const equipmentNames = [1, 2].map(slot => person.getAttribute(`道具${slot}`)).filter(Boolean);
-        for (const itemName of equipmentNames) if (!goodsByName.has(itemName)) throw new Error(`未知武将道具：${itemName}`);
-        return {
-          id: `${id}-${personIndex}`,
-          name: person.getAttribute('名称'),
-          owner: person.getAttribute('归属') || null,
-          status: person.getAttribute('归属') ? 'active' : 'free',
-          formerOwner: null,
-          cityId: id,
-          force: number(person, '武力', 50) - equipmentNames.reduce((sum, name) => sum + goodsByName.get(name).force, 0),
-          intelligence: number(person, '智力', 50) - equipmentNames.reduce((sum, name) => sum + goodsByName.get(name).intelligence, 0),
-          level: number(person, '等级', 1),
-          troops: 0,
-          stamina: 100,
-          loyalty: number(person, '忠诚', 0),
-          character: number(person, '性格', 0),
-          armsType: person.getAttribute('兵种') || '步兵',
-          equipment: equipmentNames.map((itemName, slot) => ({ id: `${index}:g:${id}:${personIndex}:${slot}`, name: itemName }))
-        };
-      }) : [];
+      const generals = people ? children(people, '人物').map((person, personIndex) =>
+        readGeneral(person, id, `${id}-${personIndex}`)) : [];
       const hiddenItems = first(node, '城中道具');
       const items = hiddenItems ? children(hiddenItems, '道具').map((item, itemIndex) => {
         const itemName = item.getAttribute('名称');
         if (!goodsByName.has(itemName)) throw new Error(`未知城池道具：${itemName}`);
-        return { id: `${index}:c:${id}:${itemIndex}`, name: itemName, found: false };
+        return { id: `${index}:c:${id}:${itemIndex}`, name: itemName, found: number(item, '已发现') === 1,
+          patron: item.getAttribute('伯乐') || '' };
       }) : [];
       const owner = node.getAttribute('归属') || null;
+      const ownedGenerals = owner ? generals.filter(general => general.owner === owner).length : 0;
+      const startingTroops = initialGeneralTroops * ownedGenerals;
       return {
         id, name, owner, governor: node.getAttribute('太守') || '',
         farming: number(node, '农业'), farmingLimit: number(node, '农业上限', 5000),
@@ -62,12 +66,17 @@ export async function loadCatalog() {
         population: number(node, '人口'), populationLimit: number(node, '人口上限', 200000),
         loyalty: number(node, '民忠', 50), money: number(node, '金钱'),
         food: number(node, '粮食'), disaster: number(node, '防灾', 50),
-        troops: number(node, '后备兵力') + (owner ? 550 + generals.filter(g => g.owner === owner).length * 160 : 300),
+        troops: number(node, '后备兵力') + startingTroops, initialGeneralTroops,
         generals, items, acted: false
       };
     });
     const rulers = [...new Set(cities.map(city => city.owner).filter(Boolean))];
-    return { id: index, year: number(period, '起始年'), cities, rulers };
+    const future = first(period, '后续人物');
+    const arrivals = future ? children(future, '人物').map(person => {
+      const cityId = names.indexOf(person.getAttribute('出生地'));
+      return { year: number(person, '成年'), cityId, general: readGeneral(person, cityId) };
+    }) : [];
+    return { id: index, year: number(period, '起始年'), cities, rulers, arrivals };
   });
 
   const missingPositions = names.filter(name => !CITY_POSITIONS[name] || !WORLD_MAP_POSITIONS[name]);

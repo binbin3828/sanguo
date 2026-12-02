@@ -4,8 +4,17 @@ import { playBattleAttackSound } from './InterfaceAudio.js?v=20261202-battle-sou
 // the replay applies it at contact so the bar and the number agree.
 const casts = {
   charge: ['charge', 300], volley: ['volley', 350], arrows: ['arrows', 455],
-  fire: ['fire', 360], rock: ['rock', 390], flood: ['water', 415],
+  fire: ['fire', 360], rock: ['rock', 390], stone: ['rock', 390], flood: ['water', 415],
   bind: ['bind', 295], reinforce: ['help', 300], ward: ['ward', 320], change: ['weather', 360]
+};
+const skillShapes = {
+  trample: 'charge', assault: 'charge', ambush: 'charge', logs: 'rock', struggle: 'charge',
+  fireArrows: 'fire', ram: 'water', seal: 'bind', rumor: 'bind', blaze: 'fire', tsunami: 'water',
+  trap: 'rock', surround: 'charge', torrent: 'water', reinforcements: 'help',
+  onslaught: 'charge', deathmatch: 'charge', barrage: 'arrows', fireShip: 'fire',
+  thunder: 'ward', tyranny: 'charge', breakFormation: 'charge',
+  remedy: 'help', duel: 'charge', wildfire: 'fire', sweep: 'arrows', deception: 'bind',
+  breakEnemy: 'charge', rout: 'charge', focus: 'bind', harmony: 'help', prayer: 'help'
 };
 const promotionDuration = 820;
 const rangedArms = new Set(['弓兵', '水军', '水兵', '玄兵']);
@@ -230,12 +239,15 @@ function paintCue(ctx, shape, source, target, affected, time, contact, cell, spa
 }
 
 function labelText(effect, entry) {
+  if (effect.failed) return { text: '施计失败', tone: 'condition' };
   if (entry?.loss) {
     const sign = entry.loss < 0 ? '+' : '−';
     const tone = entry.loss < 0 ? 'gain' : entry.side === 'player' ? 'own-loss' : 'opposing-loss';
     return { text: sign + Math.abs(entry.loss).toLocaleString('zh-CN') + ' 兵', tone };
   }
-  const text = { bind: '定身', ward: '奇门', reinforce: '援兵', change: effect.forecast && '下回合 · ' + effect.forecast }[effect.skillId];
+  const text = entry?.status?.stone ? '石阵' : entry?.status?.bind ? '定身' :
+    entry?.status?.confusion ? '混乱' : entry?.status?.silence ? '禁咒' : entry?.status?.ward ? '奇门' :
+    effect.weather ? '天气 · ' + effect.weather : null;
   if (text) return { text, tone: 'condition' };
   return null;
 }
@@ -345,7 +357,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const counter = effect.kind === 'counter';
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];
-  const [shape, contact] = reduced ? [(casts[effect.skillId] || normal)[0], 0] : casts[effect.skillId] || normal;
+  const timing = casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
+  const [shape, contact] = reduced ? [timing[0], 0] : timing;
   focusIfNeeded(viewport, [effect.from, effect.to], cell);
   const labels = entries.map(entry => {
     const label = labelText(effect, entry);
@@ -387,7 +400,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       const heading = direction(from, to);
       if (!reduced && ctx) {
         ctx.clearRect(0, 0, span.width, span.height);
-        paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
+        if (!effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
         applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
         if (promotion) paintPromotion(ctx, from, time, contact, cell);
       } else if (reduced && time >= contact + 390) {

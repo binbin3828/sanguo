@@ -1,0 +1,7 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="20dp"
+    android:insetTop="44dp"
+    android:insetRight="20dp"
+    android:insetBottom="44dp">
+    <bitmap android:src="@drawable/launcher_wordmark" android:gravity="fill" />
+</inset>

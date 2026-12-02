@@ -109,3 +109,7 @@ temp/
 
 # Test output
 test-results/
+
+# Android package and local signing material
+/dist/
+/android/.local/

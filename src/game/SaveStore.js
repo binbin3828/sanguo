@@ -1,4 +1,5 @@
-import { GameModel } from './GameModel.js';
+import { GameModel } from './GameModel.js?v=20261202-monthly-orders';
+import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261202-rules16';
 import { CITY_POSITIONS } from './MapData.js';
 
 const LEGACY_KEY = 'sanguo-baye-v2-save';
@@ -45,8 +46,21 @@ function normalizeState(snapshot) {
       general.equipment.forEach(validItem);
     }
   }
+  const expeditionIds = new Set();
   for (const order of state.orders) {
-    if (order.type !== 'move' || order.resolved) continue;
+    if (order.resolved) continue;
+    if (order.type === 'battle') {
+      const source = state.cities.find(city => city.id === order.cityId);
+      const { food, money } = order.cargo || {};
+      if (!source || !ids.has(order.targetId) || order.targetId === order.cityId || typeof order.owner !== 'string' || !order.owner ||
+          !Array.isArray(order.personIds) || !order.personIds.length || order.personIds.length > MAX_BATTLE_GENERALS ||
+          !Number.isSafeInteger(food) || food < 1 || !Number.isSafeInteger(money) || money < 0) throw new Error('出征命令数据损坏');
+      for (const id of order.personIds) {
+        if (typeof id !== 'string' || !id || expeditionIds.has(id)) throw new Error('出征编成数据损坏');
+        expeditionIds.add(id);
+      }
+    }
+    if (order.type !== 'move' || order.ai) continue;
     const general = order.traveler;
     if (!general || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
         general.status !== 'active' || !general.owner || !Number.isFinite(general.troops) || general.troops < 0 ||

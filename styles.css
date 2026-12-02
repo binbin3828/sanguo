@@ -3113,7 +3113,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-command-tray { min-height:0; max-height:28dvh; overflow:auto; overscroll-behavior:contain; padding:0 4px 4px }
 .battle-context-head { display:flex; align-items:center; justify-content:space-between; min-height:44px; margin-bottom:3px; color:var(--battle-ink); font-size:15px }
 .battle-side .battle-context-head>button { width:auto; padding-inline:9px }
-.battle-command-tray .battle-skill-list { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; width:auto; max-height:none; margin:0; padding:0; transform:none; border:0; background:none; box-shadow:none; overflow:visible }
+.battle-command-tray .battle-skill-list { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; width:auto; max-height:42dvh; margin:0; padding:0; transform:none; border:0; background:none; box-shadow:none; overflow:auto; overscroll-behavior:contain }
 .battle-command-tray .battle-skill-list button { min-height:44px; padding:4px; border-color:#8b7150; border-radius:7px; background:#453226; text-align:left }
 .battle-command-tray .battle-skill-list button strong { font-size:14px }
 .battle-command-tray .battle-skill-list button small { font-size:12px; line-height:1.25 }

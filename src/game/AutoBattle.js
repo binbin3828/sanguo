@@ -1,4 +1,4 @@
-import { TERRAIN, alive, attackDamage, attackError, counterattackChance, distance, distanceField, reachableTiles, tileAt } from './BattleCore.js?v=20261201-river-wading';
+import { TERRAIN, alive, canAct, attackDamage, attackError, counterattackChance, distance, distanceField, reachableTiles, tileAt } from './BattleCore.js?v=20261202-rules16';
 
 const fieldDistance = (field, point) => field.get(`${point.x},${point.y}`) ?? Infinity;
 
@@ -74,7 +74,7 @@ function planUnit(battle, unit, enemies) {
 
 export function planAutoBattleAction(battle, preferredId = null) {
   if (!battle) return null;
-  const players = battle.units.filter(unit => unit.side === 'player' && alive(unit) && !unit.acted);
+  const players = battle.units.filter(unit => unit.side === 'player' && canAct(unit));
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   if (!players.length || !enemies.length) return null;
   const preferred = players.find(unit => unit.id === preferredId && unit.moved);
