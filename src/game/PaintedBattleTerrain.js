@@ -312,6 +312,36 @@ function paintStructures(ctx, map, palette, atlases) {
   }
 }
 
+export function paintCityWalls(ctx, map) {
+  if (!map.hasWalls) return;
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    const kind = map.tiles[y][x];
+    if (kind !== 'wall' && kind !== 'gate') continue;
+    ctx.save();
+    ctx.translate(x + .5, y + .5);
+    const horizontal = ['wall', 'gate'].includes(map.tiles[y][x - 1]) || ['wall', 'gate'].includes(map.tiles[y][x + 1]);
+    if (!horizontal) ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#443d34';
+    ctx.fillRect(-.5, -.33, 1, .72);
+    ctx.fillStyle = '#918572';
+    ctx.fillRect(-.5, -.37, 1, .46);
+    for (const dx of [-.48, -.12, .24]) {
+      ctx.fillStyle = '#595044';
+      ctx.fillRect(dx, -.44, .22, .17);
+      ctx.fillStyle = '#c3b39a';
+      ctx.fillRect(dx, -.45, .22, .07);
+    }
+    if (kind === 'gate') {
+      ctx.fillStyle = '#b89a68';
+      ctx.fillRect(-.32, -.48, .64, .96);
+      ctx.fillStyle = '#693d29';
+      ctx.fillRect(-.38, -.39, .09, .7);
+      ctx.fillRect(.29, -.39, .09, .7);
+    }
+    ctx.restore();
+  }
+}
+
 function paintCamp(ctx, x, y) {
   ctx.save();
   ctx.translate(x, y);
@@ -451,6 +481,7 @@ function renderTerrain(map, palette, atlases, season, climate) {
   paintBankDetails(ctx, map, palette, atlases[palette.sheet]);
   paintRoads(ctx, map, palette, roads);
   paintStructures(ctx, map, palette, atlases);
+  paintCityWalls(ctx, map);
   return bitmap;
 }
 

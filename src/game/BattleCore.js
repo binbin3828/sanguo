@@ -21,7 +21,7 @@ const terrainIndex = tile => {
 };
 const terrainNames = {
   plain: '平原', grass: '草地', mountain: '山地', forest: '森林', village: '村庄',
-  city: '城池', camp: '营寨', river: '河流', bridge: '桥梁'
+  city: '城池', camp: '营寨', river: '河流', bridge: '桥梁', wall: '城墙', gate: '城门'
 };
 export const TERRAIN = Object.fromEntries(Object.entries(terrainNames)
   .map(([id, name]) => [id, { name, defense: TERRAIN_DEFENSE[terrainIndex(id)] }]));
@@ -87,7 +87,7 @@ export function riverStance(unit, terrain) {
 }
 
 export function movementCost(unit, tile) {
-  if (!tile) return Infinity;
+  if (!tile || tile === 'wall') return Infinity;
   if (tile === 'bridge') return armyIndex(unit) === WATER_ARMY ? 1 : 2;
   return MOVEMENT_COSTS[armyIndex(unit)][terrainIndex(tile)];
 }
@@ -196,16 +196,41 @@ function standardAttackMasks(unit, tile) {
 
 export function attackRangeContains(battle, unit, target) {
   if (!unit || !target) return false;
+  if (wallBlocks(battle, unit, target)) return false;
   const rule = battleRangeRule(battle);
   if (rule === 'classic') return maskContains(CLASSIC_ATTACK_ROWS[unit.armsType] || CLASSIC_ATTACK_ROWS.步兵, unit, target);
   if (rule === 'modern') return modernAttackRange(battle, unit, target);
   return standardAttackMasks(unit, tileAt(battle, unit.x, unit.y)).some(rows => maskContains(rows, unit, target));
 }
 
+const WALL_BLOCKED_SKILLS = new Set([
+  'volley', 'arrows', 'fireArrows', 'barrage', 'charge', 'trample', 'onslaught',
+  'assault', 'logs', 'rock', 'struggle', 'deathmatch', 'ram', 'ambush', 'surround'
+]);
+
 export function skillRangeContains(battle, unit, skillId, target) {
   const skill = SKILLS[skillId];
   if (!skill || !unit || !target || skill.target === 'none') return false;
+  if (tileAt(battle, target.x, target.y) === 'wall') return false;
+  if (WALL_BLOCKED_SKILLS.has(skillId) && wallBlocks(battle, unit, target)) return false;
   return maskContains(SKILL_MASKS[skillId], unit, target);
+}
+
+// Traverse cell boundaries. A diagonal can pass an open corner, but not two touching walls.
+function wallBlocks(battle, source, target) {
+  if (!battle?.map?.hasWalls) return false;
+  const dx = target.x - source.x, dy = target.y - source.y;
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  let x = source.x, y = source.y, nx = 1, ny = 1;
+  const solid = (px, py) => tileAt(battle, px, py) === 'wall';
+  while (x !== target.x || y !== target.y) {
+    const crossX = nx * Math.abs(dy), crossY = ny * Math.abs(dx);
+    if (crossX === crossY && solid(x + sx, y) && solid(x, y + sy)) return true;
+    if (crossX <= crossY) { x += sx; nx += 2; }
+    if (crossY <= crossX) { y += sy; ny += 2; }
+    if (solid(x, y)) return true;
+  }
+  return false;
 }
 
 export function skillAllowsTargetTerrain(skillId, terrain) {

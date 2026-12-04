@@ -1,5 +1,6 @@
 import { CITY_POSITIONS, expeditionApproach } from './MapData.js';
 import { CLASSIC_TERRAIN_ROWS } from './ClassicBattleMaps.js';
+import { showcaseRoutes, shapeShowcase } from './ShowcaseMaps.js';
 
 export const MAP_NAMES = ['北方开阔', '西北关隘', '荆南林谷', '大河争桥', '江淮水网', '海港登陆', '都城纵深'];
 export const MAX_BATTLE_GENERALS = 10;
@@ -141,7 +142,7 @@ function approachSide(from, to) {
 
 const shift = ({ x, y }, [dx, dy]) => ({ x: x + dx, y: y + dy });
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-const isDry = (tiles, { x, y }) => tiles[y][x] !== 'river';
+const isDry = (tiles, { x, y }) => !['river', 'wall'].includes(tiles[y][x]);
 
 function formationBox({ x, y }, halfWidth, above, below) {
   const points = [];
@@ -222,15 +223,17 @@ export function makeLargeBattleMap(fromId, toId) {
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (tiles[y][x] === 'city') tiles[y][x] = 'plain';
   if (template === 6) addCapitalDefense(tiles, objective);
   tiles[objective.y][objective.x] = 'city';
+  if (showcaseRoutes[toName]) shapeShowcase(toName, tiles, objective);
   const side = expeditionApproach(fromName, toName)
     ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
   const defenderSpawns = placeDefenders(tiles, objective);
   const attackerSpawns = placeAttackers(tiles, side, objective, defenderSpawns, isBeihai);
-  if (!isBeihai) {
+  if (!showcaseRoutes[toName]) {
     for (const spawn of [...attackerSpawns, ...defenderSpawns]) connectLandRoute(tiles, spawn, objective);
   }
   return {
-    width: SIZE, height: SIZE, template, cityName: toName, name: `${toName}·${MAP_NAMES[template]}`,
+    width: SIZE, height: SIZE, template, hasWalls: toName === '洛阳', showcase: !!showcaseRoutes[toName],
+    cityName: toName, name: `${toName}·${MAP_NAMES[template]}`,
     sourceMapId: isBeihai ? null : CLASSIC_BASE[template], approach: side, tiles, objective, attackerSpawns, defenderSpawns
   };
 }

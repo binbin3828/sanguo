@@ -2916,6 +2916,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-side { flex:none; padding:1px 6px 3px; }
 .battle-overview-dialog { width:min(100%,380px); max-height:calc(100dvh - 30px); overflow-y:auto; text-align:center; }
 .battle-overview-dialog h2 { margin:0 0 5px; }
+.battle-route-picks { display:flex; gap:6px; margin:0 0 8px; }
+.battle-route-picks button { flex:1; min-height:36px; color:#f3d59c; background:#493728; border:1px solid #916f44; border-radius:5px; }
 .battle-overview-dialog p { margin:0 0 9px; font-size:12px; }
 .battle-overview-map { display:block; flex:none; width:min(100%,320px,max(124px,calc(100dvh - 304px))); height:auto; margin:0 auto 9px; border:2px solid #dbbf88; border-radius:5px; image-rendering:pixelated; cursor:pointer; }
 .battle-icon-legend { display:grid; flex:none; gap:4px; margin-bottom:8px; text-align:left; }

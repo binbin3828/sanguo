@@ -1753,6 +1753,21 @@ export class GameModel {
     return true;
   }
 
+  static commanderSurvivesEnemyTurn(battle, seed, { skipSkills = false } = {}) {
+    const preview = Object.create(GameModel.prototype);
+    const units = battle.units.map(unit => ({
+      ...unit, status: { ...unit.status }, acted: unit.side === 'player' || unit.acted
+    }));
+    preview.state = { cities: [], battle: {
+      ...battle, units, supplies: { ...battle.supplies }, rngState: seed, log: []
+    } };
+    // End the preview without applying campaign settlement.
+    preview.finishBattle = () => { preview.state.battle = null; };
+    if (skipSkills) preview.tryEnemySkill = () => false;
+    preview.endBattleTurn();
+    return alive(units.find(unit => unit.id === 'player-0'));
+  }
+
   endBattleTurn() {
     const battle = this.battle;
     if (!battle) return;

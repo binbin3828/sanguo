@@ -15,7 +15,7 @@ function roadPath(map, start, end) {
       const x = point.x + dx, y = point.y + dy;
       if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue;
       const terrain = map.tiles[y][x];
-      if (terrain === 'river') continue;
+      if (terrain === 'river' || terrain === 'wall') continue;
       const cost = point.cost + (terrain === 'mountain' ? 6 : terrain === 'forest' ? 4 : terrain === 'bridge' ? 2 : 1);
       const next = key(x, y);
       if (cost >= (best.get(next) ?? Infinity)) continue;

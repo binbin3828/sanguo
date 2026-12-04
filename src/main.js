@@ -6,7 +6,8 @@ import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack
 import { EQUIPMENT_ATTACK_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
-import { drawPaintedTerrain } from './game/PaintedBattleTerrain.js';
+import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js';
+import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue } from './game/BattleEffects.js?v=20261204-battle-facing';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { generalIntroduction } from './game/GeneralProfiles.js';
@@ -1622,9 +1623,12 @@ function battlePanels(game, battle) {
     </div></div>`);
   }
   if (ui.battleOverviewOpen) {
+    const routes = battle.map.showcase && showcaseRoutes[battle.map.cityName]?.routes;
+    const landmarks = routes ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
+      `<button data-action="battle-route-focus" data-x="${x}" data-y="${y}">${safe(name)} ›</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
-      <h2>全图态势 · ${battle.map.width}×${battle.map.height}</h2><p>点地图上的位置，返回战术视角。</p>
-      <canvas class="battle-overview-map" width="320" height="320" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${battleIconLegend()}${btn('返回战场', 'battle-overview-close', 'primary')}
+      <h2>${routes ? safe(battle.map.cityName) + ' · ' : ''}全图态势 · ${battle.map.width}×${battle.map.height}</h2><p>点地图上的位置，返回战术视角。</p>
+      <canvas class="battle-overview-map" width="320" height="320" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend()}${btn('返回战场', 'battle-overview-close', 'primary')}
     </div></div>`);
   }
   if (ui.battleLogOpen) {
@@ -1636,7 +1640,7 @@ function battlePanels(game, battle) {
   return interactions.join('') + retreatDialog(game) + saveManager();
 }
 
-const battleOverviewColors = { plain: '#b6a577', grass: '#7e9b68', mountain: '#77786c', forest: '#426e50',
+const battleOverviewColors = { wall: '#443e38', gate: '#dbb883', plain: '#b6a577', grass: '#7e9b68', mountain: '#77786c', forest: '#426e50',
   river: '#4b8ba2', bridge: '#c8a975', city: '#e3bb80', village: '#bda070', camp: '#9b7558' };
 
 function battleIconLegend() {
@@ -1700,6 +1704,10 @@ async function drawClassicBattleTerrain(canvas, map) {
     const picture = art.get(cells[index]);
     if (picture) context.drawImage(picture, x * 32, y * 32, 32, 32);
   }
+  context.save();
+  context.scale(32, 32);
+  paintCityWalls(context, map);
+  context.restore();
 }
 
 async function drawBattleTerrain() {
@@ -2558,6 +2566,10 @@ app.addEventListener('click', event => {
     else if (a === 'battle-focus-city') ui.battleFocus = ui.game.battle?.map.objective;
     else if (a === 'battle-overview') ui.battleOverviewOpen = true;
     else if (a === 'battle-overview-close') ui.battleOverviewOpen = false;
+    else if (a === 'battle-route-focus') {
+      ui.battleFocus = { x: Number(t.dataset.x), y: Number(t.dataset.y) };
+      ui.battleOverviewOpen = false;
+    }
     else if (a === 'battle-overview-pick' || a === 'battle-minimap-pick') { const bounds = t.getBoundingClientRect(); const pickX = event.detail ? event.clientX : bounds.left + bounds.width / 2, pickY = event.detail ? event.clientY : bounds.top + bounds.height / 2; ui.battleFocus = { x: Math.max(0, Math.min(ui.game.battle.map.width - 1, Math.floor((pickX - bounds.left) / bounds.width * ui.game.battle.map.width))), y: Math.max(0, Math.min(ui.game.battle.map.height - 1, Math.floor((pickY - bounds.top) / bounds.height * ui.game.battle.map.height))) }; if (a === 'battle-overview-pick') ui.battleOverviewOpen = false; }
     else if (a === 'tile') {
       const battle = ui.game.battle;
@@ -2726,6 +2738,40 @@ app.addEventListener('change', event => {
   syncStrategyOrderSummary();
 });
 
-loadCatalog().then(catalog => { ui.catalog = catalog; render(); }).catch(error => {
+// Direct local review links start an independent practice battle in memory.
+function openMapSample(catalog, name) {
+  const sample = showcaseRoutes[name];
+  const scenario = catalog.scenarios[name === '襄阳' ? 2 : 0];
+  const home = scenario.cities.find(city => city.name === sample.from);
+  const game = new GameModel(catalog, scenario.id, home.owner);
+  const source = game.city(home.id);
+  const target = game.cities.find(city => city.name === name);
+  const defenders = game.battleDefenders(target);
+  if (target.owner === source.owner) {
+    target.owner = scenario.rulers.find(ruler => ruler !== source.owner);
+    defenders.forEach(general => { general.owner = target.owner; });
+  }
+  defenders.forEach(general => { general.troops = 780; });
+  const attackers = game.battleDefenders(source).slice(0, 6);
+  attackers.forEach((general, i) => {
+    general.troops = 1050;
+    if (name === '北海' && i < 2) general.armsType = '水军';
+  });
+  target.food = 2500;
+  game.openAttackBattle(source, target, attackers, 2500, 0);
+  ui.game = game;
+  ui.cityId = source.id;
+  enterQueuedBattle();
+  ui.battleOverviewOpen = true;
+  return revealBattle(render());
+}
+
+loadCatalog().then(catalog => {
+  ui.catalog = catalog;
+  const name = new URLSearchParams(location.search).get('battleMap');
+  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && Object.hasOwn(showcaseRoutes, name))
+    return openMapSample(catalog, name);
+  render();
+}).catch(error => {
   app.innerHTML = `<div class="load-error"><h1>剧本加载失败</h1><p>${safe(error.message)}</p><p>请通过本地开发服务器打开项目。</p></div>`;
 });
