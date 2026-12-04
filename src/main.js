@@ -205,7 +205,8 @@ function map(game, selected, order) {
     owner, FACTION_FLAG_COLORS[index] || `hsl(${30 + (index * 137.508) % 290} 56% 68%)`
   ]));
   const canMarch = selected.owner === game.player && game.availableGenerals(selected.id, 'battle').length > 0;
-  const routes = EXPEDITION_ROUTES.map(([a, b], index) => {
+  const routes = [], highlightedRoutes = [];
+  for (const [index, [a, b]] of EXPEDITION_ROUTES.entries()) {
     const [x1, y1] = positions[a], [x2, y2] = positions[b];
     const linked = selected && (a === selected.name || b === selected.name);
     const destination = a === selected?.name ? game.cities.find(city => city.name === b) : b === selected?.name ? game.cities.find(city => city.name === a) : null;
@@ -215,8 +216,9 @@ function map(game, selected, order) {
     const middleY = (y1 + y2) / 2 + (x2 - x1) / length * bend;
     const path = `M${x1} ${y1} Q${middleX.toFixed(2)} ${middleY.toFixed(2)} ${x2} ${y2}`;
     const canAttack = order?.type === 'battle' ? targets.has(destination?.id) : canMarch && destination?.owner !== game.player;
-    return `<path class="world-route ${linked ? canAttack ? 'attack' : 'linked' : ''}" d="${path}"/>`;
-  }).join('');
+    const layer = linked ? highlightedRoutes : routes;
+    layer.push(`<path class="world-route ${linked ? canAttack ? 'attack' : 'linked' : ''}" d="${path}"/>`);
+  }
   const cities = game.cities.map(c => {
     const [x, y] = positions[c.name];
     const kind = c.owner === game.player ? 'friendly' : c.owner ? 'hostile' : 'neutral';
@@ -245,7 +247,7 @@ function map(game, selected, order) {
       <path class="world-coast" d="${WORLD_COAST_PATH}"/>
       <path class="world-sea-grain" d="${WORLD_COAST_PATH}"/>
       <g class="world-waterways">${WORLD_RIVER_PATHS.map(({ kind, path }) => `<path class="world-river ${kind}" d="${path}"/>`).join('')}</g>
-      <g class="world-routes">${routes}</g>
+      <g class="world-routes">${routes.join('')}${highlightedRoutes.join('')}</g>
     </svg>${cities}<div class="map-compass">北 ↑</div>
   </div></div>`;
 }
@@ -277,18 +279,20 @@ const keepTroopAmountTogether = text => safe(text).replace(/((?:带兵|武力|�
 
 function orderPeople(ranked, pending, group = '可接令', action = 'choose-general', unavailableGroup = '不可接令') {
   const availableCount = ranked.filter(item => item.available).length;
-  return `<div class="order-person-list strategy-people-list" role="group" aria-label="选择执行武将">
+  return `<div class="order-person-list strategy-people-list" role="group" aria-label="${pending ? '选择执行武将' : '可接令武将'}">
     <div class="order-rank-heading">${group} ${availableCount} 人</div>
     ${ranked.map(({ general, available, reason, summary }, index) => {
-      const selected = pending.selectedIds.includes(general.id);
-      const troops = pending.type === 'battle' && available ? '' : ` · <span class="nowrap">带兵 ${fmt(general.troops)}</span>`;
+      const selected = pending?.selectedIds.includes(general.id) ?? false;
+      const troops = pending?.type === 'battle' && available ? '' : ` · <span class="nowrap">带兵 ${fmt(general.troops)}</span>`;
+      const indicator = available && pending ? '<span class="campaign-pick" aria-hidden="true"></span>'
+        : `<span class="strategy-person-trailing" aria-hidden="true">${available ? '›' : '—'}</span>`;
       return `${index === availableCount ? `<div class="order-rank-heading unavailable">${unavailableGroup} ${ranked.length - availableCount} 人</div>` : ''}
-        <button class="order-person ${selected ? 'selected' : ''}" data-action="${action}" data-id="${safe(general.id)}" aria-pressed="${selected}" ${available ? '' : 'disabled'}>
+        <button class="order-person ${selected ? 'selected' : ''}" data-action="${action}" data-id="${safe(general.id)}" ${pending ? `aria-pressed="${selected}"` : ''} ${available ? '' : 'disabled'}>
           ${generalPortrait(general)}
           <span class="strategy-person-copy"><strong>${safe(general.name)} <em class="general-level-tag">LV.${general.level || 1}</em></strong>
             <small>${summary ?? `${armyLabel(general.armsType)} · 体力 ${general.stamina}${troops}`}</small>
             ${reason ? `<small class="strategy-person-fit${available ? '' : ' command-disabled-reason'}">${keepTroopAmountTogether(reason.replace(' · 优先使用非专精武将', ''))}</small>` : ''}</span>
-          ${available ? '<span class="campaign-pick" aria-hidden="true"></span>' : '<span class="strategy-person-unavailable" aria-hidden="true">—</span>'}
+          ${indicator}
         </button>`;
     }).join('') || '<p class="command-empty">本城没有武将。</p>'}
   </div>`;
@@ -873,16 +877,14 @@ function cityDevelopment(city) {
 }
 
 function cityOfficerRow(game, person, { scouted = false } = {}) {
-  const stats = [armyLabel(person.armsType), `武 ${game.force(person)}`, `智 ${game.intelligence(person)}`];
+  const stats = [`${armyLabel(person.armsType)} · 兵 ${person.troops}/${game.maxTroops(person)}`,
+    `武 ${game.force(person)}`, `智 ${game.intelligence(person)}`];
   if (scouted) stats.push(`忠诚 ${person.loyalty}`);
   else stats.push(`体<span class="city-officer-label-tail">力</span> ${person.stamina}`,
     `装<span class="city-officer-label-tail">备</span> ${person.equipment.length}/2`);
   const content = `${generalPortrait(person, scouted ? 'enemy' : 'player')}
     <strong class="city-officer-name">${safe(person.name)} <em class="general-level-tag">LV.${person.level || 1}</em></strong>
-    <span class="city-officer-summary">
-      <span>带兵 <strong class="city-officer-troops">${person.troops}<span class="city-officer-cap">/${game.maxTroops(person)}</span></strong></span>
-      ${stats.map(stat => `<span class="city-officer-stat">${stat}</span>`).join('')}
-    </span>`;
+    <span class="city-officer-summary">${stats.map(stat => `<span class="city-officer-stat">${stat}</span>`).join('')}</span>`;
   const classes = 'command-entry general-list-entry city-officer-row';
   return scouted ? `<div class="${classes}">${content}</div>`
     : `<button class="${classes}" data-action="view-general" data-id="${safe(person.id)}">${content}<b aria-hidden="true">›</b></button>`;
@@ -1055,29 +1057,34 @@ function mapCityDock(game, city) {
   const intel = friendly ? null : game.cityIntel(city);
   const troops = friendly ? game.totalTroops(city) : intel?.totalTroops;
   const forecast = friendly ? city.food + game.monthlyFoodBalance(city) : 0;
-  const foodStatus = forecast < 0 ? '预计缺粮' : forecast === 0 ? '预计耗尽' : city.food === 0 ? '当前无粮' : '粮草';
+  const foodWarning = forecast < 0 ? '预计缺粮' : forecast === 0 ? '预计耗尽' : city.food === 0 ? '当前无粮' : '';
   const enemyCount = friendly ? enemyCities(game, city).length : 0;
   const readyCount = friendly ? game.availableCount(city.id) : 0;
-  const hints = friendly ? `<div class="world-city-hints" role="group" aria-label="城池提醒">
-    <button class="${forecast <= 0 || city.food === 0 ? 'is-urgent' : ''}" data-action="open-map-panel" data-id="food" aria-haspopup="dialog">${foodStatus} <b>${fmt(city.food)}</b></button>
-    <button class="${enemyCount ? 'has-enemies' : ''}" data-action="open-map-panel" data-id="enemies" aria-haspopup="dialog">敌情 <b>${enemyCount}</b></button>
-    <button data-action="open-map-panel" data-id="ready" aria-haspopup="dialog">待命 <b>${readyCount}</b></button>
+  const hints = friendly ? `<div class="world-city-hints world-city-owned-hints" role="group" aria-label="城池提醒">
+    <button type="button" data-action="open-map-panel" data-id="ready" aria-haspopup="dialog">待命 <b>${readyCount}</b> 将</button>
+    <button type="button" class="${enemyCount ? 'has-enemies' : ''}" data-action="open-map-panel" data-id="enemies" aria-haspopup="dialog">相邻敌城 <b>${enemyCount}</b></button>
+    ${foodWarning ? `<span class="world-city-food-warning">${foodWarning}</span>` : ''}
   </div>` : `<div class="world-city-hints world-city-neighbors"><button data-action="open-map-panel" data-id="neighbors" aria-haspopup="dialog">相邻城池 <b>${game.adjacent(city).length}</b> ›</button><button data-action="scout-selected-city" ${scoutingSource(game, city) ? '' : 'disabled'}>${intel ? '重新侦察' : '侦察此城'}</button></div>`;
-  const commands = [['domestic', '田', '内政'], ['personnel', '將', '人事'], ['military', '兵', '军备'], ['diplomacy', '盟', '外交']];
+  const resources = friendly ? `<div class="world-city-stats" role="group" aria-label="城池资源">
+    <div class="world-city-stat"><span>总兵力</span><b>${fmt(troops)}</b></div>
+    <div class="world-city-stat"><span>后备兵</span><b>${fmt(city.troops)}</b></div>
+    <button type="button" class="world-city-stat${foodWarning ? ' is-urgent' : ''}" data-action="open-map-panel" data-id="food" aria-haspopup="dialog"><span>粮草</span><b>${fmt(city.food)}</b></button>
+    <div class="world-city-stat"><span>金钱</span><b>${fmt(city.money)}</b></div>
+  </div>` : `<p class="world-city-resources">${intel ? `<span>金 <b>${fmt(intel.money)}</b></span><span>粮 <b>${fmt(intel.food)}</b></span><span>${intel.year} 年 ${intel.month} 月情报${game.currentCityIntel(city) ? '' : '（已过月）'}</span>`
+    : '<span>兵力与物资未知</span>'}</p>`;
+  const commands = [['domestic', '内政'], ['personnel', '人事'], ['military', '军备'], ['diplomacy', '外交']];
   return `<section class="play-city-dock" aria-label="当前城池与政令">
-    <div class="play-city-card">
+    <div class="play-city-card${friendly ? ' is-owned' : ''}">
       <button class="play-city-main" data-action="open-command" data-id="city" aria-haspopup="dialog">
-        <span class="campaign-seal${friendly ? '' : ' is-foreign'}" aria-hidden="true">城</span>
-        <span class="world-city-identity"><strong>${safe(city.name)}</strong><small>${friendly ? '我方城池' : safe(city.owner || '无主城')}${troops == null ? '' : ` · ${fmt(troops)} 兵`}</small></span>
+        ${friendly ? '' : '<span class="campaign-seal is-foreign" aria-hidden="true">城</span>'}
+        <span class="world-city-identity"><strong>${safe(city.name)}</strong><small>${friendly ? '我方城池' : safe(city.owner || '无主城')}${!friendly && troops != null ? ` · ${fmt(troops)} 兵` : ''}</small></span>
         <span class="world-city-detail">详情 <span aria-hidden="true">›</span></span>
       </button>
-      <p class="world-city-resources">${friendly ? `<span>金 <b>${fmt(city.money)}</b></span><span>后备兵 <b>${fmt(city.troops)}</b></span>`
-        : intel ? `<span>金 <b>${fmt(intel.money)}</b></span><span>粮 <b>${fmt(intel.food)}</b></span><span>${intel.year} 年 ${intel.month} 月情报${game.currentCityIntel(city) ? '' : '（已过月）'}</span>`
-          : '<span>兵力与物资未知</span>'}</p>
+      ${resources}
       ${hints}
+      ${friendly ? `<div class="play-command-grid" role="group" aria-label="城池指令">${commands.map(([id, label]) => `<button type="button" data-action="open-command" data-id="${id}" aria-haspopup="dialog">${label}</button>`).join('')}</div>` : ''}
     </div>
-    ${friendly ? `<div class="play-command-grid" role="group" aria-label="城池指令">${commands.map(([id, emblem, label]) => `<button data-action="open-command" data-id="${id}" aria-haspopup="dialog"><span class="strategy-command-mark" aria-hidden="true">${emblem}</span><span>${label}</span></button>`).join('')}</div>`
-      : '<p class="world-city-foreign">点地图上的己方城池可下令</p>'}
+    ${friendly ? '' : '<p class="world-city-foreign">点地图上的己方城池可下令</p>'}
   </section>`;
 }
 
@@ -1085,8 +1092,8 @@ function mapPanel(game, city, order) {
   const panel = ui.mapPanel;
   if (!panel) return '';
   const titles = { destinations: '选择目标城池', food: '粮草收支', enemies: '相邻敌城', neighbors: '相邻城池', ready: '待命武将' };
-  const row = (name, detail, action, id, armsType) => {
-    const content = `<span><strong>${safe(name)}</strong><small>${armsType ? `${armyLabel(armsType)} · ` : ''}${safe(detail)}</small></span>`;
+  const row = (name, detail, action, id) => {
+    const content = `<span><strong>${safe(name)}</strong><small>${safe(detail)}</small></span>`;
     return action ? `<button class="world-map-row" data-action="${action}" data-id="${safe(id)}">${content}<span aria-hidden="true">›</span></button>`
       : `<div class="world-map-row">${content}</div>`;
   };
@@ -1103,9 +1110,9 @@ function mapPanel(game, city, order) {
       <button class="world-panel-primary" data-action="open-economy" data-id="exchange" ${buyReason ? 'disabled' : ''}>买粮${buyReason ? ` · ${safe(buyReason)}` : ''}</button>`;
   } else if (panel === 'ready') {
     const ready = game.availableGenerals(city.id);
-    summary = `${city.name} · ${ready.length} 人可接令`;
-    body = ready.map(person => row(person.name, `体力 ${person.stamina} · 带兵 ${fmt(person.troops)}`, 'view-general', person.id, person.armsType)).join('')
-      || '<p>本城暂无可接令武将。结束本月后可再查看。</p>';
+    summary = city.name;
+    body = ready.length ? orderPeople(ready.map(general => ({ general, available: true })), null, '可接令', 'view-general')
+      : '<p>本城暂无可接令武将。结束本月后可再查看。</p>';
   } else {
     const lists = {
       enemies: () => enemyCities(game, city),
