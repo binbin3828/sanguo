@@ -972,11 +972,6 @@ button:focus-visible {
   color:#274d39
 }
 
-.tile.reachable {
-  box-shadow:inset 0 0 0 3px #f3d085;
-  z-index:1
-}
-
 .tile.player b,.tile.enemy b {
   width:37px;
   height:37px;
@@ -1890,7 +1885,6 @@ body {
 .battle-shell .tile.terrain-river { background:#3c7286; }
 .battle-shell .tile.terrain-bridge { background:#887a65; }
 .battle-shell .tile.objective:not(.range-covered) { box-shadow:inset 0 0 0 2px #f2ca77; }
-.battle-shell .tile.reachable { box-shadow:inset 0 0 0 3px #f8dd83; z-index:1; }
 .battle-shell .tile.player b,.battle-shell .tile.enemy b { width:26px; height:26px; border-radius:50%; font-size:14px; }
 .battle-shell .tile small { max-width:100%; overflow:hidden; font-size:7px; }
 .battle-shell .battle-main p { font-size:11px; line-height:1.4; margin:5px 0; }
@@ -2850,6 +2844,10 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-grid .tile.skill-target { --battle-corner:#a8e5f5; }
 .battle-grid .tile.preview-target::after { border-width:2px; }
 /* Range hints sit beneath figures, while target veils sit above enemies. */
+.battle-move-grid {
+  position:absolute; z-index:1; inset:0; display:block; width:100%; height:100%; overflow:visible;
+  pointer-events:none; fill:none; stroke:#f8dd83; stroke-width:3px; stroke-linecap:square; shape-rendering:crispEdges;
+}
 .battle-target-layer {
   position:absolute; z-index:1; inset:0; display:grid; grid-template-columns:inherit; grid-template-rows:inherit;
   pointer-events:none;

@@ -1988,7 +1988,8 @@ export class GameModel {
       foodUsed: Math.max(0, (battle.initialSupplies?.player ?? battle.supplies.player) - battle.supplies.player),
       foodSettled, moneySettled, playerFoodRemaining: battle.supplies.player, enemyFoodRemaining: battle.supplies.enemy, supplyCityId: target.id
     };
-    if (this.state.pendingMonth) {
+    const pending = this.state.pendingMonth;
+    if (pending) {
       const won = winner === 'player';
       const label = retreated ? '已撤军' : playerAttacks ? won ? '攻城获胜' : '攻城失利' : won ? '守城成功' : '城池失守';
       const leader = armies.player.find(({ unit }) => unit.id === 'player-0')?.general || armies.player[0]?.general;
@@ -1999,7 +2000,7 @@ export class GameModel {
         metric('我军损失', losses.player, '兵'), metric('敌军损失', losses.enemy, '兵'),
         metric(loser === 'enemy' ? '俘获敌将' : '我方被俘', captured.length, '名')
       ] });
-      this.state.pendingMonth.reports.push(report);
+      pending.lastBattleReportIndex = pending.reports.push(report) - 1;
     }
     this.state.battle = null;
     this.checkWinner();
@@ -2009,6 +2010,14 @@ export class GameModel {
   retreat() {
     if (!this.battle) throw new Error('当前没有可撤退的战斗');
     return this.finishBattle('enemy', '主动撤军', { retreated: true });
+  }
+
+  acknowledgeBattleReport() {
+    const pending = this.state.pendingMonth;
+    const index = pending?.lastBattleReportIndex;
+    if (!Number.isInteger(index) || index < 0 || index >= pending.reports.length) return;
+    pending.reports.splice(index, 1);
+    delete pending.lastBattleReportIndex;
   }
 
   checkWinner() {

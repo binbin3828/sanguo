@@ -1,5 +1,5 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261204-campaign-ending';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261204-month-battle-report';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
 import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261204-troop-only';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
@@ -1490,6 +1490,20 @@ function defenseDeployment(game, battle) {
   </section></div>${saveManager()}`;
 }
 
+function battleMoveGrid(tiles, { width, height }) {
+  if (!tiles.length) return '';
+  const edges = new Set();
+  for (const { x, y } of tiles) {
+    edges.add(`M${x} ${y}h1`);
+    edges.add(`M${x} ${y + 1}h1`);
+    edges.add(`M${x} ${y}v1`);
+    edges.add(`M${x + 1} ${y}v1`);
+  }
+  return `<svg class="battle-move-grid" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+    <path d="${[...edges].join('')}" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+
 function battleScreen() {
   const g = ui.game, b = ui.battleReplay || g.battle;
   if (!b) { ui.screen = 'game'; return gameScreen(); }
@@ -1504,11 +1518,12 @@ function battleScreen() {
   const afterMove = canShowRanges && chosen.moved && ['move', 'attack'].includes(ui.battleMode);
   const options = battleCombatOptions(b, chosen);
   const { attackReady, targetedSkills } = options;
-  const moves = new Set(active && ui.battleMode === 'move' ? reachableTiles(b, chosen).map(tile => `${tile.x},${tile.y}`) : []);
+  const moveTiles = canShowRanges && ui.battleMode === 'move' ? reachableTiles(b, chosen) : [];
+  const rangePoints = cells => new Set(cells.map(({ x, y }) => `${x},${y}`));
+  const moves = rangePoints(moveTiles);
   const targetingSkill = canShowRanges ? battleTargetingSkill(b, chosen, options) : null;
   const skill = SKILLS[targetingSkill];
   const showAttackRange = canShowRanges && attackReady && !targetingSkill && (afterMove || ui.battleMode === 'attack');
-  const rangePoints = cells => new Set(cells.map(({ x, y }) => `${x},${y}`));
   const attackCoverage = rangePoints(showAttackRange ? rangeCells(b, chosen) : []);
   const skillCoverage = rangePoints(targetedSkills.includes(targetingSkill) ? rangeCells(b, chosen, targetingSkill) : []);
   const previewTarget = b.units.find(unit => unit.id === ui.battlePreview?.targetId);
@@ -1543,9 +1558,12 @@ function battleScreen() {
     const commander = unit && unit.id === `${b.mode === 'attack' ? 'player' : 'enemy'}-0`;
     const details = unit ? [friendly ? '我方' : '敌方', commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, unit.armsType, `${fmt(unit.troops)}兵`, state,
       battleTerrainNotice(b, unit, stance)?.summary, unit.status?.stone ? '石阵中' : unit.status?.confusion ? '混乱中' : unit.status?.silence ? '禁咒中' : ''].filter(Boolean) : [];
-    const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击' : blocked || '';
+    const moveHere = moves.has(point);
+    const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
+      : blocked || (moveHere ? '可移动到此格' : '');
     const classes = [
-      'tile', `terrain-${terrain}`, moves.has(point) && 'reachable', (inAttackRange || inSkillRange) && 'range-covered',
+      'tile', `terrain-${terrain}`, moveHere && 'reachable',
+      (inAttackRange || inSkillRange) && 'range-covered',
       inAttackRange && 'range-attack', inSkillRange && 'range-skill',
       validTarget && 'targetable', skillTarget && 'skill-target', offensiveTarget && 'offensive-target', previewed && 'preview-target',
       blocked && 'range-blocked', unit?.side, friendly && (canAct(unit) ? 'unit-ready' : 'unit-acted'),
@@ -1582,6 +1600,7 @@ function battleScreen() {
         <div class="battle-map-frame ${showAttackRange || skillCoverage.size ? 'is-targeting' : ''}"><div class="battle-viewport" aria-label="战场地图，可上下左右拖动"><div class="battle-map-content">
           <canvas class="battle-terrain-canvas" width="${b.map.width * 32}" height="${b.map.height * 32}" aria-hidden="true"></canvas>
           <div class="battle-grid" style="grid-template-columns:repeat(${b.map.width},var(--battle-cell));grid-template-rows:repeat(${b.map.height},var(--battle-cell));width:max-content;height:max-content">${tiles}
+            ${battleMoveGrid(moveTiles, b.map)}
             ${rangeOverlays.length ? `<div class="battle-target-layer" aria-hidden="true">${rangeOverlays.join('')}</div>` : ''}
             ${targetOverlays.length ? `<div class="battle-target-layer is-target-veil" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
           </div>
@@ -2477,6 +2496,7 @@ app.addEventListener('click', event => {
       ui.economyDraft = null;
     }
     else if (a === 'close-report') {
+      if (ui.report?.kind === 'battle') ui.game.acknowledgeBattleReport();
       ui.report = null;
       if (continueAfterReports()) return void revealBattle(render());
     }
