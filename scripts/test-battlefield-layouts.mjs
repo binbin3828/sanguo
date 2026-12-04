@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { distanceField, makeBattleMap } from '../src/game/BattleCore.js';
+import { buildCityBattlefield } from '../src/game/CityBattlefields.js';
+import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
+
+const cities = Object.keys(CITY_POSITIONS);
+const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const key = ({ x, y }) => x + ',' + y;
+const newLayouts = new Map();
+let routes = 0;
+
+function landRouteTiles(map) {
+  const reachable = new Set([key(map.objective)]);
+  const frontier = [map.objective];
+  for (const point of frontier) {
+    for (const [dx, dy] of directions) {
+      const next = { x: point.x + dx, y: point.y + dy };
+      const tile = map.tiles[next.y]?.[next.x];
+      if (!tile || tile === 'river' || tile === 'wall' || reachable.has(key(next))) continue;
+      reachable.add(key(next));
+      frontier.push(next);
+    }
+  }
+  return reachable;
+}
+
+function assertBridgeBanks(map, label) {
+  const unvisited = new Map();
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (map.tiles[y][x] === 'bridge') unvisited.set(key({ x, y }), { x, y });
+    }
+  }
+
+  while (unvisited.size) {
+    const start = unvisited.values().next().value;
+    unvisited.delete(key(start));
+    const span = [start];
+    const banks = new Set();
+    for (const { x, y } of span) {
+      directions.forEach(([dx, dy], direction) => {
+        const next = { x: x + dx, y: y + dy };
+        const terrain = map.tiles[next.y]?.[next.x];
+        if (terrain === 'bridge' && unvisited.delete(key(next))) span.push(next);
+        if (terrain && !['bridge', 'river', 'wall'].includes(terrain)) banks.add(direction);
+      });
+    }
+    assert.ok([0, 1].some(direction => banks.has(direction) && banks.has(direction + 2)),
+      label + ' needs land at both ends of the bridge at ' + key(start));
+  }
+}
+
+for (const [from, destinations] of Object.entries(EXPEDITION_NEIGHBORS)) {
+  for (const to of destinations) {
+    routes++;
+    const label = from + ' → ' + to;
+    const map = makeBattleMap(cities.indexOf(from), cities.indexOf(to));
+    assert.equal(map.tiles.length, 32, label);
+    assert.ok(map.tiles.every(row => row.length === 32), label);
+    assert.equal(map.tiles.flat().filter(tile => tile === 'city').length, 1, label);
+    assert.equal(map.tiles[map.objective.y][map.objective.x], 'city', label);
+    const spawns = [...map.attackerSpawns, ...map.defenderSpawns];
+    assert.equal(new Set(spawns.map(key)).size, 20, label);
+    for (const armsType of ['步兵', '骑兵', '弓兵', '水军', '极兵', '玄兵']) {
+      const field = distanceField({ map }, { armsType }, map.objective);
+      assert.ok(spawns.every(point => field.has(key(point))), label + ' ' + armsType);
+    }
+
+    if (!buildCityBattlefield(to)) continue;
+    const land = landRouteTiles(map);
+    assert.ok(spawns.every(point => land.has(key(point))), label + ' needs a land route to the city');
+    assert.equal(map.hasWalls, map.tiles.some(row => row.includes('wall')), label);
+    const terrain = JSON.stringify(map.tiles);
+    if (newLayouts.has(to)) {
+      assert.equal(terrain, newLayouts.get(to), label);
+    } else {
+      assertBridgeBanks(map, label);
+      newLayouts.set(to, terrain);
+    }
+  }
+}
+
+assert.ok(newLayouts.size > 0);
+assert.equal(new Set(newLayouts.values()).size, newLayouts.size);
+console.log('Validated ' + routes + ' routes and ' + newLayouts.size + ' new city layouts.');

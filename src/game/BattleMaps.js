@@ -1,4 +1,5 @@
 import { CITY_POSITIONS, expeditionApproach } from './MapData.js';
+import { buildCityBattlefield } from './CityBattlefields.js';
 import { CLASSIC_TERRAIN_ROWS } from './ClassicBattleMaps.js';
 import { showcaseRoutes, shapeShowcase } from './ShowcaseMaps.js';
 
@@ -52,15 +53,6 @@ function beihaiTerrain() {
     });
   }
   return tiles;
-}
-
-function harborTerrain() {
-  return Array.from({ length: SIZE }, (_, y) => Array.from({ length: SIZE }, (_, x) => {
-    if (x >= 11) return x > 25 && (y < 7 || y > 25) ? 'forest' : (x + y) % 5 === 0 ? 'grass' : 'plain';
-    if (x <= 3 && y > 3 && y < 28) return 'plain';
-    if (y >= 8 && y <= 10 || y >= 21 && y <= 23) return 'bridge';
-    return 'river';
-  }));
 }
 
 // Keep the regional terrain, but give each city a stable layout of its own.
@@ -214,26 +206,29 @@ export function makeLargeBattleMap(fromId, toId) {
   const fromName = names[fromId], toName = names[toId];
   const template = Math.max(0, CITY_GROUPS.findIndex(group => group.has(toName)));
   const isBeihai = toName === '北海';
-  let tiles = isBeihai ? beihaiTerrain() : template === 5 ? harborTerrain()
-    : CLASSIC_TERRAIN_ROWS[CLASSIC_BASE[template]].map(row => [...row].map(code => TERRAIN[code]));
-  if (!isBeihai) tiles = cityTerrain(tiles, toName || '', template);
+  const layout = buildCityBattlefield(toName);
+  let tiles = layout?.tiles;
+  if (!tiles) {
+    tiles = isBeihai ? beihaiTerrain() : CLASSIC_TERRAIN_ROWS[CLASSIC_BASE[template]].map(row => [...row].map(code => TERRAIN[code]));
+    if (!isBeihai) tiles = cityTerrain(tiles, toName || '', template);
+  }
   let objective;
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (tiles[y][x] === 'city') objective = { x, y };
   if (!objective) objective = { x: 16, y: 16 };
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (tiles[y][x] === 'city') tiles[y][x] = 'plain';
-  if (template === 6) addCapitalDefense(tiles, objective);
+  if (!layout && template === 6) addCapitalDefense(tiles, objective);
   tiles[objective.y][objective.x] = 'city';
   if (showcaseRoutes[toName]) shapeShowcase(toName, tiles, objective);
   const side = expeditionApproach(fromName, toName)
     ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
   const defenderSpawns = placeDefenders(tiles, objective);
   const attackerSpawns = placeAttackers(tiles, side, objective, defenderSpawns, isBeihai);
-  if (!showcaseRoutes[toName]) {
+  if (!layout && !showcaseRoutes[toName]) {
     for (const spawn of [...attackerSpawns, ...defenderSpawns]) connectLandRoute(tiles, spawn, objective);
   }
   return {
-    width: SIZE, height: SIZE, template, hasWalls: toName === '洛阳', showcase: !!showcaseRoutes[toName],
-    cityName: toName, name: `${toName}·${MAP_NAMES[template]}`,
-    sourceMapId: isBeihai ? null : CLASSIC_BASE[template], approach: side, tiles, objective, attackerSpawns, defenderSpawns
+    width: SIZE, height: SIZE, template, hasWalls: layout?.hasWalls ?? (toName === '洛阳'), showcase: !!showcaseRoutes[toName],
+    cityName: toName, name: `${toName}·${layout?.name ?? MAP_NAMES[template]}`,
+    sourceMapId: (layout || isBeihai) ? null : CLASSIC_BASE[template], approach: side, tiles, objective, attackerSpawns, defenderSpawns
   };
 }
