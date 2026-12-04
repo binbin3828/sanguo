@@ -2512,7 +2512,9 @@ body.playing,body.playing #app { height:100dvh; min-height:0; overflow:hidden }
 .city-marker.friendly {
   --city-flag:#d8493d; --city-edge:#3a5a58;
   --city-walls:linear-gradient(165deg,#f2f9ed,#bccfcc 52%,#739b94);
+  filter:drop-shadow(0 1px 1px #292017d9) drop-shadow(0 0 2px #ffe5a0bc);
 }
+.city-marker.friendly .city-wall { background:#fff3cc }
 .city-marker.hostile {
   --city-flag:#72b9ef; --city-edge:#795448;
   --city-walls:linear-gradient(165deg,#d9b49f,#ba8a7a 52%,#a17463);
