@@ -11,8 +11,8 @@ const atlasUrls = {
 const weatherTone = {
   阴: ['#687e7c', .13],
   风: ['#c6c49e', .07],
-  雨: ['#607b8b', .24],
-  冰雹: ['#bbc9cf', .20]
+  雨: ['#526f87', .15],
+  冰雹: ['#b3c7d2', .15]
 };
 const waterTiles = new Set(['river', 'bridge']);
 const directions = [
@@ -105,11 +105,11 @@ function paintGround(ctx, map, palette) {
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
   for (const [type, color, opacity] of [
-    ['grass', palette.grass, .38], ['forest', palette.wood, .50], ['mountain', palette.rock, .52]
+    ['grass', palette.grass, .86], ['forest', palette.wood, .90], ['mountain', palette.rock, .85]
   ]) {
     const { area } = terrainCells(map, tile => tile === type);
     ctx.globalAlpha = opacity;
-    ctx.filter = 'blur(7px)';
+    ctx.filter = 'blur(3px)';
     ctx.fillStyle = color;
     ctx.fill(area);
   }
@@ -123,6 +123,23 @@ function paintGround(ctx, map, palette) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+function paintGrassBlades(ctx, map) {
+  const blades = new Path2D();
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (map.tiles[y][x] !== 'grass' || random(x, y, 90) < .47) continue;
+      const px = x + .25 + random(x, y, 91) * .50;
+      const py = y + .35 + random(x, y, 92) * .35;
+      const lean = .035 + random(x, y, 93) * .06;
+      blades.moveTo(px - .07, py);
+      blades.quadraticCurveTo(px - .065, py - .05, px - .04, py - .08);
+      blades.moveTo(px, py);
+      blades.quadraticCurveTo(px + .01, py - .085, px + lean, py - .13);
+    }
+  }
+  line(ctx, blades, .024, '#445a397a');
 }
 
 function paintFields(ctx, map, palette, roads, season) {
@@ -268,7 +285,7 @@ function paintBridge(ctx, map, x, y) {
   if (terrainVisual(map, x, y) === 'bridge-v') ctx.rotate(Math.PI / 2);
   ctx.fillStyle = '#574a36';
   ctx.fillRect(-.54, -.29, 1.08, .58);
-  ctx.fillStyle = '#a99064';
+  ctx.fillStyle = '#d8ad6a';
   ctx.fillRect(-.54, -.24, 1.08, .48);
   const planks = new Path2D();
   for (let i = 0; i < 8; i++) {
@@ -281,7 +298,7 @@ function paintBridge(ctx, map, x, y) {
 
 function paintHarborPiers(ctx, map) {
   const { area, edge } = terrainCells(map, tile => tile === 'bridge');
-  ctx.fillStyle = '#a68b62';
+  ctx.fillStyle = '#ceaa70';
   ctx.fill(area);
   ctx.save();
   ctx.clip(area);
@@ -383,7 +400,7 @@ function paintSeason(ctx, map, climate, season) {
   const [color, opacity] = climate[season];
   const { area } = terrainCells(map, tile => !waterTiles.has(tile));
   ctx.fillStyle = color;
-  ctx.globalAlpha = opacity;
+  ctx.globalAlpha = opacity * .68;
   ctx.fill(area);
   ctx.globalAlpha = 1;
   if (season !== 'winter' || !climate.frost) return;
@@ -475,8 +492,9 @@ function renderTerrain(map, palette, atlases, season, climate) {
   const roads = visualRoadCells(map);
   paintGround(ctx, map, palette);
   paintFields(ctx, map, palette, roads, season);
-  paintLandscape(ctx, map, palette, atlases[palette.sheet], roads);
+  paintGrassBlades(ctx, map);
   paintSeason(ctx, map, climate, season);
+  paintLandscape(ctx, map, palette, atlases[palette.sheet], roads);
   paintRiver(ctx, map, palette);
   paintBankDetails(ctx, map, palette, atlases[palette.sheet]);
   paintRoads(ctx, map, palette, roads);

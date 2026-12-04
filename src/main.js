@@ -7,6 +7,7 @@ import { EQUIPMENT_ATTACK_MASKS } from './game/Balance16BattleData.js?v=20261202
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
 import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js';
+import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue } from './game/BattleEffects.js?v=20261204-battle-facing';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
@@ -1628,7 +1629,7 @@ function battlePanels(game, battle) {
       `<button data-action="battle-route-focus" data-x="${x}" data-y="${y}">${safe(name)} ›</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
       <h2>${routes ? safe(battle.map.cityName) + ' · ' : ''}全图态势 · ${battle.map.width}×${battle.map.height}</h2><p>点地图上的位置，返回战术视角。</p>
-      <canvas class="battle-overview-map" width="320" height="320" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend()}${btn('返回战场', 'battle-overview-close', 'primary')}
+      <canvas class="battle-overview-map" width="320" height="320" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend(battle.map)}${btn('返回战场', 'battle-overview-close', 'primary')}
     </div></div>`);
   }
   if (ui.battleLogOpen) {
@@ -1640,12 +1641,17 @@ function battlePanels(game, battle) {
   return interactions.join('') + retreatDialog(game) + saveManager();
 }
 
-const battleOverviewColors = { wall: '#443e38', gate: '#dbb883', plain: '#b6a577', grass: '#7e9b68', mountain: '#77786c', forest: '#426e50',
-  river: '#4b8ba2', bridge: '#c8a975', city: '#e3bb80', village: '#bda070', camp: '#9b7558' };
+function battleOverviewColors(map) {
+  const palette = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('', 0);
+  return { plain: palette.ground, grass: palette.grass, forest: palette.wood, mountain: palette.rock,
+    river: palette.water, bridge: '#d8ad6a', wall: '#443e38', gate: '#dbb883',
+    city: '#e3bb80', village: '#bda070', camp: '#9b7558' };
+}
 
-function battleIconLegend() {
+function battleIconLegend(map) {
+  const colors = battleOverviewColors(map);
   const armies = Object.keys(battleFigureSlots).map(name => `<li>${battleFigure(name)}${name}</li>`).join('');
-  const terrain = Object.entries(TERRAIN).map(([kind, { name }]) => `<li style="--terrain-map-color:${battleOverviewColors[kind]}"><canvas width="48" height="48" data-terrain-legend="${kind}" aria-hidden="true"></canvas>${safe(name)}<i aria-hidden="true"></i></li>`).join('');
+  const terrain = Object.entries(TERRAIN).map(([kind, { name }]) => `<li style="--terrain-map-color:${colors[kind]}"><canvas width="48" height="48" data-terrain-legend="${kind}" aria-hidden="true"></canvas>${safe(name)}<i aria-hidden="true"></i></li>`).join('');
   return `<div class="battle-icon-legend"><strong id="battle-legend-armies">兵种</strong><ul role="list" aria-labelledby="battle-legend-armies">${armies}</ul><strong id="battle-legend-terrain">地形</strong><ul class="battle-terrain-legend" role="list" aria-labelledby="battle-legend-terrain">${terrain}</ul></div>`;
 }
 
@@ -1725,6 +1731,7 @@ function drawBattleOverview() {
   const viewport = app.querySelector('.battle-viewport');
   const battle = ui.battleReplay || ui.game?.battle;
   if (!viewport || !battle) return;
+  const colors = battleOverviewColors(battle.map);
   const palette = getComputedStyle(viewport);
   const sides = {
     player: palette.getPropertyValue('--battle-player-marker').trim(),
@@ -1735,7 +1742,7 @@ function drawBattleOverview() {
     if (!context) continue;
     const scale = canvas.width / battle.map.width;
     for (let y = 0; y < battle.map.height; y++) for (let x = 0; x < battle.map.width; x++) {
-      context.fillStyle = battleOverviewColors[battle.map.tiles[y][x]] || '#39483b';
+      context.fillStyle = colors[battle.map.tiles[y][x]] || '#39483b';
       context.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
     }
     context.fillStyle = '#dbc18d';

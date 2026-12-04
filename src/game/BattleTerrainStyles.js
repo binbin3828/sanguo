@@ -1,58 +1,58 @@
 // Art profiles describe the terrain already stored in the battle map.
 const north = {
   sheet: 'regional', column: 0, climate: 'continental', details: 'fields',
-  ground: '#b8ad77', grass: '#87935a', wood: '#566143', rock: '#a59c7b',
-  bank: '#bcab81', road: '#d0b788', water: '#5c8290', ripple: '#c5d5c7'
+  ground: '#d2b884', grass: '#86a067', wood: '#365e48', rock: '#998882',
+  bank: '#d8bd8e', road: '#ddb98a', water: '#387c9b', ripple: '#b4d8da'
 };
 const west = {
   sheet: 'original', column: 1, climate: 'dry', details: 'scrub',
-  ground: '#c5a569', grass: '#9c9057', wood: '#696f43', rock: '#ab8360',
-  bank: '#c2a177', road: '#d7ba83', water: '#577e8a', ripple: '#c4cdb6'
+  ground: '#dfbd86', grass: '#999b5d', wood: '#506543', rock: '#a27059',
+  bank: '#d6af81', road: '#e1bd8b', water: '#387c92', ripple: '#b9d6ce'
 };
 const shu = {
   sheet: 'original', column: 0, climate: 'temperate',
-  ground: '#acba79', grass: '#779459', wood: '#466a48', rock: '#a1a58c',
-  bank: '#c2b48d', road: '#cfba88', water: '#527f91', ripple: '#b4cfcd'
+  ground: '#c7b889', grass: '#82a162', wood: '#355f46', rock: '#91858b',
+  bank: '#d2be90', road: '#dcbc8c', water: '#357b95', ripple: '#b9d8d3'
 };
 const woodedSouth = {
   sheet: 'regional', column: 1, climate: 'humid',
-  ground: '#9eae70', grass: '#678d50', wood: '#375e42', rock: '#9caa97',
-  bank: '#a6ac82', road: '#c5b388', water: '#538581', ripple: '#bad5b9'
+  ground: '#c0b58a', grass: '#73995c', wood: '#2f5e45', rock: '#88818b',
+  bank: '#c8b68b', road: '#d9b98a', water: '#337c87', ripple: '#bbdad2'
 };
 const river = {
   ...north, climate: 'temperate', details: 'reeds',
-  ground: '#b6b182', grass: '#858f58', wood: '#4b6848', rock: '#9e9b83',
-  bank: '#c4b391', road: '#cdb789', water: '#557b90', ripple: '#c2d8ce'
+  ground: '#d2bf92', grass: '#89a468', wood: '#37694e', rock: '#998b8c',
+  bank: '#d7c497', road: '#e2bd8d', water: '#317b9a', ripple: '#bddfe1'
 };
 const waterways = {
   sheet: 'original', column: 2, climate: 'humid', details: 'reeds',
-  ground: '#9eaf7b', grass: '#698f63', wood: '#426e53', rock: '#82978d',
-  bank: '#a8ae83', road: '#c1b78a', water: '#4e8283', ripple: '#b4d1c5'
+  ground: '#c8bc90', grass: '#83a16c', wood: '#376650', rock: '#878390',
+  bank: '#d7c295', road: '#dfbb8b', water: '#337e90', ripple: '#bbdcda'
 };
 const coast = {
   sheet: 'regional', column: 2, climate: 'maritime', details: 'shore',
-  ground: '#a8af7f', grass: '#768f61', wood: '#446449', rock: '#899d98',
-  bank: '#c7be9a', road: '#c5b897', water: '#487983', ripple: '#c5e0d7'
+  ground: '#d3c497', grass: '#8da26e', wood: '#365f4e', rock: '#898690',
+  bank: '#e7ce9c', road: '#dbbc91', water: '#256c83', ripple: '#b9e1dc'
 };
 const imperialFort = { fort: { sheet: 'regional', column: 3 }, fortScale: 1.29 };
 const capital = {
   ...north, ...imperialFort, climate: 'temperate',
-  ground: '#b8ab80', grass: '#8e9762', wood: '#586a4b', rock: '#aba48b',
-  bank: '#b8ad91', road: '#d3bea0', water: '#627e84', ripple: '#c2d4cb'
+  ground: '#d7be90', grass: '#93a271', wood: '#42694e', rock: '#9c8984',
+  bank: '#d7bd97', road: '#e6c59a', water: '#3b7890', ripple: '#c1deda'
 };
 const northeastern = {
-  ...north, ground: '#9fa889', grass: '#738b69', wood: '#4c6653', rock: '#9ba69e',
-  bank: '#acac8e', road: '#c5b898', water: '#537986', ripple: '#c2d8d4'
+  ...north, ground: '#c8ba98', grass: '#88a27a', wood: '#3d6256', rock: '#93899a',
+  bank: '#d0bc9b', road: '#ddc098', water: '#36778d', ripple: '#c3dedd'
 };
 const inlandPass = {
   ...shu, climate: 'continental',
-  ground: '#a8ad75', grass: '#819262', wood: '#4b654a', rock: '#a59a7f',
-  bank: '#b5ab8c', road: '#cabe92', water: '#597d89', ripple: '#b9d0c8'
+  ground: '#cfb988', grass: '#8b9f66', wood: '#3f654b', rock: '#9d8278',
+  bank: '#d2bc8e', road: '#debd8e', water: '#397b94', ripple: '#bedbd5'
 };
 const southRiver = {
   ...woodedSouth, details: 'reeds',
-  ground: '#a5b280', grass: '#71965e', wood: '#426d50', rock: '#92a499',
-  bank: '#adad88', road: '#c7b78a', water: '#4d808b', ripple: '#bfd7cf'
+  ground: '#c5b98c', grass: '#80a569', wood: '#36674e', rock: '#908691',
+  bank: '#d3bc8c', road: '#ddbc8c', water: '#307994', ripple: '#bbdcd7'
 };
 
 const cityStyles = new Map([
