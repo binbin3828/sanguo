@@ -1,5 +1,5 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261204-surrender-batch';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261204-campaign-ending';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
 import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261204-troop-only';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
@@ -14,7 +14,7 @@ import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './ga
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
-const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportIndex: 0, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
+const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
 Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null });
 let battleLoading = false;
 const commandScroll = new Map();
@@ -423,12 +423,10 @@ function scoutReportDialog(game, report, target, intel) {
     <th scope="row"><div class="scout-officer">${generalPortrait(person, 'enemy')}<span><strong>${safe(person.name)} <em class="general-level-tag">LV.${person.level || 1}</em></strong><small>${armyLabel(person.armsType)}</small></span></div></th>
     <td>${fmt(person.force)}</td><td>${fmt(person.intelligence)}</td><td>${fmt(person.troops)}</td><td>${fmt(person.loyalty)}</td>
   </tr>`).join('');
-  return `<div class="report-overlay scout-report-overlay"><section class="report-dialog scout-report" role="dialog" aria-modal="true" aria-labelledby="report-title">
-    <header class="campaign-report-head scout-report-head"><span class="campaign-seal" aria-hidden="true">探</span>
-      <div><h2 id="report-title">${safe(target.name)} <span>${safe(intel.owner || '无主城')}</span></h2><small>侦察回报 · ${intel.year} 年 ${intel.month} 月</small></div>
-    </header>
-    <div class="scout-report-scroll" tabindex="0" aria-label="侦察详情">
-      <p class="scout-report-source">${safe(game.city(report.cityId)?.name || '')} · ${safe(report.personName)}呈报</p>
+  return `<dialog class="dispatch-report order-dispatch scout-report" aria-labelledby="order-dispatch-title">
+    ${orderDispatchHeader(target.name, `侦察回报 · ${intel.year} 年 ${intel.month} 月`, '探')}
+    <div class="dispatch-report-body" tabindex="0" role="region" aria-label="侦察详情">
+      <p class="scout-report-source">${safe(intel.owner || '无主城')} · ${safe(game.city(report.cityId)?.name || '')}${safe(report.personName)}呈报</p>
       <dl class="scout-supplies" aria-label="兵力与物资">${stats(supplies)}</dl>
       <section class="scout-report-section" aria-labelledby="scout-city-heading"><h3 id="scout-city-heading">城政</h3>
         <dl class="scout-development">${stats(development)}</dl>
@@ -438,53 +436,191 @@ function scoutReportDialog(game, report, target, intel) {
         ${roster ? `<table class="scout-roster" aria-labelledby="scout-roster-heading"><thead><tr><th scope="col">武将</th><th scope="col">武力</th><th scope="col">智力</th><th scope="col">带兵</th><th scope="col">忠诚</th></tr></thead><tbody>${roster}</tbody></table>` : '<p class="scout-empty">侦察时无驻将</p>'}
       </section>
     </div>
-    <footer class="scout-report-footer">${btn('返回地图', 'close-report', 'primary')}</footer>
-  </section></div>`;
+    ${orderDispatchFooter('close-report', '返回地图')}
+  </dialog>`;
 }
 
 function reportDialog(game) {
   if (!ui.report) return '';
+  if (ui.report.kind === 'battle') {
+    return `<div class="report-overlay battle-result-overlay"><div class="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title">
+      <header class="campaign-report-head"><span class="campaign-seal" aria-hidden="true">報</span><div><small>${safe(ui.report.period || `${game.state.year} 年 ${game.state.month} 月`)}</small><h2 id="report-title">${safe(ui.report.title)}</h2></div></header>
+      <div class="report-dialog-list">${ui.report.items.map(report => `<div><span>${safe(report.personName.slice(0, 1))}</span><section><small>${safe(game.city(report.cityId)?.name || '')} · ${safe(ORDER_RULES[report.type]?.label || report.type)}</small><strong>${safe(report.personName)}</strong><p class="${report.type === 'scout' ? 'scout-intel' : ''}">${safe(report.result)}</p></section></div>`).join('')}</div>
+      ${btn('知道了', 'close-report', 'primary')}</div></div>`;
+  }
   const [report] = ui.report.items;
   if (report?.type === 'scout' && report.targetId != null) {
     const target = game.city(report.targetId);
     const intel = target && game.cityIntel(target);
     if (intel) return scoutReportDialog(game, report, target, intel);
   }
-  return `<div class="report-overlay ${ui.report.kind === 'battle' ? 'battle-result-overlay' : ''}"><div class="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title">
-    <header class="campaign-report-head"><span class="campaign-seal" aria-hidden="true">報</span><div><small>${safe(ui.report.period || `${game.state.year} 年 ${game.state.month} 月`)}</small><h2 id="report-title">${safe(ui.report.title)}</h2></div></header>
-    <div class="report-dialog-list">${ui.report.items.map(report => `<div><span>${safe(report.personName.slice(0, 1))}</span><section><small>${safe(game.city(report.cityId)?.name || '')} · ${safe(ORDER_RULES[report.type]?.label || report.type)}</small><strong>${safe(report.personName)}</strong><p class="${report.type === 'scout' ? 'scout-intel' : ''}">${safe(report.result)}</p></section></div>`).join('')}</div>
-    ${btn('知道了', 'close-report', 'primary')}</div></div>`;
+  return `<dialog class="dispatch-report order-dispatch" aria-labelledby="order-dispatch-title">
+    ${orderDispatchHeader(ui.report.title, ui.report.period || `${game.state.year} 年 ${game.state.month} 月`, '令')}
+    <div class="dispatch-report-body order-dispatch-body" tabindex="0" role="region" aria-label="政令结果">${orderReportList(game, ui.report.items)}</div>
+    ${orderDispatchFooter('close-report', '知道了')}
+  </dialog>`;
 }
 
-function worldPlaybackCards(world) {
-  const titles = { capture: '城池易主', general: '人才归附', famine: '粮草告急', calamity: '城池灾情',
-    siege: '敌军来袭', expedition: '我军出征', arrival: '武将到访', diplomacy: '外交动向' };
-  const cards = (world.events || []).filter(event => titles[event.type]).map(event => ({
-    type: event.type, title: titles[event.type], text: event.text
-  }));
-  for (const report of world.reports || []) cards.push({
-    type: 'report', title: `${ORDER_RULES[report.type]?.label || '武将'}回报`,
-    text: `${report.personName}：${report.result}`
-  });
-  return cards.length ? cards : [{ type: 'peace', title: '天下暂安', text: '本月没有城池易主、人才归附或粮草危机。各方休养生息。' }];
+const WORLD_EVENT_STYLE = new Map([
+  ['capture', ['城', '城池易主']], ['general', ['将', '人才归附']], ['famine', ['粮', '粮草告急', 'warning']],
+  ['calamity', ['灾', '城池灾情', 'warning']], ['siege', ['战', '敌军来袭', 'failure']],
+  ['expedition', ['军', '我军出征']], ['arrival', ['将', '武将到访']], ['diplomacy', ['交', '外交动向']]
+]);
+const ORDER_OUTCOME_LABELS = new Map([
+  ['success', '已完成'], ['empty', '无所得'], ['failure', '未成功'], ['warning', '有变动'],
+  ['cancelled', '已中止'], ['skipped', '未执行'], ['lead', '得到线索']
+]);
+const reportTypeLabel = type => ORDER_RULES[type]?.label || type || '政令';
+
+function orderDispatchHeader(title, period, symbol) {
+  return `<header class="dispatch-report-hero order-dispatch-hero">
+    <small>${safe(period)}</small>
+    <h2 id="order-dispatch-title" tabindex="-1" autofocus>${safe(title)}</h2>
+    <span class="dispatch-report-seal" aria-hidden="true">${symbol}</span>
+  </header>`;
 }
 
-function worldReportDialog() {
+function orderDispatchFooter(action, label) {
+  return `<footer class="dispatch-report-footer order-dispatch-footer"><button type="button" data-action="${action}">${label} <span aria-hidden="true">→</span></button></footer>`;
+}
+
+function orderReportMetrics(metrics) {
+  if (!Array.isArray(metrics) || !metrics.length) return '';
+  return `<dl class="order-report-metrics">${metrics.map(({ label, value, before, unit }) => {
+    const delta = before == null ? 0 : value - before;
+    return `<div><dt>${safe(label)}</dt><dd data-change="${Math.sign(delta)}">${before == null ? '' :
+      `<span class="order-report-before">${fmt(before)} →</span> `}<strong>${fmt(value)}</strong>${unit ? `<small>${safe(unit)}</small>` : ''}</dd></div>`;
+  }).join('')}</dl>`;
+}
+
+function legacyOrderResult(report) {
+  if (report.type === 'search' && report.result === '寻访未有所获。') return { status: 'empty' };
+  if (report.type === 'search' && report.result?.startsWith('打听到')) return { status: 'lead', summary: report.result };
+  if (report.type === 'raid') {
+    const fields = /^获得 (\d+) 金、(\d+) 粮；民忠 (\d+) → (\d+)，农业 (\d+) → (\d+)，商业 (\d+) → (\d+)。$/.exec(report.result);
+    if (fields) {
+      const [money, food, loyalty, newLoyalty, farming, newFarming, commerce, newCommerce] = fields.slice(1).map(Number);
+      return { status: 'warning', label: '城池受损',
+        metrics: [{ label: '入库金钱', value: money }, { label: '入库粮草', value: food }],
+        impacts: [{ label: '民忠', before: loyalty, value: newLoyalty }, { label: '农业', before: farming, value: newFarming },
+          { label: '商业', before: commerce, value: newCommerce }] };
+    }
+  }
+  return { summary: report.result };
+}
+
+function orderReportRow(game, report, { dated = false } = {}) {
+  const { status, label = ORDER_OUTCOME_LABELS.get(status), summary, metrics, impacts, fullText } = report.resultDetail || legacyOrderResult(report);
+  const city = game.city(report.cityId)?.name;
+  const context = [dated ? `${report.year} 年 ${report.month} 月 · ${reportTypeLabel(report.type)}` : '', city].filter(Boolean).join(' · ');
+  return `<li class="order-report-row">
+    <div class="order-report-row-head">
+      <div><strong>${safe(report.personName || (report.type === 'battle' ? '出征部队' : '政令'))}</strong>${context ? `<small>${safe(context)}</small>` : ''}</div>
+      ${label ? `<span class="order-report-status" data-status="${ORDER_OUTCOME_LABELS.has(status) ? status : ''}">${safe(label)}</span>` : ''}
+    </div>
+    ${summary ? `<p>${safe(summary)}</p>` : ''}${orderReportMetrics(metrics)}
+    ${impacts?.length ? `<div class="order-report-impacts" aria-label="城池损失">${orderReportMetrics(impacts)}</div>` : ''}
+    ${fullText ? `<details class="order-report-details"><summary>查看完整军情</summary><p>${safe(report.result)}</p></details>` : ''}
+  </li>`;
+}
+
+function orderReportList(game, reports) {
+  if (!reports.length) return '<p class="order-report-empty">本月没有武将政令回报。</p>';
+  return `<ul class="order-report-rows">${reports.map(report => orderReportRow(game, report)).join('')}</ul>`;
+}
+
+function worldReportDialog(game) {
   const world = ui.worldReport;
-  if (!world) return '';
-  const cards = worldPlaybackCards(world);
-  const index = Math.min(ui.worldReportIndex, cards.length - 1);
-  const card = cards[index];
-  const symbol = { capture: '城', general: '将', famine: '粮', calamity: '灾', arrival: '将', diplomacy: '交', siege: '战', expedition: '战', report: '令', peace: '月' }[card.type];
-  return `<div class="world-report-overlay"><div class="world-report-dialog" role="dialog" aria-modal="true" aria-labelledby="world-report-title">
-    <div class="world-report-period">${world.year} 年 ${world.month} 月 · 天下纪事</div>
-    <div class="world-report-emblem campaign-seal" aria-hidden="true">${symbol}</div>
-    <div class="world-report-count">第 ${index + 1} 件 / 共 ${cards.length} 件</div>
-    <h2 id="world-report-title">${safe(card.title)}</h2>
-    <p>${safe(card.text)}</p>
-    <div class="world-report-progress"><i style="width:${(index + 1) / cards.length * 100}%"></i></div>
-    <button class="world-report-done" data-action="next-world-event">${index + 1 < cards.length ? '下一件 →' : ui.worldReportFromHistory ? '返回军情 →' : '进入下月 →'}</button>
-  </div></div>`;
+  if (!world || ui.report || game.state.succession) return '';
+  return `<dialog class="dispatch-report order-dispatch month-dispatch" aria-labelledby="order-dispatch-title">
+    ${orderDispatchHeader('月末回报', `${world.year} 年 ${world.month} 月`, '报')}
+    <div class="dispatch-report-body month-dispatch-card" tabindex="0" role="region" aria-label="本件内容"></div>
+    <footer class="dispatch-report-footer order-dispatch-footer month-dispatch-footer">
+      <div class="month-dispatch-progress">
+        <progress aria-label="月末播报进度" max="1" value="0"></progress>
+        <span data-month-position aria-live="polite"></span>
+      </div>
+      <div class="month-dispatch-actions">
+        <button type="button" data-month-previous data-action="previous-world-report" hidden>上一件</button>
+        <button type="button" data-month-next><b></b><span aria-hidden="true">→</span></button>
+      </div>
+    </footer>
+  </dialog>`;
+}
+
+function closeWorldReport() {
+  if (!ui.worldReportFromHistory) {
+    ui.cityId = preferredCommandCity(ui.game, ui.cityId)?.id ?? ui.cityId;
+    ui.commandMenu = null;
+    ui.mapPanel = null;
+  }
+  ui.worldReport = null;
+  ui.worldReportFromHistory = false;
+}
+
+function wireWorldReportPlayback(dialog, game, world) {
+  const events = world.events || [], reports = world.reports || [];
+  const total = events.length + reports.length;
+  const period = `${world.year} 年 ${world.month} 月`;
+  const heading = dialog.querySelector('h2'), subtitle = dialog.querySelector('.order-dispatch-hero small');
+  const seal = dialog.querySelector('.dispatch-report-seal'), body = dialog.querySelector('.month-dispatch-card');
+  const progress = dialog.querySelector('progress'), position = dialog.querySelector('[data-month-position]');
+  const previous = dialog.querySelector('[data-month-previous]'), next = dialog.querySelector('[data-month-next]');
+  const nextLabel = next.querySelector('b');
+  let index = 0;
+
+  function showCard() {
+    const event = events[index], report = reports[index - events.length];
+    let title = '本月暂无回报', category = '月末回报', symbol = '报', tone = '';
+    let content = '<p class="month-dispatch-note">各城已完成本月结算。</p>';
+    if (event) {
+      [symbol, title, tone = ''] = WORLD_EVENT_STYLE.get(event.type) || ['纪', '天下纪事'];
+      category = '天下纪事';
+      content = `<p class="month-dispatch-note">${safe(event.text)}</p>`;
+    } else if (report) {
+      title = `${reportTypeLabel(report.type)}回报`;
+      category = '武将回报';
+      symbol = '令';
+      content = orderReportList(game, [report]);
+    }
+    heading.textContent = title;
+    subtitle.textContent = `${period} · ${category}`;
+    seal.textContent = symbol;
+    seal.dataset.tone = tone;
+    body.innerHTML = content;
+    body.scrollTop = 0;
+    position.textContent = total ? `第 ${index + 1} 件 / 共 ${total} 件` : '';
+    progress.parentElement.hidden = !total;
+    progress.max = Math.max(1, total);
+    progress.value = total ? index + 1 : 0;
+    previous.hidden = index === 0;
+    const last = index + 1 >= total;
+    nextLabel.textContent = last ? ui.worldReportFromHistory ? '返回军情' : '进入下月' : '下一件';
+    next.dataset.action = last ? 'close-world-report' : 'next-world-report';
+  }
+
+  previous.addEventListener('click', event => {
+    event.stopPropagation();
+    if (index === 0) return;
+    playButtonSound(previous);
+    index--;
+    showCard();
+    if (previous.hidden) next.focus({ preventScroll: true });
+  });
+  next.addEventListener('click', event => {
+    if (index + 1 >= total) return;
+    event.stopPropagation();
+    playButtonSound(next);
+    index++;
+    showCard();
+  });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!ui.worldReportFromHistory) return;
+    closeWorldReport();
+    render();
+  });
+  showCard();
 }
 
 function successionDialog(game) {
@@ -514,7 +650,6 @@ function continueAfterReports() {
   if (world) {
     ui.worldReport = world;
     ui.pendingSiegeWorldReport = null;
-    ui.worldReportIndex = 0;
   }
 }
 
@@ -888,7 +1023,10 @@ function commandDialog(game) {
       body = `<div class="general-profile"><div class="general-profile-head campaign-chapter">${generalPortrait(general, general.owner === game.player ? 'player' : 'enemy')}<div><h3>${safe(general.name)}</h3><p>${safe(general.owner)} · ${safe(general.armsType)} · LV.${general.level || 1}</p></div></div><section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section><div class="general-experience"><div><strong>战场经验</strong><span>${general.level >= MAX_GENERAL_LEVEL ? '等级已满' : `${general.experience || 0} / 100`}</span></div><progress max="100" value="${general.level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress><small>战斗造成损兵可获得经验。己方在职武将每月另获 ${MONTHLY_GENERAL_EXPERIENCE} 经验，达到 100 升一级，最高 ${MAX_GENERAL_LEVEL} 级。</small></div><div class="general-attributes"><div><small>武力</small><strong>${game.force(general)}</strong><span>基础 ${general.force}${forceBonus ? ` + 装备 ${forceBonus}` : ''}</span></div><div><small>智力</small><strong>${game.intelligence(general)}</strong><span>基础 ${general.intelligence}${intelligenceBonus ? ` + 装备 ${intelligenceBonus}` : ''}</span></div><div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `本月已执行${safe(ORDER_RULES[assigned.type]?.label || assigned.type)}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div><div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div></div><div class="general-movement">战场移动力 ${movementBudget(general, speedBonus)}${speedBonus ? ` · 坐骑加成 +${speedBonus}` : ''}</div><div class="command-detail-title">装备 ${general.equipment.length} / 2</div>${equipment || '<p class="command-empty">尚未装备道具。</p>'}${friendly ? btn('分配兵力', 'general-distribute', 'primary', game.onExpedition(general.id) ? '已出征' : false) : ''}</div>`;
     }
   }
-  else if (group === 'intel') body = `<div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}<div class="command-detail-title">回看月末播报</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `${worldPlaybackCards(world).length} 件纪事 · 点击重播`, 'open-world-report', index)).join('') || '<p class="command-empty">结束本月后，重要事件会逐件播报。</p>'}<div class="command-detail-title">最新武将回报</div>${game.reports.slice(0, 12).map(r => `<p class="command-log"><small>${r.year} 年 ${r.month} 月 · ${safe(game.city(r.cityId)?.name)}</small><strong>${safe(r.personName)} · ${safe(ORDER_RULES[r.type]?.label || r.type)}</strong>${safe(r.result)}</p>`).join('') || '<p class="command-empty">暂无回报</p>'}<div class="command-detail-title">近期军情</div>${game.state.messages.map(m => `<p class="command-log">${safe(m)}</p>`).join('')}`;
+  else if (group === 'intel') body = `<div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
+    <div class="command-detail-title">月末回报</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `${world.reports?.length || 0} 件武将回报 · ${world.events?.length || 0} 件天下纪事`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
+    <div class="command-detail-title">最新武将回报</div>${game.reports.length ? `<ul class="order-report-rows order-report-history">${game.reports.slice(0, 12).map(report => orderReportRow(game, report, { dated: true })).join('')}</ul>` : '<p class="command-empty">暂无回报</p>'}
+    <div class="command-detail-title">近期军情</div>${game.state.messages.map(m => `<p class="command-log">${safe(m)}</p>`).join('')}`;
   else if (group === 'captives') body = sortGenerals(game, city.generals.filter(g => g.status === 'captive')).map(g => generalEntry(g, `原属 ${safe(g.formerOwner || '未知')} · 武 ${game.force(g)} · 智 ${game.intelligence(g)} · 忠诚 ${g.loyalty}`, 'menu-surrender-target', game.orders.some(o => o.type === 'surrender' && o.targetId === g.id && !o.resolved) ? '已有待结算的招降政令' : '')).join('') || '<p class="command-empty">无俘虏</p>';
   else if (group === 'distribution') body = sortGenerals(game, city.generals.filter(g => g.owner === game.player && g.status === 'active')).map(g => generalEntry(g, `<span class="nowrap">带兵 ${fmt(g.troops)}</span> / ${fmt(game.maxTroops(g))}`, 'menu-distribute-general', reasons(ownReason, game.onExpedition(g.id) ? '已出征' : ''))).join('') || '<p class="command-empty">无可分配武将</p>';
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
@@ -987,8 +1125,42 @@ function mapPanel(game, city, order) {
   return `<dialog class="world-map-dialog" data-panel="${panel}" aria-labelledby="world-panel-title"><header><div><h2 id="world-panel-title">${titles[panel]}</h2><p>${safe(summary)}</p></div><button data-action="close-map-panel" aria-label="关闭面板" autofocus>×</button></header><div class="world-panel-content">${body}</div></dialog>`;
 }
 
+function campaignEnding(game) {
+  const { winner, scenarioId, endedAt } = game.state;
+  const { year, month } = Number.isInteger(endedAt?.year) && Number.isInteger(endedAt?.month) && endedAt.month >= 1 && endedAt.month <= 12
+    ? endedAt : game.state;
+  const won = winner === 'victory', ruler = safe(game.player);
+  const title = won ? '一统天下' : '霸业未竟';
+  const artwork = won ? 'campaign-home.webp' : 'campaign-shanchuan.webp';
+  const knownRuler = ui.catalog.scenarios.some(scenario => scenario.rulers.includes(game.player));
+  const successor = knownRuler ? null : game.cities.flatMap(city => city.generals).find(person => person.name === game.player);
+  const portrait = knownRuler ? `<img src="${rulerPortrait(game.player)}" alt="">`
+    : successor ? generalPortrait(successor) : `<span aria-hidden="true">${safe(game.player.slice(0, 1))}</span>`;
+  return `<main class="campaign-ending" data-outcome="${won ? 'victory' : 'defeat'}" aria-labelledby="campaign-ending-title">
+    <header class="campaign-ending-scene">
+      <img src="./src/assets/images/${artwork}" alt="">
+      <div class="campaign-ending-context">
+        <span>${safe(NAMES[scenarioId])}</span>
+        <time datetime="${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}">${year} 年 ${month} 月</time>
+      </div>
+      <div class="campaign-ending-outcome">
+        <h1 id="campaign-ending-title" tabindex="-1">${title}</h1>
+        <p>${won ? `天下各城皆归${ruler}。` : `${ruler}麾下已无城池。`}</p>
+      </div>
+    </header>
+    <section class="campaign-ending-record" aria-label="本局结算">
+      <dl>
+        <div class="campaign-ending-ruler"><dt>本局君主</dt><dd>${ruler}</dd><dd class="campaign-ending-portrait" aria-hidden="true">${portrait}</dd></div>
+        <div class="campaign-ending-cities"><dt>终局城池</dt><dd><strong>${fmt(game.ownedCities().length)}</strong> <small>/ ${fmt(game.cities.length)} 座</small></dd></div>
+      </dl>
+    </section>
+    <footer class="campaign-ending-footer"><button type="button" data-action="menu">返回首页<span aria-hidden="true">→</span></button></footer>
+  </main>`;
+}
+
 function gameScreen() {
   const g = ui.game, s = g.state;
+  if (s.winner && !s.succession && !ui.report && !ui.worldReport) return campaignEnding(g);
   const city = g.city(ui.cityId) || g.ownedCities()[0] || g.cities[0];
   ui.cityId = city.id;
   const order = mapOrder(g);
@@ -1004,10 +1176,9 @@ function gameScreen() {
       <button class="strategy-footer-key" data-action="open-command" data-id="intel" aria-haspopup="dialog">军情${g.reports.length ? ` <b>${g.reports.length}</b>` : ''}</button>
       <button data-action="month" class="campaign-touch primary play-end-month">结束本月<span class="campaign-next-mark" aria-hidden="true"></span></button>
     </footer>`}
-    ${commandDialog(g)}${orderPicker(g)}${distributionDialog(g)}${reportDialog(g)}${successionDialog(g)}${worldReportDialog()}${saveManager()}${mapPanel(g, city, order)}
+    ${ui.worldReportFromHistory && ui.worldReport ? '' : commandDialog(g)}${orderPicker(g)}${distributionDialog(g)}${reportDialog(g)}${successionDialog(g)}${worldReportDialog(g)}${saveManager()}${mapPanel(g, city, order)}
     ${ui.confirmScenarios ? `<div class="month-overlay"><div class="month-dialog" role="dialog" aria-modal="true" aria-labelledby="scenarios-confirm-title"><h2 id="scenarios-confirm-title">返回剧本选择？</h2><p>当前战局尚未保存的进度将丢失。需要保留时，请先返回并存档。</p><div>${btn('继续游戏', 'cancel-scenarios', 'quiet')}${btn('返回剧本', 'confirm-scenarios', 'primary')}</div></div></div>` : ''}
-    ${ui.confirmMonth ? `<div class="month-overlay"><div class="month-dialog" role="dialog" aria-modal="true" aria-labelledby="month-title"><span class="eyebrow">月末结算</span><h2 id="month-title">进入下一月？</h2><p>${g.ownedCities().reduce((count, c) => count + g.availableCount(c.id), 0) ? `还有 ${g.ownedCities().reduce((count, c) => count + g.availableCount(c.id), 0)} 名武将未接令。` : '本月可用武将都已接令。'}电脑先制定策略，随后结算本月指令与出征。所有战斗结束后进入下月。</p><div>${btn('再想想', 'cancel-month', 'quiet')}${btn('确认结束本月', 'confirm-month', 'primary')}</div></div></div>` : ''}
-    ${s.winner && !ui.report && !ui.worldReport ? `<div class="result"><div><span>天下大势</span><h2>${s.winner === 'victory' ? '一统天下' : '霸业未竟'}</h2>${btn('返回首页', 'menu', 'primary')}</div></div>` : ''}</div>`;
+    ${ui.confirmMonth ? `<div class="month-overlay"><div class="month-dialog" role="dialog" aria-modal="true" aria-labelledby="month-title"><span class="eyebrow">月末结算</span><h2 id="month-title">进入下一月？</h2><p>${g.ownedCities().reduce((count, c) => count + g.availableCount(c.id), 0) ? `还有 ${g.ownedCities().reduce((count, c) => count + g.availableCount(c.id), 0)} 名武将未接令。` : '本月可用武将都已接令。'}电脑先制定策略，随后结算本月指令与出征。所有战斗结束后进入下月。</p><div>${btn('再想想', 'cancel-month', 'quiet')}${btn('确认结束本月', 'confirm-month', 'primary')}</div></div></div>` : ''}</div>`;
 }
 
 function battleCombatOptions(battle, unit) {
@@ -1553,6 +1724,7 @@ function drawBattleOverview() {
 
 function render() {
   if (!ui.catalog) return;
+  const wasEnding = !!app.querySelector('.campaign-ending');
   const openingList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   const openingScroll = openingList?.scrollTop || 0;
   const focusedOpeningCard = openingList ? Array.from(openingList.children).indexOf(document.activeElement) : -1;
@@ -1568,6 +1740,7 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
+  if (!wasEnding) app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
   const nextOpeningList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   if (nextOpeningList && ui.screen === renderedScreen) {
     nextOpeningList.scrollTop = openingScroll;
@@ -1585,6 +1758,15 @@ function render() {
     mapDialog.showModal();
   } else if (previousMapPanel && !ui.commandMenu && !ui.pendingOrder) {
     app.querySelector(`[data-action="open-map-panel"][data-id="${previousMapPanel}"]`)?.focus({ preventScroll: true });
+  }
+  const dispatchReport = app.querySelector('.dispatch-report');
+  if (dispatchReport) {
+    if (dispatchReport.classList.contains('month-dispatch')) wireWorldReportPlayback(dispatchReport, ui.game, ui.worldReport);
+    else dispatchReport.addEventListener('cancel', event => {
+      event.preventDefault();
+      dispatchReport.querySelector('[data-action="close-report"]')?.click();
+    });
+    dispatchReport.showModal();
   }
   let terrain;
   const viewport = app.querySelector('.battle-viewport');
@@ -1640,7 +1822,6 @@ function loadSlot(slot) {
   ui.worldReport = null;
   ui.worldReport = ui.game.finishPendingMonth();
   ui.pendingSiegeWorldReport = !ui.game.state.pendingMonth && ui.game.battle?.mode === 'defend' ? ui.game.worldHistory[0] || null : null;
-  ui.worldReportIndex = 0;
   ui.worldReportFromHistory = false;
   ui.saveMenu = false;
   ui.saveConfirm = null;
@@ -2038,7 +2219,7 @@ app.addEventListener('click', event => {
     if (['battle-move', 'battle-attack', 'battle-skill-open', 'battle-skill-pick', 'battle-wait',
       'battle-undo', 'battle-preview-confirm', 'battle-preview-cancel'].includes(a)) ui.battleInspectId = null;
     if (event.isTrusted) playButtonSound(t);
-    if (a === 'menu') { ui.screen = 'menu'; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportIndex = 0; ui.worldReportFromHistory = false; ui.saveMenu = false; }
+    if (a === 'menu') { ui.screen = 'menu'; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; }
     else if (a === 'return-scenarios') ui.confirmScenarios = true;
     else if (a === 'cancel-scenarios') ui.confirmScenarios = false;
     else if (a === 'confirm-scenarios') {
@@ -2053,7 +2234,7 @@ app.addEventListener('click', event => {
     else if (a === 'scenario' && ui.scenario !== Number(t.dataset.id)) { ui.scenario = Number(t.dataset.id); ui.ruler = null; }
     else if (a === 'rulers') ui.screen = 'rulers';
     else if (a === 'ruler') ui.ruler = t.dataset.ruler;
-    else if (a === 'start') { ui.game = new GameModel(ui.catalog, ui.scenario, ui.ruler); ui.cityId = ui.game.ownedCities()[0]?.id ?? 0; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportIndex = 0; ui.worldReportFromHistory = false; ui.saveMenu = false; ui.screen = 'game'; }
+    else if (a === 'start') { ui.game = new GameModel(ui.catalog, ui.scenario, ui.ruler); ui.cityId = ui.game.ownedCities()[0]?.id ?? 0; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; ui.screen = 'game'; }
     else if (a === 'open-saves' || a === 'save') { ui.saveMenu = true; ui.saveConfirm = null; ui.importPreview = null; }
     else if (a === 'close-saves') { ui.saveMenu = false; ui.saveConfirm = null; ui.importPreview = null; }
     else if (['save-slot', 'load-slot', 'export-slot', 'import-slot'].includes(a)) {
@@ -2297,26 +2478,13 @@ app.addEventListener('click', event => {
       ui.cityId = ui.game.ownedCities()[0]?.id ?? 0;
       if (continueAfterReports()) return void revealBattle(render());
     }
-    else if (a === 'open-world-report') { ui.worldReport = ui.game.worldHistory[Number(t.dataset.id)] || null; ui.worldReportIndex = 0; ui.worldReportFromHistory = true; }
-    else if (a === 'next-world-event') {
-      if (ui.worldReportIndex + 1 < worldPlaybackCards(ui.worldReport).length) ui.worldReportIndex++;
-      else {
-        if (!ui.worldReportFromHistory) {
-          ui.cityId = preferredCommandCity(ui.game, ui.cityId)?.id ?? ui.cityId;
-          ui.commandMenu = null;
-          ui.mapPanel = null;
-        }
-        ui.worldReport = null;
-        ui.worldReportIndex = 0;
-        ui.worldReportFromHistory = false;
-      }
-    }
+    else if (a === 'open-world-report') { ui.worldReport = ui.game.worldHistory[Number(t.dataset.id)] || null; ui.worldReportFromHistory = !!ui.worldReport; }
+    else if (a === 'close-world-report') closeWorldReport();
     else if (a === 'month') { endMapOrder(); ui.confirmMonth = true; }
     else if (a === 'cancel-month') ui.confirmMonth = false;
     else if (a === 'confirm-month') {
       const world = ui.game.endMonth();
       ui.worldReport = world;
-      ui.worldReportIndex = 0;
       ui.worldReportFromHistory = false;
       ui.confirmMonth = false;
       if (ui.game.battle && enterQueuedBattle()) return void revealBattle(render());
