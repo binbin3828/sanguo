@@ -59,11 +59,23 @@ export function skillLearningPath(unit) {
 
 const key = (x, y) => `${x},${y}`;
 export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-export const alive = unit => Boolean(unit && unit.troops > 0 && unit.hp > 0);
+export const alive = unit => Boolean(unit && unit.troops > 0 && !unit.status?.rout);
 export const actionBlocked = unit => Boolean(unit?.status?.stone || unit?.status?.confusion);
 export const canAct = unit => alive(unit) && !unit.acted && !actionBlocked(unit);
 export const tileAt = (battle, x, y) => battle.map?.tiles[y]?.[x] || null;
 export const occupantAt = (battle, x, y) => battle.units.find(unit => alive(unit) && unit.x === x && unit.y === y);
+
+export function battleFacing(from, to, facing = from.facing) {
+  if (to.x === from.x) return facing;
+  return to.x < from.x ? 'left' : 'right';
+}
+
+export function battlePathFacing(path, facing) {
+  for (let index = 1; index < path.length; index++) {
+    facing = battleFacing(path[index - 1], path[index], facing);
+  }
+  return facing;
+}
 
 export function makeBattleMap(fromId, toId) {
   return makeLargeBattleMap(fromId, toId);
@@ -174,17 +186,20 @@ function modernAttackRange(battle, unit, target) {
   return d === 1;
 }
 
+function standardAttackMasks(unit, tile) {
+  const army = armyIndex(unit);
+  const terrainMask = TERRAIN_ATTACK_MASKS[tile]?.[ARMY_ORDER[army]];
+  if (terrainMask) return [terrainMask];
+  const equipmentMasks = (unit.equipmentNames || []).map(name => EQUIPMENT_ATTACK_MASKS[name]).filter(Boolean);
+  return equipmentMasks.length ? equipmentMasks : [ATTACK_MASKS[army]];
+}
+
 export function attackRangeContains(battle, unit, target) {
   if (!unit || !target) return false;
   const rule = battleRangeRule(battle);
   if (rule === 'classic') return maskContains(CLASSIC_ATTACK_ROWS[unit.armsType] || CLASSIC_ATTACK_ROWS.步兵, unit, target);
   if (rule === 'modern') return modernAttackRange(battle, unit, target);
-  const army = armyIndex(unit);
-  const terrainMask = TERRAIN_ATTACK_MASKS[tileAt(battle, unit.x, unit.y)]?.[ARMY_ORDER[army]];
-  if (terrainMask) return maskContains(terrainMask, unit, target);
-  const equipmentMasks = (unit.equipmentNames || []).map(name => EQUIPMENT_ATTACK_MASKS[name]).filter(Boolean);
-  return equipmentMasks.length ? equipmentMasks.some(rows => maskContains(rows, unit, target))
-    : maskContains(ATTACK_MASKS[army], unit, target);
+  return standardAttackMasks(unit, tileAt(battle, unit.x, unit.y)).some(rows => maskContains(rows, unit, target));
 }
 
 export function skillRangeContains(battle, unit, skillId, target) {
@@ -193,12 +208,18 @@ export function skillRangeContains(battle, unit, skillId, target) {
   return maskContains(SKILL_MASKS[skillId], unit, target);
 }
 
+export function skillAllowsTargetTerrain(skillId, terrain) {
+  return Boolean(SKILLS[skillId]?.targetTerrain[terrainIndex(terrain)]);
+}
+
 export function rangeCells(battle, unit, skillId = null) {
   if (!battle || !unit) return [];
   const cells = [];
   for (let y = 0; y < battle.map.height; y++) for (let x = 0; x < battle.map.width; x++) {
     const point = { x, y };
-    if (skillId ? skillRangeContains(battle, unit, skillId, point) : attackRangeContains(battle, unit, point)) cells.push(point);
+    const inside = skillId ? skillRangeContains(battle, unit, skillId, point) && skillAllowsTargetTerrain(skillId, tileAt(battle, x, y))
+      : attackRangeContains(battle, unit, point);
+    if (inside) cells.push(point);
   }
   return cells;
 }
@@ -243,7 +264,7 @@ export function skillError(battle, unit, skillId, target = null) {
   if (skill.target === 'none' || !target) return null;
   if (!alive(target) || !skillRangeContains(battle, unit, skillId, target)) return '目标不在施展范围';
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';
-  if (!skill.targetTerrain[terrainOf(battle, target)]) return '目标地形不适用';
+  if (!skillAllowsTargetTerrain(skillId, tileAt(battle, target.x, target.y))) return '目标地形不适用';
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
@@ -255,10 +276,42 @@ export function battleTroopCapacity(unit) {
   return (unit.level || 1) * 130 + ((unit.force || 0) + (unit.intelligence || 0)) * 10;
 }
 
+function terrainPenalty(unit, terrain) {
+  return terrain === RIVER && armyIndex(unit) === WATER_ARMY ? 0 : TERRAIN_PENALTY[terrain];
+}
+
+function attackMaskArea(masks) {
+  const offsets = new Set();
+  for (const rows of masks) {
+    const center = Math.floor(rows.length / 2);
+    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+      if (rows[y][x] === '1') offsets.add(key(x - center, y - center));
+    }
+  }
+  return offsets.size;
+}
+
+export function battleTerrainEffects(battle, unit) {
+  const tile = tileAt(battle, unit.x, unit.y);
+  const terrain = terrainIndex(tile);
+  const attackFactor = (100 - terrainPenalty(unit, terrain)) / (100 - terrainPenalty(unit, PLAIN));
+  const defenseFactor = attackFactor * TERRAIN_DEFENSE[terrain] / TERRAIN_DEFENSE[PLAIN];
+  const rangeRule = battleRangeRule(battle);
+  let rangeChange = 0;
+  if (rangeRule === 'balance16' && TERRAIN_ATTACK_MASKS[tile]?.[ARMY_ORDER[armyIndex(unit)]]) {
+    rangeChange = Math.sign(attackMaskArea(standardAttackMasks(unit, tile)) - attackMaskArea(standardAttackMasks(unit, 'plain')));
+  } else if (rangeRule === 'modern' && armyIndex(unit) === WATER_ARMY && (tile === 'river' || tile === 'bridge')) {
+    rangeChange = 1;
+  }
+  return {
+    tile, attack: Math.round((attackFactor - 1) * 100), defense: Math.round((defenseFactor - 1) * 100),
+    stepCost: movementCost(unit, tile), plainStepCost: movementCost(unit, 'plain'), rangeChange
+  };
+}
+
 function battleAttribute(value, unit, coefficient, terrain) {
   const base = Math.trunc(Math.fround(value * ((unit.level || 1) + 10) * coefficient));
-  const penalty = terrain === RIVER && armyIndex(unit) === WATER_ARMY ? 0 : TERRAIN_PENALTY[terrain];
-  return base - Math.trunc(base * penalty / 100);
+  return base - Math.trunc(base * terrainPenalty(unit, terrain) / 100);
 }
 
 export function attackDamage(battle, source, target, multiplier = 1) {

@@ -298,7 +298,7 @@ function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, p
   const distance = cell * (dash ? (shape === 'charge' ? .75 : .48) * easeOut(travel) : travel * .09);
   if (source?.figure) {
     const advance = distance - windup * cell * .12;
-    source.figure.style.transform = 'translate(' + heading.x * advance + 'px,' + (heading.y * advance - distance * .10) + 'px)';
+    source.figure.style.setProperty('--battle-figure-motion', 'translate(' + heading.x * advance + 'px,' + (heading.y * advance - distance * .10) + 'px)');
   }
   for (const entry of entries) {
     if (!entry.figure || (!(entry.loss > 0) && !entry.exit)) continue;
@@ -308,7 +308,7 @@ function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, p
     const shift = cell * (.18 * jolt + (dead ? .12 : .49) * easeOut(retreat));
     const x = heading.x * shift, y = heading.y * shift + cell * retreat * (dead ? .23 : .12);
     const turn = dead ? -50 * easeOut(retreat) : -5 * retreat;
-    entry.figure.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + turn + 'deg) scale(' + (1 - retreat * .17) + ')';
+    entry.figure.style.setProperty('--battle-figure-motion', 'translate(' + x + 'px,' + y + 'px) rotate(' + turn + 'deg) scale(' + (1 - retreat * .17) + ')');
     if (entry.exit) {
       entry.logo.style.opacity = String(1 - easeOut(retreat) ** 1.5);
       const at = project(entry.to);
@@ -369,7 +369,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     if (label) labels.push(labelElement(frame, label, effect.from));
   }
   const promotion = effect.promotion;
-  if (promotion) labels.unshift(labelElement(frame, { text: '升至 Lv.' + promotion.level, tone: 'promotion' }, effect.from));
+  if (promotion) labels.unshift(labelElement(frame, { text: '升至 LV.' + promotion.level, tone: 'promotion' }, effect.from));
   const canvas = document.createElement('canvas');
   canvas.className = 'battle-effect-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -411,11 +411,11 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   } finally {
     try { apply(); }
     finally {
-      if (source.figure) source.figure.style.transform = '';
+      source.figure?.style.removeProperty('--battle-figure-motion');
       for (const entry of entries) {
         entry.tile?.classList.remove('battle-hit-impact');
         if (entry.logo) entry.logo.style.opacity = '';
-        if (entry.figure) entry.figure.style.transform = '';
+        entry.figure?.style.removeProperty('--battle-figure-motion');
       }
       for (const {element} of labels) element.remove();
       canvas.remove();

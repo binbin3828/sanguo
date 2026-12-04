@@ -1,12 +1,10 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, availableSkills, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt } from './BattleCore.js?v=20261202-rules16';
+import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, availableSkills, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
 const roll = max => Math.floor(Math.random() * max);
 const COUNTER_DAMAGE_MULTIPLIER = .25;
-const attackHealthLoss = damage => Math.max(2, Math.floor(damage / 45));
-const skillHealthLoss = damage => Math.max(2, Math.floor(damage / 40));
 const combatExperience = (level, targetLevel, troops) =>
   Math.max(0, Math.floor(Math.sqrt(troops) / 4) + targetLevel - level) + 2;
 const strikeExperience = (level, targetLevel, troops, routed) =>
@@ -14,6 +12,7 @@ const strikeExperience = (level, targetLevel, troops, routed) =>
 const battleMaxMp = (force, intelligence, level, stamina) =>
   Math.floor((Math.floor(intelligence * 80 / 100) + Math.floor(Math.sqrt(force) / 2) + level) * stamina / 100);
 export { MAX_GENERAL_LEVEL };
+export const GENERAL_LEVEL_EXPERIENCE = 100;
 export const MONTHLY_GENERAL_EXPERIENCE = 8;
 export const ORDER_RULES = Object.freeze({
   farm: { label: '开垦', money: 50, stamina: 8 },
@@ -36,7 +35,7 @@ export const ORDER_RULES = Object.freeze({
 });
 
 const DIPLOMACY_TYPES = new Set(['alienate', 'canvass', 'counterespionage', 'induce']);
-const MONTH_END_ORDERS = new Set(['search', 'surrender', 'transport', 'move', 'raid', 'battle', ...DIPLOMACY_TYPES]);
+const MONTH_END_ORDERS = new Set(['search', 'transport', 'move', 'raid', 'battle', ...DIPLOMACY_TYPES]);
 const DIPLOMACY_CHARACTER_ODDS = Object.freeze({
   alienate: [50, 30, 40, 30, 5],
   canvass: [15, 40, 30, 20, 5],
@@ -55,6 +54,18 @@ const legacyGeneralNames = new Map([
 // The 1.6 config sets the battle ration divisor to 2.
 export const battleFoodConsumption = troops => Math.floor(Math.sqrt(Math.max(0, troops)) / 2);
 
+function faceStartingFormations(battle) {
+  const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
+  const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
+  if (!players.length || !enemies.length) return;
+  const centerX = units => units.reduce((sum, unit) => sum + unit.x, 0) / units.length;
+  const playerCenter = { x: centerX(players) }, enemyCenter = { x: centerX(enemies) };
+  if (playerCenter.x === enemyCenter.x) return;
+  const playerFacing = battleFacing(playerCenter, enemyCenter), enemyFacing = battleFacing(enemyCenter, playerCenter);
+  for (const unit of players) unit.facing = playerFacing;
+  for (const unit of enemies) unit.facing = enemyFacing;
+}
+
 export class GameModel {
   constructor(catalog, scenarioId, player) {
     const scenario = catalog.scenarios[scenarioId];
@@ -62,7 +73,7 @@ export class GameModel {
     this.state = {
       version: 8, scenarioId, player, year: scenario.year, month: 1,
       cities: copy(scenario.cities), goods: copy(catalog.goods), itemSystemInitialized: true,
-      arrivals: copy(scenario.arrivals || []), pendingSieges: [], orders: [], reports: [], worldHistory: [], battle: null, messages: [], winner: null
+      arrivals: copy(scenario.arrivals || []), cityIntel: {}, pendingSieges: [], orders: [], reports: [], worldHistory: [], battle: null, messages: [], winner: null
     };
     for (const city of this.cities) {
       this.migrateCityTroops(city, city.initialGeneralTroops);
@@ -78,6 +89,17 @@ export class GameModel {
     }
     const game = Object.create(GameModel.prototype);
     game.state = copy(snapshot);
+    // The former 建宁 keeps its city ID and contents in existing saves.
+    for (const city of game.state.cities) if (city.name === '建宁') city.name = '豫章';
+    const renameCityInText = value => typeof value === 'string' ? value.replaceAll('建宁', '豫章') : value;
+    if (Array.isArray(game.state.messages)) game.state.messages = game.state.messages.map(renameCityInText);
+    for (const order of game.state.orders || []) if (typeof order.result === 'string') order.result = renameCityInText(order.result);
+    for (const report of game.state.reports || []) if (typeof report.result === 'string') report.result = renameCityInText(report.result);
+    for (const world of game.state.worldHistory || []) for (const event of world.events || []) if (typeof event.text === 'string') event.text = renameCityInText(event.text);
+    for (const event of game.state.pendingMonth?.events || []) if (typeof event.text === 'string') event.text = renameCityInText(event.text);
+    if (game.state.battle?.map?.cityName === '建宁') game.state.battle.map.cityName = '豫章';
+    if (typeof game.state.battle?.map?.name === 'string') game.state.battle.map.name = game.state.battle.map.name.replace('建宁·', '豫章·');
+
     if (game.state.version === 2) {
       game.state.orders = [];
       // Old saves only know whether a city acted, so keep it locked for this one month.
@@ -141,16 +163,25 @@ export class GameModel {
     if (game.state.battle) {
       const deployment = game.state.battle.deployment;
       if (deployment && (game.state.battle.mode !== 'defend' || !Array.isArray(deployment.selectedIds))) throw new Error('守城编成存档损坏');
-      game.state.battle.rangeRule ??= 'balance16';
+      game.state.battle.rangeRule = 'balance16';
       game.state.battle.money ||= { player: 0, enemy: 0 };
       game.state.battle.initialSupplies ||= copy(game.state.battle.supplies);
       const officers = new Map(game.cities.flatMap(city => city.generals.map(general => [general.id, general])));
       for (const unit of game.state.battle.units) {
+        // Preserve a unit that already left the battle in a save from before HP was removed.
+        if (unit.hp === 0 && unit.maxHp > 0) unit.status = { ...unit.status, rout: 1 };
+        delete unit.hp;
+        delete unit.maxHp;
         const general = officers.get(unit.personId);
+        unit.experience ??= general?.experience ?? 0;
         if (general?.specialty) unit.specialty ||= general.specialty;
         unit.equipmentNames ??= general?.equipment.map(item => item.name);
         if (legacyGeneralNames.has(unit.name)) unit.name = legacyGeneralNames.get(unit.name);
         if (unit.armsType === '水兵') unit.armsType = '水军';
+      }
+      const battle = game.state.battle;
+      if (battle.turn === 1 && battle.units.every(unit => !unit.facing && !unit.moved && !unit.acted)) {
+        faceStartingFormations(battle);
       }
     }
     game.state.version = 8;
@@ -178,12 +209,17 @@ export class GameModel {
     return '';
   }
 
+  itemTargets(city, action) {
+    return city.generals.filter(person => (person.owner === this.player && person.status === 'active') ||
+      (action === 'confiscate' && person.status === 'captive'));
+  }
+
   manageItem(cityId, personId, itemId, action) {
     const city = this.city(cityId);
     if (!city || city.owner !== this.player || this.battle || this.state.winner) throw new Error('当前无法管理该城道具');
-    const general = city.generals.find(person => person.id === personId && person.owner === this.player && person.status === 'active');
-    if (!general || city.acted || this.orderFor(personId)) throw new Error('请选择本月尚未接令的本城武将');
+    const general = this.itemTargets(city, action).find(person => person.id === personId);
     if (action === 'give') {
+      if (!general) throw new Error('请选择本城武将');
       const index = city.items.findIndex(item => item.id === itemId && item.found);
       if (index < 0) throw new Error('本城没有这件可赏赐的道具');
       const item = city.items[index], good = this.good(item.name);
@@ -205,6 +241,7 @@ export class GameModel {
       return this.report({ type: '道具', cityId: city.id, personId: general.id, personName: general.name }, `${general.name}${result}；忠诚 ${general.loyalty}。`);
     }
     if (action === 'confiscate') {
+      if (!general || city.acted || this.orderFor(personId)) throw new Error('请选择本城俘虏或本月尚未接令的己方武将');
       const index = general.equipment.findIndex(item => item.id === itemId);
       if (index < 0) throw new Error('这名武将未装备该道具');
       const [item] = general.equipment.splice(index, 1);
@@ -239,6 +276,29 @@ export class GameModel {
   totalTroops(city, includeExpeditions = false) {
     return city.troops + this.generals(city.id).reduce((total, general) =>
       total + (includeExpeditions || !this.onExpedition(general.id) ? general.troops || 0 : 0), 0);
+  }
+  cityIntel(city) {
+    const intel = this.state.cityIntel?.[city.id];
+    return intel && city.owner !== this.player && intel.owner === city.owner ? intel : null;
+  }
+  currentCityIntel(city) {
+    const intel = this.cityIntel(city);
+    return intel?.year === this.state.year && intel.month === this.state.month ? intel : null;
+  }
+  recordCityIntel(city) {
+    const { owner, governor, troops, money, food, farming, farmingLimit, commerce, commerceLimit,
+      population, populationLimit, loyalty, disaster } = city;
+    const defenders = city.generals.filter(person => person.status === 'active' && person.owner === owner)
+      .map(person => {
+        const { id, name, armsType, level, troops, loyalty, character } = person;
+        return { id, name, armsType, level, troops, loyalty, character,
+          force: this.force(person), intelligence: this.intelligence(person) };
+      });
+    const intel = { owner, governor, troops, totalTroops: this.totalTroops(city), money, food,
+      farming, farmingLimit, commerce, commerceLimit, population, populationLimit, loyalty, disaster,
+      year: this.state.year, month: this.state.month, defenders };
+    (this.state.cityIntel ??= {})[city.id] = intel;
+    return intel;
   }
   worldSnapshot() {
     const result = new Map();
@@ -313,6 +373,17 @@ export class GameModel {
     captive.loyalty = 40 + Math.floor(Math.random() * 40);
     return true;
   }
+  reportSurrenderAttempt(order, city, officer, captive, remaining = 0) {
+    const loyaltyBefore = captive.loyalty;
+    if (this.attemptSurrender(officer, captive)) {
+      this.log(`${officer.name}劝降${captive.name}成功，已加入${city.name}。`);
+      const released = remaining ? `其余 ${remaining} 名武将无需劝降，仍可接令。` : '';
+      return this.report(order, `${captive.name}接受招降，成为我方武将，忠诚 ${captive.loyalty}。${released}`);
+    }
+    this.log(`${officer.name}劝降${captive.name}未成。`);
+    const loyalty = captive.loyalty === loyaltyBefore ? `忠诚仍为 ${captive.loyalty}` : `忠诚降至 ${captive.loyalty}`;
+    return this.report(order, `${captive.name}拒绝招降，${loyalty}。`);
+  }
   diplomacyChance(officer, target, type) {
     const intelligenceDifference = this.intelligence(officer) - this.intelligence(target);
     const iqThreshold = (intelligenceDifference + (type === 'canvass' ? 0 : 50)) & 0xff;
@@ -385,13 +456,21 @@ export class GameModel {
     }
     return `${order.type === 'alienate' ? '离间' : order.type === 'canvass' ? '招揽' : '策反'}${target.name}未能成功（智力差、忠诚及性格影响成功率；目标性格：${CHARACTER_NAMES[target.character] || '未知'}）。`;
   }
+  treatTargetReason(city, general) {
+    if (!city || city.owner !== this.player || this.battle || this.state.winner) return '当前无法宴请';
+    if (!general || general.owner !== this.player || general.status !== 'active' || !city.generals.includes(general)) return '请选择本城武将';
+    if (general.stamina >= 100 && (general.name === this.player || general.loyalty >= 100)) {
+      return general.name === this.player ? '体力已满' : '体力、忠诚已满';
+    }
+    return '';
+  }
+
   treatGeneral(cityId, personId) {
     const city = this.city(cityId);
-    if (!city || city.owner !== this.player || this.battle || this.state.winner) throw new Error('当前无法宴请');
-    const general = city.generals.find(person => person.id === personId && person.owner === this.player && person.status === 'active');
-    if (!general || city.acted || this.orderFor(personId)) throw new Error('请选择本月未接令的本城武将');
+    const general = city?.generals.find(person => person.id === personId);
+    const reason = this.treatTargetReason(city, general);
+    if (reason) throw new Error(reason);
     if (city.money < 100) throw new Error('宴请需要 100 金');
-    if (general.stamina >= 100 && (general.name === this.player || general.loyalty >= 100)) throw new Error('这名武将的体力和忠诚已满');
     const before = general.stamina, loyaltyBefore = general.loyalty;
     city.money -= 100;
     general.stamina = Math.min(100, general.stamina + 50);
@@ -474,10 +553,9 @@ export class GameModel {
         reason = captive ? `预计招降成功率 ${chance}% · 智力 ${this.intelligence(general)}` : `智力 ${this.intelligence(general)}`;
       } else if (DIPLOMACY_TYPES.has(type)) {
         const targetCity = this.city(options.targetCityId);
-        const target = type === 'induce'
-          ? targetCity?.generals.find(person => person.name === options.targetOwner && person.owner === options.targetOwner && person.status === 'active')
-          : targetCity?.generals.find(person => person.id === options.targetId);
-        score = target ? this.diplomacyChance(general, target, type) : 0;
+        const target = type !== 'induce' && targetCity
+          ? this.currentCityIntel(targetCity)?.defenders.find(person => person.id === options.targetId) : null;
+        score = target ? this.diplomacyChance(general, target, type) : this.intelligence(general);
         reason = target ? `预计成功率 ${score}% · 智力 ${this.intelligence(general)}` : `智力 ${this.intelligence(general)}`;
       } else if (type === 'raid') {
         score = this.force(general) + this.intelligence(general);
@@ -485,7 +563,7 @@ export class GameModel {
       } else if (type === 'battle') {
         const attack = Math.max(80, Math.floor(this.force(general) * 2.8 + general.troops * 0.28));
         score = general.troops + attack * 2;
-        reason = `带兵 ${general.troops} · 武力 ${this.force(general)} · 平地伤害约 ${attack}`;
+        reason = `带兵 ${general.troops} · 武力 ${this.force(general)} · 智力 ${this.intelligence(general)} · 平地伤害约 ${attack}`;
       } else {
         score = -Math.max(this.intelligence(general), this.force(general));
         reason = '指令收益固定 · 优先使用非专精武将';
@@ -541,9 +619,11 @@ export class GameModel {
     const selected = personIds.map(id => available.find(general => general.id === id));
     if (selected.some(general => !general)) throw new Error('所选武将本月无法执行该指令');
     const captive = type === 'surrender' ? city.generals.find(general => general.id === options.targetId && general.status === 'captive') : null;
-    if (type === 'surrender' && (selected.length !== 1 || !captive)) throw new Error('请选择一名执行武将和本城俘虏');
-    if ((['exchange', 'transport', 'scout'].includes(type) || DIPLOMACY_TYPES.has(type)) && selected.length !== 1) throw new Error(`${rule.label}只能选择一名执行武将`);
-    if (captive && this.orders.some(order => order.type === 'surrender' && order.targetId === captive.id)) throw new Error('这名俘虏本月已有人招降');
+    if (type === 'surrender' && !captive) throw new Error('请选择本城俘虏');
+    if (['exchange', 'transport', 'scout'].includes(type) && selected.length !== 1) throw new Error(`${rule.label}只能选择一名执行武将`);
+    if (captive && this.orders.some(order => order.type === 'surrender' && order.targetId === captive.id && !order.resolved)) {
+      throw new Error('这名俘虏已有待结算的招降政令');
+    }
     const exchangeAmount = type === 'exchange' ? Number(options.amount) : 0;
     const exchangeDirection = options.direction;
     if (type === 'exchange') {
@@ -557,7 +637,10 @@ export class GameModel {
     if (type === 'move' && !moveTarget) throw new Error('请选择道路可达的己方城池');
     const scoutTarget = type === 'scout' ? this.city(options.targetId) : null;
     if (type === 'scout' && (!scoutTarget || scoutTarget.id === city.id || scoutTarget.owner === this.player)) throw new Error('请选择一座非己方目标城池');
-    const diplomacyTargetCity = DIPLOMACY_TYPES.has(type) ? this.city(options.targetCityId) : null;
+    const diplomacyTargetCity = type === 'induce'
+      ? this.cities.find(target => target.owner === options.targetOwner && target.generals.some(person =>
+        person.name === target.owner && person.owner === target.owner && person.status === 'active'))
+      : DIPLOMACY_TYPES.has(type) ? this.city(options.targetCityId) : null;
     const diplomacyTargetOwner = type === 'induce' ? options.targetOwner : diplomacyTargetCity?.owner;
     const diplomacyTarget = DIPLOMACY_TYPES.has(type)
       ? type === 'induce'
@@ -565,6 +648,9 @@ export class GameModel {
         : diplomacyTargetCity?.generals.find(person => person.id === options.targetId)
       : null;
     if (DIPLOMACY_TYPES.has(type)) {
+      if (type !== 'induce' && (!diplomacyTargetCity || !this.currentCityIntel(diplomacyTargetCity)?.defenders.some(person => person.id === options.targetId))) {
+        throw new Error('请先侦察目标城池，取得本月情报');
+      }
       if (!diplomacyTarget || diplomacyTarget.status !== 'active' || !diplomacyTargetOwner ||
         diplomacyTargetOwner === this.player || diplomacyTarget.owner !== diplomacyTargetOwner) throw new Error('外交目标已不符合行动条件');
       if (type === 'counterespionage' && (diplomacyTarget.name === diplomacyTargetOwner || diplomacyTargetCity.governor !== diplomacyTarget.name)) throw new Error('策反目标必须是敌方城池的太守');
@@ -619,8 +705,8 @@ export class GameModel {
           break;
         }
         case 'scout': {
-          const defenders = scoutTarget.generals.filter(person => person.status === 'active' && person.owner === scoutTarget.owner);
-          const detail = `${scoutTarget.name}（${scoutTarget.owner || '无主'}）\n守军 ${this.totalTroops(scoutTarget)} 兵，其中后备 ${scoutTarget.troops} 兵\n金 ${scoutTarget.money} · 粮 ${scoutTarget.food}\n农业 ${scoutTarget.farming} · 商业 ${scoutTarget.commerce} · 人口 ${scoutTarget.population}\n民忠 ${scoutTarget.loyalty} · 防灾 ${scoutTarget.disaster}\n守将：${defenders.length ? defenders.map(person => `${person.name}（武 ${this.force(person)} / 智 ${this.intelligence(person)} / 兵 ${person.troops}）`).join('、') : '无'}。`;
+          const intel = this.recordCityIntel(scoutTarget);
+          const detail = `${scoutTarget.name}（${intel.owner || '无主'}）\n守军 ${intel.totalTroops} 兵，其中后备 ${intel.troops} 兵\n金 ${intel.money} · 粮 ${intel.food}\n农业 ${intel.farming} · 商业 ${intel.commerce} · 人口 ${intel.population}\n民忠 ${intel.loyalty} · 防灾 ${intel.disaster}\n太守：${intel.governor || '无'}\n守将：${intel.defenders.length ? intel.defenders.map(person => `${person.name}（武 ${person.force} / 智 ${person.intelligence} / 兵 ${person.troops} / 忠诚 ${person.loyalty}）`).join('、') : '无'}。`;
           this.report(order, detail);
           this.log(`${general.name}侦察${scoutTarget.name}，获得城池军情。`);
           break;
@@ -697,7 +783,8 @@ export class GameModel {
           this.log(`${general.name}受命在${city.name}寻访，结果将在月末呈报。`);
           break;
         case 'surrender':
-          this.log(`${general.name}受命劝降${captive.name}，结果将在月末呈报。`);
+          this.reportSurrenderAttempt(order, city, general, captive, selected.length - issued.length);
+          if (captive.status === 'active') return issued;
           break;
       }
     }
@@ -710,7 +797,8 @@ export class GameModel {
     const queue = [...this.orders.filter(order => order.type !== 'battle'), ...this.orders.filter(order => order.type === 'battle')];
     for (const order of queue) {
       if (this.battle || this.state.succession) break;
-      if (order.resolved || !MONTH_END_ORDERS.has(order.type)) continue;
+      // Older saves can still contain surrender orders paid for when they were issued.
+      if (order.resolved || (!MONTH_END_ORDERS.has(order.type) && order.type !== 'surrender')) continue;
       const city = this.city(order.cityId);
       if (order.type === 'battle') {
         order.resolved = true;
@@ -798,17 +886,17 @@ export class GameModel {
       }
       if (order.type === 'surrender') {
         const captive = city.generals.find(item => item.id === order.targetId && item.status === 'captive');
-        if (!captive) reports.push(this.report(order, '目标俘虏已不在本城，招降中止。'));
-        else {
-          if (this.attemptSurrender(general, captive)) {
-            this.log(`${general.name}劝降${captive.name}成功，已加入${city.name}。`);
-            reports.push(this.report(order, `${captive.name}接受招降，成为我方武将，忠诚 ${captive.loyalty}。`));
-          } else {
-            this.log(`${general.name}劝降${captive.name}未成。`);
-            reports.push(this.report(order, `${captive.name}拒绝招降，忠诚降至 ${captive.loyalty}，下月可再试。`));
-          }
+        if (captive) {
+          reports.push(this.reportSurrenderAttempt(order, city, general, captive));
+          order.resolved = true;
+        } else {
+          const target = city.generals.find(item => item.id === order.targetId);
+          const before = general.stamina;
+          general.stamina = Math.min(100, before + ORDER_RULES.surrender.stamina);
+          this.state.orders = this.orders.filter(candidate => candidate !== order);
+          const reason = target?.owner === this.player && target.status === 'active' ? `${target.name}已接受招降` : '目标俘虏已不在本城';
+          reports.push(this.report(order, `${reason}，政令已取消。体力 ${before} → ${general.stamina}。`));
         }
-        order.resolved = true;
         continue;
       }
       const result = this.searchCity(city, general);
@@ -947,7 +1035,7 @@ export class GameModel {
         general.stamina = Math.min(100, general.stamina + 4);
         if (general.owner !== this.player || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         general.experience = (general.experience ?? 0) + MONTHLY_GENERAL_EXPERIENCE;
-        if (general.experience < 100) continue;
+        if (general.experience < GENERAL_LEVEL_EXPERIENCE) continue;
         general.level++;
         general.experience = 0;
       }
@@ -1253,6 +1341,7 @@ export class GameModel {
         ...this.battleUnits(defenders, 'enemy', map.defenderSpawns, target.owner)],
       message: `进攻${target.name}·${map.name}。夺取城池核心，或击溃守军。`
     };
+    faceStartingFormations(this.battle);
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
     this.battleLog(`出征携带 ${playerSupply} 粮、${playerMoney} 金；当前兵力每回合耗粮 ${playerNeed}。`);
@@ -1265,12 +1354,12 @@ export class GameModel {
     return generals.map((general, index) => {
       const force = this.force(general), intelligence = this.intelligence(general), stamina = general.stamina ?? 100;
       const level = general.level || 1;
-      const hp = Math.floor((Math.floor(force * 80 / 100) + Math.floor(intelligence * 30 / 100) + level) * stamina / 100);
       const mp = battleMaxMp(force, intelligence, level, stamina);
       return { id: `${side}-${index}`, personId: general.id, name: general.name, side, force, intelligence, level, stamina,
+        experience: general.experience ?? 0,
         specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
-        troops: general.troops, initialTroops: general.troops, hp, maxHp: hp, mp, maxMp: mp,
+        troops: general.troops, initialTroops: general.troops, mp, maxMp: mp,
         ...spawns[index], moved: false, acted: false, status: {} };
     });
   }
@@ -1305,6 +1394,7 @@ export class GameModel {
       throw new Error(`请选择 1 至 ${MAX_BATTLE_GENERALS} 名有兵的守城武将`);
     }
     battle.units.unshift(...this.battleUnits(selected, 'player', battle.map.defenderSpawns, this.player));
+    faceStartingFormations(battle);
     delete battle.deployment;
     this.finishBattleIfNeeded();
   }
@@ -1315,8 +1405,10 @@ export class GameModel {
     if (!canAct(unit)) throw new Error('请选择本回合可行动的我军');
     const target = occupantAt(battle, x, y);
     if (target?.side === 'enemy') return this.battleAttack(unit, target);
-    if (target || !reachableTiles(battle, unit).some(tile => tile.x === x && tile.y === y)) throw new Error('该格无法到达');
-    unit.previous = { x: unit.x, y: unit.y };
+    const move = !target && reachableTiles(battle, unit).find(tile => tile.x === x && tile.y === y);
+    if (!move) throw new Error('该格无法到达');
+    unit.previous = { x: unit.x, y: unit.y, facing: unit.facing };
+    unit.facing = battlePathFacing(move.path, unit.facing);
     unit.moveDistance = Math.abs(unit.x - x) + Math.abs(unit.y - y);
     unit.x = x; unit.y = y; unit.moved = true;
     this.battleLog(`${unit.name}移至${tileAt(battle, x, y) === 'city' ? '城池核心' : '新位置'}，还可攻击、施计或待机。`);
@@ -1332,6 +1424,7 @@ export class GameModel {
     if (!canAct(unit) || !unit.moved || !unit.previous) throw new Error('当前无法撤回移动');
     if (occupantAt(this.battle, unit.previous.x, unit.previous.y)) throw new Error('原位置已被其他部队占据');
     unit.x = unit.previous.x; unit.y = unit.previous.y;
+    unit.facing = unit.previous.facing;
     unit.moved = false; unit.previous = null; unit.moveDistance = 0;
     this.battleLog(`${unit.name}撤回移动，可重新选择路线。`);
   }
@@ -1357,17 +1450,19 @@ export class GameModel {
     if (!general || !total) return;
     general.experience = (general.experience || 0) + total;
     let leveled = false;
-    if (general.experience >= 100) {
-      general.experience -= 100;
+    if (general.experience >= GENERAL_LEVEL_EXPERIENCE) {
+      general.experience -= GENERAL_LEVEL_EXPERIENCE;
       if (general.level < MAX_GENERAL_LEVEL) {
         general.level++;
         attacker.level = general.level;
         if (attacker.stamina != null) attacker.maxMp = battleMaxMp(attacker.force, attacker.intelligence, attacker.level, attacker.stamina);
         leveled = true;
-        if (effect) effect.promotion = { unitId: attacker.id, level: general.level };
+        if (effect) effect.promotion = { unitId: attacker.id, level: general.level, maxMp: attacker.maxMp };
       }
     }
-    this.battleLog(`${general.name}获得战场经验 ${total}${leveled ? `，升至 ${general.level} 级` : ''}（${general.experience}/100）。`);
+    attacker.experience = general.experience;
+    if (effect) effect.experience = { unitId: attacker.id, value: attacker.experience };
+    this.battleLog(`${general.name}获得战场经验 ${total}${leveled ? `，升至 ${general.level} 级` : ''}（${general.experience}/${GENERAL_LEVEL_EXPERIENCE}）。`);
   }
 
   beginBattleEffects() { this.battleEffects = []; }
@@ -1380,11 +1475,13 @@ export class GameModel {
 
   battleImpact(target, before) {
     return { targetId: target.id, to: { x: target.x, y: target.y }, side: target.side,
-      after: target.troops, afterHp: target.hp, status: { ...target.status },
+      after: target.troops, status: { ...target.status },
       loss: before - target.troops, exit: alive(target) ? null : 'rout' };
   }
 
   recordBattleHit(attacker, target, before, kind = 'attack') {
+    attacker.facing = battleFacing(attacker, target);
+    target.facing = battleFacing(target, attacker);
     if (!this.battleEffects) return null;
     const effect = { type: 'hit', kind, armsType: attacker.armsType,
       from: { x: attacker.x, y: attacker.y }, ...this.battleImpact(target, before) };
@@ -1407,20 +1504,18 @@ export class GameModel {
       skillDamage(battle, attacker, target, skillId, skill.supplies)) : 0;
     const additionalTargets = skill?.area ? battle.units.filter(unit =>
       unit !== target && !skillError(battle, attacker, skillId, unit)).length : 0;
-    const healthLoss = skill?.condition === 'rout' ? target.hp :
-      losses && battle.rangeRule === 'modern' ? Math.min(target.hp, skillId ? skillHealthLoss(damage) : attackHealthLoss(damage)) : 0;
     // Retaliation uses the defender's remaining troops and any promotion earned by the attacker.
-    const defender = { ...target, troops: target.troops - losses, hp: target.hp - healthLoss };
+    const defender = { ...target, troops: target.troops - losses };
     const chance = skillId ? 0 : counterattackChance(battle, defender, attacker);
     let counterLoss = 0;
     if (chance) {
       const general = this.battleGeneral(attacker);
       const total = strikeExperience(attacker.level || 1, target.level || 1, losses, damage > target.troops);
-      const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >= 100;
+      const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >= GENERAL_LEVEL_EXPERIENCE;
       const recipient = promoted ? { ...attacker, level: general.level + 1 } : attacker;
       counterLoss = Math.min(attacker.troops, attackDamage(battle, defender, recipient, COUNTER_DAMAGE_MULTIPLIER));
     }
-    return { losses, healthLoss, healing, supplyLoss, additionalTargets, defeated: !alive(defender), chance, counterLoss,
+    return { losses, healing, supplyLoss, additionalTargets, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
       success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
   }
 
@@ -1430,7 +1525,6 @@ export class GameModel {
     const damage = attackDamage(this.battle, unit, target, multiplier);
     const before = target.troops;
     target.troops = Math.max(0, target.troops - damage);
-    if (this.battle.rangeRule === 'modern') target.hp = Math.max(0, target.hp - attackHealthLoss(damage));
     const effect = this.recordBattleHit(unit, target, before);
     this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, before - target.troops, damage > before), effect);
     unit.acted = true;
@@ -1446,7 +1540,6 @@ export class GameModel {
     const damage = attackDamage(this.battle, defender, attacker, COUNTER_DAMAGE_MULTIPLIER);
     const before = attacker.troops;
     attacker.troops = Math.max(0, attacker.troops - damage);
-    attacker.hp = Math.max(0, attacker.hp - Math.max(1, Math.floor(damage / 55)));
     this.recordBattleHit(defender, attacker, before, 'counter');
     defender.countered = true;
     return before - attacker.troops;
@@ -1464,12 +1557,14 @@ export class GameModel {
     if (error) throw new Error(error);
     const skill = SKILLS[skillId];
     if (skill.target !== 'none' && !target) throw new Error('请选择计谋目标');
+    if (target) unit.facing = battleFacing(unit, target);
     const affected = skill.area ? [target, ...battle.units.filter(other =>
       other !== target && !skillError(battle, unit, skillId, other))] : [target];
     const effect = this.battleEffects ? { type: 'cast', skillId,
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
       impacts: [] } : null;
     unit.mp -= skill.cost;
+    if (effect) effect.skillPoints = { unitId: unit.id, value: unit.mp };
     unit.acted = true;
     if (battleRoll(battle) >= skillSuccessChance(unit, target, skillId)) {
       this.battleLog(`${unit.name}施展${skill.name}失败，消耗 ${skill.cost} 计谋点。`);
@@ -1507,13 +1602,8 @@ export class GameModel {
             experience += strikeExperience(ally.level || 1, recipient.level || 1, Math.min(recipient.troops, damage), damage > recipient.troops);
             recipient.troops = Math.max(0, recipient.troops - damage);
           }
-          if (battle.rangeRule === 'modern') recipient.hp = Math.max(0, recipient.hp - skillHealthLoss(power));
         } else if (skill.target === 'ally') recipient.troops += Math.max(0, Math.min(battleTroopCapacity(recipient) - before, power));
-        else if (power) {
-          recipient.troops = Math.max(0, before - power);
-          if (battle.rangeRule === 'modern') recipient.hp = Math.max(0, recipient.hp - skillHealthLoss(power));
-        }
-        if (skill.condition === 'rout') recipient.hp = 0;
+        else if (power) recipient.troops = Math.max(0, before - power);
         const change = recipient.troops - before;
         if (skillId !== 'surround') experience += combatExperience(level, recipient.level || 1, Math.abs(change));
         const details = [change > 0 ? `补充 ${change} 兵` : change < 0 ? `损失 ${-change} 兵` : '', SKILL_CONDITION_TEXT[skill.condition]].filter(Boolean);
@@ -1532,8 +1622,7 @@ export class GameModel {
     const unit = this.battle?.units.find(item => item.id === unitId && item.side === 'player' && alive(item));
     if (!canAct(unit)) throw new Error('请选择尚未下令的我军');
     unit.acted = true;
-    if (this.battle.rangeRule === 'modern') unit.hp = Math.min(unit.maxHp, unit.hp + 5);
-    else unit.mp = Math.min(unit.maxMp, unit.mp + 1);
+    if (this.battle.rangeRule !== 'modern') unit.mp = Math.min(unit.maxMp, unit.mp + 1);
     this.battleLog(`${unit.name}待机整队。`);
   }
 
@@ -1568,6 +1657,7 @@ export class GameModel {
     if (best === enemy) return;
     if (this.battleEffects) this.battleEffects.push({ type: 'move', unitId: enemy.id, path: best.path });
     enemy.moveDistance = distance(enemy, best);
+    enemy.facing = battlePathFacing(best.path, enemy.facing);
     enemy.x = best.x; enemy.y = best.y; enemy.moved = true;
   }
 
@@ -1819,7 +1909,7 @@ export class GameModel {
       cityId: target.id, mode: battle.mode, winner, reason, retreated, losingSide: loser, escaped, captured, fallen,
       round: battle.turn, playerLoss: losses.player, enemyLoss: losses.enemy,
       foodUsed: Math.max(0, (battle.initialSupplies?.player ?? battle.supplies.player) - battle.supplies.player),
-      foodSettled, moneySettled, supplyCityId: target.id
+      foodSettled, moneySettled, playerFoodRemaining: battle.supplies.player, enemyFoodRemaining: battle.supplies.enemy, supplyCityId: target.id
     };
     this.state.battle = null;
     this.checkWinner();

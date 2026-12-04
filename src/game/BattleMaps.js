@@ -1,22 +1,57 @@
-import { CITY_POSITIONS } from './MapData.js';
+import { CITY_POSITIONS, expeditionApproach } from './MapData.js';
 import { CLASSIC_TERRAIN_ROWS } from './ClassicBattleMaps.js';
 
 export const MAP_NAMES = ['北方开阔', '西北关隘', '荆南林谷', '大河争桥', '江淮水网', '海港登陆', '都城纵深'];
 export const MAX_BATTLE_GENERALS = 10;
 const CITY_GROUPS = [
   '北平 南皮 邺 平原 濮阳 许昌 小沛',
-  '西凉 安定 天水 晋阳 河内 汉中 梓潼 棉竹 巴郡 云南 建宁',
+  '西凉 安定 天水 晋阳 河内 汉中 梓潼 棉竹 巴郡 云南',
   '襄平 武陵 零陵 桂阳',
-  '徐州 下邳 寿春 襄阳 江夏 柴桑 长沙',
-  '北海 庐江 建业',
-  '吴 会稽',
+  '徐州 下邳 寿春 襄阳 江夏 柴桑 长沙 豫章',
+  '庐江 建业',
+  '北海 吴 会稽',
   '洛阳 长安 宛城 成都'
 ].map(names => new Set(names.split(' ')));
 const CLASSIC_BASE = [4, 6, 1, 0, 3, 5, 4];
 const TERRAIN = { P: 'plain', G: 'grass', C: 'city', V: 'village', F: 'forest', M: 'mountain', W: 'river', K: 'camp' };
 const SIZE = 32;
 const key = (x, y) => `${x},${y}`;
-const clamp = value => Math.max(2, Math.min(29, Math.round(value)));
+const ATTACK_CENTERS = {
+  N: [16, 2], NE: [29, 4], E: [29, 16], SE: [29, 29],
+  S: [16, 29], SW: [4, 29], W: [4, 16], NW: [2, 2]
+};
+const LEAD_OFFSETS = [[0, 0], [-1, 0], [0, 1], [1, 0], [0, -1]];
+const ATTACK_OFFSETS = [...LEAD_OFFSETS, [-2, 1], [2, -1], [-1, -2], [1, 2], [2, 1]];
+const DEFENSE_OFFSETS = [...LEAD_OFFSETS, [-1, 1], [1, 1], [-1, -1], [1, -1], [0, 2]];
+
+// Leave sea between the outlying islands and the city so staging still requires a crossing.
+const BEIHAI_ISLANDS = [
+  { x: 12, y: 11, rows: [
+    'WWWWGWWWWWW',
+    'WWWWPGPWWWW',
+    'WWWPPPGPWWW',
+    'WWMGFGPMMWW',
+    'WWMGVMGGMWW',
+    'WWMGPPCFMWW',
+    'WWPGPPGMFWW',
+    'WWGPPGMMWWW',
+    'WWGPGPWWWWW',
+    'WWWPPGWWWWW'
+  ] },
+  { x: 11, y: 7, rows: ['MP', 'GM'] },
+  { x: 23, y: 8, rows: ['WMP', 'GMM'] },
+  { x: 8, y: 22, rows: ['WMM', 'GPM', 'WPM'] }
+];
+
+function beihaiTerrain() {
+  const tiles = Array.from({ length: SIZE }, () => Array(SIZE).fill('river'));
+  for (const { x, y, rows } of BEIHAI_ISLANDS) {
+    rows.forEach((row, dy) => {
+      for (const [dx, terrain] of [...row].entries()) tiles[y + dy][x + dx] = TERRAIN[terrain];
+    });
+  }
+  return tiles;
+}
 
 function harborTerrain() {
   return Array.from({ length: SIZE }, (_, y) => Array.from({ length: SIZE }, (_, x) => {
@@ -25,6 +60,37 @@ function harborTerrain() {
     if (y >= 8 && y <= 10 || y >= 21 && y <= 23) return 'bridge';
     return 'river';
   }));
+}
+
+// Keep the regional terrain, but give each city a stable layout of its own.
+// The seed depends only on the destination, never on the attacker or game RNG.
+function cityTerrain(tiles, cityName, template) {
+  let seed = 2166136261;
+  for (const char of cityName) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  // Preserve the coastline's geographic orientation, while rotating inland maps.
+  const turns = template === 5 ? 0 : Math.floor(random() * 4);
+  for (let i = 0; i < turns; i++) tiles = tiles[0].map((_, x) => tiles.map(row => row[x]).reverse());
+  // Keep Xiliang's existing ridges and leave more open ground between them.
+  const features = cityName === '西凉' ? ['plain', 'grass', 'forest', 'plain', 'plain']
+    : template === 1 ? ['mountain', 'grass', 'forest']
+    : template === 2 ? ['forest', 'forest', 'grass']
+    : ['grass', 'forest', 'grass'];
+  for (let i = 0; i < 12; i++) {
+    const cx = 2 + Math.floor(random() * 28), cy = 2 + Math.floor(random() * 28);
+    const rx = 2 + Math.floor(random() * 4), ry = 2 + Math.floor(random() * 3);
+    const terrain = features[Math.floor(random() * features.length)];
+    for (let y = Math.max(0, cy - ry); y <= Math.min(31, cy + ry); y++) {
+      for (let x = Math.max(0, cx - rx); x <= Math.min(31, cx + rx); x++) {
+        if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1) continue;
+        if (['plain', 'grass', 'forest'].includes(tiles[y][x])) tiles[y][x] = terrain;
+      }
+    }
+  }
+  return tiles;
 }
 
 function addCapitalDefense(tiles, city) {
@@ -37,22 +103,6 @@ function addCapitalDefense(tiles, city) {
     }
   }
   for (const x of [city.x - 8, city.x + 8]) if (x > 0 && x < 31) tiles[city.y][x] = 'camp';
-}
-
-function nearestLand(tiles, preferred, used, maxRadius = 16) {
-  for (let radius = 0; radius < maxRadius; radius++) {
-    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
-      if (Math.abs(dx) + Math.abs(dy) !== radius) continue;
-      const x = preferred.x + dx, y = preferred.y + dy;
-      if (x < 1 || y < 1 || x >= 31 || y >= 31 || tiles[y][x] === 'river' || used.has(key(x, y))) continue;
-      used.add(key(x, y));
-      return { x, y };
-    }
-  }
-  const point = { x: clamp(preferred.x), y: clamp(preferred.y) };
-  tiles[point.y][point.x] = 'plain';
-  used.add(key(point.x, point.y));
-  return point;
 }
 
 // Make the cheapest landward path passable. Rivers crossed by it become explicit bridges.
@@ -89,44 +139,98 @@ function approachSide(from, to) {
   return `${dy < 0 ? 'N' : 'S'}${dx < 0 ? 'W' : 'E'}`;
 }
 
-function entrance(side, city, index) {
-  const rank = Math.floor(index / 5);
-  const offset = (index % 5 - 2) * 3;
-  if (side === 'W') return { x: 2 + rank * 2, y: clamp(city.y + offset) };
-  if (side === 'E') return { x: 29 - rank * 2, y: clamp(city.y + offset) };
-  if (side === 'N') return { x: clamp(city.x + offset), y: 2 + rank * 2 };
-  if (side === 'S') return { x: clamp(city.x + offset), y: 29 - rank * 2 };
-  return {
-    x: side.includes('W') ? 2 + rank * 2 : 29 - rank * 2,
-    y: side.includes('N') ? clamp(city.y + offset) : clamp(city.y - offset)
-  };
+const shift = ({ x, y }, [dx, dy]) => ({ x: x + dx, y: y + dy });
+const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const isDry = (tiles, { x, y }) => tiles[y][x] !== 'river';
+
+function formationBox({ x, y }, halfWidth, above, below) {
+  const points = [];
+  for (let row = y - above; row <= y + below; row++) {
+    for (let column = x - halfWidth; column <= x + halfWidth; column++) points.push({ x: column, y: row });
+  }
+  return points;
+}
+
+function closestCenters(anchor, padding) {
+  const centers = [];
+  for (let y = padding; y < SIZE - padding; y++) {
+    for (let x = padding; x < SIZE - padding; x++) centers.push({ x, y });
+  }
+  return centers.sort((a, b) => distance(a, anchor) - distance(b, anchor));
+}
+
+function fillFormation(center, lead, offsets, candidates) {
+  const open = candidates.filter(point => !lead.some(unit => distance(unit, point) === 0));
+  const spawns = [...lead];
+  for (const offset of offsets.slice(lead.length)) {
+    const preferred = shift(center, offset);
+    open.sort((a, b) => distance(a, preferred) - distance(b, preferred));
+    spawns.push(open.shift());
+  }
+  return spawns;
+}
+
+function placeDefenders(tiles, objective) {
+  const dry = point => isDry(tiles, point);
+  const candidates = formationBox(objective, 1, 1, 2).filter(dry);
+  const flanks = [[-1, 0], [1, 0]].map(offset => shift(objective, offset));
+  const ranks = [[0, 1], [0, -1]].map(offset => shift(objective, offset));
+  const flank = flanks.find(dry), rank = ranks.find(dry);
+  if (candidates.length >= MAX_BATTLE_GENERALS && flank && rank) {
+    return fillFormation(objective, [objective, flank, rank], DEFENSE_OFFSETS, candidates);
+  }
+  // If the moat surrounds the core, keep one guard inside and group the rest on shore.
+  for (const center of closestCenters(objective, 1)) {
+    const guards = formationBox(center, 1, 1, 1);
+    if (guards.every(point => distance(point, objective) > 0 && dry(point))) {
+      return [objective, ...guards.sort((a, b) => distance(a, objective) - distance(b, objective))];
+    }
+  }
+  throw new Error('战场没有足够的守城布阵位置');
+}
+
+function placeAttackers(tiles, side, objective, defenders, offshore) {
+  if (offshore) {
+    // Keep Beihai's deployment centers out to sea.
+    const [x, y] = side.startsWith('N') ? [objective.x, 2] : [2, 23];
+    return ATTACK_OFFSETS.map(offset => shift({ x, y }, offset));
+  }
+  const [x, y] = ATTACK_CENTERS[side];
+  const used = new Set(defenders.map(point => key(point.x, point.y)));
+  const available = point => !used.has(key(point.x, point.y)) && isDry(tiles, point);
+  // Shift the whole group to the nearest patch that can fit it on land.
+  for (const center of closestCenters({ x, y }, 2)) {
+    const lead = ATTACK_OFFSETS.slice(0, 3).map(offset => shift(center, offset));
+    if (!lead.every(available)) continue;
+    const candidates = formationBox(center, 2, 2, 2).filter(available);
+    if (candidates.length >= MAX_BATTLE_GENERALS) return fillFormation(center, lead, ATTACK_OFFSETS, candidates);
+  }
+  throw new Error('战场没有足够的陆地布阵');
 }
 
 export function makeLargeBattleMap(fromId, toId) {
   const names = Object.keys(CITY_POSITIONS);
   const fromName = names[fromId], toName = names[toId];
   const template = Math.max(0, CITY_GROUPS.findIndex(group => group.has(toName)));
-  const tiles = template === 5 ? harborTerrain() : CLASSIC_TERRAIN_ROWS[CLASSIC_BASE[template]].map(row => [...row].map(code => TERRAIN[code]));
+  const isBeihai = toName === '北海';
+  let tiles = isBeihai ? beihaiTerrain() : template === 5 ? harborTerrain()
+    : CLASSIC_TERRAIN_ROWS[CLASSIC_BASE[template]].map(row => [...row].map(code => TERRAIN[code]));
+  if (!isBeihai) tiles = cityTerrain(tiles, toName || '', template);
   let objective;
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (tiles[y][x] === 'city') objective = { x, y };
-  if (!objective || template === 5) objective = { x: 16, y: 16 };
+  if (!objective) objective = { x: 16, y: 16 };
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (tiles[y][x] === 'city') tiles[y][x] = 'plain';
   if (template === 6) addCapitalDefense(tiles, objective);
   tiles[objective.y][objective.x] = 'city';
-  const side = approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
-  const used = new Set([key(objective.x, objective.y)]);
-  const attackerSpawns = Array.from({ length: MAX_BATTLE_GENERALS }, (_, index) => nearestLand(tiles, entrance(side, objective, index), used, 8));
-  for (const spawn of attackerSpawns) if (tiles[spawn.y][spawn.x] === 'mountain') tiles[spawn.y][spawn.x] = 'plain';
-  const defenderSpawns = [
-    { x: objective.x - 2, y: objective.y - 2 }, { x: objective.x + 2, y: objective.y - 2 },
-    { x: objective.x + 2, y: objective.y + 2 }, { x: objective.x - 2, y: objective.y + 2 },
-    { x: objective.x, y: objective.y - 5 }, { x: objective.x, y: objective.y + 5 },
-    { x: objective.x - 5, y: objective.y }, { x: objective.x + 5, y: objective.y },
-    { x: objective.x - 3, y: objective.y + 4 }, { x: objective.x + 3, y: objective.y - 4 }
-  ].map(point => nearestLand(tiles, point, used));
-  for (const spawn of attackerSpawns) connectLandRoute(tiles, spawn, objective);
+  const side = expeditionApproach(fromName, toName)
+    ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
+  const defenderSpawns = placeDefenders(tiles, objective);
+  const attackerSpawns = placeAttackers(tiles, side, objective, defenderSpawns, isBeihai);
+  if (!isBeihai) {
+    for (const spawn of [...attackerSpawns, ...defenderSpawns]) connectLandRoute(tiles, spawn, objective);
+  }
   return {
     width: SIZE, height: SIZE, template, cityName: toName, name: `${toName}·${MAP_NAMES[template]}`,
-    sourceMapId: CLASSIC_BASE[template], approach: side, tiles, objective, attackerSpawns, defenderSpawns
+    sourceMapId: isBeihai ? null : CLASSIC_BASE[template], approach: side, tiles, objective, attackerSpawns, defenderSpawns
   };
 }

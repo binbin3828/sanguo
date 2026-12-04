@@ -1,5 +1,5 @@
-import { GameModel } from './GameModel.js?v=20261202-monthly-orders';
-import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261202-rules16';
+import { GameModel } from './GameModel.js?v=20261204-troop-only';
+import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';
 
 const LEGACY_KEY = 'sanguo-baye-v2-save';
