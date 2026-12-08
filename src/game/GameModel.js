@@ -1,4 +1,5 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
+import { chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE } from './OfficerDialogue.js';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, availableSkills, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -266,7 +267,9 @@ export class GameModel {
         ? `使用${item.name}${good.armyType ? `，兵种变为${general.armsType}` : `，武力 ${this.force(general)}、智力 ${this.intelligence(general)}`}`
         : `装备${item.name}`;
       return this.report({ type: '道具', cityId: city.id, personId: general.id, personName: general.name }, `${general.name}${result}；忠诚 ${general.loyalty}。`,
-        { status: 'success', label: '已赏赐', summary: `${result}。`, metrics: [change('忠诚', loyaltyBefore, general.loyalty)] });
+        { status: 'success', label: '已赏赐', summary: `${result}。`,
+          dialogue: general.name === this.player ? '' : this.officerDialogue('grant', general, item.name),
+          metrics: [change('忠诚', loyaltyBefore, general.loyalty)] });
     }
     if (action === 'confiscate') {
       if (!general || city.acted || this.orderFor(personId)) throw new Error('请选择本城俘虏或本月尚未接令的己方武将');
@@ -277,8 +280,11 @@ export class GameModel {
       city.items.push({ ...item, found: true });
       if (general.name !== this.player) general.loyalty = clamp(general.loyalty - 20, 0, 100);
       this.log(`${city.name}没收${general.name}的${item.name}。`);
+      const dialogue = general.name === this.player ? ''
+        : this.officerDialogue(general.status === 'captive' ? 'confiscateCaptive' : 'confiscate', general, item.name);
       return this.report({ type: '道具', cityId: city.id, personId: general.id, personName: general.name }, `没收${general.name}的${item.name}，已入${city.name}库；忠诚 ${general.loyalty}。`,
-        { status: 'success', label: '已没收', summary: `${item.name}已入${city.name}道具库。`, metrics: [change('忠诚', loyaltyBefore, general.loyalty)] });
+        { status: 'success', label: '已没收', summary: `${item.name}已入${city.name}道具库。`, dialogue,
+          metrics: [change('忠诚', loyaltyBefore, general.loyalty)] });
     }
     throw new Error('未知道具操作');
   }
@@ -405,16 +411,21 @@ export class GameModel {
   }
   reportSurrenderAttempt(order, city, officer, captive, remaining = 0) {
     const loyaltyBefore = captive.loyalty;
+    const dialogue = this.officerDialogue('surrender', officer, captive.name);
     if (this.attemptSurrender(officer, captive)) {
       this.log(`${officer.name}劝降${captive.name}成功，已加入${city.name}。`);
       const released = remaining ? `其余 ${remaining} 名武将无需劝降，仍可接令。` : '';
       return this.report(order, `${captive.name}接受招降，成为我方武将，忠诚 ${captive.loyalty}。${released}`,
-        { status: 'success', label: '武将加入', joinedName: captive.name, summary: `${captive.name}已加入我方。${released}`, metrics: [metric('忠诚', captive.loyalty)] });
+        { status: 'success', label: '武将加入', joinedName: captive.name, summary: `${captive.name}已加入我方。${released}`,
+          dialogue, reply: { name: captive.name, armsType: captive.armsType, owner: captive.owner, line: this.officerDialogue('join', captive) },
+          metrics: [metric('忠诚', captive.loyalty)] });
     }
     this.log(`${officer.name}劝降${captive.name}未成。`);
     const loyalty = captive.loyalty === loyaltyBefore ? `忠诚仍为 ${captive.loyalty}` : `忠诚降至 ${captive.loyalty}`;
     return this.report(order, `${captive.name}拒绝招降，${loyalty}。`,
-      { status: 'failure', label: '拒绝归降', summary: `${captive.name}拒绝招降。`, metrics: [change('忠诚', loyaltyBefore, captive.loyalty)] });
+      { status: 'failure', label: '拒绝归降', summary: `${captive.name}拒绝招降。`,
+        dialogue, reply: { name: captive.name, armsType: captive.armsType, owner: captive.owner, line: this.officerDialogue('decline', captive) },
+        metrics: [change('忠诚', loyaltyBefore, captive.loyalty)] });
   }
   diplomacyChance(officer, target, type) {
     const intelligenceDifference = this.intelligence(officer) - this.intelligence(target);
@@ -514,7 +525,9 @@ export class GameModel {
     if (general.name !== this.player) general.loyalty = Math.min(100, general.loyalty + 1);
     this.log(`${city.name}宴请${general.name}，体力 ${before} → ${general.stamina}。`);
     return this.report({ type: '宴请', cityId: city.id, personId, personName: general.name }, `体力 ${before} → ${general.stamina}，忠诚 ${loyaltyBefore} → ${general.loyalty}；支出 100 金。`,
-      { status: 'success', metrics: [change('体力', before, general.stamina), change('忠诚', loyaltyBefore, general.loyalty), metric('支出', 100, '金')] });
+      { status: 'success',
+        dialogue: general.name === this.player ? '' : this.officerDialogue(general.stamina > before ? 'banquetRested' : 'banquet', general),
+        metrics: [change('体力', before, general.stamina), change('忠诚', loyaltyBefore, general.loyalty), metric('支出', 100, '金')] });
   }
   disposalTargets(cityId, action) {
     const city = this.city(cityId);
@@ -544,6 +557,8 @@ export class GameModel {
         city.items.push(...general.equipment.map(item => ({ ...item, found: true })));
         result = `${general.name}已被处斩${general.equipment.length ? `，${general.equipment.map(item => item.name).join('、')}留在${city.name}道具库` : ''}。`;
         detail = { status: 'success', label: '已处斩',
+          dialogue: this.officerDialogue('execute', general),
+          speaker: { armsType: general.armsType, owner: general.owner },
           summary: general.equipment.length ? `${general.equipment.map(item => item.name).join('、')}已入${city.name}道具库。` : '' };
       } else {
         const returnedTroops = general.troops;
@@ -621,6 +636,23 @@ export class GameModel {
   }
   availableCount(cityId) { return this.availableGenerals(cityId).length; }
   log(message) { this.state.messages.unshift(message); this.state.messages.length = Math.min(7, this.state.messages.length); }
+  officerDialogue(scene, general, subject) {
+    const signature = OFFICER_SIGNATURE_DIALOGUE[general.name]?.[scene];
+    if (signature) {
+      const savedTurns = this.state.officerDialogueTurns;
+      if (!savedTurns || typeof savedTurns !== 'object' || Array.isArray(savedTurns)) {
+        this.state.officerDialogueTurns = {};
+      }
+      const turns = this.state.officerDialogueTurns;
+      const key = general.name + ':' + scene;
+      const genericTurn = turns[key] === true;
+      turns[key] = !genericTurn;
+      if (!genericTurn) return signature;
+    }
+    const lines = OFFICER_DIALOGUE[scene].map(line => typeof line === 'function' ? line(subject) : line);
+    const recent = this.reports.flatMap(({ resultDetail }) => [resultDetail?.dialogue, resultDetail?.reply?.line]);
+    return chooseDialogue(lines, general.character, recent);
+  }
   report(order, result, resultDetail) {
     const report = {
       type: order.type, cityId: order.cityId, personId: order.personId,
@@ -796,7 +828,8 @@ export class GameModel {
           const development = this.developmentGain(general);
           city.farming = clamp(city.farming + development, 0, city.farmingLimit);
           this.report(order, `农业 ${before} → ${city.farming}，实际增加 ${city.farming - before}；支出 ${rule.money} 金。`,
-            { status: 'success', metrics: [change('农业', before, city.farming), metric('支出', rule.money, '金')] });
+            { status: 'success', dialogue: `本城农业已增 ${city.farming - before}。`,
+              metrics: [change('农业', before, city.farming), metric('支出', rule.money, '金')] });
           this.log(`${general.name}在${city.name}开垦，农业升至 ${city.farming}。`);
           break;
         }
@@ -805,7 +838,8 @@ export class GameModel {
           const development = this.developmentGain(general);
           city.commerce = clamp(city.commerce + development, 0, city.commerceLimit);
           this.report(order, `商业 ${before} → ${city.commerce}，实际增加 ${city.commerce - before}；支出 ${rule.money} 金。`,
-            { status: 'success', metrics: [change('商业', before, city.commerce), metric('支出', rule.money, '金')] });
+            { status: 'success', dialogue: `本城商业已增 ${city.commerce - before}。`,
+              metrics: [change('商业', before, city.commerce), metric('支出', rule.money, '金')] });
           this.log(`${general.name}在${city.name}招商，商业升至 ${city.commerce}。`);
           break;
         }
@@ -823,7 +857,8 @@ export class GameModel {
           delete city.famine;
           city.disaster = clamp(city.disaster + 1 + Math.floor(Math.random() * 4), 0, 100);
           this.report(order, `防灾 ${before} → ${city.disaster}，实际增加 ${city.disaster - before}；支出 ${rule.money} 金。${event ? `已解除${event}。` : ''}`,
-            { status: 'success', summary: event ? `已解除${event}。` : '', metrics: [change('防灾', before, city.disaster), metric('支出', rule.money, '金')] });
+            { status: 'success', dialogue: event ? `${event}已解，城中防灾已增 ${city.disaster - before}。` : `城中防灾已增 ${city.disaster - before}。`,
+              metrics: [change('防灾', before, city.disaster), metric('支出', rule.money, '金')] });
           this.log(`${general.name}在${city.name}治理，防灾升至 ${city.disaster}。`);
           break;
         }
@@ -832,7 +867,8 @@ export class GameModel {
           city.loyalty = clamp(city.loyalty + 1 + Math.floor(Math.random() * 4), 0, 100);
           city.population = Math.min(city.populationLimit, city.population + 100);
           this.report(order, `民忠 ${loyaltyBefore} → ${city.loyalty}（+${city.loyalty - loyaltyBefore}），人口 ${populationBefore} → ${city.population}（+${city.population - populationBefore}）；支出 ${rule.money} 金。`,
-            { status: 'success', metrics: [change('民忠', loyaltyBefore, city.loyalty), change('人口', populationBefore, city.population), metric('支出', rule.money, '金')] });
+            { status: 'success', dialogue: `巡城已毕，民忠增加 ${city.loyalty - loyaltyBefore}。`,
+              metrics: [change('民忠', loyaltyBefore, city.loyalty), change('人口', populationBefore, city.population), metric('支出', rule.money, '金')] });
           this.log(`${general.name}在${city.name}出巡，民忠升至 ${city.loyalty}。`);
           break;
         }

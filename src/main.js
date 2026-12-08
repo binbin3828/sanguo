@@ -13,6 +13,7 @@ import { playBattleCue } from './game/BattleEffects.js?v=20261204-battle-facing'
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js';
+import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261202-battle-sounds';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
@@ -503,15 +504,24 @@ function legacyOrderResult(report) {
   return { summary: report.result };
 }
 
+function orderReportDialogue(game, line, speaker, name = '') {
+  return `<div class="order-report-dialogue">${speaker ? generalPortrait(speaker, speaker.owner === game.player ? 'player' : 'enemy') : ''}
+    <div>${name ? `<strong class="order-report-speaker">${safe(name)}</strong>` : ''}<blockquote>「${safe(line)}」</blockquote></div></div>`;
+}
+
 function orderReportRow(game, report, { dated = false } = {}) {
-  const { status, label = ORDER_OUTCOME_LABELS.get(status), summary, metrics, impacts, fullText } = report.resultDetail || legacyOrderResult(report);
-  const city = game.city(report.cityId)?.name;
-  const context = [dated ? `${report.year} 年 ${report.month} 月 · ${reportTypeLabel(report.type)}` : '', city].filter(Boolean).join(' · ');
+  const { status, label = ORDER_OUTCOME_LABELS.get(status), summary, dialogue, speaker, reply, metrics, impacts, fullText } = report.resultDetail || legacyOrderResult(report);
+  const city = game.city(report.cityId);
+  const context = [dated ? `${report.year} 年 ${report.month} 月 · ${reportTypeLabel(report.type)}` : '', city?.name].filter(Boolean).join(' · ');
+  const spoken = !dated && dialogue;
+  const general = spoken ? speaker || report.traveler || city?.generals.find(person => person.id === report.personId) : null;
   return `<li class="order-report-row">
     <div class="order-report-row-head">
       <div><strong>${safe(report.personName || (report.type === 'battle' ? '出征部队' : '政令'))}</strong>${context ? `<small>${safe(context)}</small>` : ''}</div>
       ${label ? `<span class="order-report-status" data-status="${ORDER_OUTCOME_LABELS.has(status) ? status : ''}">${safe(label)}</span>` : ''}
     </div>
+    ${spoken ? orderReportDialogue(game, dialogue, general) : ''}
+    ${!dated && reply ? orderReportDialogue(game, reply.line, reply, reply.name) : ''}
     ${summary ? `<p>${safe(summary)}</p>` : ''}${orderReportMetrics(metrics)}
     ${impacts?.length ? `<div class="order-report-impacts" aria-label="城池损失">${orderReportMetrics(impacts)}</div>` : ''}
     ${fullText ? `<details class="order-report-details"><summary>查看完整军情</summary><p>${safe(report.result)}</p></details>` : ''}
@@ -2337,7 +2347,7 @@ app.addEventListener('click', event => {
       ui.personnelReview = null;
       ui.pendingItem = null;
       ui.disposalSelection = [];
-      const title = disposal ? `${disposal.label}回报 · ${items.length} 人` : kind === 'treat' ? '宴请回报' : '道具回报';
+      const title = disposal ? `${disposal.label}回报 · ${items.length} 人` : `${PERSONNEL_ACTION_NAMES[kind]}回报`;
       ui.report = { title, items };
     }
     else if (a === 'open-economy') {
@@ -2419,7 +2429,18 @@ app.addEventListener('click', event => {
       }
       else {
         const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
-        if (['search', 'transport', 'move', 'raid'].includes(pending.type)) ui.toast = pending.type === 'search' ? `${orders.length} 名武将已出发寻访，结束本月后呈报结果。` : pending.type === 'move' ? `${orders.length} 名武将已启程，月末抵达${ui.game.city(pending.targetId).name}。` : pending.type === 'raid' ? `${orders.length} 名武将已受命分别掠夺本城，月末逐件呈报。` : '物资已从出发城扣除，月末呈报输送结果。';
+        const acknowledgements = ORDER_ACKNOWLEDGEMENTS[pending.type];
+        if (acknowledgements) {
+          const recent = [];
+          const city = ui.game.city(pending.cityId);
+          const items = orders.map(order => {
+            const officer = order.traveler || city.generals.find(person => person.id === order.personId);
+            const dialogue = chooseDialogue(acknowledgements, (officer?.character || 0) + ui.game.state.month, recent);
+            recent.unshift(dialogue);
+            return { ...order, resultDetail: { dialogue } };
+          });
+          ui.report = { title: `${ORDER_RULES[pending.type].label} · 领命`, items };
+        }
         else if (['alienate', 'canvass', 'counterespionage', 'induce'].includes(pending.type)) ui.toast = `已安排 ${orders.length} 名武将执行${ORDER_RULES[pending.type].label}，月末依次结算。`;
         else ui.report = { title: `${ORDER_RULES[pending.type].label}回报`, items: orders };
       }

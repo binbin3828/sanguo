@@ -1,4 +1,5 @@
 import { playButtonSound } from './InterfaceAudio.js?v=20261202-battle-sounds';
+import { chooseDialogue, DISASTER_DIALOGUE, OFFICER_DIALOGUE } from './OfficerDialogue.js';
 
 const valley = 'scenarios/225.webp';
 const fort = 'dispatch/tent.webp';
@@ -174,7 +175,7 @@ function orderHeadline(report, kind, destination) {
   }
 }
 
-function orderShots(report, game, orderLabel) {
+function orderShots(report, game, orderLabel, variation) {
   const detail = report.resultDetail || {};
   const kind = orderLabel(report.type);
   const land = orderLandscapes[report.type] || fort;
@@ -191,7 +192,7 @@ function orderShots(report, game, orderLabel) {
   if (['canvass', 'surrender'].includes(report.type) && detail.joinedName && detail.status === 'success') {
     return [
       { ...shot, line: '已与' + detail.joinedName + '谈妥。' },
-      { ...shot, speaker: detail.joinedName, personId: null }
+      { ...shot, speaker: detail.joinedName, personId: null, line: detail.reply?.line || chooseDialogue(OFFICER_DIALOGUE.join, variation) }
     ];
   }
   if (report.type === 'transport' && title === '物资送达') shot.land = 'dispatch/wharf.webp';
@@ -232,7 +233,7 @@ function worldBulletin(event, game) {
   return { ...shot, title: title || shot.kind, result: sentences.join('。').trim() };
 }
 
-function disasterShot(event, game) {
+function disasterShot(event, game, variation) {
   const place = event.cityId == null ? '' : game.city(event.cityId)?.name || '';
   const result = event.text || '';
   const calamity = event.calamity || (event.type === 'famine' ? 'famine' : '');
@@ -243,14 +244,13 @@ function disasterShot(event, game) {
   const landscape = { 水灾:'dispatch/flood.webp', 旱灾:'dispatch/dry-fields.webp', 饥荒:'dispatch/dry-fields.webp', 暴动:'dispatch/market-unrest.webp' };
   return { place, result, category: '城池灾情', kind, title:place + (flood ? '水急' : kind), land:landscape[kind] || valley, seal:'灾', rain:flood,
     speaker:event.governor || '报信使', role:place + (event.governor ? '太守' : '来使'),
-    line: flood ? '主公，今晨水已漫过城南的石阶。城中等候您的指示。' :
-      drought ? '主公，田土开裂，百姓都在盼雨。' : uprising ? '主公，城里起了乱子，特来急报。' :
-      calamity === 'famine' ? '主公，城中仓廪已空，军粮接续不上了。' : '主公，城中有灾情，特来急报。' };
+    line: chooseDialogue(DISASTER_DIALOGUE[kind], variation) };
 }
 
 export function monthAudienceEntries(world, game, orderLabel) {
-  const reports = (world.reports || []).map(report => orderShots(report, game, orderLabel));
-  return [...reports, ...monthDisasters(world).map(event => [disasterShot(event, game)]),
+  const month = Number(world.month) || 0;
+  const reports = (world.reports || []).map((report, index) => orderShots(report, game, orderLabel, month + index));
+  return [...reports, ...monthDisasters(world).map((event, index) => [disasterShot(event, game, month + index)]),
     ...monthWorldEvents(world).map(event => [worldBulletin(event, game)])];
 }
 
