@@ -12,6 +12,7 @@ import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue } from './game/BattleEffects.js?v=20261204-battle-facing';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { generalIntroduction } from './game/GeneralProfiles.js';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261202-battle-sounds';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
@@ -21,6 +22,7 @@ Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: []
 let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
+let releaseMonthAudience = null;
 let battlePointer = null;
 let battleDragAt = 0;
 let autoEnemyTurnPending = false;
@@ -467,11 +469,6 @@ function reportDialog(game) {
   </dialog>`;
 }
 
-const WORLD_EVENT_STYLE = new Map([
-  ['capture', ['城', '城池易主']], ['general', ['将', '人才归附']], ['famine', ['粮', '粮草告急', 'warning']],
-  ['calamity', ['灾', '城池灾情', 'warning']], ['siege', ['战', '敌军来袭', 'failure']],
-  ['expedition', ['军', '我军出征']], ['arrival', ['将', '武将到访']], ['diplomacy', ['交', '外交动向']]
-]);
 const ORDER_OUTCOME_LABELS = new Map([
   ['success', '已完成'], ['empty', '无所得'], ['failure', '未成功'], ['warning', '有变动'],
   ['cancelled', '已中止'], ['skipped', '未执行'], ['lead', '得到线索']
@@ -502,16 +499,7 @@ function orderReportMetrics(metrics) {
 function legacyOrderResult(report) {
   if (report.type === 'search' && report.result === '寻访未有所获。') return { status: 'empty' };
   if (report.type === 'search' && report.result?.startsWith('打听到')) return { status: 'lead', summary: report.result };
-  if (report.type === 'raid') {
-    const fields = /^获得 (\d+) 金、(\d+) 粮；民忠 (\d+) → (\d+)，农业 (\d+) → (\d+)，商业 (\d+) → (\d+)。$/.exec(report.result);
-    if (fields) {
-      const [money, food, loyalty, newLoyalty, farming, newFarming, commerce, newCommerce] = fields.slice(1).map(Number);
-      return { status: 'warning', label: '城池受损',
-        metrics: [{ label: '入库金钱', value: money }, { label: '入库粮草', value: food }],
-        impacts: [{ label: '民忠', before: loyalty, value: newLoyalty }, { label: '农业', before: farming, value: newFarming },
-          { label: '商业', before: commerce, value: newCommerce }] };
-    }
-  }
+  if (report.type === 'raid') return raidReportDetail(report) || { summary: report.result };
   return { summary: report.result };
 }
 
@@ -536,22 +524,7 @@ function orderReportList(game, reports) {
 }
 
 function worldReportDialog(game) {
-  const world = ui.worldReport;
-  if (!world || ui.report || game.state.succession) return '';
-  return `<dialog class="dispatch-report order-dispatch month-dispatch" aria-labelledby="order-dispatch-title">
-    ${orderDispatchHeader('月末回报', `${world.year} 年 ${world.month} 月`, '报')}
-    <div class="dispatch-report-body month-dispatch-card" tabindex="0" role="region" aria-label="本件内容"></div>
-    <footer class="dispatch-report-footer order-dispatch-footer month-dispatch-footer">
-      <div class="month-dispatch-progress">
-        <progress aria-label="月末播报进度" max="1" value="0"></progress>
-        <span data-month-position aria-live="polite"></span>
-      </div>
-      <div class="month-dispatch-actions">
-        <button type="button" data-month-previous data-action="previous-world-report" hidden>上一件</button>
-        <button type="button" data-month-next><b></b><span aria-hidden="true">→</span></button>
-      </div>
-    </footer>
-  </dialog>`;
+  return ui.worldReport && !ui.report && !game.state.succession ? monthAudienceDialog() : '';
 }
 
 function closeWorldReport() {
@@ -564,70 +537,6 @@ function closeWorldReport() {
   ui.worldReportFromHistory = false;
 }
 
-function wireWorldReportPlayback(dialog, game, world) {
-  const events = world.events || [], reports = world.reports || [];
-  const total = events.length + reports.length;
-  const period = `${world.year} 年 ${world.month} 月`;
-  const heading = dialog.querySelector('h2'), subtitle = dialog.querySelector('.order-dispatch-hero small');
-  const seal = dialog.querySelector('.dispatch-report-seal'), body = dialog.querySelector('.month-dispatch-card');
-  const progress = dialog.querySelector('progress'), position = dialog.querySelector('[data-month-position]');
-  const previous = dialog.querySelector('[data-month-previous]'), next = dialog.querySelector('[data-month-next]');
-  const nextLabel = next.querySelector('b');
-  let index = 0;
-
-  function showCard() {
-    const event = events[index], report = reports[index - events.length];
-    let title = '本月暂无回报', category = '月末回报', symbol = '报', tone = '';
-    let content = '<p class="month-dispatch-note">各城已完成本月结算。</p>';
-    if (event) {
-      [symbol, title, tone = ''] = WORLD_EVENT_STYLE.get(event.type) || ['纪', '天下纪事'];
-      category = '天下纪事';
-      content = `<p class="month-dispatch-note">${safe(event.text)}</p>`;
-    } else if (report) {
-      title = `${reportTypeLabel(report.type)}回报`;
-      category = '武将回报';
-      symbol = '令';
-      content = orderReportList(game, [report]);
-    }
-    heading.textContent = title;
-    subtitle.textContent = `${period} · ${category}`;
-    seal.textContent = symbol;
-    seal.dataset.tone = tone;
-    body.innerHTML = content;
-    body.scrollTop = 0;
-    position.textContent = total ? `第 ${index + 1} 件 / 共 ${total} 件` : '';
-    progress.parentElement.hidden = !total;
-    progress.max = Math.max(1, total);
-    progress.value = total ? index + 1 : 0;
-    previous.hidden = index === 0;
-    const last = index + 1 >= total;
-    nextLabel.textContent = last ? ui.worldReportFromHistory ? '返回军情' : '进入下月' : '下一件';
-    next.dataset.action = last ? 'close-world-report' : 'next-world-report';
-  }
-
-  previous.addEventListener('click', event => {
-    event.stopPropagation();
-    if (index === 0) return;
-    playButtonSound(previous);
-    index--;
-    showCard();
-    if (previous.hidden) next.focus({ preventScroll: true });
-  });
-  next.addEventListener('click', event => {
-    if (index + 1 >= total) return;
-    event.stopPropagation();
-    playButtonSound(next);
-    index++;
-    showCard();
-  });
-  dialog.addEventListener('cancel', event => {
-    event.preventDefault();
-    if (!ui.worldReportFromHistory) return;
-    closeWorldReport();
-    render();
-  });
-  showCard();
-}
 
 function successionDialog(game) {
   if (!game.state.succession || ui.report) return '';
@@ -1028,7 +937,7 @@ function commandDialog(game) {
     }
   }
   else if (group === 'intel') body = `<div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
-    <div class="command-detail-title">月末回报</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `${world.reports?.length || 0} 件武将回报 · ${world.events?.length || 0} 件天下纪事`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
+    <div class="command-detail-title">月末回报</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `${world.reports?.length || 0} 件武将回报 · ${monthWorldEvents(world).length} 件天下纪事 · ${monthDisasters(world).length} 件城池灾情`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
     <div class="command-detail-title">最新武将回报</div>${game.reports.length ? `<ul class="order-report-rows order-report-history">${game.reports.slice(0, 12).map(report => orderReportRow(game, report, { dated: true })).join('')}</ul>` : '<p class="command-empty">暂无回报</p>'}
     <div class="command-detail-title">近期军情</div>${game.state.messages.map(m => `<p class="command-log">${safe(m)}</p>`).join('')}`;
   else if (group === 'captives') body = sortGenerals(game, city.generals.filter(g => g.status === 'captive')).map(g => generalEntry(g, `原属 ${safe(g.formerOwner || '未知')} · 武 ${game.force(g)} · 智 ${game.intelligence(g)} · 忠诚 ${g.loyalty}`, 'menu-surrender-target', game.orders.some(o => o.type === 'surrender' && o.targetId === g.id && !o.resolved) ? '已有待结算的招降政令' : '')).join('') || '<p class="command-empty">无俘虏</p>';
@@ -1764,6 +1673,8 @@ function drawBattleOverview() {
 }
 
 function render() {
+  const previousAudience = releaseMonthAudience?.();
+  releaseMonthAudience = null;
   if (!ui.catalog) return;
   const wasEnding = !!app.querySelector('.campaign-ending');
   const openingList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
@@ -1802,7 +1713,14 @@ function render() {
   }
   const dispatchReport = app.querySelector('.dispatch-report');
   if (dispatchReport) {
-    if (dispatchReport.classList.contains('month-dispatch')) wireWorldReportPlayback(dispatchReport, ui.game, ui.worldReport);
+    if (dispatchReport.classList.contains('month-dispatch')) {
+      releaseMonthAudience = mountMonthAudience(dispatchReport, {
+        world: ui.worldReport, game: ui.game, catalog: ui.catalog,
+        orderLabel: reportTypeLabel, renderPortrait: generalPortrait,
+        history: ui.worldReportFromHistory, resume: previousAudience,
+        onClose: () => { closeWorldReport(); render(); }
+      });
+    }
     else dispatchReport.addEventListener('cancel', event => {
       event.preventDefault();
       dispatchReport.querySelector('[data-action="close-report"]')?.click();

@@ -35,6 +35,15 @@ export const ORDER_RULES = Object.freeze({
 });
 
 const DIPLOMACY_TYPES = new Set(['alienate', 'canvass', 'counterespionage', 'induce']);
+// Older saves stored AI search discoveries and failed diplomatic attempts as news.
+function keepWorldEvent(event) {
+  if (typeof event.text !== 'string') return true;
+  if (event.type === 'general') return !/^(?:寻得.+，已招入麾下|.+在.+寻得.+)。$/.test(event.text);
+  if (event.type !== 'diplomacy') return true;
+  const prefix = `${event.ruler} · `;
+  const text = event.text.startsWith(prefix) ? event.text.slice(prefix.length) : event.text;
+  return !/^(?:(?:离间|招揽|策反).*未能成功（|劝降.*失败[（：]|策反未成：|目标为势力君主，|目标不是敌方城池太守。|外交目标已变动，)/.test(text);
+}
 const MONTH_END_ORDERS = new Set(['search', 'transport', 'move', 'raid', 'battle', ...DIPLOMACY_TYPES]);
 const metric = (label, value, unit = '') => ({ label, value, unit });
 const change = (label, before, value) => ({ label, before, value });
@@ -106,10 +115,14 @@ export class GameModel {
       if (Array.isArray(reports)) reports.forEach(renameReport);
     }
     for (const world of game.state.worldHistory || []) {
+      if (Array.isArray(world.events)) world.events = world.events.filter(keepWorldEvent);
       for (const event of world.events || []) if (typeof event.text === 'string') event.text = renameCityInText(event.text);
       if (Array.isArray(world.reports)) world.reports.forEach(renameReport);
     }
-    for (const event of game.state.pendingMonth?.events || []) if (typeof event.text === 'string') event.text = renameCityInText(event.text);
+    if (Array.isArray(game.state.pendingMonth?.events)) {
+      game.state.pendingMonth.events = game.state.pendingMonth.events.filter(keepWorldEvent);
+      for (const event of game.state.pendingMonth.events) if (typeof event.text === 'string') event.text = renameCityInText(event.text);
+    }
     if (game.state.battle?.map?.cityName === '建宁') game.state.battle.map.cityName = '豫章';
     if (typeof game.state.battle?.map?.name === 'string') game.state.battle.map.name = game.state.battle.map.name.replace('建宁·', '豫章·');
 
@@ -396,7 +409,7 @@ export class GameModel {
       this.log(`${officer.name}劝降${captive.name}成功，已加入${city.name}。`);
       const released = remaining ? `其余 ${remaining} 名武将无需劝降，仍可接令。` : '';
       return this.report(order, `${captive.name}接受招降，成为我方武将，忠诚 ${captive.loyalty}。${released}`,
-        { status: 'success', label: '武将加入', summary: `${captive.name}已加入我方。${released}`, metrics: [metric('忠诚', captive.loyalty)] });
+        { status: 'success', label: '武将加入', joinedName: captive.name, summary: `${captive.name}已加入我方。${released}`, metrics: [metric('忠诚', captive.loyalty)] });
     }
     this.log(`${officer.name}劝降${captive.name}未成。`);
     const loyalty = captive.loyalty === loyaltyBefore ? `忠诚仍为 ${captive.loyalty}` : `忠诚降至 ${captive.loyalty}`;
@@ -466,7 +479,7 @@ export class GameModel {
       target.loyalty = 40 + Math.floor(Math.random() * 40);
       target.cityId = order.cityId;
       this.city(order.cityId).generals.push(target);
-      return { status: 'success', label: '武将加入', text: `招揽成功：${target.name}离开${targetOwner}，加入${officer.owner}，忠诚 ${target.loyalty}。`,
+      return { status: 'success', label: '武将加入', joinedName: target.name, text: `招揽成功：${target.name}离开${targetOwner}，加入${officer.owner}，忠诚 ${target.loyalty}。`,
         summary: `${target.name}离开${targetOwner}，已加入${officer.owner}。`, metrics: [metric('忠诚', target.loyalty)] };
     }
     if (type === 'counterespionage' && this.rollDiplomacy(officer, target, type)) {
@@ -614,6 +627,8 @@ export class GameModel {
       personName: order.personName, result, year: this.state.year, month: this.state.month
     };
     order.result = result;
+    if (order.type === 'transport' || order.type === 'move') report.destinationId = order.targetId;
+    if (DIPLOMACY_TYPES.has(order.type)) report.destinationId = order.targetCityId;
     if (resultDetail) order.resultDetail = report.resultDetail = resultDetail;
     this.reports.unshift(report);
     this.reports.length = Math.min(80, this.reports.length);
@@ -899,7 +914,7 @@ export class GameModel {
           const { text, summary = text, ...detail } = result;
           reports.push(this.report(order, text, { ...detail, summary }));
         }
-        else if (valid && (city.owner === this.player || order.targetOwner === this.player || targetCity.owner !== order.targetOwner)) {
+        else if (result.status === 'success' && (city.owner === this.player || order.targetOwner === this.player || targetCity.owner !== order.targetOwner)) {
           events.push({ type: 'diplomacy', ruler: city.owner, cityId: targetCity.id, text: `${city.owner} · ${result.text}` });
         }
         order.resolved = true;
@@ -963,7 +978,7 @@ export class GameModel {
       if (!order.ai) {
         this.log(`${general.name}在${city.name}寻访：${result.text}`);
         reports.push(this.report(order, result.text, result.detail));
-      } else if (result.general) events.push({ type: 'general', ruler: city.owner, cityId: city.id, text: result.text });
+      }
       order.resolved = true;
     }
     return reports;
@@ -1008,7 +1023,7 @@ export class GameModel {
     found.troops = found.searchTroops ?? found.troops;
     delete found.searchTroops;
     const text = `寻得${found.name}，已招入麾下。`;
-    return { general: found, text, detail: { status: 'success', label: '武将加入', summary: text,
+    return { text, detail: { status: 'success', label: '武将加入', joinedName: found.name, summary: text,
       metrics: [metric('忠诚', found.loyalty), metric('带兵', found.troops, '兵')] } };
   }
 
@@ -1075,7 +1090,7 @@ export class GameModel {
         }
       }
       if (city.owner && city.food <= 0) {
-        if (!city.famine) events.push({ type: 'famine', ruler: city.owner, cityId: city.id, text: `${city.name}粮草耗尽，武将带兵减半，出现饥荒。` });
+        if (!city.famine) events.push({ type: 'famine', ruler: city.owner, governor: city.governor, cityId: city.id, text: `${city.name}粮草耗尽，武将带兵减半，出现饥荒。` });
         for (const general of this.generals(city.id)) general.troops = Math.floor(general.troops / 2);
         city.food = 0;
         city.famine = true;
@@ -1094,7 +1109,7 @@ export class GameModel {
           outcome === 2 && roll(100) > city.loyalty ? 'rebellion' : '';
         if (calamity) {
           city.calamity = calamity;
-          if (city.owner === this.player) events.push({ type: 'calamity', ruler: city.owner, cityId: city.id,
+          if (city.owner === this.player) events.push({ type: 'calamity', ruler: city.owner, governor: city.governor, calamity, cityId: city.id,
             text: `${city.name}发生${CALAMITY_NAMES[calamity]}。` });
         }
       }
@@ -1119,7 +1134,7 @@ export class GameModel {
       owner, before: before.get(owner) || { cities: 0, troops: 0, money: 0, food: 0 },
       after: after.get(owner) || { cities: 0, troops: 0, money: 0, food: 0 }
     })).sort((a, b) => b.after.cities - a.after.cities || a.owner.localeCompare(b.owner));
-    const world = { year, month, events, factions, reports };
+    const world = { year, month, ruler: this.player, events, factions, reports };
     delete this.state.pendingMonth;
     this.worldHistory.unshift(world);
     this.state.worldHistory.length = Math.min(this.worldHistory.length, 12);
@@ -1128,7 +1143,6 @@ export class GameModel {
 
   startNextSiege() {
     const queue = this.state.pendingSieges || [];
-    const events = this.state.pendingMonth?.events || this.worldHistory[0]?.events || [];
     while (!this.battle && !this.state.succession && !this.state.winner && queue.length) {
       const next = queue.shift();
       const source = this.city(next.sourceId), target = this.city(next.targetId);
@@ -1136,10 +1150,7 @@ export class GameModel {
       const officers = this.generals(source.id).filter(general => general.troops > 0);
       const ready = next.generalIds.map(id => officers.find(general => general.id === id)).filter(Boolean);
       if (!ready.length) continue;
-      const conqueror = source.owner;
       this.startDefenseBattle(source, target, ready);
-      if (this.battle) events.push({ type: 'siege', ruler: conqueror, cityId: target.id,
-        text: `${conqueror}从${source.name}进攻${target.name}，我军必须守城。` });
     }
     if (this.state.winner) queue.length = 0;
     return this.battle;
@@ -1232,12 +1243,11 @@ export class GameModel {
     const capturedRuler = won ? this.occupyCity(source, target, attackers, defenders) : null;
     const aftermath = this.resolveBattleLosers(won ? target : source, target, won ? defenders : attackers);
     for (const ruler of new Set([capturedRuler, ...aftermath.rulers].filter(Boolean))) this.handleLostRuler(ruler, events);
-    if (!won) {
-      this.log(`${attackerOwner}从${source.name}出兵，进攻${target.name}失利。`);
-      return;
-    }
-    const message = `${attackerOwner}从${source.name}出兵，夺取${target.name}（原属${previousOwner}）。`;
-    events.push({ type: 'capture', ruler: attackerOwner, cityId: target.id, text: message });
+    const message = won
+      ? `${attackerOwner}从${source.name}出兵，夺取${target.name}（原属${previousOwner}）。`
+      : `${previousOwner}守住${target.name}，击退了从${source.name}来攻的${attackerOwner}军。`;
+    events.push({ type: won ? 'capture' : 'military', battleOutcome: won ? 'captured' : 'defended',
+      ruler: won ? attackerOwner : previousOwner, cityId: target.id, text: message });
     this.log(message);
   }
 
@@ -1390,12 +1400,8 @@ export class GameModel {
       }
     } else if (playerAttacks) {
       this.openAttackBattle(source, target, attackers, food, money);
-      if (this.battle) events.push({ type: 'expedition', ruler: order.owner, cityId: target.id,
-        text: `${order.personName}从${source.name}进攻${target.name}。` });
     } else if (target.owner === this.player) {
       this.startDefenseBattle(source, target, attackers, food);
-      if (this.battle) events.push({ type: 'siege', ruler: order.owner, cityId: target.id,
-        text: `${order.owner}从${source.name}进攻${target.name}，我军必须守城。` });
     } else {
       this.resolveAIExpedition({ source, target, attackers, food }, events);
     }
@@ -1992,7 +1998,7 @@ export class GameModel {
       target, armies[loser].map(entry => entry.general));
     losses[loser] += armies[loser].reduce((sum, { unit, general }) => sum + unit.troops - general.troops, 0);
     const events = this.state.pendingMonth?.events;
-    if (attackersWin && events) events.push({ type: 'capture', ruler: target.owner, cityId: target.id,
+    if (attackersWin && events) events.push({ type: 'capture', playerBattle: true, ruler: target.owner, cityId: target.id,
       text: `${target.owner}攻占${target.name}。` });
     for (const ruler of new Set([capturedRuler, ...rulers].filter(Boolean))) this.handleLostRuler(ruler, events);
     this.updateGovernors();
