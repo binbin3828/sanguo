@@ -186,8 +186,11 @@ function orderShots(report, game, orderLabel, variation) {
   const title = orderHeadline(report, kind, destination);
   const { line, metrics } = orderResult(report);
   const found = report.type === 'search' ? /^(?:寻得([^，。]+)，|打听到([^，。]+)在本城)/.exec(line) : null;
+  const recruited = ['canvass', 'surrender'].includes(report.type) &&
+    (detail.status ? detail.status === 'success' : /^(?:招揽成功：|.+接受招降，)/.test(report.result || ''));
+  const importantResult = recruited || report.type === 'search' && ['寻得道具', '寻得贤才'].includes(title);
   const shot = { title, land, place, kind, category: '武将回报', speaker: report.personName || '传令官',
-    personId: report.personId, line, metrics, result: '', highlight: detail.joinedName || found?.[1] || found?.[2],
+    personId: report.personId, line, metrics, importantResult, result: '', highlight: detail.joinedName || found?.[1] || found?.[2],
     raid: report.type === 'raid' ? raidReportDetail(report) : null };
   if (['canvass', 'surrender'].includes(report.type) && detail.joinedName && detail.status === 'success') {
     return [
@@ -379,7 +382,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     if (!running || document.hidden) return;
     const shot = scenes[index];
     const characters = (shot.line || shot.title).length + shot.result.length;
-    const delay = Math.max(2700, characters * 72);
+    const delay = shot.importantResult ? 2200 : Math.min(1800, Math.max(1200, characters * 45));
     timer = setTimeout(advance, delay);
   }
   function advance() {
