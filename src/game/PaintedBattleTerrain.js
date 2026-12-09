@@ -5,7 +5,8 @@ const CELL = 64;
 const GROUND_MARKS = 3200;
 const atlasUrls = {
   original: new URL('../assets/images/battle-terrain.webp', import.meta.url),
-  regional: new URL('../assets/images/battle-terrain-regional.webp', import.meta.url)
+  regional: new URL('../assets/images/battle-terrain-regional.webp', import.meta.url),
+  camp: new URL('../assets/images/battle-camp.webp', import.meta.url)
 };
 
 const weatherTone = {
@@ -324,7 +325,7 @@ function paintStructures(ctx, map, palette, atlases) {
       if (kind === 'city') sprite(ctx, atlases[fort.sheet], fort.column, 2,
         x + .5, y + .26 - .55 * (fortScale - 1), 1.80 * fortScale, 1.65 * fortScale);
       if (kind === 'village') sprite(ctx, atlases.original, 3, 2, x + .5, y + .49, 1.26, 1.14);
-      if (kind === 'camp') paintCamp(ctx, x, y);
+      if (kind === 'camp') paintCamp(ctx, x, y, atlases.camp);
     }
   }
 }
@@ -359,7 +360,15 @@ export function paintCityWalls(ctx, map) {
   }
 }
 
-function paintCamp(ctx, x, y) {
+function paintCamp(ctx, x, y, art) {
+  if (art) {
+    const width = 1.28;
+    const height = width * art.naturalHeight / art.naturalWidth;
+    // Keep the entrance near the tile's front edge, with overhang above and to the sides.
+    ctx.drawImage(art, x + (1 - width) / 2, y + .98 - height, width, height);
+    return;
+  }
+
   ctx.save();
   ctx.translate(x, y);
   for (const [left, top] of [[.17, .45], [.43, .18]]) {
@@ -508,13 +517,16 @@ export async function drawPaintedTerrain(canvas, battle, cityName, month) {
   const palette = battleTerrainStyle(cityName, map.template);
   if (!palette) return false;
   const sheets = new Set(['original', palette.sheet, palette.fort?.sheet ?? palette.sheet]);
+  if (map.tiles.some(row => row.includes('camp'))) sheets.add('camp');
   const entries = await Promise.all([...sheets].map(async sheet => [sheet, await loadAtlas(sheet)]));
-  if (!canvas.isConnected || entries.some(([, atlas]) => !atlas)) return false;
+  if (!canvas.isConnected || entries.some(([sheet, atlas]) => sheet !== 'camp' && !atlas)) return false;
+  const atlases = Object.fromEntries(entries);
   const season = battleSeason(month);
   const climate = terrainClimates[palette.climate];
-  if (paintedCache?.map !== map || paintedCache.palette !== palette || paintedCache.season !== season) {
-    const bitmap = renderTerrain(map, palette, Object.fromEntries(entries), season, climate);
-    paintedCache = { map, palette, season, bitmap };
+  if (paintedCache?.map !== map || paintedCache.palette !== palette || paintedCache.season !== season
+    || paintedCache.campArt !== atlases.camp) {
+    const bitmap = renderTerrain(map, palette, atlases, season, climate);
+    paintedCache = { map, palette, season, campArt: atlases.camp, bitmap };
   }
   const { bitmap } = paintedCache;
   canvas.width = bitmap.width;

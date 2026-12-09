@@ -2,17 +2,17 @@
 export const TERRAIN_ORDER = ['grass', 'plain', 'mountain', 'forest', 'village', 'city', 'camp', 'river'];
 export const ARMY_ORDER = ['骑兵', '步兵', '弓兵', '水军', '极兵', '玄兵'];
 
-// Army order above. Attack and defense coefficients are distinct from the matchup table.
-export const ATTACK_COEFFICIENTS = [1.375, 1.125, 1.25, 1.1875, 1.75, 0.75];
-export const DEFENSE_COEFFICIENTS = [1.1875, 1.5, 1.25, 1.375, 1.625, 1.0];
+// iBaye army coefficients and matchups, with balance adjustments. Rows follow ARMY_ORDER.
+export const ATTACK_COEFFICIENTS = [1.0, 0.8, 0.9, 0.85, 1.25, 0.5].map(Math.fround);
+export const DEFENSE_COEFFICIENTS = [0.85, 1.2, 1.0, 1.3, 1.2, 0.8].map(Math.fround);
 export const ARMY_MOVES = [5, 4, 4, 5, 5, 3];
 export const MATCHUPS = [
-  [0.9, 1.15, 0.85, 1.0, 0.8, 0.9],
-  [0.85, 1.0, 1.15, 1.0, 0.7, 1.1],
-  [1.15, 0.85, 1.0, 1.0, 1.05, 1.0],
-  [1.0, 1.0, 1.0, 1.0, 0.75, 0.95],
-  [1.1, 1.25, 0.95, 1.2, 0.9, 0.66],
-  [0.95, 1.2, 1.0, 1.1, 1.3, 1.4],
+  [1.0, 1.2, 0.8, 1.0, 0.7, 1.3],
+  [0.8, 1.0, 1.2, 1.0, 0.6, 1.2],
+  [1.2, 0.8, 1.0, 1.0, 1.1, 1.2],
+  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+  [1.1, 1.3, 0.9, 0.75, 1.0, 1.1],
+  [0.8, 0.8, 0.8, 0.8, 1.15, 0.8],
 ].map(row => row.map(Math.fround));
 
 // iBaye pconst.c (dFgtLandF) and FgtCount.c (TerrDfModu). Rows follow ARMY_ORDER,

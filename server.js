@@ -14,7 +14,7 @@ const files = new Set([
   '/src/assets/images/dispatch/tent.webp', '/src/assets/images/dispatch/wharf.webp', '/src/assets/images/dispatch/flood.webp',
   '/src/assets/images/dispatch/envoys.webp', '/src/assets/images/dispatch/campaign.webp',
   '/src/assets/images/dispatch/dry-fields.webp', '/src/assets/images/dispatch/market-unrest.webp',
-  '/src/assets/images/battle-terrain.webp', '/src/assets/images/battle-terrain-regional.webp',
+  '/src/assets/images/battle-terrain.webp', '/src/assets/images/battle-terrain-regional.webp', '/src/assets/images/battle-camp.webp',
   '/src/assets/images/battle-commanders-player.png', '/src/assets/images/battle-commanders-enemy.png',
   '/src/assets/images/battle-elite-player.png', '/src/assets/images/battle-elite-enemy.png',
   '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg',

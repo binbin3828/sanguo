@@ -34,11 +34,11 @@ map.tiles[0] = ['plain', 'plain'];
 assert.equal(attackDamage(battle, navy, cavalry), 84);
 
 map.tiles[0] = ['river', 'river'];
-assert.equal(attackDamage(battle, cavalry, navy), 75);
+assert.equal(attackDamage(battle, cavalry, navy), 60);
 const game = Object.create(GameModel.prototype);
 game.state = { cities: [], battle };
-assert.equal(game.battleStrikePreview(navy, cavalry).losses, 507);
+assert.equal(game.battleStrikePreview(navy, cavalry).losses, 508);
 game.battleAttack(navy, cavalry);
-assert.equal(cavalry.troops, 493);
+assert.equal(cavalry.troops, 492);
 
 console.log('Validated terrain percentages for every army, and preview and damage for the 190 river battle.');

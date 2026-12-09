@@ -1787,14 +1787,18 @@ function drawTerrainLegend(bitmap, map) {
     }
   }
   const cellSize = bitmap.width / map.width;
+  const structureCrops = bitmap.classList.contains('is-painted')
+    ? { city: [1.3, .25], camp: [1.36, .36] }
+    : {};
   for (const sample of samples) {
     const kind = sample.dataset.terrainLegend;
     const cell = cells.get(kind);
     const context = sample.getContext('2d');
     if (!cell || !context) continue;
-    const size = cellSize * (kind === 'city' && bitmap.classList.contains('is-painted') ? 1.3 : 1);
+    const [scale, centerY] = structureCrops[kind] || [1, .5];
+    const size = cellSize * scale;
     const sx = Math.max(0, Math.min(bitmap.width - size, (cell.x + .5) * cellSize - size / 2));
-    const sy = Math.max(0, Math.min(bitmap.height - size, (cell.y + (size > cellSize ? .25 : .5)) * cellSize - size / 2));
+    const sy = Math.max(0, Math.min(bitmap.height - size, (cell.y + centerY) * cellSize - size / 2));
     context.drawImage(bitmap, sx, sy, size, size, 0, 0, sample.width, sample.height);
   }
 }
