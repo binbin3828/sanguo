@@ -875,6 +875,7 @@ export class GameModel {
         case 'recruit':
           city.troops += recruitAmount;
           order.amount = recruitAmount;
+          order.cost = orderCost;
           this.report(order, `征得 ${recruitAmount} 兵，已入城池后备兵，现有后备兵 ${city.troops}，支出 ${orderCost} 金。`,
             { status: 'success', metrics: [metric('新征兵力', recruitAmount, '兵'), metric('现有后备兵', city.troops), metric('支出', orderCost, '金')] });
           this.log(`${general.name}在${city.name}征得 ${recruitAmount} 兵。`);
