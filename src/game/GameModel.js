@@ -1,6 +1,6 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
+import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -1839,7 +1839,7 @@ export class GameModel {
     })).sort((a, b) => {
       if (b.damage !== a.damage) return b.damage - a.damage;
       if (a.damage) {
-        const covered = (point) => Number(['mountain', 'forest', 'village', 'city', 'camp'].includes(tileAt(battle, point.x, point.y)));
+        const covered = point => Number(terrainCombatModifiers(enemy, tileAt(battle, point.x, point.y)).defensePercent > 0);
         return covered(b.point) - covered(a.point) || distance(enemy, b.point) - distance(enemy, a.point);
       }
       return a.pathLength - b.pathLength;

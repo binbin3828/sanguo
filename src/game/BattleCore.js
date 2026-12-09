@@ -1,6 +1,6 @@
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import {
-  ARMY_ORDER, ARMY_SKILL_IDS, TERRAIN_ORDER, ARMY_MOVES, MOVEMENT_COSTS, TERRAIN_DEFENSE,
+  ARMY_ORDER, ARMY_SKILL_IDS, TERRAIN_ORDER, ARMY_MOVES, MOVEMENT_COSTS, TERRAIN_DEFENSE, TERRAIN_COMBAT,
   ATTACK_COEFFICIENTS, DEFENSE_COEFFICIENTS, MATCHUPS, ATTACK_MASKS,
   TERRAIN_ATTACK_MASKS, EQUIPMENT_ATTACK_MASKS, SKILL_VALUES, SKILL_MASKS
 } from './Balance16BattleData.js?v=20261202-rules16';
@@ -26,8 +26,6 @@ const terrainNames = {
 export const TERRAIN = Object.fromEntries(Object.entries(terrainNames)
   .map(([id, name]) => [id, { name, defense: TERRAIN_DEFENSE[terrainIndex(id)] }]));
 
-const RIVER = terrainIndex('river');
-const TERRAIN_PENALTY = [20, 20, 20, 20, 12, 0, 4, 20];
 const terrainOf = (battle, unit) => terrainIndex(tileAt(battle, unit.x, unit.y));
 const weatherIndex = battle => Math.max(0, WEATHER.indexOf(battle.weather));
 
@@ -303,8 +301,8 @@ export function battleTroopCapacity(unit) {
   return (unit.level || 1) * 130 + ((unit.force || 0) + (unit.intelligence || 0)) * 10;
 }
 
-function terrainPenalty(unit, terrain) {
-  return terrain === RIVER && armyIndex(unit) === WATER_ARMY ? 0 : TERRAIN_PENALTY[terrain];
+export function terrainCombatModifiers(unit, tile) {
+  return TERRAIN_COMBAT[armyIndex(unit)][terrainIndex(tile)];
 }
 
 function attackMaskArea(masks) {
@@ -320,9 +318,7 @@ function attackMaskArea(masks) {
 
 export function battleTerrainEffects(battle, unit) {
   const tile = tileAt(battle, unit.x, unit.y);
-  const terrain = terrainIndex(tile);
-  const attackFactor = (100 - terrainPenalty(unit, terrain)) / (100 - terrainPenalty(unit, PLAIN));
-  const defenseFactor = attackFactor * TERRAIN_DEFENSE[terrain] / TERRAIN_DEFENSE[PLAIN];
+  const combat = terrainCombatModifiers(unit, tile);
   const rangeRule = battleRangeRule(battle);
   let rangeChange = 0;
   if (rangeRule === 'balance16' && TERRAIN_ATTACK_MASKS[tile]?.[ARMY_ORDER[armyIndex(unit)]]) {
@@ -331,22 +327,23 @@ export function battleTerrainEffects(battle, unit) {
     rangeChange = 1;
   }
   return {
-    tile, attack: Math.round((attackFactor - 1) * 100), defense: Math.round((defenseFactor - 1) * 100),
+    tile, attack: combat.attackPercent, defense: combat.defensePercent,
     stepCost: movementCost(unit, tile), plainStepCost: movementCost(unit, 'plain'), rangeChange
   };
 }
 
-function battleAttribute(value, unit, coefficient, terrain) {
+function battleAttribute(value, unit, coefficient, shift, scale) {
   const base = Math.trunc(Math.fround(value * ((unit.level || 1) + 10) * coefficient));
-  return base - Math.trunc(base * terrainPenalty(unit, terrain) / 100);
+  return Math.trunc(Math.fround((base >> shift) * scale));
 }
 
 export function attackDamage(battle, source, target, multiplier = 1) {
   const a = armyIndex(source), b = armyIndex(target);
-  const attack = battleAttribute(source.force || 0, source, ATTACK_COEFFICIENTS[a], terrainOf(battle, source));
+  const from = TERRAIN_COMBAT[a][terrainOf(battle, source)];
+  const to = TERRAIN_COMBAT[b][terrainOf(battle, target)];
+  const attack = battleAttribute(source.force || 0, source, ATTACK_COEFFICIENTS[a], from.shift, from.attackScale);
   const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.intelligence || 0) * 7 / 10);
-  const terrain = terrainOf(battle, target);
-  const defense = Math.max(1, Math.trunc(Math.fround(battleAttribute(weightedDefense, target, DEFENSE_COEFFICIENTS[b], terrain) * TERRAIN_DEFENSE[terrain])));
+  const defense = Math.max(1, battleAttribute(weightedDefense, target, DEFENSE_COEFFICIENTS[b], to.shift, to.defenseScale));
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;
   return Math.max(1, Math.round(damage * multiplier));

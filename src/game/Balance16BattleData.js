@@ -5,7 +5,6 @@ export const ARMY_ORDER = ['骑兵', '步兵', '弓兵', '水军', '极兵', '�
 // Army order above. Attack and defense coefficients are distinct from the matchup table.
 export const ATTACK_COEFFICIENTS = [1.375, 1.125, 1.25, 1.1875, 1.75, 0.75];
 export const DEFENSE_COEFFICIENTS = [1.1875, 1.5, 1.25, 1.375, 1.625, 1.0];
-export const TERRAIN_DEFENSE = [1.05, 1, 1.24, 1.15, 1.23636365, 1.4, 1.06666672, 0.8].map(Math.fround);
 export const ARMY_MOVES = [5, 4, 4, 5, 5, 3];
 export const MATCHUPS = [
   [0.9, 1.15, 0.85, 1.0, 0.8, 0.9],
@@ -15,6 +14,41 @@ export const MATCHUPS = [
   [1.1, 1.25, 0.95, 1.2, 0.9, 0.66],
   [0.95, 1.2, 1.0, 1.1, 1.3, 1.4],
 ].map(row => row.map(Math.fround));
+
+// iBaye pconst.c (dFgtLandF) and FgtCount.c (TerrDfModu). Rows follow ARMY_ORDER,
+// columns follow TERRAIN_ORDER. The original shifts the integer stat before applying defense.
+const terrainCombatShifts = [
+  [0, 0, 2, 1, 0, 0, 0, 3],
+  [0, 0, 0, 0, 0, 0, 0, 2],
+  [0, 0, 0, 0, 0, 0, 0, 2],
+  [1, 1, 3, 2, 0, 0, 0, 0],
+  [0, 0, 1, 1, 0, 0, 0, 1],
+  [0, 0, 0, 0, 0, 0, 0, 1]
+];
+export const TERRAIN_DEFENSE = [1, 1, 1.3, 1.15, 1.1, 1.5, 1.2, .8].map(Math.fround);
+
+// These five cells retain the given share of that army's own plain attack and defense.
+const mountainTuning = [.40, .50];
+const riverFootTuning = [.40, .35];
+const terrainTuning = {
+  骑兵: { mountain: mountainTuning, river: [.30, .30] },
+  步兵: { river: riverFootTuning },
+  弓兵: { river: riverFootTuning },
+  水军: { mountain: mountainTuning }
+};
+const plain = TERRAIN_ORDER.indexOf('plain');
+export const TERRAIN_COMBAT = terrainCombatShifts.map((shifts, army) => shifts.map((originalShift, terrain) => {
+  const tuned = terrainTuning[ARMY_ORDER[army]]?.[TERRAIN_ORDER[terrain]];
+  const shift = tuned ? shifts[plain] : originalShift;
+  const [attackScale, defenseScale] = tuned ?? [1, TERRAIN_DEFENSE[terrain]];
+  const relativeToPlain = 2 ** (shifts[plain] - shift);
+  return {
+    shift, attackScale, defenseScale,
+    attackPercent: Math.round((relativeToPlain * attackScale - 1) * 1000) / 10,
+    defensePercent: Math.round((relativeToPlain * defenseScale - 1) * 1000) / 10
+  };
+}));
+
 // The web map uses a single tile for each terrain. Use the reference's main tile for each type.
 export const MOVEMENT_COSTS = [
   [1, 1, 2, 2, 2, 3, 2, 3],

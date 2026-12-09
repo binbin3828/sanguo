@@ -1,4 +1,4 @@
-import { TERRAIN, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, movementBudget } from './BattleCore.js?v=20261204-troop-only';
+import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, movementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { GameModel } from './GameModel.js?v=20261204-month-battle-report';
 
@@ -77,9 +77,9 @@ function planUnit(battle, unit, enemies, alternatives = null) {
     const remaining = fieldDistance(field, move);
     const progress = Number.isFinite(startDistance) && Number.isFinite(remaining) ? startDistance - remaining : 0;
     if (!alternatives && progress <= 0) continue;
-    const terrain = TERRAIN[tileAt(battle, move.x, move.y)];
+    const terrain = terrainCombatModifiers(unit, tileAt(battle, move.x, move.y));
     const coreGain = battle.mode === 'attack' ? Math.max(0, distance(unit, core) - distance(move, core)) * 3 : 0;
-    const score = progress * 9 + coreGain + ((terrain?.defense || 1) - 1) * 15 - risk * .45 - move.cost * .5;
+    const score = progress * 9 + coreGain + terrain.defensePercent * .15 - risk * .45 - move.cost * .5;
     const advance = { ...plan, score, priority: (progress > 0 ? 100 : -10) + score };
     alternatives?.push(advance);
     if (!advanceMove || score > advanceMove.score) advanceMove = advance;
