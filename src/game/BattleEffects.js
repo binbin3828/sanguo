@@ -17,6 +17,8 @@ const skillShapes = {
   breakEnemy: 'charge', rout: 'charge', focus: 'bind', harmony: 'help', prayer: 'help'
 };
 const promotionDuration = 820;
+const retreatDelay = 1000;
+const retreatFade = 1000;
 const rangedArms = new Set(['弓兵', '水军', '水兵', '玄兵']);
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const phase = (time, start, end) => clamp((time - start) / (end - start));
@@ -301,7 +303,7 @@ function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, p
     source.figure.style.setProperty('--battle-figure-motion', 'translate(' + heading.x * advance + 'px,' + (heading.y * advance - distance * .10) + 'px)');
   }
   for (const entry of entries) {
-    if (!entry.figure || (!(entry.loss > 0) && !entry.exit)) continue;
+    if (!entry.figure || entry.retreatLine || (!(entry.loss > 0) && !entry.exit)) continue;
     const jolt = entry.loss > 0 ? wave(time, contact, contact + 47, contact + 154) : 0;
     const retreat = entry.exit ? phase(time, contact + 145, contact + 535) : 0;
     const dead = entry.exit === 'death';
@@ -314,6 +316,16 @@ function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, p
       const at = project(entry.to);
       scatter(ctx, at.x + x, at.y + y, retreat, dead ? 10 : 7, '#debe90', cell);
     }
+  }
+}
+
+function fadeRetreatingOfficers(entries, elapsed, reduced) {
+  if (elapsed < retreatDelay) return;
+  const progress = reduced ? 1 : phase(elapsed, retreatDelay, retreatDelay + retreatFade);
+  const glow = phase(elapsed, retreatDelay, retreatDelay + 240) * (1 - progress);
+  for (const { tile, figure } of entries) {
+    tile?.style.setProperty('--battle-retreat-opacity', String(1 - progress));
+    if (!reduced && figure) figure.style.filter = `saturate(${1 - .24 * glow}) sepia(${.12 * glow}) drop-shadow(0 0 2px rgba(221,193,153,${.24 * glow}))`;
   }
 }
 
@@ -349,7 +361,9 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     const tile = tileAt(data.to);
     return { ...data, tile, ...locate(tile) };
   });
-  const source = locate(tileAt(effect.from));
+  const retreats = entries.filter(entry => entry.retreatLine);
+  const sourceTile = tileAt(effect.from);
+  const source = retreats.some(entry => entry.tile === sourceTile) ? null : locate(sourceTile);
   const project = point => ({
     x: (point.x + .5) * cell - viewport.scrollLeft,
     y: (point.y + .78) * cell - viewport.scrollTop
@@ -393,9 +407,15 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   };
   try {
     if (bowAttack) playBattleAttackSound(effect.armsType);
-    const tail = promotion ? promotionDuration : reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
-    await runTimeline(contact + tail, quick ? (promotion ? .78 : .56) : 1, time => {
-      if (time >= contact) apply();
+    const speed = quick ? (promotion ? .78 : .56) : 1;
+    const normalTail = promotion ? promotionDuration : reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
+    const retreatTime = retreats.length ? (retreatDelay + (reduced ? 0 : retreatFade)) / speed : 0;
+    let impactTime;
+    await runTimeline(contact + Math.max(normalTail, retreatTime), speed, time => {
+      if (time >= contact) {
+        impactTime ??= time;
+        apply();
+      }
       const from = project(effect.from), to = project(effect.to);
       const heading = direction(from, to);
       if (!reduced && ctx) {
@@ -404,8 +424,9 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
         if (promotion) paintPromotion(ctx, from, time, contact, cell);
       } else if (reduced && time >= contact + 390) {
-        for (const entry of entries) if (entry.exit && entry.logo) entry.logo.style.opacity = '0';
+        for (const entry of entries) if (entry.exit && !entry.retreatLine && entry.logo) entry.logo.style.opacity = '0';
       }
+      if (retreats.length && impactTime != null) fadeRetreatingOfficers(retreats, (time - impactTime) * speed, reduced);
       moveLabels(labels, viewport, project, to, heading, time, contact, reduced, cell);
     });
   } finally {
@@ -416,6 +437,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         entry.tile?.classList.remove('battle-hit-impact');
         if (entry.logo) entry.logo.style.opacity = '';
         entry.figure?.style.removeProperty('--battle-figure-motion');
+        if (entry.retreatLine) {
+          entry.tile?.style.setProperty('--battle-retreat-opacity', '0');
+          entry.figure?.style.removeProperty('filter');
+        }
       }
       for (const {element} of labels) element.remove();
       canvas.remove();

@@ -1,5 +1,5 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
-import { chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE } from './OfficerDialogue.js';
+import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE } from './OfficerDialogue.js';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, availableSkills, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -416,7 +416,7 @@ export class GameModel {
       this.log(`${officer.name}劝降${captive.name}成功，已加入${city.name}。`);
       const released = remaining ? `其余 ${remaining} 名武将无需劝降，仍可接令。` : '';
       return this.report(order, `${captive.name}接受招降，成为我方武将，忠诚 ${captive.loyalty}。${released}`,
-        { status: 'success', label: '武将加入', joinedName: captive.name, summary: `${captive.name}已加入我方。${released}`,
+        { status: 'success', label: '武将加入', joinedName: captive.name, unattempted: remaining, summary: `${captive.name}已加入我方。${released}`,
           dialogue, reply: { name: captive.name, armsType: captive.armsType, owner: captive.owner, line: this.officerDialogue('join', captive) },
           metrics: [metric('忠诚', captive.loyalty)] });
     }
@@ -532,10 +532,20 @@ export class GameModel {
   disposalTargets(cityId, action) {
     const city = this.city(cityId);
     if (!city || city.owner !== this.player || this.battle || this.state.winner) return [];
-    if (!['execute', 'banish'].includes(action)) return [];
-    return city.generals.filter(person => person.status === 'captive' ||
-      action === 'banish' && person.owner === this.player && person.status === 'active' && !city.acted && !this.orderFor(person.id));
+    if (action === 'execute') return city.generals.filter(person => person.status === 'captive');
+    if (action !== 'banish') return [];
+    return city.generals.filter(person => person.name !== this.player && (person.status === 'captive' ||
+      person.owner === this.player && person.status === 'active' && !city.acted && !this.orderFor(person.id)));
   }
+
+  banishmentReason(people) {
+    const expelled = new Set(people.filter(person => person.owner === this.player && person.status === 'active').map(person => person.id));
+    if (!expelled.size) return '';
+    const hasRemaining = this.ownedCities().some(city => this.generals(city.id).some(person => !expelled.has(person.id))) ||
+      this.orders.some(order => !order.resolved && order.traveler?.owner === this.player && order.traveler.status === 'active');
+    return hasRemaining ? '' : '势力须至少保留一名在任武将';
+  }
+
   disposeGenerals(cityId, personIds, action) {
     const city = this.city(cityId);
     if (!city || city.owner !== this.player || this.battle || this.state.winner) throw new Error('当前无法处置武将');
@@ -546,7 +556,9 @@ export class GameModel {
     const executing = action === 'execute';
     if (selected.some(person => !person)) throw new Error(executing
       ? '只能处斩本城俘虏，请重新选择'
-      : '只能流放本城俘虏或本月未接令的己方武将，请重新选择');
+      : '只能流放本城俘虏或本月未接令的己方武将，君主除外');
+    const reason = executing ? '' : this.banishmentReason(selected);
+    if (reason) throw new Error(reason);
     const destinations = executing ? [] : this.cities.filter(target => target.id !== city.id);
     if (!executing && !destinations.length) throw new Error('没有可流放的目的城池');
 
@@ -636,14 +648,16 @@ export class GameModel {
   }
   availableCount(cityId) { return this.availableGenerals(cityId).length; }
   log(message) { this.state.messages.unshift(message); this.state.messages.length = Math.min(7, this.state.messages.length); }
+  officerDialogueTurns() {
+    const turns = this.state.officerDialogueTurns;
+    if (!turns || typeof turns !== 'object' || Array.isArray(turns)) this.state.officerDialogueTurns = {};
+    return this.state.officerDialogueTurns;
+  }
+
   officerDialogue(scene, general, subject) {
     const signature = OFFICER_SIGNATURE_DIALOGUE[general.name]?.[scene];
     if (signature) {
-      const savedTurns = this.state.officerDialogueTurns;
-      if (!savedTurns || typeof savedTurns !== 'object' || Array.isArray(savedTurns)) {
-        this.state.officerDialogueTurns = {};
-      }
-      const turns = this.state.officerDialogueTurns;
+      const turns = this.officerDialogueTurns();
       const key = general.name + ':' + scene;
       const genericTurn = turns[key] === true;
       turns[key] = !genericTurn;
@@ -1548,11 +1562,11 @@ export class GameModel {
     this.battleLog(`${unit.name}撤回移动，可重新选择路线。`);
   }
 
-  battleLog(message) {
+  battleLog(message, retreatLine) {
     if (!this.battle) return;
     this.battle.message = message;
     this.battle.log ||= [];
-    this.battle.log.unshift({ round: this.battle.turn, text: message });
+    this.battle.log.unshift({ round: this.battle.turn, text: message, ...(retreatLine ? { retreatLine } : {}) });
     this.battle.log.length = Math.min(30, this.battle.log.length);
   }
 
@@ -1593,9 +1607,25 @@ export class GameModel {
   }
 
   battleImpact(target, before) {
-    return { targetId: target.id, to: { x: target.x, y: target.y }, side: target.side,
+    const impact = { targetId: target.id, to: { x: target.x, y: target.y }, side: target.side,
       after: target.troops, status: { ...target.status },
       loss: before - target.troops, exit: alive(target) ? null : 'rout' };
+    if (before > 0 && target.troops === 0 && target.personId) {
+      const officer = this.battleGeneral(target) || target;
+      const recent = (this.battle.log || []).flatMap(entry => entry.retreatLine ? [entry.retreatLine] : []);
+      const signature = OFFICER_RETREAT_DIALOGUE[officer.name];
+      if (signature) {
+        const turns = this.officerDialogueTurns();
+        const key = `${officer.name}:retreat`;
+        const alternatives = signature.filter(line => line !== turns[key]);
+        impact.retreatLine = turns[key] = chooseDialogue(alternatives, 0, recent);
+      } else {
+        const lines = BATTLE_RETREAT_DIALOGUE[officer.character] || BATTLE_RETREAT_DIALOGUE[0];
+        impact.retreatLine = chooseDialogue(lines, 0, recent);
+      }
+      this.battleLog(`${target.name}：「${impact.retreatLine}」`, impact.retreatLine);
+    }
+    return impact;
   }
 
   recordBattleHit(attacker, target, before, kind = 'attack') {
@@ -1648,7 +1678,7 @@ export class GameModel {
     this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, before - target.troops, damage > before), effect);
     unit.acted = true;
     const counter = this.battleCounterattack(target, unit);
-    this.battleLog(`${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${counter ? `；${target.name}反击伤兵 ${counter}` : ''}。`);
+    this.battleLog(`${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${counter ? `；${unit.name}损失 ${counter} 兵` : ''}。`);
     this.finishBattleIfNeeded();
   }
 
@@ -2011,7 +2041,9 @@ export class GameModel {
     const foodSettled = battle.supplies.player + battle.supplies.enemy;
     const moneySettled = (battle.money?.player || 0) + (battle.money?.enemy || 0);
     if (target.owner) this.applyBattleDamage(target);
+    const foodBeforeSettlement = target.food;
     target.food = Math.min(65535, target.food + foodSettled);
+    const foodDeposited = Math.max(0, target.food - foodBeforeSettlement);
     target.money += moneySettled;
 
     const armies = { player: [], enemy: [] };
@@ -2032,6 +2064,7 @@ export class GameModel {
     const loser = winner === 'player' ? 'enemy' : 'player';
     const { escaped, captured, fallen, rulers } = this.resolveBattleLosers(attackersWin ? target : source,
       target, armies[loser].map(entry => entry.general));
+    if (capturedRuler) captured.push(capturedRuler);
     losses[loser] += armies[loser].reduce((sum, { unit, general }) => sum + unit.troops - general.troops, 0);
     const events = this.state.pendingMonth?.events;
     if (attackersWin && events) events.push({ type: 'capture', playerBattle: true, ruler: target.owner, cityId: target.id,
@@ -2043,7 +2076,7 @@ export class GameModel {
       cityId: target.id, mode: battle.mode, winner, reason, retreated, losingSide: loser, escaped, captured, fallen,
       round: battle.turn, playerLoss: losses.player, enemyLoss: losses.enemy,
       foodUsed: Math.max(0, (battle.initialSupplies?.player ?? battle.supplies.player) - battle.supplies.player),
-      foodSettled, moneySettled, playerFoodRemaining: battle.supplies.player, enemyFoodRemaining: battle.supplies.enemy, supplyCityId: target.id
+      foodSettled, foodDeposited, moneySettled, playerFoodRemaining: battle.supplies.player, enemyFoodRemaining: battle.supplies.enemy, supplyCityId: target.id
     };
     const pending = this.state.pendingMonth;
     if (pending) {

@@ -29,6 +29,9 @@ let battleDragAt = 0;
 let autoEnemyTurnPending = false;
 let autoBattleEnabled = false;
 let autoBattleTimer = null;
+const battleRetreatQueue = [];
+let battleRetreatCaption = null;
+let battleRetreatPlayback = null;
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = value => Number(value || 0).toLocaleString('zh-CN');
 const maxRecruitAmount = (city, count = 1) => Math.min(city.loyalty * 20, Math.floor(city.money / Math.max(1, count)) * 10);
@@ -451,7 +454,9 @@ function scoutReportDialog(game, report, target, intel) {
 
 function reportDialog(game) {
   if (!ui.report) return '';
+  if (ui.report.kind === 'surrender') return surrenderReportDialog(game, ui.report);
   if (ui.report.kind === 'battle') {
+    if (ui.report.siege) return siegeReportDialog(game, ui.report.siege);
     return `<div class="report-overlay battle-result-overlay"><div class="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title">
       <header class="campaign-report-head"><span class="campaign-seal" aria-hidden="true">報</span><div><small>${safe(ui.report.period || `${game.state.year} 年 ${game.state.month} 月`)}</small><h2 id="report-title">${safe(ui.report.title)}</h2></div></header>
       <div class="report-dialog-list">${ui.report.items.map(report => `<div><span>${safe(report.personName.slice(0, 1))}</span><section><small>${safe(game.city(report.cityId)?.name || '')} · ${safe(ORDER_RULES[report.type]?.label || report.type)}</small><strong>${safe(report.personName)}</strong><p class="${report.type === 'scout' ? 'scout-intel' : ''}">${safe(report.result)}</p></section></div>`).join('')}</div>
@@ -467,6 +472,78 @@ function reportDialog(game) {
     ${orderDispatchHeader(ui.report.title, ui.report.period || `${game.state.year} 年 ${game.state.month} 月`, '令')}
     <div class="dispatch-report-body order-dispatch-body" tabindex="0" role="region" aria-label="政令结果">${orderReportList(game, ui.report.items)}</div>
     ${orderDispatchFooter('close-report', '知道了')}
+  </dialog>`;
+}
+
+function siegeReportDialog(game, battle) {
+  const won = battle.winner === 'player';
+  const city = game.city(battle.cityId);
+  return `<dialog class="dispatch-report siege-dispatch${won ? '' : ' siege-dispatch-loss'}" aria-labelledby="siege-report-title">
+    <header class="siege-report-heading">
+      <div class="siege-report-fortress" aria-hidden="true"></div>
+      <p class="siege-report-location">${safe(city?.name || '战场城池')} · 第 ${fmt(battle.round)} 回合</p>
+      <h2 id="siege-report-title" tabindex="-1" autofocus>${won ? '攻城捷报' : '攻城失利'}</h2>
+      <p class="siege-report-reason">${safe(battle.reason)}${city ? `，${safe(city.name)}${won ? '易主' : '未攻下'}` : ''}</p>
+    </header>
+    <div class="dispatch-report-body siege-report-body">
+      <h3>兵力损失</h3>
+      <dl class="siege-report-losses">
+        <div><dt>我军</dt><dd><strong>${fmt(battle.playerLoss)}</strong><small>兵</small></dd></div>
+        <div><dt>敌军</dt><dd><strong>${fmt(battle.enemyLoss)}</strong><small>兵</small></dd></div>
+      </dl>
+      <div class="siege-report-details">${siegeOfficerDetails(battle, won)}${siegeSupplyDetails(game, battle)}</div>
+    </div>
+    ${orderDispatchFooter('close-report', '继续')}
+  </dialog>`;
+}
+
+function siegeOfficerDetails(battle, won) {
+  const outcomes = [
+    ['逃脱', (battle.escaped || []).map(person => person.name)],
+    ['被俘', battle.captured || []],
+    ['战死', battle.fallen || []]
+  ];
+  const counts = outcomes.filter(([, names]) => names.length).map(([label, names]) => `${label} ${fmt(names.length)}`).join(' · ');
+  return `<details class="siege-report-officers">
+    <summary><span>${won ? '敌军武将' : '我军武将'}</span>${counts ? `<small>${counts}</small>` : ''}<i aria-hidden="true"></i></summary>
+    <dl>${outcomes.map(([label, names]) => `<div><dt>${label}</dt><dd>${names.length ? safe(names.join('、')) : '无'}</dd></div>`).join('')}</dl>
+  </details>`;
+}
+
+function siegeSupplyDetails(game, battle) {
+  if (battle.foodSettled == null) return '';
+  const destination = game.city(battle.supplyCityId)?.name || '战场城池';
+  const settled = `${fmt(battle.foodDeposited ?? battle.foodSettled)} 粮 · ${fmt(battle.moneySettled)} 金`;
+  return `<details class="siege-report-supplies">
+    <summary><span>粮草与金钱</span><small>入城 ${settled}</small><i aria-hidden="true"></i></summary>
+    <dl>
+      ${battle.foodUsed == null ? '' : `<div><dt>我军耗粮</dt><dd>${fmt(battle.foodUsed)} 粮</dd></div>`}
+      ${battle.playerFoodRemaining == null || battle.enemyFoodRemaining == null ? '' : `<div><dt>我军 / 敌军余粮</dt><dd>${fmt(battle.playerFoodRemaining)} / ${fmt(battle.enemyFoodRemaining)} 粮</dd></div>`}
+      <div><dt>战场归入${safe(destination)}</dt><dd>${settled}</dd></div>
+    </dl>
+  </details>`;
+}
+
+function surrenderReportDialog(game, { title, items, index }) {
+  const report = items[index];
+  const city = game.city(report.cityId);
+  const officer = city?.generals.find(person => person.id === report.personId);
+  const { status, label, dialogue, reply, metrics, unattempted } = report.resultDetail;
+  const last = index + 1 === items.length;
+  return `<dialog class="dispatch-report surrender-dispatch" aria-labelledby="surrender-report-title" aria-describedby="surrender-report-count">
+    <header class="aud-heading"><h2 id="surrender-report-title" tabindex="-1" autofocus>${safe(title)}</h2>
+      <span class="aud-period" id="surrender-report-count">第 ${index + 1} / ${items.length} 条</span></header>
+    <div class="dispatch-report-body surrender-report-body">
+      <div class="surrender-report-target"><div><small>${safe(city?.name || '')} · 招降对象</small><h3>${safe(reply.name)}</h3></div>
+        <strong class="order-report-status" data-status="${safe(status)}">${safe(label)}</strong></div>
+      <div class="surrender-dialogues">
+        ${orderReportDialogue(game, dialogue, officer, report.personName, '劝降武将')}
+        ${orderReportDialogue(game, reply.line, reply, reply.name, '答话')}
+      </div>
+      <div class="surrender-report-result">${orderReportMetrics(metrics)}
+        ${unattempted ? `<p>另 ${unattempted} 名武将无需劝降，仍可接令。</p>` : ''}</div>
+    </div>
+    ${orderDispatchFooter(last ? 'close-report' : 'next-surrender-report', last ? '完成' : '下一条')}
   </dialog>`;
 }
 
@@ -504,9 +581,9 @@ function legacyOrderResult(report) {
   return { summary: report.result };
 }
 
-function orderReportDialogue(game, line, speaker, name = '') {
+function orderReportDialogue(game, line, speaker, name = '', role = '') {
   return `<div class="order-report-dialogue">${speaker ? generalPortrait(speaker, speaker.owner === game.player ? 'player' : 'enemy') : ''}
-    <div>${name ? `<strong class="order-report-speaker">${safe(name)}</strong>` : ''}<blockquote>「${safe(line)}」</blockquote></div></div>`;
+    <div>${name ? `<strong class="order-report-speaker">${safe(name)}</strong>` : ''}${role ? `<small>${safe(role)}</small>` : ''}<blockquote>「${safe(line)}」</blockquote></div></div>`;
 }
 
 function orderReportRow(game, report, { dated = false } = {}) {
@@ -584,6 +661,10 @@ function showBattleReport(targetId, retreated = false) {
   const target = ui.game.city(targetId);
   const report = ui.game.state.lastBattleReport;
   if (!retreated && target.owner === ui.game.player) ui.cityId = targetId;
+  if (!retreated && report?.mode === 'attack' && report.cityId === target.id) {
+    ui.report = { kind: 'battle', siege: report };
+    return;
+  }
   ui.report = { kind: 'battle', title: retreated ? '撤军回报' : report?.mode === 'defend' ? report.winner === 'player' ? '守城捷报' : '城池失守' : target.owner === ui.game.player ? '攻城捷报' : '攻城失利',
     items: [{ type: 'battle', cityId: targetId, personName: '军情', result: report ? `${report.reason}，历经 ${report.round} 回合。我军损失 ${fmt(report.playerLoss)} 兵，敌军损失 ${fmt(report.enemyLoss)} 兵。${report.foodSettled === undefined ? '' : `我军粮草耗损 ${fmt(report.foodUsed)}；${report.playerFoodRemaining === undefined ? '' : `我军剩余 ${fmt(report.playerFoodRemaining)} 粮、敌军剩余 ${fmt(report.enemyFoodRemaining)} 粮；`}战场合计 ${fmt(report.foodSettled)} 粮、${fmt(report.moneySettled)} 金归入${ui.game.city(report.supplyCityId)?.name || '战场城池'}。`}${report.losingSide ? `${report.losingSide === 'player' ? '我军' : '敌军'}败方武将，逃脱 ${report.escaped?.length || 0} 名，被俘 ${report.captured?.length || 0} 名，战死 ${report.fallen?.length || 0} 名。` : ''}${report.retreated && report.escaped?.length ? `去向 ${report.escaped.map(item => `${item.name} → ${ui.game.city(item.cityId)?.name}`).join('、')}。` : ''}` : ui.game.state.messages[0] || `${target.name}战事结束。` }] };
 }
@@ -672,7 +753,7 @@ function commandSheet(city, title, body, { group, backAction, backLabel, primary
 const PERSONNEL_ACTION_NAMES = { treat: '宴请', give: '赏赐', confiscate: '没收' };
 const DISPOSAL_ACTIONS = {
   execute: { label: '处斩', detail: '仅限本城俘虏', empty: '无可处斩俘虏', consequence: '武将永久离开，装备归入本城道具库。此操作无法撤销。' },
-  banish: { label: '流放', detail: '俘虏及本城未接令的己方武将', empty: '无可流放武将', consequence: '武将成为在野人物，随机前往其他城池。原带兵力归还本城后备兵。' }
+  banish: { label: '流放', detail: '本城俘虏、未接令的己方武将（君主除外）', empty: '无可流放武将', consequence: '武将成为在野人物，随机前往其他城池。原带兵力归还本城后备兵。' }
 };
 
 function disposalPicker(game, city, kind, selectedIds) {
@@ -690,8 +771,8 @@ function disposalPicker(game, city, kind, selectedIds) {
       <span class="campaign-pick" aria-hidden="true"></span></button>`;
   };
   const groups = kind === 'banish' ? [
-    { label: '我方武将', people: targets.filter(person => person.status !== 'captive') },
-    { label: '俘虏', people: targets.filter(person => person.status === 'captive') }
+    { label: '俘虏', people: targets.filter(person => person.status === 'captive') },
+    { label: '我方武将', people: targets.filter(person => person.status !== 'captive') }
   ] : [{ label: '', people: targets }];
   const rows = groups.filter(({ people }) => people.length).map(({ label, people }) =>
     `${label ? `<div class="order-rank-heading" role="heading" aria-level="3">${label} ${people.length} 人</div>` : ''}${people.map(row).join('')}`
@@ -708,11 +789,13 @@ function disposalReviewDialog(game, city, { kind, personIds }) {
   const { label, consequence } = DISPOSAL_ACTIONS[kind];
   const selected = new Set(personIds);
   const targets = game.disposalTargets(city.id, kind).filter(person => selected.has(person.id));
-  const canConfirm = targets.length > 0 && targets.length === selected.size;
+  const reason = targets.length === 0 || targets.length !== selected.size ? '有武将已不可操作，请返回重选。'
+    : kind === 'banish' ? game.banishmentReason(targets) : '';
+  const canConfirm = !reason;
   const body = canConfirm ? `<div class="strategy-personnel-review">
     <strong>${label} ${targets.length} 名武将</strong>
     <ul class="disposal-review-names">${targets.map(person => `<li>${safe(person.name)}</li>`).join('')}</ul>
-    <p>${consequence}</p></div>` : '<p class="command-empty">有武将已不可操作，请返回重选。</p>';
+    <p>${consequence}</p></div>` : `<p class="command-empty">${safe(reason)}</p>`;
   return commandSheet(city, `确认${label}`, body, {
     group: kind + '-review', backAction: 'cancel-personnel-review', backLabel: '上一步',
     primary: btn(`确认${label}（${selected.size} 人）`, 'confirm-personnel-review', 'primary', !canConfirm)
@@ -975,6 +1058,7 @@ function mapToolbar(order) {
 
 function mapCityDock(game, city) {
   const friendly = city.owner === game.player;
+  const disasters = friendly ? [CALAMITY_NAMES[city.calamity], city.famine && '饥荒'].filter(Boolean) : [];
   const intel = friendly ? null : game.cityIntel(city);
   const troops = friendly ? game.totalTroops(city) : intel?.totalTroops;
   const forecast = friendly ? city.food + game.monthlyFoodBalance(city) : 0;
@@ -998,7 +1082,10 @@ function mapCityDock(game, city) {
     <div class="play-city-card${friendly ? ' is-owned' : ''}">
       <button class="play-city-main" data-action="open-command" data-id="city" aria-haspopup="dialog">
         ${friendly ? '' : '<span class="campaign-seal is-foreign" aria-hidden="true">城</span>'}
-        <span class="world-city-identity"><strong>${safe(city.name)}</strong><small>${friendly ? '我方城池' : safe(city.owner || '无主城')}${!friendly && troops != null ? ` · ${fmt(troops)} 兵` : ''}</small></span>
+        <span class="world-city-identity">
+          <strong>${safe(city.name)}</strong><small>${friendly ? '我方城池' : safe(city.owner || '无主城')}${!friendly && troops != null ? ` · ${fmt(troops)} 兵` : ''}</small>
+          ${disasters.length ? `<span class="world-city-disasters">${disasters.map(label => `<span>${safe(label)}</span>`).join('')}</span>` : ''}
+        </span>
         <span class="world-city-detail">详情 <span aria-hidden="true">›</span></span>
       </button>
       ${resources}
@@ -1201,14 +1288,14 @@ function generalPortrait(general, side = 'player') {
   return `<span class="general-arm-frame" aria-hidden="true">${battleFigure(general.armsType, side)}</span>`;
 }
 
-function battleTroopRatio(unit) {
-  return unit.troops / Math.max(1, battleTroopCapacity(unit));
+function battleTroopFill(unit) {
+  const ratio = unit.troops / Math.max(1, battleTroopCapacity(unit));
+  return `${Math.min(1, Math.max(0, ratio)) * 100}%`;
 }
 
 function battleTileFigure(unit, stance) {
   const water = stance ? `<i class="battle-waterline" data-stance="${stance}"></i>` : '';
-  const ratio = battleTroopRatio(unit);
-  const troops = `<span class="battle-low-troops" style="--troop-fill:${ratio * 100}%"${ratio < 1 / 3 ? '' : ' hidden'}></span>`;
+  const troops = `<span class="battle-troop-bar" style="--troop-fill:${battleTroopFill(unit)}"></span>`;
   return battleFigure(unit.armsType, unit.side, stance) + water + troops;
 }
 
@@ -1285,18 +1372,19 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
   const forecast = active && preview?.attackerId === chosen.id && game.battleStrikePreview(chosen, target, preview.skillId);
   let controls;
   if (forecast) {
-    const risk = forecast.chance ? `${Math.round(forecast.chance * 100)}% · 我军损失 0–${fmt(forecast.counterLoss)} 兵` : forecast.defeated ? '无 · 目标将失能' : '无';
     const skill = SKILLS[preview.skillId];
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const result = [impact, forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
-      SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`]
+      SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`,
+      !skill && forecast.defeated && '目标将失能']
       .filter(Boolean).join(' · ');
     controls = `<section class="battle-forecast" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
           <span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span></span></h2>
-      <dl><div><dt>${preview.skillId ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div><div><dt>${preview.skillId ? '成功率' : '反击风险'}</dt><dd class="${forecast.chance ? 'is-risk' : ''}">${preview.skillId ? `${Math.round(forecast.success * 100)}%` : risk}</dd></div></dl>
+      <dl><div><dt>${skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
+        ${skill ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
       <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
   } else if (active && mode === 'skills') {
@@ -1552,9 +1640,10 @@ function battlePanels(game, battle) {
     </div></div>`);
   }
   if (ui.battleLogOpen) {
-    const entries = (battle.log || []).map(entry => `<p><b>第 ${entry.round} 回合</b> ${safe(entry.text)}</p>`).join('');
+    const describe = text => safe(text?.replace(/^(.+?)攻击([^；]+)；[^；]+反击伤兵 (\d+)。$/u, '$1攻击$2；$1损失 $3 兵。'));
+    const entries = (battle.log || []).map(entry => `<p><b>第 ${entry.round} 回合</b> ${describe(entry.text)}</p>`).join('');
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-log-dialog" role="dialog" aria-modal="true" aria-label="战场纪事">
-      <h2>战场纪事</h2><div class="battle-log-entries">${entries || `<p>${safe(battle.message)}</p>`}</div>${btn('返回战场', 'battle-log-close', 'primary')}
+      <h2>战场纪事</h2><div class="battle-log-entries">${entries || `<p>${describe(battle.message)}</p>`}</div>${btn('返回战场', 'battle-log-close', 'primary')}
     </div></div>`);
   }
   return interactions.join('') + retreatDialog(game) + saveManager();
@@ -1733,7 +1822,7 @@ function render() {
     }
     else dispatchReport.addEventListener('cancel', event => {
       event.preventDefault();
-      dispatchReport.querySelector('[data-action="close-report"]')?.click();
+      dispatchReport.querySelector('.dispatch-report-footer button')?.click();
     });
     dispatchReport.showModal();
   }
@@ -1940,15 +2029,61 @@ function applyBattleImpact(impact) {
   if (!targetUnit) return;
   targetUnit.troops = impact.after;
   targetUnit.status = impact.status;
-  updateBattleTroopWarning(targetUnit);
+  updateBattleTroopBar(targetUnit);
+  if (impact.retreatLine && !document.hidden) {
+    battleRetreatQueue.push({ unit: targetUnit, line: impact.retreatLine });
+    battleRetreatPlayback ||= playBattleRetreatCaptions();
+  }
 }
 
-function updateBattleTroopWarning(unit) {
-  const meter = app.querySelector(`.battle-grid .tile[data-x="${unit.x}"][data-y="${unit.y}"] .battle-low-troops`);
-  if (!meter) return;
-  const ratio = battleTroopRatio(unit);
-  meter.hidden = !alive(unit) || ratio >= 1 / 3;
-  meter.style.setProperty('--troop-fill', `${ratio * 100}%`);
+function positionBattleRetreatCaption() {
+  const bounds = app.querySelector('.battle-map-frame')?.getBoundingClientRect();
+  if (!bounds || !battleRetreatCaption) return;
+  const caption = battleRetreatCaption;
+  caption.style.left = `${bounds.left + 10}px`;
+  caption.style.width = `${bounds.width - 20}px`;
+  const inset = Math.min(28, Math.max(4, bounds.height - caption.offsetHeight));
+  caption.style.bottom = `${window.innerHeight - bounds.bottom + inset}px`;
+}
+
+async function playBattleRetreatCaptions() {
+  const caption = document.createElement('aside');
+  caption.className = 'battle-retreat-caption';
+  caption.setAttribute('role', 'status');
+  caption.setAttribute('aria-atomic', 'true');
+  battleRetreatCaption = caption;
+  // The battle DOM is rebuilt after each impact; the caption survives those renders.
+  document.body.append(caption);
+  try {
+    while (battleRetreatQueue.length && ui.screen === 'battle' && !document.hidden) {
+      const { unit, line } = battleRetreatQueue.shift();
+      caption.dataset.side = unit.side;
+      caption.innerHTML = `${generalPortrait(unit, unit.side)}<div>
+        <header><strong>${safe(unit.name)}</strong><small>${unit.side === 'player' ? '我军' : '敌军'} · 兵力耗尽</small></header>
+        <blockquote>「${safe(line)}」</blockquote></div>`;
+      positionBattleRetreatCaption();
+      await new Promise(resolve => {
+        const finish = () => {
+          clearTimeout(timer);
+          document.removeEventListener('visibilitychange', onVisibility);
+          resolve();
+        };
+        const onVisibility = () => { if (document.hidden) finish(); };
+        const timer = setTimeout(finish, 2400);
+        document.addEventListener('visibilitychange', onVisibility);
+      });
+    }
+  } finally {
+    caption.remove();
+    battleRetreatQueue.length = 0;
+    battleRetreatCaption = null;
+    battleRetreatPlayback = null;
+  }
+}
+
+function updateBattleTroopBar(unit) {
+  const meter = app.querySelector(`.battle-grid .tile[data-x="${unit.x}"][data-y="${unit.y}"] .battle-troop-bar`);
+  meter?.style.setProperty('--troop-fill', battleTroopFill(unit));
 }
 
 function playBattleExchange(effect, quick) {
@@ -1982,7 +2117,7 @@ function playBattleExchange(effect, quick) {
         if (!unit) return;
         unit.level = level;
         unit.maxMp = maxMp;
-        updateBattleTroopWarning(unit);
+        updateBattleTroopBar(unit);
         const instruction = app.querySelector('.battle-instruction span');
         if (instruction) instruction.textContent = `${unit.name}升至 LV.${level}`;
       }
@@ -2035,6 +2170,7 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
     }
   } catch (error) { console.warn('战斗特效中断，显示最终战况', error); }
   finally {
+    if (!ui.game.battle && battleRetreatPlayback) await battleRetreatPlayback;
     const day = ui.game.battle?.turn;
     if (day > ui.battleReplay.turn) {
       await showBattleTurnNotice('player', day).catch(error => console.warn('战场换日动画中断', error));
@@ -2442,12 +2578,16 @@ app.addEventListener('click', event => {
           ui.report = { title: `${ORDER_RULES[pending.type].label} · 领命`, items };
         }
         else if (['alienate', 'canvass', 'counterespionage', 'induce'].includes(pending.type)) ui.toast = `已安排 ${orders.length} 名武将执行${ORDER_RULES[pending.type].label}，月末依次结算。`;
+        else if (pending.type === 'surrender') ui.report = { kind: 'surrender', title: '招降回报', items: orders, index: 0 };
         else ui.report = { title: `${ORDER_RULES[pending.type].label}回报`, items: orders };
       }
       ui.pendingOrder = null;
       if (ui.mapOrderDraft?.type === pending.type) endMapOrder();
       if (pending.returnMenu === 'diplomacy-targets') ui.diplomacyAction = null;
       ui.economyDraft = null;
+    }
+    else if (a === 'next-surrender-report' && ui.report?.kind === 'surrender' && ui.report.index + 1 < ui.report.items.length) {
+      ui.report.index += 1;
     }
     else if (a === 'close-report') {
       if (ui.report?.kind === 'battle') ui.game.acknowledgeBattleReport();
@@ -2613,7 +2753,10 @@ app.addEventListener('scroll', event => {
   drawBattleOverview();
 }, true);
 
-window.addEventListener('resize', () => { if (ui.screen === 'battle' && !ui.battleAnimating && !battleLoading) render(); });
+window.addEventListener('resize', () => {
+  if (ui.screen === 'battle' && !ui.battleAnimating && !battleLoading) render();
+  positionBattleRetreatCaption();
+});
 
 app.addEventListener('input', event => {
   if (event.target.matches('[data-battle-cargo]') && ui.pendingOrder?.type === 'battle') {

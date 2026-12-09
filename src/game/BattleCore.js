@@ -375,9 +375,12 @@ export function skillDamage(battle, source, target, skillId, amount = SKILLS[ski
 }
 
 export function skillSuccessChance(source, target, skillId) {
-  if (SKILLS[skillId].chance) return SKILLS[skillId].chance;
+  const { chance } = SKILLS[skillId];
+  if (chance != null) return chance;
   const ceiling = Math.floor((source.intelligence + (source.level || 1) + 5) / 2) + 1;
-  return Math.min(1, ceiling / (target.intelligence + (target.level || 1) + 25));
+  const baseChance = Math.min(1, ceiling / (target.intelligence + (target.level || 1) + 25));
+  const oddsMultiplier = 1.65;
+  return oddsMultiplier * baseChance / (1 + (oddsMultiplier - 1) * baseChance);
 }
 
 export function battleRoll(battle) {
