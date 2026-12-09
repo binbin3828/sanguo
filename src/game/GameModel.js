@@ -1,11 +1,13 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE } from './OfficerDialogue.js';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, availableSkills, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
+import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
+import { attackScore, bestSkill } from './AutoBattle.js?v=20261204-troop-only';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
 const roll = max => Math.floor(Math.random() * max);
 const COUNTER_DAMAGE_MULTIPLIER = .25;
+const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
 const combatExperience = (level, targetLevel, troops) =>
   Math.max(0, Math.floor(Math.sqrt(troops) / 4) + targetLevel - level) + 2;
 const strikeExperience = (level, targetLevel, troops, routed) =>
@@ -1810,18 +1812,10 @@ export class GameModel {
     enemy.x = best.x; enemy.y = best.y; enemy.moved = true;
   }
 
-  tryEnemySkill(battle, enemy) {
-    const candidates = availableSkills(battle, enemy).filter(skill => enemy.level >= skill.level);
-    const rng = Math.floor(battleRoll(battle) * 65536);
-    if (!candidates.length || rng % 150 > enemy.intelligence) return false;
-    if (enemy.armsType !== '玄兵' && battleRoll(battle) * Math.floor(battleTroopCapacity(enemy) * 1.5) < enemy.troops) return false;
-    const skill = candidates[rng % candidates.length];
-    if (!skill.available) return false;
-    const target = skill.target === 'none' ? null : battle.units.find(unit =>
-      !skillError(battle, enemy, skill.id, unit) &&
-      (!['reinforce', 'reinforcements'].includes(skill.id) || unit.troops <= battleTroopCapacity(unit) * .75));
-    if (skill.target !== 'none' && !target) return false;
-    this.battleSkillForSide(enemy.id, skill.id, target?.id, 'enemy');
+  tryEnemySkill(battle, enemy, attackTarget) {
+    const skill = bestSkill(battle, enemy);
+    if (!skill || (attackTarget && skill.score <= attackScore(battle, enemy, attackTarget) * ENEMY_SKILL_ATTACK_THRESHOLD)) return false;
+    this.battleSkillForSide(enemy.id, skill.skillId, skill.targetId, 'enemy');
     return true;
   }
 
@@ -1854,11 +1848,11 @@ export class GameModel {
         this.finishBattle('enemy', '敌军攻占城池核心');
         return;
       }
-      if (battle.rangeRule !== 'modern' && this.tryEnemySkill(battle, enemy)) {
+      const target = this.enemyAttackTarget(battle, enemy, players)?.unit;
+      if (battle.rangeRule !== 'modern' && this.tryEnemySkill(battle, enemy, target)) {
         if (!this.battle) return;
         continue;
       }
-      const target = this.enemyAttackTarget(battle, enemy, players)?.unit;
       if (target) {
         this.battleAttack(enemy, target);
         if (!this.battle) return;

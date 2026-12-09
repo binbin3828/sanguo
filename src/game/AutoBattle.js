@@ -12,13 +12,15 @@ function exposure(battle, unit, enemies) {
   return loss;
 }
 
-function attackScore(battle, unit, enemy) {
-  const damage = Math.min(enemy.troops, attackDamage(battle, unit, enemy));
-  const counterChance = counterattackChance(battle, enemy, unit);
-  const counterLoss = counterChance ? attackDamage(battle, enemy, unit, .25) * counterChance : 0;
+export function attackScore(battle, unit, target) {
+  const damage = Math.min(target.troops, attackDamage(battle, unit, target));
+  const counterChance = counterattackChance(battle, target, unit);
+  const counterLoss = counterChance ? attackDamage(battle, target, unit, .25) * counterChance : 0;
   const core = battle.map.objective;
-  const coreThreat = battle.mode === 'defend' ? Math.max(0, 6 - distance(enemy, core)) * 6 : 0;
-  return damage + (damage >= enemy.troops ? 85 : 0) + (enemy.id === 'enemy-0' ? 35 : 0) + coreThreat - counterLoss;
+  const defending = battle.mode === (unit.side === 'player' ? 'defend' : 'attack');
+  const coreThreat = defending ? Math.max(0, 6 - distance(target, core)) * 6 : 0;
+  const commanderId = unit.side === 'player' ? 'enemy-0' : 'player-0';
+  return damage + (damage >= target.troops ? 85 : 0) + (target.id === commanderId ? 35 : 0) + coreThreat - counterLoss;
 }
 
 function bestAttack(battle, unit, enemies) {
@@ -30,7 +32,7 @@ function bestAttack(battle, unit, enemies) {
 }
 
 // Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.
-function bestSkill(battle, unit) {
+export function bestSkill(battle, unit) {
   let best = null;
   for (const skill of availableSkills(battle, unit)) {
     if (!skill.available || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
@@ -51,6 +53,7 @@ function bestSkill(battle, unit) {
         }
       }
       if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
+      // A miss gives no benefit but still costs the full MP and action.
       const score = benefit * skillSuccessChance(unit, target, skill.id) - skill.cost * 2;
       if (score > 0 && (!best || score > best.score)) best = { type: 'skill', unitId: unit.id, skillId: skill.id, targetId: target.id, score };
     }
