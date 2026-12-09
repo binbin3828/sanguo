@@ -1959,6 +1959,16 @@ export class GameModel {
       if (statuses.ward && !recovered) delete statuses.ward;
       if (statuses.silence && recovered) delete statuses.silence;
     });
+    for (const unit of battle.units) {
+      if (!alive(unit) || unit.personId === null || tileAt(battle, unit.x, unit.y) !== 'city') continue;
+      const before = unit.troops;
+      const initialTroops = unit.initialTroops ?? before;
+      const recovered = Math.min(initialTroops - before, Math.floor(initialTroops / 20));
+      if (!(recovered > 0)) continue;
+      unit.troops += recovered;
+      this.battleLog(`${unit.name}在城池休整，恢复 ${recovered} 兵。`);
+      this.battleEffects?.push({ type: 'city-recovery', from: { x: unit.x, y: unit.y }, ...this.battleImpact(unit, before) });
+    }
     battle.weather = battle.forecast;
     battle.forecast = nextWeather(battle);
     this.battleLog(`第 ${battle.turn} 回合，天气${battle.weather}。我军可以行动。`);

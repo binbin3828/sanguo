@@ -242,6 +242,7 @@ function paintCue(ctx, shape, source, target, affected, time, contact, cell, spa
 
 function labelText(effect, entry) {
   if (effect.failed) return { text: '施计失败', tone: 'condition' };
+  if (effect.type === 'city-recovery') return { text: '+' + (-entry.loss).toLocaleString('zh-CN') + '兵', tone: 'gain', centered: true };
   if (entry?.loss) {
     const sign = entry.loss < 0 ? '+' : '−';
     const tone = entry.loss < 0 ? 'gain' : entry.side === 'player' ? 'own-loss' : 'opposing-loss';
@@ -261,18 +262,18 @@ function labelElement(frame, label, point) {
   element.setAttribute('aria-hidden', 'true');
   frame.append(element);
   const { width, height } = element.getBoundingClientRect();
-  return { element, point, tone: label.tone, halfWidth: width / 2 + 4, halfHeight: height / 2 + 2 };
+  return { element, point, tone: label.tone, centered: label.centered, halfWidth: width / 2 + 4, halfHeight: height / 2 + 2 };
 }
 
 function moveLabels(labels, viewport, project, target, heading, time, contact, reduced, cell) {
   const taken = [];
-  for (const {element, point, tone, halfWidth: w, halfHeight: h} of labels) {
+  for (const {element, point, tone, centered, halfWidth: w, halfHeight: h} of labels) {
     const promotion = tone === 'promotion';
     const progress = phase(time, contact, contact + (promotion ? promotionDuration : 540));
     if (time < contact || progress >= 1) { element.style.opacity = '0'; continue; }
     element.style.opacity = String(reduced ? 1 : clamp(Math.min(progress * 11, (1 - progress) * 5)));
     const p = project(point);
-    const offsetX = promotion ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
+    const offsetX = promotion || centered ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
     const x = clamp(p.x + offsetX, w, Math.max(w, viewport.clientWidth - w));
     const base = p.y - cell * 1.18 - (reduced ? 0 : easeOut(progress) * (promotion ? 19 : 14));
     const positions = [0, -1, 1, -2, 2].map(step => clamp(base + step * h * 2, h, viewport.clientHeight - h));
@@ -369,9 +370,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     y: (point.y + .78) * cell - viewport.scrollTop
   });
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cityRecovery = effect.type === 'city-recovery';
   const counter = effect.kind === 'counter';
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];
-  const timing = casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
+  const timing = cityRecovery ? ['help', 0] : casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
   const [shape, contact] = reduced ? [timing[0], 0] : timing;
   focusIfNeeded(viewport, [effect.from, effect.to], cell);
   const labels = entries.map(entry => {
@@ -421,7 +423,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       if (!reduced && ctx) {
         ctx.clearRect(0, 0, span.width, span.height);
         if (!effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
-        applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
+        if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
         if (promotion) paintPromotion(ctx, from, time, contact, cell);
       } else if (reduced && time >= contact + 390) {
         for (const entry of entries) if (entry.exit && !entry.retreatLine && entry.logo) entry.logo.style.opacity = '0';

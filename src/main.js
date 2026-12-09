@@ -1162,6 +1162,9 @@ function mapCityDock(game, city) {
   const disasters = friendly ? [CALAMITY_NAMES[city.calamity], city.famine && '饥荒'].filter(Boolean) : [];
   const intel = friendly ? null : game.cityIntel(city);
   const troops = friendly ? game.totalTroops(city) : intel?.totalTroops;
+  const governor = friendly ? game.generals(city.id).find(person => person.name === city.governor) : null;
+  const affiliation = friendly ? `我方城池 · 太守 ${governor?.name || '暂无'}`
+    : `${city.owner || '无主城'}${troops != null ? ` · ${fmt(troops)} 兵` : ''}`;
   const forecast = friendly ? city.food + game.monthlyFoodBalance(city) : 0;
   const foodWarning = forecast < 0 ? '预计缺粮' : forecast === 0 ? '预计耗尽' : city.food === 0 ? '当前无粮' : '';
   const enemyCount = friendly ? enemyCities(game, city).length : 0;
@@ -1184,7 +1187,7 @@ function mapCityDock(game, city) {
       <button class="play-city-main" data-action="open-command" data-id="city" aria-haspopup="dialog">
         ${friendly ? '' : '<span class="campaign-seal is-foreign" aria-hidden="true">城</span>'}
         <span class="world-city-identity">
-          <strong>${safe(city.name)}</strong><small>${friendly ? '我方城池' : safe(city.owner || '无主城')}${!friendly && troops != null ? ` · ${fmt(troops)} 兵` : ''}</small>
+          <strong>${safe(city.name)}</strong><small>${safe(affiliation)}</small>
           ${disasters.length ? `<span class="world-city-disasters">${disasters.map(label => `<span>${safe(label)}</span>`).join('')}</span>` : ''}
         </span>
         <span class="world-city-detail">详情 <span aria-hidden="true">›</span></span>
@@ -1410,14 +1413,14 @@ function battleTerrainNotice(battle, unit, stance) {
   const { tile, attack, defense, stepCost, plainStepCost, rangeChange } = battleTerrainEffects(battle, unit);
   const effects = [];
   const arrow = delta => delta > 0 ? '↑' : '↓';
-  const add = (delta, label, detail) => {
-    if (delta) effects.push({ label, detail, modifier: delta > 0 ? 'bonus' : 'penalty' });
+  const add = (delta, label, value, detail = `${label} ${value}`) => {
+    if (delta) effects.push({ label, value, detail, modifier: delta > 0 ? 'bonus' : 'penalty' });
   };
-  for (const [delta, short, full] of [[attack, '攻', '攻击'], [defense, '防', '防御']]) {
-    add(delta, short + arrow(delta), `${full} ${delta > 0 ? '+' : ''}${delta}%`);
+  for (const [delta, label] of [[attack, '攻击'], [defense, '防御']]) {
+    add(delta, label, `${delta > 0 ? '+' : ''}${delta}%`);
   }
-  add(rangeChange, '范围' + arrow(rangeChange), `普攻范围${rangeChange > 0 ? '扩大' : '缩小'}`);
-  add(plainStepCost - stepCost, `步耗${stepCost}`, `进入该地形每格消耗 ${stepCost} 点移动力，平原为 ${plainStepCost} 点`);
+  add(rangeChange, '射程', arrow(rangeChange), `普攻范围${rangeChange > 0 ? '扩大' : '缩小'}`);
+  add(plainStepCost - stepCost, '步耗', stepCost, `进入该地形每格消耗 ${stepCost} 点移动力，平原为 ${plainStepCost} 点`);
   if (!effects.length) return null;
   const name = stance === 'wading' ? '涉水' : stance === 'aboard' ? '水战' : tile === 'bridge' ? '过桥' : TERRAIN[tile].name;
   return { name, effects, summary: [name, ...effects.map(effect => effect.detail)].join(' · ') };
@@ -1440,26 +1443,30 @@ function battleUnitDetail(battle) {
     <div class="battle-detail-copy">
       <div class="battle-detail-head">
         <div class="battle-detail-name">
-          <h2>${safe(unit.name)}</h2><span class="battle-level">LV.${safe(unit.level || 1)}</span>
+          <h2>${safe(unit.name)}</h2>
           ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
           <span class="battle-detail-arms">${safe(unit.armsType || '步兵')}</span>
         </div>
-        ${terrain || notes.length ? `<div class="battle-detail-notes" title="${safe([terrain?.summary, ...notes].filter(Boolean).join(' · '))}">
-          ${terrain ? `<span class="battle-terrain-status"><span>${safe(terrain.name)}</span>${terrain.effects.map(effect =>
-            `<span class="battle-terrain-modifier" data-modifier="${effect.modifier}" title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)}</span>`).join('')}</span>` : ''}
-          ${notes.map(note => `<span>${safe(note)}</span>`).join('')}
-        </div>` : ''}
+        <dl class="battle-detail-attributes">
+          <div><dt>武力</dt><dd>${fmt(unit.force)}</dd></div>
+          <div><dt>智力</dt><dd>${fmt(unit.intelligence)}</dd></div>
+        </dl>
       </div>
       <div class="battle-detail-meters">
+        <div class="battle-detail-stat"><div class="battle-detail-experience-label"><span class="battle-level">LV.${safe(unit.level || 1)}</span><label for="battle-detail-experience">经验</label></div>
+          <strong>${atMaxLevel ? '已满级' : `${experience} / ${GENERAL_LEVEL_EXPERIENCE}`}</strong>
+          <progress id="battle-detail-experience" max="${GENERAL_LEVEL_EXPERIENCE}" value="${atMaxLevel ? GENERAL_LEVEL_EXPERIENCE : experience}"></progress></div>
         <div class="battle-detail-stat"><label for="battle-detail-troops">兵力</label>
           <strong>${fmt(unit.troops)} / ${fmt(capacity)}</strong>
           <progress id="battle-detail-troops" class="battle-detail-troops" max="${capacity || 1}" value="${unit.troops}"></progress></div>
-        <div class="battle-detail-stat"><label for="battle-detail-experience">经验</label>
-          <strong>${atMaxLevel ? '已满级' : `${experience} / ${GENERAL_LEVEL_EXPERIENCE}`}</strong>
-          <progress id="battle-detail-experience" max="${GENERAL_LEVEL_EXPERIENCE}" value="${atMaxLevel ? GENERAL_LEVEL_EXPERIENCE : experience}"></progress></div>
         <div class="battle-detail-stat battle-detail-mp"><span>计谋点</span><strong>${fmt(unit.mp)} / ${fmt(unit.maxMp)}</strong></div>
       </div>
     </div>
+    ${terrain || notes.length ? `<div class="battle-detail-notes">
+      ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
+        `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-modifier="${effect.modifier}">${safe(effect.value)}</b></span>`).join('')}` : ''}
+      ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
+    </div>` : ''}
   </section>`;
 }
 
@@ -2264,7 +2271,7 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
           unit.y = y;
         }
         render();
-      } else if (effect.type === 'hit' || effect.type === 'cast') {
+      } else if (effect.type === 'hit' || effect.type === 'cast' || effect.type === 'city-recovery') {
         await playBattleExchange(effect, quick || autoBattleEnabled);
         render();
       }
