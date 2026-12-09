@@ -978,14 +978,14 @@ function cityDevelopment(city) {
   return `<div class="command-stats">${meter('农业', city.farming, city.farmingLimit)}${meter('商业', city.commerce, city.commerceLimit)}${meter('人口', city.population, city.populationLimit)}${meter('民忠', city.loyalty, 100)}${meter('防灾', city.disaster, 100)}</div>`;
 }
 
-function cityOfficerRow(game, person, { scouted = false } = {}) {
+function cityOfficerRow(game, person, { scouted = false, isGovernor = false } = {}) {
   const stats = [`${armyLabel(person.armsType)} · 兵 ${person.troops}/${game.maxTroops(person)}`,
     `武 ${game.force(person)}`, `智 ${game.intelligence(person)}`];
   if (scouted) stats.push(`忠诚 ${person.loyalty}`);
   else stats.push(`体<span class="city-officer-label-tail">力</span> ${person.stamina}`,
     `装<span class="city-officer-label-tail">备</span> ${person.equipment.length}/2`);
   const content = `${generalPortrait(person, scouted ? 'enemy' : 'player')}
-    <strong class="city-officer-name">${safe(person.name)} <em class="general-level-tag">LV.${person.level || 1}</em></strong>
+    <strong class="city-officer-name">${safe(person.name)} <em class="general-level-tag">LV.${person.level || 1}</em>${isGovernor ? ' <span class="city-officer-role">太守</span>' : ''}</strong>
     <span class="city-officer-summary">${stats.map(stat => `<span class="city-officer-stat">${stat}</span>`).join('')}</span>`;
   const classes = 'command-entry general-list-entry city-officer-row';
   return scouted ? `<div class="${classes}">${content}</div>`
@@ -1102,8 +1102,11 @@ function commandDialog(game) {
     footerAction = btn(game.cityIntel(city) ? '重新侦察' : '侦察此城', 'scout-selected-city', 'primary', !scoutingSource(game, city) ? '己方暂无可用斥候或金钱不足' : false);
   }
   else if (group === 'city') {
-    const roster = sortGenerals(game, game.generals(city.id)).map(person => cityOfficerRow(game, person)).join('');
+    const officers = sortGenerals(game, game.generals(city.id));
+    const governor = officers.find(person => person.name === city.governor);
+    const roster = officers.map(person => cityOfficerRow(game, person, { isGovernor: person === governor })).join('');
     body = `${city.famine || city.calamity ? `<p class="command-log">${safe(city.famine ? '饥荒' : CALAMITY_NAMES[city.calamity])}</p>` : ''}
+      <p class="city-governor">太守<strong>${safe(governor?.name || '暂无')}</strong></p>
       ${cityDevelopment(city)}<div class="command-detail-title">驻城武将</div>${roster || '<p class="command-empty">暂无驻城武将</p>'}
       <div class="command-detail-title">本月已下令</div>
       ${game.orders.filter(o => o.cityId === city.id).map(o => `<p class="command-log">${safe(o.personName)} · ${safe(ORDER_RULES[o.type]?.label || o.type)}：${safe(o.result || '月末结算')}</p>`).join('') || '<p class="command-empty">还没有下令</p>'}`;

@@ -460,6 +460,7 @@ export class GameModel {
   resolveDiplomacy(order, officer, target, targetCity, targetOwner) {
     const type = order.type;
     if (type === 'induce') {
+      if (target.name === this.player) return { status: 'failure', text: '玩家君主不能被劝降。' };
       const ourCities = this.cities.filter(city => city.owner === officer.owner);
       const enemyCities = this.cities.filter(city => city.owner === targetOwner);
       const enoughPower = ourCities.length >= enemyCities.length * 2;

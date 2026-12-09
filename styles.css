@@ -3443,11 +3443,17 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-command-sheet .command-body.menu-grid .command-entry { align-items:center; min-height:66px; padding:8px 9px }
 .strategy-command-sheet .general-list-entry .campaign-seal { --seal-size:30px; margin-inline-end:8px }
 .strategy-command-sheet .command-entry-copy { flex:1; min-width:0 }
+.city-governor { margin:0 0 9px; color:var(--strategy-muted); font-size:13px; line-height:1.4 }
+.city-governor strong { margin-inline-start:6px; color:var(--campaign-ink) }
 .command-entry.city-officer-row {
   display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:3px 9px;
 }
 .city-officer-row .general-arm-frame { grid-area:1 / 1 / span 2; margin:0 }
 .city-officer-name { grid-area:1 / 2 }
+.city-officer-role {
+  display:inline-block; margin-inline-start:4px; padding:1px 4px; border:1px solid #9d7950; border-radius:5px;
+  background:#5d4029; color:#ffe0a7; font:600 11px/1.2 system-ui,sans-serif; vertical-align:2px; white-space:nowrap;
+}
 .city-officer-summary {
   display:flex; align-items:baseline; grid-area:2 / 2; min-width:0; overflow-x:auto; scrollbar-width:none;
   color:var(--strategy-muted); font-size:12px; line-height:1.4; white-space:nowrap;
