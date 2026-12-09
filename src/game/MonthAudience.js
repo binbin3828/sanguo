@@ -269,16 +269,17 @@ export function monthAudienceEntries(world, game, orderLabel) {
 }
 
 export function monthAudienceDialog() {
+  const stage = `<div class="aud-stage"><img class="aud-land" alt="">
+    <div class="aud-scene-text"><div class="aud-kicker"></div><h3 class="aud-subject"></h3></div></div>`;
   return `<dialog class="dispatch-report month-dispatch" aria-labelledby="audience-heading">
     <header class="aud-heading"><h2 id="audience-heading" tabindex="-1" autofocus></h2><small class="aud-period"></small></header>
     <div class="aud-pages">
       <article class="aud-bulletin" aria-live="polite" aria-atomic="true" hidden>
-        <img class="aud-bulletin-art" alt="">
-        <p class="aud-bulletin-context"></p><h3 class="aud-bulletin-title"></h3><p class="aud-bulletin-detail"></p>
+        ${stage}
+        <p class="aud-bulletin-detail"></p>
       </article>
       <div class="aud-story">
-        <div class="aud-stage"><img class="aud-land" alt="">
-          <div class="aud-scene-text"><div class="aud-kicker"></div><h3 class="aud-subject"></h3></div></div>
+        ${stage}
         <div class="aud-body" aria-live="polite" aria-atomic="true">
           <div class="aud-dialogue"><span class="aud-portrait" aria-hidden="true" hidden><img class="aud-face" alt="" hidden><span class="aud-order-face"></span></span><div class="aud-line"><div class="aud-signature"><em class="aud-speaker"></em><span class="aud-role"></span></div><p class="aud-quote"></p>
             <div class="aud-order-metrics" hidden></div><p class="aud-raid-gains" hidden></p><p class="aud-raid-impact" hidden></p>
@@ -300,8 +301,9 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
   })));
   if (!scenes.length) scenes.push({ title:'本月无事', speaker:'主簿', role:'行营', land:fort, seal:'报', category:'月末回报', kind:'',
     line:'主公，本月各城来文已清点完毕。', result:'本月没有新的武将回报或天下纪事。', count:'' });
-  const q = name => dialog.querySelector('.aud-' + name);
+  const q = (name, scope = dialog) => scope.querySelector('.aud-' + name);
   const prev = q('rewind'), auto = q('auto'), next = q('next');
+  const story = q('story'), bulletinPage = q('bulletin');
   const painted = new Set([...catalog.scenarios.flatMap(scenario => scenario.rulers), ...officerPortraits]);
   const scenario = catalog.scenarios[game.state.scenarioId];
   const officers = [...game.cities.flatMap(city => city.generals),
@@ -322,9 +324,13 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     heading.textContent = s.category;
     q('pages').scrollTop = 0;
     const bulletin = s.category === '天下纪事';
-    q('bulletin').hidden = !bulletin;
-    q('story').hidden = bulletin;
-    q(bulletin ? 'bulletin-art' : 'land').src = artRoot + s.land;
+    bulletinPage.hidden = !bulletin;
+    story.hidden = bulletin;
+    const page = bulletin ? bulletinPage : story;
+    const land = q('land', page), subject = q('subject', page);
+    land.src = artRoot + s.land;
+    q('kicker', page).textContent = [!bulletin && s.kind === s.title ? '' : s.kind, s.place].filter(Boolean).join('　/　');
+    subject.textContent = s.title;
     const orderReport = s.category === '武将回报';
     const officer = orderReport
       ? (s.personId == null ? null : officers.find(person => person.id === s.personId)) ||
@@ -339,13 +345,9 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     if (hasPortrait) face.src = artRoot + 'rulers/' + encodeURIComponent(s.speaker) + '.webp';
     else face.removeAttribute('src');
     if (bulletin) {
-      q('bulletin-context').textContent = [s.kind, s.place].filter(Boolean).join('　/　');
-      q('bulletin-title').textContent = s.title;
       q('bulletin-detail').textContent = s.result;
       q('bulletin-detail').hidden = !s.result;
     } else {
-      q('kicker').textContent = [s.kind === s.title ? '' : s.kind, s.place].filter(Boolean).join('　/　');
-      q('subject').textContent = s.title;
       q('speaker').textContent = s.speaker;
       q('role').textContent = s.role || '';
       q('role').hidden = !s.role;
@@ -378,9 +380,9 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
         node.animate(frames, {duration, delay, easing:'ease-out', fill:'backwards'});
       };
       if (bulletin) {
-        enter(q('bulletin-title'), [{opacity:.4,transform:'translateY(3px)'},{opacity:1,transform:'none'}], 180);
+        enter(subject, [{opacity:.4,transform:'translateY(3px)'},{opacity:1,transform:'none'}], 180);
       } else {
-        enter(q('land'), [{transform:'scale(1.035)'},{transform:'none'}], 650);
+        enter(land, [{transform:'scale(1.035)'},{transform:'none'}], 650);
         if (hasPortrait || officer) enter(officer ? orderFace : face, [{opacity:.15,transform:'translateX(15px)'},{opacity:1,transform:'none'}], 270);
         enter(q('line'), [{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}], 220, 60);
         enter(q('seal'), [{opacity:0,transform:'scale(1.3) rotate(-7deg)'},{opacity:1,transform:'none'}], 210, 150);

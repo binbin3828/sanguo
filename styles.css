@@ -3746,23 +3746,13 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .aud-heading h2:focus { outline:none; }
 .aud-period { color:#dfc59c; white-space:nowrap; font:13px/1.5 SimSun,serif; }
 .aud-pages { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#9e784e #33271f; background:#37291f; }
-.aud-bulletin {
-  position:relative; isolation:isolate; overflow:hidden; display:grid; align-content:center; gap:10px;
-  min-height:max(162px,100%); padding:22px clamp(16px,5cqw,26px) 24px; background:#39291f; border-inline-start:3px solid #ad6b48;
-}
-.aud-bulletin-art,.aud-bulletin::before { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.aud-bulletin-art { object-fit:cover; object-position:center; z-index:-2; }
-.aud-bulletin::before { content:''; z-index:-1; background:linear-gradient(90deg,#261a13f5 0%,#261a13e8 30%,#261a1373 100%),linear-gradient(0deg,#251a13c7,transparent 65%); }
-.aud-bulletin :is(.aud-bulletin-context,.aud-bulletin-title,.aud-bulletin-detail) { text-shadow:0 1px 3px #1e140e; }
-.aud-bulletin-context { color:#e0b784; font-size:13px; letter-spacing:.08em; }
-.aud-bulletin-title { color:#fff0cf; font:600 clamp(24px,6.5cqw,34px)/1.35 'Songti SC',SimSun,serif; overflow-wrap:anywhere; }
-.month-dispatch .aud-bulletin-detail { padding-top:9px; border-top:1px solid #ad805b88; color:#f4dfc4; font-size:15px; line-height:1.6; overflow-wrap:anywhere; }
 .aud-stage { position:relative; height:clamp(148px,42cqw,202px); isolation:isolate; overflow:hidden; background:#45362a; border-bottom:2px ridge #98784c; }
 .aud-land { width:100%; height:100%; display:block; object-fit:cover; }
-.aud-stage::after { content:""; position:absolute; inset:0; background:linear-gradient(0deg,#1d150fda,transparent 56%),linear-gradient(90deg,#201a1744,transparent 60%); pointer-events:none; }
+.aud-stage::after { content:""; position:absolute; inset:50% 0 0; background:linear-gradient(0deg,#1d150fda,transparent); pointer-events:none; }
 .aud-scene-text { position:absolute; z-index:1; bottom:13px; left:16px; right:12px; text-shadow:0 1px 4px #211b15; }
 .aud-kicker { color:#ffdfaa; letter-spacing:.1em; font:13px/1.6 'Microsoft YaHei',sans-serif; }
 .aud-subject { color:#fff2d9; letter-spacing:.09em; font:600 clamp(26px,7.5cqw,36px)/1.25 SimSun,'Songti SC',serif; }
+.aud-bulletin-detail { padding:12px 16px 16px; color:#f4dfc4; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere; }
 .aud-dialogue { display:flex; align-items:center; gap:13px; min-height:121px; padding:12px 14px 8px; background:linear-gradient(105deg,#483426,#37291f 74%); }
 .aud-portrait { position:relative; align-self:flex-start; width:clamp(74px,22cqw,104px); aspect-ratio:1; flex:none; overflow:hidden; border:2px ridge #aa8252; background:#382b22; box-shadow:0 2px 4px #1c151059; }
 .aud-face { display:block; width:100%; height:100%; object-fit:cover; }
@@ -3790,7 +3780,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .aud-controls { flex:none; display:flex; align-items:center; gap:7px; padding:10px 12px 12px; border-top:1px solid #765738; background:#2c221b; }
 .aud-controls button {
   appearance:none; min-height:44px; padding:0 12px; border:1px solid #8f6c47; border-radius:8px;
-  background:linear-gradient(#503c2c,#403023); color:#eed5b1; font:inherit;
+  background:linear-gradient(#503c2c,#403023); color:#eed5b1; font:inherit; white-space:nowrap;
   box-shadow:inset 0 1px #ffe3a52e,0 2px #1b120e;
 }
 .aud-controls button:enabled:active { box-shadow:inset 0 2px 4px #1b120e60; }
@@ -3800,7 +3790,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .aud-controls .aud-rewind { width:44px; flex:none; font-size:25px; }
 .aud-count { min-width:0; margin-left:auto; margin-right:3px; color:#d5ba96; font-size:12px; text-align:right; font-variant-numeric:tabular-nums; }
 .aud-controls .aud-next {
-  min-width:92px; padding:0 10px; border-color:#f1cc89; background:linear-gradient(#f1ce8e,#d8a461);
+  min-width:clamp(104px,32cqw,120px); padding:0 10px; border-color:#f1cc89; background:linear-gradient(#f1ce8e,#d8a461);
   color:#2c2016; font-weight:700; box-shadow:inset 0 1px #fff0c5,0 2px #97613a;
 }
 @container(max-width:355px) {

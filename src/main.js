@@ -547,7 +547,10 @@ function reportDialog(game) {
   if (!ui.report) return '';
   if (ui.report.kind === 'surrender') return surrenderReportDialog(game, ui.report);
   if (ui.report.kind === 'battle') {
-    if (ui.report.siege) return siegeReportDialog(game, ui.report.siege);
+    const { battle, cityId, retreated } = ui.report;
+    if (!retreated && battle?.cityId === cityId && (battle?.mode === 'attack' || battle?.mode === 'defend')) {
+      return siegeReportDialog(game, ui.report);
+    }
     return battleReportDialog(game, ui.report);
   }
   const [report] = ui.report.items;
@@ -569,15 +572,16 @@ function reportDialog(game) {
   </dialog>`;
 }
 
-function siegeReportDialog(game, battle) {
-  const won = battle.winner === 'player';
+function siegeReportDialog(game, { battle, title, won }) {
   const city = game.city(battle.cityId);
+  const outcome = city && (battle.mode === 'defend' ? (won ? `守住${city.name}` : '') : `${city.name}${won ? '易主' : '未攻下'}`);
+  const summary = [battle.reason, outcome].filter(Boolean).join('，');
   return `<dialog class="dispatch-report siege-dispatch${won ? '' : ' siege-dispatch-loss'}" aria-labelledby="siege-report-title">
     <header class="siege-report-heading">
       <div class="siege-report-fortress" aria-hidden="true"></div>
       <p class="siege-report-location">${safe(city?.name || '战场城池')} · 第 ${fmt(battle.round)} 回合</p>
-      <h2 id="siege-report-title" tabindex="-1" autofocus>${won ? '攻城捷报' : '攻城失利'}</h2>
-      <p class="siege-report-reason">${safe(battle.reason)}${city ? `，${safe(city.name)}${won ? '易主' : '未攻下'}` : ''}</p>
+      <h2 id="siege-report-title" tabindex="-1" autofocus>${safe(title)}</h2>
+      <p class="siege-report-reason">${safe(summary)}</p>
     </header>
     <div class="dispatch-report-body siege-report-body">
       <h3>兵力损失</h3>
@@ -756,12 +760,10 @@ function showBattleReport(targetId, retreated = false) {
   retreated ||= !!battle?.retreated;
   const ownsCity = target?.owner === ui.game.player;
   if (!retreated && ownsCity) ui.cityId = targetId;
-  if (!retreated && battle?.mode === 'attack' && battle.cityId === targetId) {
-    ui.report = { kind: 'battle', siege: battle };
-    return;
-  }
   const won = battle ? battle.winner === 'player' : ownsCity;
-  const title = retreated ? '撤军回报' : battle?.mode === 'defend' ? won ? '守城捷报' : '城池失守' : won ? '攻城捷报' : '攻城失利';
+  const title = retreated ? '撤军回报' : battle?.mode === 'defend'
+    ? won ? '守城捷报' : `${target?.name || '城池'}失守`
+    : won ? '攻城捷报' : '攻城失利';
   ui.report = { kind: 'battle', title, cityId: targetId, battle, retreated, won };
 }
 
