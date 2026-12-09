@@ -1,5 +1,5 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
-import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE } from './OfficerDialogue.js';
+import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 
@@ -8,6 +8,7 @@ const copy = value => JSON.parse(JSON.stringify(value));
 const roll = max => Math.floor(Math.random() * max);
 const COUNTER_DAMAGE_MULTIPLIER = .25;
 const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
+const SEARCH_SPECIAL_DIALOGUE_CHANCE = .25;
 
 function battlePreview(battle, seed) {
   const preview = Object.create(GameModel.prototype);
@@ -675,7 +676,7 @@ export class GameModel {
       const key = general.name + ':' + scene;
       const genericTurn = turns[key] === true;
       turns[key] = !genericTurn;
-      if (!genericTurn) return signature;
+      if (!genericTurn) return typeof signature === 'function' ? signature(subject) : signature;
     }
     const lines = OFFICER_DIALOGUE[scene].map(line => typeof line === 'function' ? line(subject) : line);
     const recent = this.reports.flatMap(({ resultDetail }) => [resultDetail?.dialogue, resultDetail?.reply?.line]);
@@ -1078,7 +1079,25 @@ export class GameModel {
     const found = candidates[roll(candidates.length)];
     if (found.patron ? found.patron !== general.name : roll(110) >= intelligence) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
-      return { text, detail: { status: 'lead', summary: text } };
+      const detail = { status: 'lead', summary: text };
+      let line;
+      if (found.patron && Math.random() < SEARCH_SPECIAL_DIALOGUE_CHANCE) {
+        const clue = SEARCH_PATRON_CLUES[found.patron] || `名字末一字是「${found.patron.at(-1)}」的那位武将`;
+        const speak = OFFICER_SIGNATURE_DIALOGUE[found.name]?.searchLead;
+        const stillWaiting = this.state.arrivals?.some(({ general, year }) => general.name === found.patron && year > this.state.year);
+        line = (speak?.(clue) || `要谈出仕，就请${clue}亲自来这里找我。`) +
+          (stillWaiting ? '他还没在这世道露面，你眼下寻不着他。' : '');
+      } else {
+        const dialogue = SEARCH_VISIT_DIALOGUES[found.name] || SEARCH_VISIT_DIALOGUES.general;
+        const previous = this.reports?.find(({ type, resultDetail }) => type === 'search' &&
+          resultDetail?.status === 'lead' && resultDetail.dialogue && resultDetail.reply?.name === found.name);
+        const lastIndex = dialogue.findIndex(([, reply]) => reply === previous?.resultDetail.reply.line);
+        const [greeting, reply] = dialogue[(lastIndex + 1) % dialogue.length];
+        detail.dialogue = greeting(found.name);
+        line = reply;
+      }
+      detail.reply = { name: found.name, armsType: found.armsType, owner: found.owner, line };
+      return { text, detail };
     }
     found.owner = general.owner;
     found.status = 'active';
@@ -1087,7 +1106,10 @@ export class GameModel {
     found.troops = found.searchTroops ?? found.troops;
     delete found.searchTroops;
     const text = `寻得${found.name}，已招入麾下。`;
+    const line = OFFICER_SIGNATURE_DIALOGUE[found.name]?.searchJoin;
     return { text, detail: { status: 'success', label: '武将加入', joinedName: found.name, summary: text,
+      ...(line && Math.random() < SEARCH_SPECIAL_DIALOGUE_CHANCE
+        ? { reply: { name: found.name, armsType: found.armsType, owner: found.owner, line } } : {}),
       metrics: [metric('忠诚', found.loyalty), metric('带兵', found.troops, '兵')] } };
   }
 

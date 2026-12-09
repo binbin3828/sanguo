@@ -122,7 +122,7 @@ function orderHeadline(report, kind, destination) {
     case 'search': {
       if (cancelled) return '寻访中止';
       if (detail.status === 'empty' || text === '寻访未有所获。') return '寻访无果';
-      if (detail.status === 'lead' || text.startsWith('打听到')) return '打听到线索';
+      if (detail.status === 'lead' || text.startsWith('打听到')) return detail.dialogue ? '尚未招入' : '打听到线索';
       if (detail.joinedName || /^寻得.+，已招入麾下。/.test(text)) return '寻得贤才';
       if (detail.label === '寻得道具' || /已入.+道具库/.test(text)) return '寻得道具';
       if (detail.metrics?.some(m => m.label === '寻得金钱') || /^寻得\s*[\d,]+\s*金/.test(text)) return '寻得金钱';
@@ -192,6 +192,17 @@ function orderShots(report, game, orderLabel, variation) {
   const shot = { title, land, place, kind, category: '武将回报', speaker: report.personName || '传令官',
     personId: report.personId, line, metrics, importantResult, result: '', highlight: detail.joinedName || found?.[1] || found?.[2],
     raid: report.type === 'raid' ? raidReportDetail(report) : null };
+  if (report.type === 'search' && detail.reply?.line) {
+    const reply = { ...shot, speaker: detail.reply.name, personId: null, line: detail.reply.line, result: line,
+      importantResult: !detail.dialogue || importantResult };
+    return detail.dialogue ? [{ ...shot, line: detail.dialogue }, reply] : [reply];
+  }
+  if (report.type === 'surrender' && detail.dialogue && detail.reply?.line) {
+    return [
+      { ...shot, line: detail.dialogue, metrics: [] },
+      { ...shot, speaker: detail.reply.name, personId: null, line: detail.reply.line, result: line }
+    ];
+  }
   if (['canvass', 'surrender'].includes(report.type) && detail.joinedName && detail.status === 'success') {
     return [
       { ...shot, line: '已与' + detail.joinedName + '谈妥。' },
