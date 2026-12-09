@@ -1,13 +1,25 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE } from './OfficerDialogue.js';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
-import { attackScore, bestSkill } from './AutoBattle.js?v=20261204-troop-only';
+import { attackScore, bestSkill } from './BattleActionScores.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
 const roll = max => Math.floor(Math.random() * max);
 const COUNTER_DAMAGE_MULTIPLIER = .25;
 const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
+
+function battlePreview(battle, seed) {
+  const preview = Object.create(GameModel.prototype);
+  const units = battle.units.map(unit => ({ ...unit, status: { ...unit.status } }));
+  preview.state = { cities: [], battle: { ...battle, units, supplies: { ...battle.supplies }, rngState: seed, log: [] } };
+  preview.finishBattle = winner => {
+    preview.winner = winner;
+    preview.state.battle = null;
+  };
+  return preview;
+}
+
 const combatExperience = (level, targetLevel, troops) =>
   Math.max(0, Math.floor(Math.sqrt(troops) / 4) + targetLevel - level) + 2;
 const strikeExperience = (level, targetLevel, troops, routed) =>
@@ -1700,7 +1712,7 @@ export class GameModel {
     return this.battleSkillForSide(unitId, skillId, targetId, 'player');
   }
 
-  battleSkillForSide(unitId, skillId, targetId, side) {
+  battleSkillForSide(unitId, skillId, targetId, side, rollSkill = battleRoll) {
     const battle = this.battle;
     const unit = battle?.units.find(item => item.id === unitId && item.side === side);
     const target = battle?.units.find(item => item.id === targetId);
@@ -1717,7 +1729,7 @@ export class GameModel {
     unit.mp -= skill.cost;
     if (effect) effect.skillPoints = { unitId: unit.id, value: unit.mp };
     unit.acted = true;
-    if (battleRoll(battle) >= skillSuccessChance(unit, target, skillId)) {
+    if (rollSkill(battle) >= skillSuccessChance(unit, target, skillId)) {
       this.battleLog(`${unit.name}施展${skill.name}失败，消耗 ${skill.cost} 计谋点。`);
       if (effect) {
         effect.failed = true;
@@ -1787,11 +1799,14 @@ export class GameModel {
     }, null);
   }
 
-  moveEnemy(battle, enemy, players) {
+  moveEnemy(battle, enemy, players, movementFields = new Map()) {
     if (enemy.status?.bind || tileAt(battle, enemy.x, enemy.y) === 'city') return;
     const objective = battle.map.objective;
     const aim = battle.mode === 'defend' ? objective : players.find(player => player.id === 'player-0') || players[0];
-    const field = distanceField(battle, enemy, aim);
+    // The field depends on terrain, troop type and destination, never on current occupancy.
+    const fieldKey = `${enemy.armsType}:${aim.x},${aim.y}`;
+    if (!movementFields.has(fieldKey)) movementFields.set(fieldKey, distanceField(battle, enemy, aim));
+    const field = movementFields.get(fieldKey);
     const choices = reachableTiles(battle, enemy);
     const march = battle.mode === 'defend' && choices.find(point => point.x === objective.x && point.y === objective.y);
     const best = march || [enemy, ...choices].map(point => ({
@@ -1820,21 +1835,45 @@ export class GameModel {
   }
 
   static commanderSurvivesEnemyTurn(battle, seed, { skipSkills = false } = {}) {
-    const preview = Object.create(GameModel.prototype);
-    const units = battle.units.map(unit => ({
-      ...unit, status: { ...unit.status }, acted: unit.side === 'player' || unit.acted
-    }));
-    preview.state = { cities: [], battle: {
-      ...battle, units, supplies: { ...battle.supplies }, rngState: seed, log: []
-    } };
-    // End the preview without applying campaign settlement.
-    preview.finishBattle = () => { preview.state.battle = null; };
+    const preview = battlePreview(battle, seed);
+    const { units } = preview.battle;
+    for (const unit of units) if (unit.side === 'player') unit.acted = true;
     if (skipSkills) preview.tryEnemySkill = () => false;
     preview.endBattleTurn();
     return alive(units.find(unit => unit.id === 'player-0'));
   }
 
-  endBattleTurn() {
+  static previewCommanderTroops(battle, plan, movementFields = new Map()) {
+    const action = plan?.type === 'move' ? plan.follow : plan;
+    const skillRolls = action?.type === 'skill' ? [0, 1 - Number.EPSILON] : [0];
+    let remaining = Infinity;
+    // Stress-test both normal attacks and the skills the enemy would choose if they all hit.
+    for (const skipSkills of battle.rangeRule === 'modern' ? [true] : [false, true]) {
+      for (const skillRoll of skillRolls) {
+        const preview = battlePreview(battle, 0);
+        const { units } = preview.battle;
+        const commander = units.find(unit => unit.id === 'player-0');
+        preview.battleSkillForSide = (unitId, skillId, targetId, side) =>
+          GameModel.prototype.battleSkillForSide.call(preview, unitId, skillId, targetId, side, () => side === 'enemy' ? 0 : skillRoll);
+        if (skipSkills) preview.tryEnemySkill = () => false;
+        if (plan?.type === 'move') preview.battleAction(plan.unitId, plan.x, plan.y);
+        if (preview.battle && action?.type === 'attack') {
+          preview.battleAttack(units.find(unit => unit.id === action.unitId), units.find(unit => unit.id === action.targetId));
+        }
+        if (preview.battle && action?.type === 'skill') preview.battleSkill(action.unitId, action.skillId, action.targetId);
+        if (preview.battle) {
+          for (const unit of units) if (unit.side === 'player') unit.acted = true;
+          preview.endBattleTurn(movementFields);
+        }
+        const troops = !alive(commander) ? 0 : preview.winner === 'player' ? Infinity : commander.troops;
+        remaining = Math.min(remaining, troops);
+        if (!remaining) return 0;
+      }
+    }
+    return remaining;
+  }
+
+  endBattleTurn(movementFields = new Map()) {
     const battle = this.battle;
     if (!battle) return;
     if (battle.deployment) throw new Error('请先选择守城武将');
@@ -1843,7 +1882,7 @@ export class GameModel {
       if (!canAct(enemy)) continue;
       const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
       if (!players.length) break;
-      this.moveEnemy(battle, enemy, players);
+      this.moveEnemy(battle, enemy, players, movementFields);
       if (battle.mode === 'defend' && enemy.x === objective.x && enemy.y === objective.y) {
         this.finishBattle('enemy', '敌军攻占城池核心');
         return;

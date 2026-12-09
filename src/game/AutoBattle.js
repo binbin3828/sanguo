@@ -1,5 +1,10 @@
-import { TERRAIN, alive, canAct, attackDamage, attackError, counterattackChance, distance, distanceField, reachableTiles, tileAt, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { TERRAIN, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, movementBudget } from './BattleCore.js?v=20261204-troop-only';
+import { attackScore, bestSkill } from './BattleActionScores.js';
+import { GameModel } from './GameModel.js?v=20261204-month-battle-report';
 
+const COMMANDER_RESERVE = .25;
+// The largest attack and skill masks fit inside a 9×9 square.
+const MAX_STRIKE_DISTANCE = 8;
 const fieldDistance = (field, point) => field.get(`${point.x},${point.y}`) ?? Infinity;
 
 function exposure(battle, unit, enemies) {
@@ -12,17 +17,6 @@ function exposure(battle, unit, enemies) {
   return loss;
 }
 
-export function attackScore(battle, unit, target) {
-  const damage = Math.min(target.troops, attackDamage(battle, unit, target));
-  const counterChance = counterattackChance(battle, target, unit);
-  const counterLoss = counterChance ? attackDamage(battle, target, unit, .25) * counterChance : 0;
-  const core = battle.map.objective;
-  const defending = battle.mode === (unit.side === 'player' ? 'defend' : 'attack');
-  const coreThreat = defending ? Math.max(0, 6 - distance(target, core)) * 6 : 0;
-  const commanderId = unit.side === 'player' ? 'enemy-0' : 'player-0';
-  return damage + (damage >= target.troops ? 85 : 0) + (target.id === commanderId ? 35 : 0) + coreThreat - counterLoss;
-}
-
 function bestAttack(battle, unit, enemies) {
   return enemies.reduce((best, enemy) => {
     if (attackError(battle, unit, enemy) !== null) return best;
@@ -31,46 +25,26 @@ function bestAttack(battle, unit, enemies) {
   }, null);
 }
 
-// Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.
-export function bestSkill(battle, unit) {
-  let best = null;
-  for (const skill of availableSkills(battle, unit)) {
-    if (!skill.available || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
-    for (const target of battle.units) {
-      if (skillError(battle, unit, skill.id, target) !== null) continue;
-      const affected = skill.area ? battle.units.filter(other => skillError(battle, unit, skill.id, other) === null) : [target];
-      let benefit = 0;
-      for (const recipient of affected) {
-        const power = skillDamage(battle, unit, recipient, skill.id);
-        if (skill.target === 'ally') {
-          benefit += Math.min(power, Math.max(0, battleTroopCapacity(recipient) - recipient.troops));
-        } else {
-          const damage = Math.min(recipient.troops, power);
-          benefit += damage + (damage >= recipient.troops ? 85 : 0);
-          if (skill.condition && !recipient.status?.[skill.condition]) {
-            benefit += ({ rout: recipient.troops + 85, stone: 180, confusion: 140, bind: 60, silence: 45 })[skill.condition] || 0;
-          }
-        }
-      }
-      if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
-      // A miss gives no benefit but still costs the full MP and action.
-      const score = benefit * skillSuccessChance(unit, target, skill.id) - skill.cost * 2;
-      if (score > 0 && (!best || score > best.score)) best = { type: 'skill', unitId: unit.id, skillId: skill.id, targetId: target.id, score };
-    }
-  }
-  return best;
-}
-
 function bestAction(battle, unit, enemies) {
   const attack = bestAttack(battle, unit, enemies);
   const skill = bestSkill(battle, unit);
   return skill && (!attack || skill.score > attack.score) ? skill : attack;
 }
 
-function planUnit(battle, unit, enemies) {
+function planUnit(battle, unit, enemies, alternatives = null) {
   const direct = bestAction(battle, unit, enemies);
-  if (direct) return { ...direct, priority: 1000 + direct.score };
-  if (unit.moved) return { type: 'wait', unitId: unit.id, priority: 90 };
+  const action = direct && { ...direct, priority: 1000 + direct.score };
+  const wait = { type: 'wait', unitId: unit.id, priority: unit.moved ? 90 : 0 };
+  if (!alternatives && (action || unit.moved)) return action || wait;
+  if (alternatives) {
+    alternatives.push(wait);
+    if (action) alternatives.push(action);
+    for (const target of enemies) {
+      if ((direct?.type === 'attack' && target.id === direct.targetId) || attackError(battle, unit, target)) continue;
+      alternatives.push({ type: 'attack', unitId: unit.id, targetId: target.id, priority: 1000 + attackScore(battle, unit, target) });
+    }
+  }
+  if (unit.moved) return action || wait;
 
   const moves = reachableTiles(battle, unit);
   const core = battle.map.objective;
@@ -87,27 +61,67 @@ function planUnit(battle, unit, enemies) {
 
   for (const move of moves) {
     if (guardingCore) continue;
+    const plan = { type: 'move', unitId: unit.id, x: move.x, y: move.y, path: move.path };
     const movedUnit = { ...unit, x: move.x, y: move.y, moved: true, moveDistance: distance(unit, move) };
     const movedBattle = { ...battle, units: battle.units.map(other => other.id === unit.id ? movedUnit : other) };
     const risk = exposure(movedBattle, movedUnit, enemies);
-    if (risk >= unit.troops * .8) continue;
+    if (!alternatives && risk >= unit.troops * .8) continue;
     const attack = bestAction(movedBattle, movedUnit, enemies);
     if (attack) {
       const score = attack.score - risk * .35 - move.cost * .8;
-      if (!strikeMove || score > strikeMove.score) strikeMove = { type: 'move', unitId: unit.id, x: move.x, y: move.y, path: move.path, score, priority: 800 + score };
+      const strike = { ...plan, follow: attack, score, priority: 800 + score };
+      alternatives?.push(strike);
+      if (!strikeMove || score > strikeMove.score) strikeMove = strike;
+      if (!alternatives) continue;
     }
-    const remaining = field ? fieldDistance(field, move) : Infinity;
-    if (!Number.isFinite(startDistance) || !Number.isFinite(remaining)) continue;
-    const progress = startDistance - remaining;
-    if (progress <= 0) continue;
+    const remaining = fieldDistance(field, move);
+    const progress = Number.isFinite(startDistance) && Number.isFinite(remaining) ? startDistance - remaining : 0;
+    if (!alternatives && progress <= 0) continue;
     const terrain = TERRAIN[tileAt(battle, move.x, move.y)];
     const coreGain = battle.mode === 'attack' ? Math.max(0, distance(unit, core) - distance(move, core)) * 3 : 0;
     const score = progress * 9 + coreGain + ((terrain?.defense || 1) - 1) * 15 - risk * .45 - move.cost * .5;
-    if (!advanceMove || score > advanceMove.score) advanceMove = { type: 'move', unitId: unit.id, x: move.x, y: move.y, path: move.path, score, priority: 100 + score };
+    const advance = { ...plan, score, priority: (progress > 0 ? 100 : -10) + score };
+    alternatives?.push(advance);
+    if (!advanceMove || score > advanceMove.score) advanceMove = advance;
   }
 
   if (strikeMove) return strikeMove;
-  return advanceMove || { type: 'wait', unitId: unit.id, priority: 0 };
+  return advanceMove || wait;
+}
+
+function protectCommander(battle, players, enemies, ordinary) {
+  const commander = battle.units.find(unit => unit.id === 'player-0');
+  if (!alive(commander) || (ordinary.unitId !== commander.id && canAct(commander) && !commander.moved)) return ordinary;
+
+  const strength = Math.max(commander.initialTroops || 0, commander.troops);
+  const reserve = Math.min(commander.troops, Math.ceil(strength * COMMANDER_RESERVE));
+  const movementFields = new Map();
+  const remaining = plan => {
+    const position = plan.type === 'move' && plan.unitId === commander.id ? plan : commander;
+    if (!commander.status?.stone && !enemies.some(enemy => distance(enemy, position) < movementBudget(enemy) + MAX_STRIKE_DISTANCE)) {
+      return commander.troops;
+    }
+    return GameModel.previewCommanderTroops(battle, plan, movementFields);
+  };
+  let best = ordinary;
+  let mostTroops = remaining(ordinary);
+  if (mostTroops >= reserve) return ordinary;
+
+  const alternatives = [];
+  for (const unit of players) planUnit(battle, unit, enemies, alternatives);
+  alternatives.sort((a, b) => b.priority - a.priority);
+  for (const plan of alternatives) {
+    const troops = remaining(plan);
+    if (troops >= reserve) return plan;
+    if (troops > mostTroops) {
+      best = plan;
+      mostTroops = troops;
+    }
+  }
+  if (!mostTroops && canAct(commander)) {
+    return alternatives.find(plan => plan.unitId !== commander.id && plan.type !== 'wait' && plan.priority > 0) || best;
+  }
+  return best;
 }
 
 export function planAutoBattleAction(battle, preferredId = null) {
@@ -116,6 +130,7 @@ export function planAutoBattleAction(battle, preferredId = null) {
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   if (!players.length || !enemies.length) return null;
   const preferred = players.find(unit => unit.id === preferredId && unit.moved);
-  if (preferred) return planUnit(battle, preferred, enemies);
-  return players.map(unit => planUnit(battle, unit, enemies)).sort((a, b) => b.priority - a.priority)[0];
+  const ordinary = preferred ? planUnit(battle, preferred, enemies)
+    : players.map(unit => planUnit(battle, unit, enemies)).sort((a, b) => b.priority - a.priority)[0];
+  return battle.mode === 'attack' ? protectCommander(battle, players, enemies, ordinary) : ordinary;
 }
