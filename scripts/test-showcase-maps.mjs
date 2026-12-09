@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
 import {
-  alive, attackRangeContains, canAct, distance, distanceField, makeBattleMap,
-  movementCost, reachableTiles, skillRangeContains
+  alive, attackError, attackRangeContains, canAct, distance, distanceField, makeBattleMap,
+  movementCost, reachableTiles, skillError, skillRangeContains
 } from '../src/game/BattleCore.js';
 import { createAdvancedBattlePlanner } from '../src/game/BattleLure.js';
 import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
@@ -28,11 +28,28 @@ for (const [name, sample] of Object.entries(showcaseRoutes)) {
   }
 }
 
-const capital = { map: mapFor('许昌', '洛阳'), rangeRule: 'modern', units: [] };
-const archer = { x: 20, y: 13, armsType: '弓兵' };
+const capital = { map: mapFor('许昌', '洛阳'), rangeRule: 'modern', units: [], weather: '晴' };
+const archer = { x: 20, y: 13, armsType: '弓兵', side: 'player', troops: 100, level: 25, mp: 100 };
+const defender = { x: 22, y: 13, side: 'enemy', troops: 100 };
 assert.equal(movementCost(archer, 'wall'), Infinity);
-assert.equal(attackRangeContains(capital, archer, { x: 22, y: 13 }), false);
-assert.equal(skillRangeContains(capital, archer, 'volley', { x: 22, y: 13 }), false);
+for (const rangeRule of ['classic', 'modern', 'balance16']) {
+  assert.equal(attackError({ ...capital, rangeRule }, archer, defender), null);
+}
+assert.equal(attackRangeContains(capital, archer, { x: 24, y: 13 }), false);
+assert.equal(attackRangeContains(capital, { ...archer, armsType: '玄兵' }, defender), false);
+const behindWall = { ...defender, x: 23 };
+for (const skillId of ['volley', 'arrows', 'barrage', 'sweep', 'thunder']) {
+  assert.ok(skillRangeContains(capital, archer, skillId, behindWall), skillId);
+}
+assert.equal(skillError(capital, archer, 'volley', behindWall), null);
+const campDefender = { ...defender, x: 7, y: 15 };
+assert.equal(skillError(capital, { ...archer, x: 10, y: 15 }, 'fireArrows', campDefender), null);
+assert.equal(skillRangeContains(capital, archer, 'fireArrows', { x: 24, y: 13 }), false);
+for (const skillId of ['charge', 'breakFormation', 'logs', 'rock']) {
+  assert.equal(skillRangeContains(capital, archer, skillId, defender), false, skillId);
+  assert.ok(skillRangeContains(capital, { ...archer, y: 15 }, skillId, { ...defender, y: 15 }), skillId);
+}
+assert.equal(skillRangeContains(capital, archer, 'duel', behindWall), false);
 assert.ok(attackRangeContains(capital, { ...archer, y: 15 }, { x: 22, y: 15 }));
 
 const lineups = {

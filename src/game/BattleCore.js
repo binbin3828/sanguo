@@ -196,16 +196,18 @@ function standardAttackMasks(unit, tile) {
 
 export function attackRangeContains(battle, unit, target) {
   if (!unit || !target) return false;
-  if (wallBlocks(battle, unit, target)) return false;
+  if (unit.armsType !== '弓兵' && wallBlocks(battle, unit, target)) return false;
   const rule = battleRangeRule(battle);
   if (rule === 'classic') return maskContains(CLASSIC_ATTACK_ROWS[unit.armsType] || CLASSIC_ATTACK_ROWS.步兵, unit, target);
   if (rule === 'modern') return modernAttackRange(battle, unit, target);
   return standardAttackMasks(unit, tileAt(battle, unit.x, unit.y)).some(rows => maskContains(rows, unit, target));
 }
 
+// Contact attacks and rolling obstacles need a clear path. Arrows can arc over walls.
 const WALL_BLOCKED_SKILLS = new Set([
-  'volley', 'arrows', 'fireArrows', 'barrage', 'charge', 'trample', 'onslaught',
-  'assault', 'logs', 'rock', 'struggle', 'deathmatch', 'ram', 'ambush', 'surround'
+  'charge', 'trample', 'onslaught', 'assault', 'ambush', 'struggle', 'deathmatch',
+  'surround', 'tyranny', 'breakFormation', 'duel', 'breakEnemy', 'rout',
+  'ram', 'fireShip', 'logs', 'rock'
 ]);
 
 export function skillRangeContains(battle, unit, skillId, target) {
