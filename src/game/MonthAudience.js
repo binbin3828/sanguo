@@ -20,7 +20,7 @@ function rememberMonthAutoplay(enabled) {
   catch { /* Keep the preference for the current session. */ }
 }
 
-const orderLandscapes = { search: valley, move: valley, transport: valley, raid: army };
+const orderLandscapes = { search: valley, investigate: valley, move: valley, transport: valley, raid: army };
 export function monthDisasters(world) {
   return (world.events || []).filter(event => event.type === 'calamity' || event.type === 'famine');
 }
@@ -121,6 +121,7 @@ function orderHeadline(report, kind, destination) {
   switch (report.type) {
     case 'search': {
       if (cancelled) return '寻访中止';
+      if (detail.label === '访得线索') return detail.label;
       if (detail.status === 'empty' || text === '寻访未有所获。') return '寻访无果';
       if (detail.status === 'lead' || text.startsWith('打听到')) return detail.dialogue ? '尚未招入' : '打听到线索';
       if (detail.joinedName || /^寻得.+，已招入麾下。/.test(text)) return '寻得贤才';
@@ -129,6 +130,8 @@ function orderHeadline(report, kind, destination) {
       if (detail.metrics?.some(m => m.label === '寻得粮草') || /^寻得\s*[\d,]+\s*粮/.test(text)) return '寻得粮草';
       return detail.label || '寻访回报';
     }
+    case 'investigate':
+      return cancelled ? '追查中止' : detail.itemName ? '寻得' + detail.itemName : detail.label || '追查回报';
     case 'transport':
       if (succeeded(/^(抵达|物资已送达)/)) return '物资送达';
       if (detail.label === '途中遇劫' || /途中遭劫/.test(text)) return '途中遭劫';
@@ -188,9 +191,10 @@ function orderShots(report, game, orderLabel, variation) {
   const found = report.type === 'search' ? /^(?:寻得([^，。]+)，|打听到([^，。]+)在本城)/.exec(line) : null;
   const recruited = ['canvass', 'surrender'].includes(report.type) &&
     (detail.status ? detail.status === 'success' : /^(?:招揽成功：|.+接受招降，)/.test(report.result || ''));
-  const importantResult = recruited || report.type === 'search' && ['寻得道具', '寻得贤才'].includes(title);
+  const importantResult = recruited || report.type === 'search' && ['寻得道具', '寻得贤才', '访得线索'].includes(title)
+    || report.type === 'investigate' && detail.status === 'success';
   const shot = { title, land, place, kind, category: '武将回报', speaker: report.personName || '传令官',
-    personId: report.personId, line, metrics, importantResult, result: '', highlight: detail.joinedName || found?.[1] || found?.[2],
+    personId: report.personId, line, metrics, importantResult, result: detail.nextStep || '', highlight: detail.joinedName || detail.itemName || found?.[1] || found?.[2],
     raid: report.type === 'raid' ? raidReportDetail(report) : null };
   if (report.type === 'search' && detail.reply?.line) {
     const reply = { ...shot, speaker: detail.reply.name, personId: null, line: detail.reply.line, result: line,

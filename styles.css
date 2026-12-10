@@ -3600,6 +3600,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-order-instructions { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 8px; margin:0 0 8px; color:var(--strategy-muted); font-size:12px; line-height:1.35 }
 .strategy-order-instructions strong { color:var(--campaign-ink); font-size:14px }
 .strategy-order-instructions p { flex-basis:100%; margin:0; overflow-wrap:anywhere }
+.treasure-lead { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; margin:0 0 10px; border:1px solid #80653f; border-radius:8px; background:#403024; color:var(--campaign-ink) }
+.treasure-lead strong { color:#e7c48d; font-size:14px }
+.treasure-lead p { margin:3px 0 0; font-size:14px; line-height:1.5 }
+.treasure-lead small { color:var(--strategy-muted) }
+.treasure-lead > small { flex-shrink:0 }
+.treasure-lead button { flex:none; min-height:44px; padding:0 10px; border:0; background:transparent; color:#efc27c; font:inherit; font-weight:bold; cursor:pointer }
 .strategy-order-summary { margin:0 0 7px; color:var(--strategy-muted); font-size:13px; line-height:1.35 }
 .strategy-order-summary>div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:1px 7px; }
 .strategy-order-summary strong { color:var(--campaign-ink); font-size:16px }

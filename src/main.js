@@ -1,7 +1,7 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261204-month-battle-report';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261211-ai-investigation';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
-import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261204-troop-only';
+import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261211-ai-investigation';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
@@ -14,8 +14,9 @@ import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.j
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-game-menu';
-import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-treasure-clues';
+import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
+import { treasureRumour } from './game/TreasureClues.js';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-game-menu';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
@@ -413,7 +414,7 @@ function expeditionPicker(game, pending, city, ranked) {
   </section></div>`;
 }
 
-const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout']);
+const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout', 'investigate']);
 const STRATEGY_ORDER_NOTES = {
   search: '寻访结果在月末呈报。',
   surrender: '确认后按勾选顺序立即劝降。有人成功即停，未尝试的武将仍可接令。',
@@ -468,13 +469,28 @@ function syncStrategyOrderSummary() {
   }
 }
 
+function treasureLeadPanel(game, city, type) {
+  if (type !== 'search' && type !== 'investigate') return '';
+  const item = game.treasureLead(city);
+  if (!item) return '';
+  const rumour = treasureRumour(game.good(item.name));
+  if (!rumour) return '';
+  const narrowed = item.treasureLeads[game.player] === 'narrowed';
+  const assigned = game.treasureInvestigator(city);
+  return `<aside class="treasure-lead"><div><strong>${safe(rumour.kind)}线索</strong>
+    <p>${safe(narrowed ? rumour.progress : rumour.text)}</p>
+    ${type === 'investigate' && !narrowed ? '<small>智力越高，越容易在本次追查中寻得宝物。</small>' : ''}</div>
+    ${type === 'search' ? assigned ? `<small>${safe(assigned.personName)}追查中</small>` : '<button type="button" data-action="pursue-treasure">追查 ›</button>' : ''}</aside>`;
+}
+
 function orderPicker(game) {
   const pending = ui.pendingOrder;
   if (!pending) return '';
   const { type, cityId, targetId, targetCityId, targetOwner, targetName } = pending;
   const city = game.city(cityId);
   const rule = ORDER_RULES[type];
-  const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner }).sort((a, b) => Number(b.available) - Number(a.available) || generalCombatScore(game, b.general) - generalCombatScore(game, a.general) || a.general.name.localeCompare(b.general.name, 'zh-CN'));
+  const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner });
+  if (type !== 'investigate') ranked.sort((a, b) => Number(b.available) - Number(a.available) || generalCombatScore(game, b.general) - generalCombatScore(game, a.general) || a.general.name.localeCompare(b.general.name, 'zh-CN'));
   if (type === 'battle') return expeditionPicker(game, pending, city, ranked);
 
   const destination = ['transport', 'move', 'scout'].includes(type) ? game.city(targetId)?.name
@@ -491,6 +507,7 @@ function orderPicker(game) {
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 名武将' : '可选多名武将'}</strong><span>${type === 'surrender' ? `尝试才消耗 ${rule.stamina} 体力` : rule.stamina ? `每将消耗 ${rule.stamina} 体力` : '不消耗体力'} · 每将每月 1 令</span>
         ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>
+      ${treasureLeadPanel(game, city, type)}
       ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
         <small>当前最多 ${fmt(maxRecruit)} 人，每 10 兵花 1 金。</small><div>${presets.map(value => `<button data-action="recruit-amount" data-amount="${value}" aria-pressed="${amount === value}" class="${amount === value ? 'selected' : ''}">${value === maxRecruit ? `最多 ${fmt(value)}` : fmt(value)}</button>`).join('')}</div></div>` : ''}
       ${orderPeople(game, ranked, pending)}
@@ -1572,7 +1589,9 @@ const officerFigureSlots = {
   祝融夫人: { arms: '水军', slot: 3, aboard: 7 },
   鲍三娘: { arms: '骑兵', slot: 4 },
   蔡文姬: { arms: '玄兵', slot: 5 },
-  甄姬: { arms: '步兵', slot: 6 }
+  甄姬: { arms: '步兵', slot: 6 },
+  大乔: { arms: '步兵', slot: 6 },
+  小乔: { arms: '水军', slot: 3, aboard: 7 }
 };
 const unavailableBattleFigureSheets = new Set();
 
@@ -3081,13 +3100,21 @@ app.addEventListener('click', event => {
       ui.pendingOrder = { type, cityId: city.id, selectedIds: [], returnMenu: ui.commandMenu, recruitAmount: type === 'recruit' ? maxRecruitAmount(city) : 0, recruitManual: false };
       ui.commandMenu = null;
     }
+    else if (a === 'pursue-treasure' && ui.pendingOrder?.type === 'search') {
+      const searchDraft = ui.pendingOrder;
+      const city = ui.game.city(searchDraft.cityId);
+      const item = ui.game.treasureLead(city);
+      if (item && !ui.game.treasureInvestigator(city)) {
+        ui.pendingOrder = { type: 'investigate', cityId: city.id, targetId: item.id, selectedIds: [], searchDraft };
+      }
+    }
     else if (a === 'menu-surrender-target') { ui.pendingOrder = { type: 'surrender', cityId: ui.cityId, targetId: t.dataset.id, selectedIds: [], returnMenu: 'captives' }; ui.commandMenu = null; }
     else if (a === 'menu-distribute-general' || a === 'general-distribute') {
       const city = ui.game.city(ui.cityId), general = city.generals.find(person => person.id === (a === 'general-distribute' ? ui.generalId : t.dataset.id));
       ui.pendingDistribution = { cityId: city.id, personId: general.id, amount: Math.min(ui.game.maxTroops(general), city.troops + general.troops), returnMenu: ui.commandMenu };
       ui.commandMenu = null;
     }
-    else if (a === 'cancel-order') { ui.commandMenu = ui.pendingOrder?.returnMenu || null; ui.pendingOrder = null; }
+    else if (a === 'cancel-order') { ui.commandMenu = ui.pendingOrder?.returnMenu || null; ui.pendingOrder = ui.pendingOrder?.searchDraft || null; }
     else if (a === 'distribution-amount') ui.pendingDistribution.amount = Number(t.dataset.amount);
     else if (a === 'cancel-distribution') { ui.commandMenu = ui.pendingDistribution?.returnMenu || null; ui.pendingDistribution = null; }
     else if (a === 'save-distribution') {

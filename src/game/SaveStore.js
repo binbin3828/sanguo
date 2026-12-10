@@ -1,4 +1,5 @@
-import { GameModel } from './GameModel.js?v=20261204-troop-only';
+import { GameModel } from './GameModel.js?v=20261211-ai-investigation';
+import { treasureRumour } from './TreasureClues.js';
 import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';
 
@@ -35,6 +36,16 @@ function normalizeState(snapshot) {
     ids.add(city.id);
     names.add(city.name);
     city.items.forEach(item => { validItem(item); if (typeof item.found !== 'boolean') throw new Error('城池道具状态损坏'); });
+    const informedRulers = new Set();
+    for (const item of city.items) {
+      if (item.treasureLeads == null) continue;
+      if (typeof item.treasureLeads !== 'object' || Array.isArray(item.treasureLeads) || item.found || item.patron
+          || !treasureRumour(state.goods.find(good => good.name === item.name))) throw new Error('宝物线索数据损坏');
+      for (const [owner, stage] of Object.entries(item.treasureLeads)) {
+        if (!owner || informedRulers.has(owner) || !['heard', 'narrowed'].includes(stage)) throw new Error('宝物线索归属或进度损坏');
+        informedRulers.add(owner);
+      }
+    }
     for (const general of city.generals) {
       if (typeof general.id !== 'string' || personIds.has(general.id) || typeof general.name !== 'string' ||
           !Number.isFinite(general.troops) || general.troops < 0 ||
