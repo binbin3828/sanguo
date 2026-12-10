@@ -1,4 +1,4 @@
-import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playOfficerDefeatSound } from './InterfaceAudio.js?v=20261210-officer-defeat';
+import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261210-officer-level-up';
 import { attackChoreography, attackPose, eliteAttackFigure, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-elite-white-blade';
 
 export { prepareBattleAttackFrames };
@@ -469,9 +469,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     onExperience?.();
   };
   const applyPromotion = () => {
-    if (!promotion || promotionApplied) return;
+    if (!promotion || promotionApplied) return false;
     promotionApplied = true;
     onPromotion?.();
+    return true;
   };
   try {
     const normalTail = reduced ? 560 : Math.max(attack?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : 550);
@@ -488,7 +489,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         if (!experienceApplied && experience && departures.length) focusIfNeeded(viewport, [effect.from], cell);
         applyExperience();
       }
-      if (time >= promotionStart) applyPromotion();
+      if (time >= promotionStart && applyPromotion()) playOfficerLevelUpSound();
       const from = project(effect.from), to = project(effect.to);
       const heading = direction(from, to);
       if (!reduced && ctx) {

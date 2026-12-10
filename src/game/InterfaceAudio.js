@@ -57,7 +57,8 @@ const eliteCues = {
   release: { clip: 'elite-halberd-release', gain: .59 }
 };
 const wavBattleClips = new Set([
-  'weapon-impact', 'heavy-impact', 'officer-defeat', ...Object.values(mysticArcane).map(cue => cue.clip),
+  'weapon-impact', 'heavy-impact', 'officer-defeat', 'officer-level-up',
+  ...Object.values(mysticArcane).map(cue => cue.clip),
   ...Object.values(eliteCues).map(cue => cue.clip), ...Object.values(weaponAttacks).map(cue => cue.release)
 ]);
 const battleClips = new Set(['march', 'bolt-pass', ...wavBattleClips, ...Object.values(battleAttackClips)]);
@@ -205,6 +206,10 @@ export function playBattleMarchSound() {
 
 export function playOfficerDefeatSound() {
   playBattleSample('officer-defeat', .48);
+}
+
+export function playOfficerLevelUpSound() {
+  playBattleSample('officer-level-up', .48);
 }
 
 function buttonCue(button) {
