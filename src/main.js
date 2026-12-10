@@ -10,13 +10,13 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-officer-level-up';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261211-game-menu';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261210-officer-level-up';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-game-menu';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js';
-import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261210-officer-level-up';
+import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-game-menu';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
@@ -116,12 +116,23 @@ function armyLabel(armsType) {
 const rulerPortrait = name => `./src/assets/images/rulers/${encodeURIComponent(name)}.webp`;
 const terrainImageCache = new Map();
 
+function campaignPrimaryButton(label, action, { className = '', subtitle = '', slot, disabled = false, arrow = false } = {}) {
+  return `<button type="button" class="campaign-touch primary campaign-primary-key${className ? ` ${safe(className)}` : ''}" data-action="${safe(action)}"${slot === undefined ? '' : ` data-slot="${safe(slot)}"`}${disabled ? ' disabled' : ''}>
+    <span class="campaign-key-copy">${safe(label)}${subtitle ? `<small>${safe(subtitle)}</small>` : ''}</span>
+    ${arrow ? '<span class="campaign-next-mark" aria-hidden="true"></span>' : ''}
+  </button>`;
+}
+
 function menu() {
-  const latest = listSlots().filter(item => item.save).sort((a, b) => (b.save.savedAt || 0) - (a.save.savedAt || 0))[0];
+  const slots = listSlots();
+  const latest = slots.filter(item => item.save).sort((a, b) => (b.save.savedAt || 0) - (a.save.savedAt || 0))[0];
   const state = latest?.save.state;
   const mainAction = latest
-    ? `<button class="campaign-touch primary" data-action="load-slot" data-slot="${latest.slot}"><span>继续战局<small>${safe(state.player)} · ${state.year} 年 ${state.month} 月</small></span></button>`
-    : `<button class="campaign-touch primary" data-action="new">开始游戏</button>`;
+    ? campaignPrimaryButton('继续战局', 'load-slot', { slot: latest.slot, subtitle: `${state.player} · ${state.year} 年 ${state.month} 月` })
+    : campaignPrimaryButton('开始游戏', 'new');
+  const secondaryActions = latest || slots.some(item => item.error)
+    ? `<div class="campaign-entry-secondary">${latest ? btn('新开战局', 'new', 'campaign-secondary') : ''}${btn('存档管理', 'open-saves', 'campaign-secondary')}</div>`
+    : '';
   return `<main class="entry campaign-title">
     <header class="campaign-title-cover">
       <div class="campaign-cover-art" aria-hidden="true"><img src="./src/assets/images/campaign-home.webp" alt="" fetchpriority="high"></div>
@@ -130,9 +141,7 @@ function menu() {
         <p>策略复兴版</p>
       </div>
     </header>
-    <div class="campaign-entry-actions">${mainAction}
-      <div class="campaign-entry-secondary">${latest ? btn('新开战局', 'new', 'campaign-secondary') : ''}${btn(latest ? '存档管理' : '导入战局', 'open-saves', 'campaign-secondary')}</div>
-    </div>
+    <div class="campaign-entry-actions">${mainAction}${secondaryActions}</div>
   </main>${saveManager()}`;
 }
 
@@ -151,7 +160,7 @@ function scenarios() {
     <div class="scenario-grid" role="group" aria-label="历史剧本">${ui.catalog.scenarios.map((s, id) => `<button class="scenario-card" data-action="scenario" data-id="${id}" data-year="${safe(s.year)}" aria-pressed="${ui.scenario === id}">
       <span class="campaign-scenario-copy"><span class="campaign-date">${s.year} 年</span><strong>${NAMES[id] || `剧本 ${id + 1}`}</strong>
       <small>${s.rulers.length} 方势力 · ${s.cities.length} 座城池</small></span><span class="campaign-pick" aria-hidden="true"></span></button>`).join('')}</div>
-    <footer class="selection-bottom campaign-opening-dock"><button class="campaign-touch primary" data-action="rulers">选择势力</button></footer></main>`;
+    <footer class="selection-bottom campaign-opening-dock">${campaignPrimaryButton('选择势力', 'rulers')}</footer></main>`;
 }
 
 function rulers() {
@@ -165,7 +174,9 @@ function rulers() {
         <span class="campaign-ruler-copy"><strong>${safe(ruler)}</strong><small>${cities.length} 城 · ${cities.reduce((n, c) => n + c.generals.filter(g => g.owner === ruler).length, 0)} 将</small><small class="campaign-ruler-cities">${safe(cities.slice(0, 3).map(c => c.name).join('、'))}</small></span>
         <span class="campaign-pick" aria-hidden="true"></span></button>`;
     }).join('')}</div>
-    <footer class="selection-bottom campaign-opening-dock"><button class="campaign-touch primary" data-action="start" ${ui.ruler ? '' : 'disabled'}><span>进入游戏<small>${ui.ruler ? `已选 ${safe(ui.ruler)}` : '请先选择势力'}</small></span></button></footer></main>`;
+    <footer class="selection-bottom campaign-opening-dock">${campaignPrimaryButton('进入游戏', 'start', {
+      disabled: !ui.ruler, subtitle: ui.ruler ? `已选 ${ui.ruler}` : '请先选择势力'
+    })}</footer></main>`;
 }
 
 function cityMarker(kind, factionFlag) {
@@ -1375,6 +1386,62 @@ function campaignEnding(game) {
   </main>`;
 }
 
+function playMenu() {
+  const sound = soundEffectsEnabled();
+  return `<details class="play-menu">
+    <summary class="play-icon-button"><span class="play-menu-icon" aria-hidden="true"></span>选项</summary>
+    <div class="play-menu-panel">
+      <button type="button" data-action="save" aria-haspopup="dialog">游戏存档</button>
+      <button type="button" data-action="toggle-sound" aria-label="音效设置" aria-pressed="${sound}">音效设置 <span aria-hidden="true">${sound ? '开启' : '关闭'}</span></button>
+      <button type="button" data-action="open-game-help" aria-haspopup="dialog">游戏帮助</button>
+      <button type="button" data-action="return-scenarios" aria-haspopup="dialog">返回剧本</button>
+    </div>
+  </details>`;
+}
+
+function closePlayMenu(restoreFocus = false) {
+  const menu = app.querySelector('.play-menu[open]');
+  if (!menu) return false;
+  menu.open = false;
+  if (restoreFocus) menu.querySelector('summary').focus({ preventScroll: true });
+  return true;
+}
+
+function gameHelpDialog() {
+  return `<dialog class="report-dialog play-help-dialog" aria-labelledby="play-help-title">
+    <h2 id="play-help-title">游戏帮助</h2>
+    <dl class="play-help-topics">
+      <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
+      <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
+      <div><dt>行军与战斗</dt><dd>选中我军武将，点高亮格移动。移动后可攻击、施计或待机。点天气图标可查看天气对计谋的影响。</dd></div>
+      <div><dt>保存与读取</dt><dd>从「选项 → 游戏存档」保存或读取战局。存档保存在当前浏览器，可导出备份。</dd></div>
+    </dl>
+    <form method="dialog"><button class="button primary" autofocus>返回地图</button></form>
+  </dialog>`;
+}
+
+function monthEndDialog(game) {
+  const { year, month } = game.state;
+  const nextMonth = month % 12 + 1;
+  const nextYear = nextMonth === 1 ? year + 1 : year;
+  const available = game.ownedCities().reduce((count, city) => count + game.availableCount(city.id), 0);
+  const date = (y, m) => `<time datetime="${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}">${y} 年 ${m} 月</time>`;
+  return `<dialog class="month-end-dialog" aria-labelledby="month-title">
+    <header class="month-end-head">
+      <h2 id="month-title">结束本月？</h2>
+      <div class="month-end-dates">${date(year, month)}<span aria-hidden="true">→</span>${date(nextYear, nextMonth)}</div>
+    </header>
+    <div class="month-end-body">
+      ${available ? `<p class="month-end-warning">还有 <strong>${fmt(available)}</strong> 名武将未接令</p>` : ''}
+      <p class="month-end-note">将结算本月政令与出征。若有战斗，战后进入下月。</p>
+    </div>
+    <footer class="month-end-actions campaign-entry-secondary">
+      ${btn(available ? '继续下令' : '返回地图', 'cancel-month', 'campaign-secondary')}
+      ${campaignPrimaryButton('确认结束本月', 'confirm-month')}
+    </footer>
+  </dialog>`;
+}
+
 function gameScreen() {
   const g = ui.game, s = g.state;
   if (s.winner && !s.succession && !ui.report && !ui.worldReport) return campaignEnding(g);
@@ -1384,18 +1451,19 @@ function gameScreen() {
   return `<div class="game-shell play-shell"><header class="game-header play-header">
     <div class="brand"><span class="play-ruler-avatar"><img src="${rulerPortrait(g.player)}" alt=""></span>
       <div><strong>${safe(g.player)}的霸业</strong><small>${NAMES[s.scenarioId]} · ${s.year} 年 ${s.month} 月</small></div>
-    </div><div class="play-header-actions"><button class="play-icon-button" data-action="return-scenarios" aria-label="返回剧本选择">剧本</button><button class="play-icon-button" data-action="save" aria-label="存档">存档</button></div>
+    </div>${playMenu()}
     </header>
     <main class="play-stage">${mapToolbar(order)}<div class="play-map">${map(g, order?.source || city, order)}</div>
       ${order ? `<div class="world-target-hint"><p>${order.blocked ? '出发城 ' : '从 '}<b>${safe(order.source.name)}</b>${order.blocked ? ' · ' : ' '}${safe(order.blocked || MAP_ORDERS[order.type].hint)}</p>
         ${order.recovery ? btn(order.recovery.label, order.recovery.action, 'quiet') : ''}</div>` : mapCityDock(g, city)}
     </main>${order ? '' : `<footer class="play-footer" aria-label="战略操作">
       <button class="strategy-footer-key" data-action="open-command" data-id="intel" aria-haspopup="dialog">军情${g.reports.length ? ` <b>${g.reports.length}</b>` : ''}</button>
-      <button data-action="month" class="campaign-touch primary play-end-month">结束本月<span class="campaign-next-mark" aria-hidden="true"></span></button>
+      ${campaignPrimaryButton('结束本月', 'month', { className: 'play-end-month', arrow: true })}
     </footer>`}
     ${ui.worldReportFromHistory && ui.worldReport ? '' : commandDialog(g)}${orderPicker(g)}${distributionDialog(g)}${reportDialog(g)}${successionDialog(g)}${worldReportDialog(g)}${saveManager()}${mapPanel(g, city, order)}
+    ${gameHelpDialog()}
     ${ui.confirmScenarios ? `<div class="month-overlay"><div class="month-dialog" role="dialog" aria-modal="true" aria-labelledby="scenarios-confirm-title"><h2 id="scenarios-confirm-title">返回剧本选择？</h2><p>当前战局尚未保存的进度将丢失。需要保留时，请先返回并存档。</p><div>${btn('继续游戏', 'cancel-scenarios', 'quiet')}${btn('返回剧本', 'confirm-scenarios', 'primary')}</div></div></div>` : ''}
-    ${ui.confirmMonth ? `<div class="month-overlay"><div class="month-dialog" role="dialog" aria-modal="true" aria-labelledby="month-title"><span class="eyebrow">月末结算</span><h2 id="month-title">进入下一月？</h2><p>${g.ownedCities().reduce((count, c) => count + g.availableCount(c.id), 0) ? `还有 ${g.ownedCities().reduce((count, c) => count + g.availableCount(c.id), 0)} 名武将未接令。` : '本月可用武将都已接令。'}电脑先制定策略，随后结算本月指令与出征。所有战斗结束后进入下月。</p><div>${btn('再想想', 'cancel-month', 'quiet')}${btn('确认结束本月', 'confirm-month', 'primary')}</div></div></div>` : ''}</div>`;
+    ${ui.confirmMonth ? monthEndDialog(g) : ''}</div>`;
 }
 
 function battleCombatOptions(battle, unit) {
@@ -1549,18 +1617,29 @@ function battleDetailUnit(battle) {
     battle.units.find(unit => unit.side === 'player' && alive(unit));
 }
 
+function battleTerrainChange(delta, combat = false) {
+  if (!delta) return { value: '不变', detail: '不变', direction: '' };
+  const increase = delta > 0;
+  const major = combat && Math.abs(delta) >= 50;
+  return {
+    value: (increase ? '↑' : '↓').repeat(major ? 2 : 1),
+    detail: `${major ? '大幅' : ''}${increase ? '提高' : '降低'}`,
+    direction: increase ? 'increase' : 'decrease'
+  };
+}
+
 function battleTerrainNotice(battle, unit, stance) {
   const { tile, attack, defense, stepCost, plainStepCost, rangeChange } = battleTerrainEffects(battle, unit);
   const effects = [];
-  const arrow = delta => delta > 0 ? '↑' : '↓';
-  const add = (delta, label, value, detail = `${label} ${value}`) => {
-    if (delta) effects.push({ label, value, detail, modifier: delta > 0 ? 'bonus' : 'penalty' });
+  const add = (delta, label, { combat = false, value, detail } = {}) => {
+    if (!delta) return;
+    const change = battleTerrainChange(delta, combat);
+    effects.push({ label, value: value ?? change.value, detail: detail ?? `${label}${change.detail}`, direction: change.direction });
   };
-  for (const [delta, label] of [[attack, '攻击'], [defense, '防御']]) {
-    add(delta, label, `${delta > 0 ? '+' : ''}${delta}%`);
-  }
-  add(rangeChange, '射程', arrow(rangeChange), `普攻范围${rangeChange > 0 ? '扩大' : '缩小'}`);
-  add(plainStepCost - stepCost, '步耗', stepCost, `进入该地形每格消耗 ${stepCost} 点移动力，平原为 ${plainStepCost} 点`);
+  add(attack, '攻击', { combat: true });
+  add(defense, '防御', { combat: true });
+  add(rangeChange, '射程', { detail: `普攻范围${rangeChange > 0 ? '扩大' : '缩小'}` });
+  add(stepCost - plainStepCost, '步耗', { value: stepCost, detail: `进入该地形每格消耗 ${stepCost} 点移动力，平原为 ${plainStepCost} 点` });
   if (!effects.length) return null;
   const name = stance === 'wading' ? '涉水' : stance === 'aboard' ? '水战' : tile === 'bridge' ? '过桥' : TERRAIN[tile].name;
   return { name, effects, summary: [name, ...effects.map(effect => effect.detail)].join(' · ') };
@@ -1593,15 +1672,14 @@ function battleTileDetail(battle, { x, y, hint }) {
 
 function battleTerrainDialog(battle, { x, y }) {
   const kind = tileAt(battle, x, y);
-  const effect = (delta, bonus = '提高', penalty = '降低') => {
-    const modifier = delta > 0 ? 'bonus' : delta < 0 ? 'penalty' : '';
-    const label = modifier === 'bonus' ? bonus : modifier === 'penalty' ? penalty : '不变';
-    return `<td data-modifier="${modifier}">${label}</td>`;
+  const effect = (delta, combat = false) => {
+    const { value, detail, direction } = battleTerrainChange(delta, combat);
+    return `<td class="battle-terrain-modifier" data-change="${direction}" aria-label="${detail}" title="${detail}">${value}</td>`;
   };
   const rows = ARMY_ORDER.map(armsType => {
     const { attack, defense, rangeChange, stepCost, plainStepCost } = battleTerrainEffects(battle, { x, y, armsType });
     const cells = Number.isFinite(stepCost) ?
-      effect(attack) + effect(defense) + effect(rangeChange, '扩大', '缩小') + effect(plainStepCost - stepCost, '减少', '增加') :
+      effect(attack, true) + effect(defense, true) + effect(rangeChange) + effect(stepCost - plainStepCost) :
       '<td colspan="3">无法驻守</td><td>不可通行</td>';
     return `<tr><th scope="row">${armsType}</th>${cells}</tr>`;
   }).join('');
@@ -1716,7 +1794,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
     <div class="battle-detail-notes">
       <div class="battle-detail-context"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
         ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
-        `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-modifier="${effect.modifier}">${safe(effect.value)}</b></span>`).join('')}` : ''}
+        `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-change="${effect.direction}">${safe(effect.value)}</b></span>`).join('')}` : ''}
         ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
       </div>
       ${battleEquipment(game, unit, equipmentDisabled)}
@@ -2244,6 +2322,14 @@ function render() {
       dispatchReport.querySelector('.dispatch-report-footer button')?.click();
     });
     dispatchReport.showModal();
+  }
+  const monthEnd = app.querySelector('.month-end-dialog');
+  if (monthEnd) {
+    monthEnd.addEventListener('cancel', event => {
+      event.preventDefault();
+      monthEnd.querySelector('[data-action="cancel-month"]').click();
+    });
+    monthEnd.showModal();
   }
   fitOfficerEquipment();
   let terrain;
@@ -2777,10 +2863,23 @@ app.addEventListener('click', event => {
       ui.battleInspectId = null;
       ui.battleInspectTile = null;
     }
+    if (a === 'toggle-sound') {
+      const enabled = !soundEffectsEnabled();
+      setSoundEffectsEnabled(enabled);
+      t.setAttribute('aria-pressed', String(enabled));
+      t.querySelector('span').textContent = enabled ? '开启' : '关闭';
+      if (event.isTrusted) playButtonSound(t);
+      return;
+    }
     if (event.isTrusted) playButtonSound(t);
     if (a === 'menu') { ui.screen = 'menu'; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; }
-    else if (a === 'return-scenarios') ui.confirmScenarios = true;
-    else if (a === 'cancel-scenarios') ui.confirmScenarios = false;
+    else if (a === 'open-game-help') {
+      closePlayMenu(true);
+      app.querySelector('.play-help-dialog').showModal();
+      return;
+    }
+    else if (a === 'return-scenarios') { ui.confirmScenarios = true; nextFocus = '[data-action="cancel-scenarios"]'; }
+    else if (a === 'cancel-scenarios') { ui.confirmScenarios = false; nextFocus = '.play-menu summary'; }
     else if (a === 'confirm-scenarios') {
       ui.confirmScenarios = false; ui.screen = 'scenarios'; ui.game = null; ui.ruler = null;
       ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null;
@@ -2795,7 +2894,7 @@ app.addEventListener('click', event => {
     else if (a === 'ruler') ui.ruler = t.dataset.ruler;
     else if (a === 'start') { ui.game = new GameModel(ui.catalog, ui.scenario, ui.ruler); ui.cityId = ui.game.ownedCities()[0]?.id ?? 0; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; ui.screen = 'game'; }
     else if (a === 'open-saves' || a === 'save') {
-      if (ui.battleMoreOpen) nextFocus = '.save-heading button';
+      if (ui.battleMoreOpen || t.closest('.play-menu')) nextFocus = '.save-heading button';
       ui.battleMoreOpen = false;
       ui.saveMenu = true;
       ui.saveConfirm = null;
@@ -2804,6 +2903,7 @@ app.addEventListener('click', event => {
     else if (a === 'close-saves') {
       ui.saveMenu = false; ui.saveConfirm = null; ui.importPreview = null;
       if (ui.screen === 'battle') nextFocus = '[data-action="battle-more"]';
+      else if (ui.screen === 'game') nextFocus = '.play-menu summary';
     }
     else if (['save-slot', 'load-slot', 'export-slot', 'import-slot'].includes(a)) {
       const slot = Number(t.closest('[data-slot]')?.dataset.slot);
@@ -3076,7 +3176,7 @@ app.addEventListener('click', event => {
     else if (a === 'open-world-report') { ui.worldReport = ui.game.worldHistory[Number(t.dataset.id)] || null; ui.worldReportFromHistory = !!ui.worldReport; }
     else if (a === 'close-world-report') closeWorldReport();
     else if (a === 'month') { endMapOrder(); ui.confirmMonth = true; }
-    else if (a === 'cancel-month') ui.confirmMonth = false;
+    else if (a === 'cancel-month') { ui.confirmMonth = false; nextFocus = '[data-action="month"]'; }
     else if (a === 'confirm-month') {
       const world = ui.game.endMonth();
       ui.worldReport = world;
@@ -3241,11 +3341,18 @@ app.addEventListener('click', event => {
 });
 
 document.addEventListener('click', event => {
+  if (!event.target.closest('.play-menu') && closePlayMenu()) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (!event.target.closest('.battle-weather-control')) closeBattleWeatherHint();
 }, true);
 
 window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || ui.screen !== 'battle') return;
+  if (event.key !== 'Escape') return;
+  if (ui.screen === 'game' && closePlayMenu(true)) { event.preventDefault(); return; }
+  if (ui.screen !== 'battle') return;
   if (closeBattleWeatherHint() || toggleBattleEquipment(null, true)) {
     event.preventDefault();
     return;

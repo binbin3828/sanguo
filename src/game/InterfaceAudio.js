@@ -62,14 +62,33 @@ const wavBattleClips = new Set([
   ...Object.values(eliteCues).map(cue => cue.clip), ...Object.values(weaponAttacks).map(cue => cue.release)
 ]);
 const battleClips = new Set(['march', 'bolt-pass', ...wavBattleClips, ...Object.values(battleAttackClips)]);
+const soundPreferenceKey = 'sanguo-baye-sound-effects';
+let soundEnabled = true;
+try { soundEnabled = globalThis.localStorage?.getItem(soundPreferenceKey) !== 'off'; }
+catch { /* Audio still works when browser storage is unavailable. */ }
 let context;
+let output;
 let lastPlayed = -Infinity;
 const buffers = new Map();
 const sampleBuffers = new Map();
 
+export const soundEffectsEnabled = () => soundEnabled;
+
+export function setSoundEffectsEnabled(enabled) {
+  soundEnabled = enabled;
+  if (output) output.gain.value = enabled ? 1 : 0;
+  try { globalThis.localStorage?.setItem(soundPreferenceKey, enabled ? 'on' : 'off'); }
+  catch { /* Keep the setting for this session if it cannot be saved. */ }
+}
+
 function audioContext() {
   const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (Audio) context ??= new Audio();
+  if (!context && Audio) {
+    context = new Audio();
+    output = context.createGain();
+    output.gain.value = soundEnabled ? 1 : 0;
+    output.connect(context.destination);
+  }
   return context;
 }
 
@@ -90,7 +109,7 @@ function loadBattleSample(audio, clip) {
 }
 
 export function prepareBattleSounds() {
-  if (sampleBuffers.size === battleClips.size || document.hidden) return;
+  if (!soundEnabled || sampleBuffers.size === battleClips.size || document.hidden) return;
   try {
     const audio = audioContext();
     if (audio) for (const clip of battleClips) loadBattleSample(audio, clip);
@@ -100,14 +119,14 @@ export function prepareBattleSounds() {
 }
 
 function playBattleSample(clip, volume, offset = 0, speed = 1, fallback) {
-  if (!clip || document.hidden) return;
+  if (!soundEnabled || !clip || document.hidden) return;
   const requestedAt = performance.now();
   try {
     const audio = audioContext();
     if (!audio) return;
     const running = audio.state === 'running' ? Promise.resolve() : audio.resume();
     void Promise.all([running, loadBattleSample(audio, clip)]).then(([, buffer]) => {
-      if (document.hidden || performance.now() - requestedAt > 150) return;
+      if (!soundEnabled || document.hidden || performance.now() - requestedAt > 150) return;
       if (!buffer) {
         fallback?.();
         return;
@@ -118,7 +137,7 @@ function playBattleSample(clip, volume, offset = 0, speed = 1, fallback) {
       source.buffer = buffer;
       source.playbackRate.value = 1 / speed;
       source.connect(gain);
-      gain.connect(audio.destination);
+      gain.connect(output);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
       source.start(0, offset);
     }).catch(() => {});
@@ -185,14 +204,14 @@ export function playBattleImpactSound(shape, { armsType, lethal, reduced, shortB
 }
 
 function playSynthesizedBattleCue(cue) {
-  if (document.hidden) return;
+  if (!soundEnabled || document.hidden) return;
   try {
     const audio = audioContext();
     if (audio?.state !== 'running') return;
     if (!buffers.has(cue)) buffers.set(cue, synthesizeCue(audio, battleCues[cue]));
     const source = audio.createBufferSource();
     source.buffer = buffers.get(cue);
-    source.connect(audio.destination);
+    source.connect(output);
     source.onended = () => source.disconnect();
     source.start();
   } catch {
@@ -245,7 +264,7 @@ function synthesizeCue(audio, { duration, strikes }) {
 }
 
 export function playButtonSound(control) {
-  if (!control.matches('button,[role="button"]') || control.matches(':disabled,[aria-disabled="true"]')) return;
+  if (!soundEnabled || !control.matches('button,[role="button"]') || control.matches(':disabled,[aria-disabled="true"]')) return;
   const cue = buttonCue(control);
   if (!cue || document.hidden) return;
 
@@ -255,10 +274,11 @@ export function playButtonSound(control) {
   try {
     if (!audioContext()) return;
     const play = () => {
+      if (!soundEnabled) return;
       if (!buffers.has(cue)) buffers.set(cue, synthesizeCue(context, cues[cue]));
       const source = context.createBufferSource();
       source.buffer = buffers.get(cue);
-      source.connect(context.destination);
+      source.connect(output);
       source.onended = () => source.disconnect();
       source.start();
     };
