@@ -2732,9 +2732,10 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 
 /* Keep battle controls visible above the phone safe area. */
-.battle-log-dialog { max-height:75dvh; display:flex; flex-direction:column; }
-.battle-log-entries { flex:1; min-height:0; overflow:auto; margin:8px 0 14px; }
-.battle-log-entries p { padding:8px 0; border-bottom:1px solid #ffffff24; font-size:13px; }
+.battle-log-dialog { width:min(100%,520px); max-height:75dvh; }
+.battle-log-entries { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; margin:8px 0 14px; }
+.battle-log-entries:focus-visible { outline:1px solid #b58f5d; outline-offset:2px; }
+.battle-log-entries p { margin:0; padding:8px 0; border-bottom:1px solid #ffffff24; font-size:13px; }
 .battle-log-entries b { color:#e4c585; margin-right:5px; }
 .battle-shell .battle-skill-list { position:fixed; z-index:29; left:50%; bottom:calc(62px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(calc(100% - 14px),666px); max-height:42dvh; overflow:auto; margin:0; padding:9px; border:1px solid #b79965; border-radius:11px; background:#182d24f5; box-shadow:0 -12px 35px #0008; }
 .battle-shell .battle-actions { position:fixed; left:50%; right:auto; bottom:0; z-index:30; transform:translateX(-50%); width:min(100%,680px); display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; margin:0; padding:5px 7px calc(5px + env(safe-area-inset-bottom)); }
@@ -2746,8 +2747,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-skill-list h3 { margin:0 0 7px; font-size:14px; grid-column:1/-1; }
 .battle-shell .battle-skill-list button strong { display:block; font-size:12px; }
 .battle-shell .battle-skill-list button { min-height:52px; text-align:left; }
-.battle-more-dialog { display:flex; flex-direction:column; gap:9px; max-width:360px; }
-.battle-more-dialog .button { width:100%; }
 .battle-shell .battle-actions.preview-actions { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); }
 .battle-shell .battle-actions.preview-actions .button { min-height:48px; font-size:13px; }
 .battle-shell .battle-actions .button.undo { border-color:#d8b574; background:#3c4838; color:#ffe0a0; }
@@ -3032,7 +3031,29 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-briefing-title { display:flex; align-items:center; gap:5px }
 .battle-shell .battle-briefing h1 { flex:1; min-width:0; margin:0; color:var(--battle-ink); font:700 clamp(22px,6vw,28px)/1.1 serif; overflow-wrap:anywhere }
 .battle-briefing-title .campaign-seal { --seal-size:29px; margin-right:3px }
-.battle-briefing-title .button { flex:none; width:46px; min-width:46px; min-height:44px; padding:0 2px; color:var(--battle-ink); background:none; border:0; font-size:14px }
+.battle-more { position:relative; flex:none }
+.battle-more-backdrop { position:fixed; inset:0; z-index:35; background:#100b072b }
+.battle-layout[inert] { isolation:isolate }
+.battle-more:has(>[aria-expanded="true"]) { z-index:36 }
+.battle-more > .button {
+  display:flex; align-items:center; justify-content:center; gap:7px; min-width:66px; min-height:44px;
+  padding:0 7px; color:var(--battle-ink); background:var(--battle-wood); border:0; border-radius:6px; font-size:14px;
+}
+.battle-more > .button:is(:hover,[aria-expanded="true"]) { background:#4b3829 }
+.battle-more > .button i {
+  width:6px; height:6px; margin-top:-3px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg);
+}
+.battle-more > .button[aria-expanded="true"] i { margin-top:3px; transform:rotate(225deg) }
+.battle-more-menu {
+  position:absolute; inset:calc(100% + 3px) 0 auto auto; width:190px; padding:4px 8px;
+  border:1px solid #ac885c; border-radius:9px; background:#32251a; box-shadow:0 8px 24px #120c08a0;
+}
+.battle-more-menu > .button {
+  display:block; width:100%; min-height:46px; padding:8px 9px; border:0; border-radius:0;
+  color:var(--battle-ink); background:none; font-size:14px; text-align:start;
+}
+.battle-more-menu > .button:is(:hover,:active) { background:#4a3627 }
+.battle-more-menu > [data-action="retreat"] { border-top:1px solid #795f42; color:#f1aaa0 }
 .battle-objective { min-height:20px; margin:0 0 5px; color:#ebd5b1; font-size:13px; line-height:1.4 }
 .battle-briefing-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; color:var(--battle-ink); border-top:1px solid #ac8c5d54 }
 .battle-briefing-stats div { display:flex; align-items:baseline; justify-content:center; gap:5px; padding:3px 2px; white-space:nowrap }
@@ -3143,10 +3164,20 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-command-tray .battle-skill-list button { min-height:44px; padding:4px; border-color:#8b7150; border-radius:7px; background:#453226; text-align:left }
 .battle-command-tray .battle-skill-list button strong { font-size:14px }
 .battle-command-tray .battle-skill-list button small { font-size:12px; line-height:1.25 }
-.retreat-dialog>p { color:#d9ccb8; line-height:1.65 }
-.retreat-dialog .order-dialog-actions .button.quiet { flex-basis:110px; white-space:nowrap }
-.battle-more-dialog p,.battle-overview-dialog p,.battle-log-entries p { font-size:14px; line-height:1.5 }
-.battle-more-dialog>.button { width:100%; margin-top:5px }
+.retreat-dialog { width:min(100%,440px); overflow-y:auto }
+.retreat-dialog ul { display:grid; gap:6px; margin:0; padding-inline-start:21px; color:#e7d6bd; line-height:1.5 }
+.retreat-dialog .order-dialog-actions .button { flex:1; white-space:nowrap }
+.retreat-dialog .order-dialog-actions [data-action="confirm-retreat"] { color:#f1b4ab; background:#482d26; border-color:#a36a5c }
+.battle-log-context { flex:none; padding:8px 10px; border:1px solid #795f42; border-radius:7px; background:#392a1e }
+.battle-log-context p { margin:0 0 6px; color:#f1dfbd; font-size:14px; font-weight:700 }
+.battle-log-context dl { display:flex; flex-wrap:wrap; gap:5px 16px; margin:0 }
+.battle-log-context dl div { display:flex; align-items:center; gap:6px; color:#e4cca7; font-size:13px }
+.battle-log-context dd { margin:0 }
+.battle-log-dialog > .button { flex:none; min-height:44px }
+.battle-save-dialog { width:min(100%,440px) }
+.battle-save-dialog :is(.save-heading > button,.save-slot-actions .button) { min-height:44px; font-size:14px }
+.battle-save-dialog .save-heading > button { min-width:44px; font-size:26px }
+.battle-overview-dialog p,.battle-log-entries p { font-size:14px; line-height:1.5 }
 @media (max-width:350px) {
   .battle-briefing-stats div { gap:3px }
   .battle-briefing-stats dd { font-size:15px }

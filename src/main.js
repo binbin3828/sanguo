@@ -810,26 +810,54 @@ function retreatDialog(game) {
   const battle = game.battle;
   if (!ui.retreatConfirm || !battle) return '';
   const city = game.city(battle.toId);
-  return `<div class="report-overlay"><div class="report-dialog retreat-dialog" role="dialog" aria-modal="true" aria-labelledby="retreat-title"><h2 id="retreat-title">确认全军撤退？</h2><p>${battle.mode === 'defend' ? `撤退会放弃${safe(city.name)}，城池归敌军。` : `撤退将终止进攻${safe(city.name)}，按战败结算。`}</p><p>参战武将按智力判定逃脱，否则被俘。逃脱者携带剩余兵力随机回到己方城池，不额外扣除固定比例兵力。</p><p>剩余 ${fmt(battle.supplies.player)} 粮、${fmt(battle.money?.player)} 金留给敌军。</p><div class="order-dialog-actions">${btn('继续战斗', 'cancel-retreat', 'quiet')}${btn('确认撤军', 'confirm-retreat', 'primary')}</div></div></div>`;
+  const supplies = [
+    battle.supplies.player > 0 && `${fmt(battle.supplies.player)} 粮`,
+    battle.money?.player > 0 && `${fmt(battle.money.player)} 金`
+  ].filter(Boolean).join('、');
+  return `<div class="report-overlay"><div class="report-dialog retreat-dialog" role="dialog" aria-modal="true" aria-labelledby="retreat-title">
+    <h2 id="retreat-title">确认全军撤退？</h2>
+    <ul>
+      <li>${battle.mode === 'defend' ? `撤退会放弃${safe(city.name)}，城池归敌军。` : `撤退将终止进攻${safe(city.name)}，按战败结算。`}</li>
+      <li>武将按智力判定能否逃脱，可能被俘。逃脱者带着余兵撤往己方城池。</li>
+      ${supplies ? `<li>剩余 ${supplies}留给敌军。</li>` : ''}
+    </ul>
+    <div class="order-dialog-actions">${btn('继续战斗', 'cancel-retreat', 'primary')}${btn('确认撤退', 'confirm-retreat', 'quiet')}</div>
+  </div></div>`;
 }
 
-function saveManager() {
+function saveManager({ battleOnly = false } = {}) {
   if (!ui.saveMenu) return '';
   const fromTitle = ui.screen === 'menu';
   const slots = listSlots();
   const confirmation = ui.saveConfirm;
   const preview = ui.importPreview;
-  return `<div class="save-overlay${fromTitle ? ' campaign-save-overlay' : ''}"><div class="save-dialog" role="dialog" aria-modal="true" aria-labelledby="save-title">
-    <div class="save-heading"><div>${fromTitle ? '<h2 id="save-title">战局存档</h2>' : '<span class="eyebrow">战局档案</span><h2 id="save-title">保存与读取</h2>'}</div><button data-action="close-saves" aria-label="关闭存档面板">×</button></div>
-    <p>${fromTitle ? '存档保存在当前浏览器。' : '存档保存在当前浏览器。导出 JSON 文件后，可在其他浏览器导入。'}</p>
+  const title = battleOnly ? '保存战局' : fromTitle ? '战局存档' : '保存与读取';
+  const slotCards = slots.map(({ slot, save, error }) => {
+    const occupied = save || error;
+    const status = error ? '无法读取' : save?.legacy ? '旧版存档' : save?.savedAt ? new Date(save.savedAt).toLocaleString('zh-CN') : '空位';
+    const battle = save?.state.battle;
+    const battleDetails = battleOnly && battle?.map?.name ? ` · ${safe(battle.map.name)} · 第 ${safe(battle.turn)} 天` : '';
+    const details = save ? `${safe(save.state.player)} · ${safe(NAMES[save.state.scenarioId] || '历史剧本')} · ${save.state.year} 年 ${save.state.month} 月${battleDetails}`
+      : error ? safe(error) : '还没有战局';
+    const actions = [];
+    if (ui.game && ['game', 'battle'].includes(ui.screen)) actions.push(btn(occupied ? '覆盖保存' : '保存到此', 'save-slot', 'save-action'));
+    if (!battleOnly) {
+      if (save) actions.push(btn(fromTitle ? '继续' : '读取', 'load-slot', 'save-action'), btn('导出', 'export-slot', 'save-action'));
+      actions.push(btn(fromTitle ? '导入' : '导入到此', 'import-slot', 'save-action'));
+    }
+    return `<section class="save-slot"><div class="save-slot-top"><strong>存档 ${slot}</strong><small>${status}</small></div>
+      <div class="save-slot-info">${details}</div>
+      <div class="save-slot-actions" data-slot="${slot}">${actions.join('')}</div>
+    </section>`;
+  });
+  return `<div class="save-overlay${fromTitle ? ' campaign-save-overlay' : ''}"><div class="save-dialog${battleOnly ? ' battle-save-dialog' : ''}" role="dialog" aria-modal="true" aria-labelledby="save-title">
+    <div class="save-heading"><div>${!battleOnly && !fromTitle ? '<span class="eyebrow">战局档案</span>' : ''}<h2 id="save-title">${title}</h2></div><button data-action="close-saves" aria-label="关闭存档面板">×</button></div>
+    ${battleOnly ? '' : `<p>${fromTitle ? '存档保存在当前浏览器。' : '存档保存在当前浏览器。导出 JSON 文件后，可在其他浏览器导入。'}</p>`}
     ${ui.toast ? `<div class="save-message" role="status">${safe(ui.toast)}</div>` : ''}
-    <div class="save-slot-list">${slots.map(({slot,save,error}) => `<section class="save-slot"><div class="save-slot-top"><strong>存档 ${slot}</strong><small>${error ? '无法读取' : save?.legacy ? '旧版存档' : save?.savedAt ? new Date(save.savedAt).toLocaleString('zh-CN') : '空位'}</small></div>
-      ${save ? `<div class="save-slot-info">${safe(save.state.player)} · ${safe(NAMES[save.state.scenarioId] || '历史剧本')} · ${save.state.year} 年 ${save.state.month} 月</div>` : error ? `<div class="save-slot-info">${safe(error)}</div>` : '<div class="save-slot-info">还没有战局</div>'}
-      <div class="save-slot-actions" data-slot="${slot}">${ui.game && ['game','battle'].includes(ui.screen) ? btn(save || error ? '覆盖保存' : '保存到此', 'save-slot', 'save-action') : ''}${save ? btn(fromTitle ? '继续' : '读取', 'load-slot', 'save-action') + btn('导出', 'export-slot', 'save-action') : ''}${btn(fromTitle ? '导入' : '导入到此', 'import-slot', 'save-action')}</div>
-      </section>`).join('')}</div>
+    <div class="save-slot-list">${slotCards.join('')}</div>
     ${confirmation ? `<div class="save-decision"><strong>${confirmation.mode === 'save' ? `覆盖存档 ${confirmation.slot}？` : `读取存档 ${confirmation.slot}？`}</strong><p>${confirmation.mode === 'save' ? '此位置原有战局会被替换。' : '当前尚未保存的进度会丢失。'}</p><div>${btn('取消', 'cancel-save-confirm', 'quiet')}${btn('确认', 'confirm-save-action', 'primary')}</div></div>` : ''}
     ${preview ? `<div class="save-decision"><strong>导入到存档 ${preview.slot}</strong><p>${safe(preview.state.player)} · ${preview.state.year} 年 ${preview.state.month} 月。${slots[preview.slot - 1].save || slots[preview.slot - 1].error ? '此位置原有战局会被替换。' : ''}</p><div>${btn('取消', 'cancel-import', 'quiet')}${btn('确认导入', 'confirm-import', 'primary')}</div></div>` : ''}
-    <input class="save-file-input" type="file" accept=".json,application/json" aria-label="选择存档文件">
+    ${battleOnly ? '' : '<input class="save-file-input" type="file" accept=".json,application/json" aria-label="选择存档文件">'}
   </div></div>`;
 }
 
@@ -1355,15 +1383,25 @@ function battleObjective(battle) {
   return battle.mode === 'defend' ? '守住城池核心直到回合耗尽，或击溃敌军' : '夺取城池核心，或击溃守军';
 }
 
-function battleHeader(battle, city) {
+function battleHeader(battle, city, dialogOpen) {
   const limit = battle.turnLimit || 12;
   const remaining = Math.max(0, limit - battle.turn + 1);
   const troops = battle.units.filter(unit => unit.side === 'player' && alive(unit)).reduce((total, unit) => total + unit.troops, 0);
   const upkeep = battleFoodConsumption(troops);
   const defending = battle.mode === 'defend';
   const busy = ui.battleAnimating || autoBattleEnabled;
-  return `<header class="battle-header battle-briefing">
-    <div class="battle-briefing-title"><span class="campaign-seal" aria-hidden="true">戰</span><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>${btn('战况', 'battle-log', 'quiet', busy)}${btn('更多', 'battle-more', 'quiet', busy)}</div>
+  return `<header class="battle-header battle-briefing" ${dialogOpen ? 'inert' : ''}>
+    <div class="battle-briefing-title"><span class="campaign-seal" aria-hidden="true">戰</span><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>
+      ${ui.battleMoreOpen ? '<div class="battle-more-backdrop" data-action="battle-more-close" aria-hidden="true"></div>' : ''}
+      <div class="battle-more">
+        <button class="button quiet" type="button" data-action="battle-more" aria-expanded="${ui.battleMoreOpen}" aria-controls="battle-more-menu" ${busy ? 'disabled' : ''}>更多<i aria-hidden="true"></i></button>
+        <div class="battle-more-menu" id="battle-more-menu" role="group" aria-label="战场操作" ${ui.battleMoreOpen ? '' : 'hidden'}>
+          ${btn('战场纪事', 'battle-log', 'quiet')}
+          ${btn('保存战局', 'save', 'quiet')}
+          ${btn('全军撤退', 'retreat', 'quiet')}
+        </div>
+      </div>
+    </div>
     <p class="battle-objective">${battleObjective(battle)}</p>
     <dl class="battle-briefing-stats">
       <div><dt>剩余回合</dt><dd>${remaining}<small> / ${limit}</small></dd></div>
@@ -1627,6 +1665,7 @@ function battleScreen() {
   if (!b) { ui.screen = 'game'; return gameScreen(); }
   if (b.deployment) return defenseDeployment(g, b);
   const to = g.city(b.toId);
+  const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm;
   if (!ui.unitId && !ui.battleReplay && !ui.battleAnimating && !autoBattleEnabled) {
     ui.unitId = b.units.find(unit => unit.side === 'player' && canAct(unit))?.id || null;
   }
@@ -1707,8 +1746,8 @@ function battleScreen() {
   const rangeKey = !ui.battlePreview && (attackCoverage.size || skillCoverage.size)
     ? `<span class="battle-range-key">${attackCoverage.size ? '<b class="key-attack">普攻</b>' : ''}${skillCoverage.size ? '<b class="key-skill">计谋</b>' : ''}</span>` : '';
   return `<div class="battle-shell"${battleLoading ? ' inert' : ''}>
-    ${battleHeader(b, to)}
-    <main class="battle-layout">
+    ${battleHeader(b, to, dialogOpen)}
+    <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
       <div class="battle-main">
         <div class="battle-map-toolbar">
           ${battleWeatherBadge(b.weather)}<span class="battle-enemy-supplies">敌粮 <b>${fmt(b.supplies.enemy)}</b></span>
@@ -1749,12 +1788,6 @@ function updateBattleWeather(weather) {
 
 function battlePanels(game, battle) {
   const interactions = [];
-  if (ui.battleMoreOpen) {
-    interactions.push(`<div class="report-overlay"><div class="report-dialog battle-more-dialog" role="dialog" aria-modal="true" aria-label="战场设置">
-      <h2>战场设置</h2><p>${safe(battle.map.name)} · 预报${safe(battle.forecast)} · 军金 ${fmt(battle.money?.player)}</p>
-      ${btn('保存战局', 'save', 'quiet')}${btn('全军撤退', 'retreat', 'quiet')}${btn('返回战场', 'battle-more-close', 'primary')}
-    </div></div>`);
-  }
   if (ui.battleOverviewOpen) {
     const routes = battle.map.showcase && showcaseRoutes[battle.map.cityName]?.routes;
     const landmarks = routes ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
@@ -1767,11 +1800,18 @@ function battlePanels(game, battle) {
   if (ui.battleLogOpen) {
     const describe = text => safe(text?.replace(/^(.+?)攻击([^；]+)；[^；]+反击伤兵 (\d+)。$/u, '$1攻击$2；$1损失 $3 兵。'));
     const entries = (battle.log || []).map(entry => `<p><b>第 ${entry.round} 回合</b> ${describe(entry.text)}</p>`).join('');
-    interactions.push(`<div class="report-overlay"><div class="report-dialog battle-log-dialog" role="dialog" aria-modal="true" aria-label="战场纪事">
-      <h2>战场纪事</h2><div class="battle-log-entries">${entries || `<p>${describe(battle.message)}</p>`}</div>${btn('返回战场', 'battle-log-close', 'primary')}
+    interactions.push(`<div class="report-overlay"><div class="report-dialog battle-log-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-log-title">
+      <h2 id="battle-log-title">战场纪事</h2>
+      <div class="battle-log-context">
+        <p>${safe(battle.map.name)}</p>
+        <dl><div><dt>当前天气</dt><dd>${battleWeatherBadge(battle.weather)}</dd></div>
+          <div><dt>明日预报</dt><dd>${battle.forecast ? battleWeatherBadge(battle.forecast) : '暂无'}</dd></div></dl>
+      </div>
+      <div class="battle-log-entries" role="region" aria-label="回合记录" tabindex="0">${entries || `<p>${describe(battle.message)}</p>`}</div>
+      ${btn('返回战场', 'battle-log-close', 'primary')}
     </div></div>`);
   }
-  return interactions.join('') + retreatDialog(game) + saveManager();
+  return interactions.join('') + retreatDialog(game) + saveManager({ battleOnly: true });
 }
 
 function battleOverviewColors(map) {
@@ -2470,6 +2510,7 @@ app.addEventListener('click', event => {
   try {
     ui.toast = '';
     const a = t.dataset.action;
+    let nextFocus;
     if (ui.mapPanel && a !== 'open-map-panel') ui.mapPanel = null;
     if (autoBattleEnabled && ui.screen === 'battle' && !['battle-auto-toggle', 'retreat', 'battle-minimap-pick', 'battle-focus-player', 'battle-focus-city'].includes(a)) return;
     if (['battle-move', 'battle-attack', 'battle-skill-open', 'battle-skill-pick', 'battle-wait',
@@ -2491,14 +2532,28 @@ app.addEventListener('click', event => {
     else if (a === 'rulers') ui.screen = 'rulers';
     else if (a === 'ruler') ui.ruler = t.dataset.ruler;
     else if (a === 'start') { ui.game = new GameModel(ui.catalog, ui.scenario, ui.ruler); ui.cityId = ui.game.ownedCities()[0]?.id ?? 0; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; ui.screen = 'game'; }
-    else if (a === 'open-saves' || a === 'save') { ui.saveMenu = true; ui.saveConfirm = null; ui.importPreview = null; }
-    else if (a === 'close-saves') { ui.saveMenu = false; ui.saveConfirm = null; ui.importPreview = null; }
+    else if (a === 'open-saves' || a === 'save') {
+      if (ui.battleMoreOpen) nextFocus = '.save-heading button';
+      ui.battleMoreOpen = false;
+      ui.saveMenu = true;
+      ui.saveConfirm = null;
+      ui.importPreview = null;
+    }
+    else if (a === 'close-saves') {
+      ui.saveMenu = false; ui.saveConfirm = null; ui.importPreview = null;
+      if (ui.screen === 'battle') nextFocus = '[data-action="battle-more"]';
+    }
     else if (['save-slot', 'load-slot', 'export-slot', 'import-slot'].includes(a)) {
       const slot = Number(t.closest('[data-slot]')?.dataset.slot);
       if (a === 'save-slot') {
         if (!ui.game) throw new Error('请先进入战局');
         if (listSlots()[slot - 1]?.save || listSlots()[slot - 1]?.error) ui.saveConfirm = { slot, mode: 'save' };
-        else { writeSlot(slot, ui.game.state); ui.saveMenu = false; ui.toast = `战局已保存到存档 ${slot}。`; }
+        else {
+          writeSlot(slot, ui.game.state);
+          ui.saveMenu = false;
+          ui.toast = `战局已保存到存档 ${slot}。`;
+          if (ui.screen === 'battle') nextFocus = '[data-action="battle-more"]';
+        }
       } else if (a === 'load-slot') {
         if (ui.game && ['game','battle'].includes(ui.screen)) ui.saveConfirm = { slot, mode: 'load' };
         else return loadSlot(slot);
@@ -2533,6 +2588,7 @@ app.addEventListener('click', event => {
       ui.saveConfirm = null;
       ui.saveMenu = false;
       ui.toast = `战局已保存到存档 ${slot}。`;
+      if (ui.screen === 'battle') nextFocus = '[data-action="battle-more"]';
     }
     else if (a === 'cancel-import') ui.importPreview = null;
     else if (a === 'confirm-import') {
@@ -2863,10 +2919,19 @@ app.addEventListener('click', event => {
     else if (a === 'battle-attack') { ui.battleMode = 'attack'; ui.battleSkillId = null; ui.battlePreview = null; }
     else if (a === 'battle-skill-open') { if (!ui.unitId) throw new Error('请先选择我军武将'); ui.battleMode = 'skills'; ui.battlePreview = null; }
     else if (a === 'battle-skill-close') { const chosen = ui.game.battle?.units.find(unit => unit.id === ui.unitId); ui.battleMode = chosen?.moved && battleCombatOptions(ui.game.battle, chosen).attackReady ? 'attack' : 'move'; ui.battleSkillId = null; ui.battlePreview = null; }
-    else if (a === 'battle-log') ui.battleLogOpen = true;
-    else if (a === 'battle-log-close') ui.battleLogOpen = false;
-    else if (a === 'battle-more') ui.battleMoreOpen = true;
-    else if (a === 'battle-more-close') { ui.battleMoreOpen = false; ui.retreatConfirm = false; }
+    else if (a === 'battle-log') {
+      ui.battleMoreOpen = false;
+      ui.battleLogOpen = true;
+      nextFocus = '.battle-log-entries';
+    }
+    else if (a === 'battle-log-close') {
+      ui.battleLogOpen = false;
+      nextFocus = '[data-action="battle-more"]';
+    }
+    else if (a === 'battle-more' || a === 'battle-more-close') {
+      ui.battleMoreOpen = a === 'battle-more' && !ui.battleMoreOpen;
+      nextFocus = ui.battleMoreOpen ? '[data-action="battle-log"]' : '[data-action="battle-more"]';
+    }
     else if (a === 'battle-skill-pick') {
       const skillId = t.dataset.id;
       const chosen = ui.game.battle.units.find(unit => unit.id === ui.unitId && unit.side === 'player');
@@ -2880,12 +2945,28 @@ app.addEventListener('click', event => {
     else if (a === 'battle-wait') { const completedId = ui.unitId; ui.game.battleWait(completedId); ui.battleMode = 'move'; ui.battleSkillId = null; ui.battlePreview = null; if (advanceBattleSelection(completedId)) return; }
     else if (a === 'battle-undo') { ui.game.battleUndoMove(ui.unitId); ui.battleMode = 'move'; ui.battlePreview = null; }
     else if (a === 'battle-turn') { void startEnemyTurn(ui.game.battle); return; }
-    else if (a === 'retreat') { if (!ui.game.battle) throw new Error('当前没有战斗'); stopAutoBattle(); ui.battleMoreOpen = false; ui.retreatConfirm = true; }
-    else if (a === 'cancel-retreat') ui.retreatConfirm = false;
+    else if (a === 'retreat') {
+      if (!ui.game.battle) throw new Error('当前没有战斗');
+      stopAutoBattle();
+      ui.battleMoreOpen = false;
+      ui.retreatConfirm = true;
+      nextFocus = '[data-action="cancel-retreat"]';
+    }
+    else if (a === 'cancel-retreat') {
+      ui.retreatConfirm = false;
+      nextFocus = '[data-action="battle-more"]';
+    }
     else if (a === 'confirm-retreat') { const toId = ui.game.battle.toId; ui.game.retreat(); ui.unitId = null; ui.battleMoreOpen = false; ui.retreatConfirm = false; ui.screen = 'game'; showBattleReport(toId, true); }
     render();
+    if (nextFocus) app.querySelector(nextFocus)?.focus({ preventScroll: true });
     if (event.detail === 0 && a === 'city' && !ui.pendingOrder) app.querySelector('.map-city[aria-pressed="true"]')?.focus({ preventScroll: true });
   } catch (error) { battleLoading = false; console.error('游戏交互失败', error); ui.toast = error.message; render(); }
+});
+
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || ui.screen !== 'battle' || !ui.battleMoreOpen) return;
+  event.preventDefault();
+  app.querySelector('[data-action="battle-more-close"]')?.click();
 });
 
 app.addEventListener('pointerdown', event => {
