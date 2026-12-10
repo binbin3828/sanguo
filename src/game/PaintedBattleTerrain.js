@@ -431,35 +431,12 @@ function paintSeason(ctx, map, climate, season) {
 
 function paintWeather(ctx, map, weather, climate) {
   const [color, baseOpacity] = weatherTone[weather];
-  const wind = weather === '风';
-  const rain = weather === '雨';
-  const strength = wind ? climate.wind : rain ? climate.rain : 1;
-  const opacity = baseOpacity * strength;
-  ctx.globalAlpha = opacity;
+  const strength = weather === '风' ? climate.wind : weather === '雨' ? climate.rain : 1;
+  ctx.globalAlpha = baseOpacity * strength;
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, map.width, map.height);
   ctx.globalAlpha = 1;
-  if (rain || wind) {
-    const marks = new Path2D();
-    const number = (rain ? 410 : 170) * strength;
-    for (let i = 0; i < number; i++) {
-      const x = random(i, 19) * map.width, y = random(i, 20) * map.height;
-      marks.moveTo(x, y);
-      marks.lineTo(x + (rain ? .055 : .24), y + .085);
-    }
-    line(ctx, marks, .012, rain ? '#cee4e358' : '#efead348');
-    if (rain) paintRainRipples(ctx, map, strength);
-  } else if (weather === '冰雹') {
-    const pellets = new Path2D();
-    for (let i = 0; i < 290; i++) {
-      const x = random(i, 21) * map.width, y = random(i, 22) * map.height;
-      const r = .012 + random(i, 23) * .018;
-      pellets.moveTo(x + r, y);
-      pellets.arc(x, y, r, 0, Math.PI * 2);
-    }
-    ctx.fillStyle = '#eef1dc87';
-    ctx.fill(pellets);
-  }
+  if (weather === '雨') paintRainRipples(ctx, map, strength);
 }
 
 function paintRainRipples(ctx, map, strength) {

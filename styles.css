@@ -2774,6 +2774,49 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-map-content { position:relative; width:max-content; height:max-content; }
 .battle-terrain-canvas { position:absolute; inset:0; display:block; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; }
 .battle-terrain-canvas.is-painted { image-rendering:auto; }
+.battle-weather-effects { position:absolute; z-index:0; inset:0; pointer-events:none; }
+.battle-weather-effects i {
+  position:absolute; display:block; overflow:hidden; mask-image:linear-gradient(var(--weather-inset),#000 24%,transparent);
+}
+.battle-weather-effects i:nth-child(1) { --weather-inset:to bottom; inset:0 0 auto; height:21px; }
+.battle-weather-effects i:nth-child(2) { --weather-inset:to top; inset:auto 0 0; height:18px; }
+.battle-weather-effects i:nth-child(3) { --weather-inset:to right; inset:18px auto 18px 0; width:14px; }
+.battle-weather-effects i:nth-child(4) { --weather-inset:to left; inset:18px 0 18px auto; width:14px; }
+.battle-weather-effects i::before {
+  content:''; position:absolute; inset:0; background:var(--weather-pattern); background-size:var(--weather-size);
+  animation:var(--weather-animation); opacity:var(--weather-opacity,.65);
+}
+.battle-weather-effects i:nth-child(even)::before { animation-delay:-.8s; }
+.battle-weather-effects[data-weather="晴"] {
+  --weather-pattern:radial-gradient(ellipse at center,#ffde9ac7,transparent 68%);
+  --weather-size:160px 57px; --weather-animation:battle-weather-sun 5s ease-in-out infinite alternate;
+}
+.battle-weather-effects[data-weather="阴"] {
+  --weather-pattern:radial-gradient(ellipse at center,#9facabd1,transparent 71%);
+  --weather-size:134px 32px; --weather-animation:battle-weather-cloud 8s linear infinite;
+}
+.battle-weather-effects[data-weather="风"] {
+  --weather-pattern:linear-gradient(173deg,transparent 44%,#e5ecbedd 47% 53%,transparent 56%);
+  --weather-size:36px 10px; --weather-animation:battle-weather-wind 1.15s linear infinite;
+}
+.battle-weather-effects[data-weather="雨"] {
+  --weather-pattern:linear-gradient(113deg,transparent 45%,#a9dcf6d9 48% 51%,transparent 54%);
+  --weather-size:17px 19px; --weather-animation:battle-weather-rain .57s linear infinite;
+}
+.battle-weather-effects[data-weather="冰雹"] {
+  --weather-pattern:radial-gradient(circle at 5px 5px,#f1f9ffd6 1.45px,transparent 1.95px),
+    radial-gradient(circle at 15px 14px,#e4effaa8 1.05px,transparent 1.55px);
+  --weather-size:23px 22px; --weather-animation:battle-weather-hail .8s linear infinite;
+}
+@keyframes battle-weather-sun { from { opacity:.39; } to { opacity:.80; } }
+@keyframes battle-weather-cloud { to { background-position:134px 0; } }
+@keyframes battle-weather-wind { to { background-position:72px 10px; } }
+@keyframes battle-weather-rain { to { background-position:-17px 38px; } }
+@keyframes battle-weather-hail {
+  from { background-position:0 0,0 0; }
+  to { background-position:-23px 44px,23px 22px; }
+}
+@media (prefers-reduced-motion:reduce) { .battle-weather-effects i::before { animation:none; } }
 .battle-shell .battle-grid { position:relative; z-index:1; display:grid; gap:0; max-width:none; min-width:0; max-height:none; margin:0; padding:0; border:0; border-radius:0; aspect-ratio:auto; box-shadow:none; }
 .battle-shell .battle-grid .tile { width:var(--battle-cell); height:var(--battle-cell); min-width:var(--battle-cell); min-height:var(--battle-cell); margin:0; padding:0; border:0; appearance:none; -webkit-appearance:none; background:transparent; }
 /* Draw the nearer row in front so a tall piece keeps its face visible. */
@@ -2974,7 +3017,17 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-briefing-stats dd { margin:0; font-size:17px; font-weight:800; font-variant-numeric:tabular-nums }
 .battle-briefing-stats .is-low dd { color:#ffab88 }
 .battle-map-toolbar { display:flex; flex:none; align-items:center; gap:4px; min-height:44px; padding:0 3px; color:#e0c9a4; font-size:13px }
-.battle-map-toolbar span { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.battle-enemy-supplies { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.battle-weather-badge {
+  display:inline-flex; flex:none; align-items:center; gap:4px; min-height:28px; padding:0 6px;
+  color:#ffdc95; border:1px solid #806448; border-inline-start:2px solid currentColor; border-radius:4px;
+  background:#30261b; font-size:15px; white-space:nowrap;
+}
+.battle-weather-badge[data-weather="阴"] { color:#d6ddd8; }
+.battle-weather-badge[data-weather="风"] { color:#dbebbc; }
+.battle-weather-badge[data-weather="雨"] { color:#9ad4f2; }
+.battle-weather-badge[data-weather="冰雹"] { color:#e0f0ff; }
+.battle-weather-icon { width:22px; height:22px; }
 .battle-map-toolbar button { flex:none; min-width:44px; min-height:44px; padding:0 3px; border:0; background:none; color:#f1dfb8; font-size:13px; font-weight:700 }
 .battle-map-toolbar button:active { background:#503c29 }
 .battle-map-frame { margin:0; background:var(--campaign-dark) }
@@ -4147,6 +4200,18 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-day-action::before,.battle-day-action::after {
   content:''; width:21px; height:1px; background:#d9ad6766;
 }
+.battle-day-overlay[data-side="player"] .battle-day-band {
+  position:absolute; left:var(--battle-day-left); top:var(--battle-day-bottom); translate:0 -100%;
+  width:var(--battle-day-width); box-sizing:border-box; display:flex; justify-content:space-between;
+  align-items:center; gap:12px; min-height:66px; padding:8px 12px;
+  border-radius:6px; background:#30251a; text-align:left;
+}
+.battle-day-overlay[data-side="player"] .battle-day-title { padding:0; font-size:clamp(22px,6vw,28px); }
+.battle-day-overlay[data-side="player"] .battle-day-action { justify-content:flex-start; margin-top:3px; }
+.battle-day-overlay[data-side="player"] .battle-day-action::before,
+.battle-day-overlay[data-side="player"] .battle-day-action::after { display:none; }
+.battle-day-weather { display:flex; align-items:center; gap:7px; color:#e8cfaa; white-space:nowrap; }
+.battle-day-weather .battle-weather-badge { background:transparent; border:0; padding:0; font-size:17px; }
 @keyframes battle-day-fade {
   0%,100% { opacity:0 }
   15%,85% { opacity:1 }

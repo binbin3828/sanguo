@@ -8,6 +8,7 @@ import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
 import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js';
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
+import { drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue } from './game/BattleEffects.js?v=20261204-battle-facing';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
@@ -1709,7 +1710,8 @@ function battleScreen() {
     ${battleHeader(b, to)}
     <main class="battle-layout">
       <div class="battle-main">
-        <div class="battle-map-toolbar"><span>${safe(b.weather)} · 敌粮 <b>${fmt(b.supplies.enemy)}</b></span>
+        <div class="battle-map-toolbar">
+          ${battleWeatherBadge(b.weather)}<span class="battle-enemy-supplies">敌粮 <b>${fmt(b.supplies.enemy)}</b></span>
           <button data-action="battle-overview" aria-label="查看全图" ${ui.battleAnimating || autoBattleEnabled ? 'disabled' : ''}>全图</button>
           <button data-action="battle-focus-player" aria-label="定位我军" ${ui.battleAnimating ? 'disabled' : ''}>我军</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
@@ -1721,13 +1723,28 @@ function battleScreen() {
             ${rangeOverlays.length ? `<div class="battle-target-layer" aria-hidden="true">${rangeOverlays.join('')}</div>` : ''}
             ${targetOverlays.length ? `<div class="battle-target-layer is-target-veil" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
           </div>
-        </div></div><button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="320" height="320" aria-hidden="true"></canvas></button></div>
+        </div></div><div class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="320" height="320" aria-hidden="true"></canvas></button></div>
         <p class="battle-instruction" role="status"><span class="battle-instruction-text">${safe(modeHint)}</span>${rangeKey}</p>
       </div>
       ${battleDock(g, b, chosen, { attackReady, showAttackRange, targetingSkill })}
     </main>
     ${battlePanels(g, b)}
   </div>${battleLoading ? battleLoadingScreen(b) : ''}`;
+}
+
+function battleWeatherBadge(weather) {
+  return `<span class="battle-weather-badge" data-weather="${safe(weather)}"><canvas class="battle-weather-icon" width="28" height="28" aria-hidden="true"></canvas><b>${safe(weather)}</b></span>`;
+}
+
+function updateBattleWeather(weather) {
+  const badge = app.querySelector('.battle-map-toolbar .battle-weather-badge');
+  if (!badge || badge.dataset.weather === weather) return;
+  badge.dataset.weather = weather;
+  badge.querySelector('b').textContent = weather;
+  app.querySelector('.battle-weather-effects').dataset.weather = weather;
+  drawBattleWeatherIcons(app);
+  void drawBattleTerrain().catch(error => console.warn('战场天气刷新失败', error));
 }
 
 function battlePanels(game, battle) {
@@ -1942,6 +1959,7 @@ function render() {
   const viewport = app.querySelector('.battle-viewport');
   if (viewport) {
     prepareBattleSounds();
+    drawBattleWeatherIcons(app);
     if (ui.battleFocus) {
       const cell = viewport.querySelector('.tile')?.getBoundingClientRect().width || 32;
       viewport.scrollLeft = Math.max(0, ui.battleFocus.x * cell - viewport.clientWidth / 2 + cell / 2);
@@ -2213,7 +2231,10 @@ function playBattleExchange(effect, quick) {
   if (effect.type === 'hit') faceTarget(effect.to, effect.from);
   return playBattleCue({ grid, viewport, effect, impacts, quick,
     onImpact: () => {
-      if (effect.weather) ui.battleReplay.weather = effect.weather;
+      if (effect.weather) {
+        ui.battleReplay.weather = effect.weather;
+        updateBattleWeather(effect.weather);
+      }
       for (const impact of impacts) applyBattleImpact(impact);
       if (effect.experience) {
         const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.experience.unitId);
@@ -2237,24 +2258,43 @@ function playBattleExchange(effect, quick) {
   });
 }
 
-async function showBattleTurnNotice(side, day) {
+async function showBattleTurnNotice(side, day, previousWeather, weather) {
   const shell = app.querySelector('.battle-shell');
   if (!shell || document.hidden) return;
   const overlay = document.createElement('div');
   overlay.className = 'battle-day-overlay';
   overlay.dataset.side = side;
   overlay.setAttribute('role', 'status');
+  const weatherChanged = previousWeather !== weather;
+  if (side === 'player') {
+    const weatherNotice = weatherChanged ? `天气由${previousWeather}转为${weather}` : `天气${weather}`;
+    overlay.setAttribute('aria-label', `第 ${day} 天，我军行动，${weatherNotice}`);
+  }
   overlay.innerHTML = `<div class="battle-day-band">${side === 'enemy'
     ? '<p class="battle-day-title">敌军行动</p>'
-    : `<p class="battle-day-title">第 <span>${safe(day)}</span> 天</p>
-       <p class="battle-day-action">我军行动</p>`}</div>`;
+    : `<div><p class="battle-day-title">第 <span>${safe(day)}</span> 天</p>
+       <p class="battle-day-action">我军行动</p></div>
+       <div class="battle-day-weather">${weatherChanged ? `<span>${safe(previousWeather)}</span><span aria-hidden="true">→</span>` : ''}${battleWeatherBadge(weather)}</div>`}</div>`;
+  const toolbar = shell.querySelector('.battle-map-toolbar');
+  const position = () => {
+    const bounds = toolbar.getBoundingClientRect();
+    overlay.style.setProperty('--battle-day-left', `${bounds.left}px`);
+    overlay.style.setProperty('--battle-day-width', `${bounds.width}px`);
+    overlay.style.setProperty('--battle-day-bottom', `${bounds.bottom - 8}px`);
+  };
+  if (side === 'player') {
+    position();
+    window.addEventListener('resize', position);
+  }
   shell.inert = true;
   app.append(overlay);
+  drawBattleWeatherIcons(overlay);
   try {
     // Read the overlay animation so controls stay locked until it fades away.
     const [fade] = overlay.getAnimations();
     if (fade) await fade.finished;
   } finally {
+    if (side === 'player') window.removeEventListener('resize', position);
     overlay.remove();
     shell.inert = false;
   }
@@ -2281,9 +2321,12 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
   } catch (error) { console.warn('战斗特效中断，显示最终战况', error); }
   finally {
     if (!ui.game.battle && battleRetreatPlayback) await battleRetreatPlayback;
-    const day = ui.game.battle?.turn;
-    if (day > ui.battleReplay.turn) {
-      await showBattleTurnNotice('player', day).catch(error => console.warn('战场换日动画中断', error));
+    const nextBattle = ui.game.battle;
+    if (nextBattle?.turn > ui.battleReplay.turn) {
+      const previousWeather = ui.battleReplay.weather;
+      ui.battleReplay.weather = nextBattle.weather;
+      updateBattleWeather(nextBattle.weather);
+      await showBattleTurnNotice('player', nextBattle.turn, previousWeather, nextBattle.weather).catch(error => console.warn('战场换日动画中断', error));
     }
     ui.battleReplay = null;
     ui.battleAnimating = false;
