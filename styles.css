@@ -4198,42 +4198,32 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 
 .battle-day-overlay {
-  position:fixed; z-index:110; inset:0; display:grid; place-items:center;
+  position:fixed; z-index:110; inset:0;
   touch-action:none;
-  animation:battle-day-fade 1200ms linear both;
+  animation:battle-day-fade 900ms linear both;
 }
-.battle-day-overlay[data-side="player"] { animation-duration:1500ms }
+.battle-day-overlay[data-side="enemy"] { animation-duration:800ms }
+.battle-day-overlay[data-weather-changed] { animation-duration:1200ms }
 .battle-day-band {
-  width:min(80%,500px); text-align:center; padding:22px 12px 19px;
-  border:1px solid #ebc78b;
-  background:#30281ee0;
+  position:absolute; left:var(--battle-day-left); top:var(--battle-day-bottom); translate:0 -100%;
+  width:var(--battle-day-width); box-sizing:border-box; display:flex; justify-content:space-between;
+  align-items:center; gap:12px; min-height:66px; padding:6px 12px;
+  border:1px solid #ebc78b; border-radius:6px; background:#30251a;
   animation:battle-day-rise 180ms ease-out both;
 }
+.battle-day-overlay[data-side="enemy"] .battle-day-band { border-color:#9bafc3; }
 .battle-day-title {
-  margin:0; padding-left:.12em; color:#ffe5b4;
-  font:700 clamp(34px,7svh,54px)/1.14 'Songti SC','STSong','Noto Serif CJK SC','SimSun',serif;
+  margin:0; color:#ffe5b4;
+  font:700 clamp(22px,6vw,28px)/1.14 'Songti SC','STSong','Noto Serif CJK SC','SimSun',serif;
   letter-spacing:.12em; white-space:nowrap; text-shadow:0 2px 4px #392519;
   -webkit-text-stroke:1.4px #493324; paint-order:stroke fill;
 }
 .battle-day-title span { font-variant-numeric:lining-nums tabular-nums }
 .battle-day-action {
-  display:flex; align-items:center; justify-content:center; gap:11px;
-  margin:8px 0 0; color:#ffe5b4; font-size:13px; font-weight:700; letter-spacing:.16em;
+  margin:3px 0 0; color:#ffe5b4; font-size:13px; line-height:1.2; font-weight:700; letter-spacing:.16em;
   text-shadow:0 1px 2px #322316,0 0 4px #322316;
 }
-.battle-day-action::before,.battle-day-action::after {
-  content:''; width:21px; height:1px; background:#d9ad6766;
-}
-.battle-day-overlay[data-side="player"] .battle-day-band {
-  position:absolute; left:var(--battle-day-left); top:var(--battle-day-bottom); translate:0 -100%;
-  width:var(--battle-day-width); box-sizing:border-box; display:flex; justify-content:space-between;
-  align-items:center; gap:12px; min-height:66px; padding:8px 12px;
-  border-radius:6px; background:#30251a; text-align:left;
-}
-.battle-day-overlay[data-side="player"] .battle-day-title { padding:0; font-size:clamp(22px,6vw,28px); }
-.battle-day-overlay[data-side="player"] .battle-day-action { justify-content:flex-start; margin-top:3px; }
-.battle-day-overlay[data-side="player"] .battle-day-action::before,
-.battle-day-overlay[data-side="player"] .battle-day-action::after { display:none; }
+.battle-day-context { color:#c1d2e1; font-size:15px; white-space:nowrap; }
 .battle-day-weather { display:flex; align-items:center; gap:7px; color:#e8cfaa; white-space:nowrap; }
 .battle-day-weather .battle-weather-badge { background:transparent; border:0; padding:0; font-size:17px; }
 @keyframes battle-day-fade {

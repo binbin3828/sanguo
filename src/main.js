@@ -2260,32 +2260,30 @@ function playBattleExchange(effect, quick) {
 
 async function showBattleTurnNotice(side, day, previousWeather, weather) {
   const shell = app.querySelector('.battle-shell');
-  if (!shell || document.hidden) return;
+  const toolbar = shell?.querySelector('.battle-map-toolbar');
+  if (!toolbar || document.hidden) return;
   const overlay = document.createElement('div');
+  const enemy = side === 'enemy';
+  const weatherChanged = !enemy && previousWeather !== weather;
   overlay.className = 'battle-day-overlay';
   overlay.dataset.side = side;
+  overlay.toggleAttribute('data-weather-changed', weatherChanged);
   overlay.setAttribute('role', 'status');
-  const weatherChanged = previousWeather !== weather;
-  if (side === 'player') {
-    const weatherNotice = weatherChanged ? `天气由${previousWeather}转为${weather}` : `天气${weather}`;
-    overlay.setAttribute('aria-label', `第 ${day} 天，我军行动，${weatherNotice}`);
-  }
-  overlay.innerHTML = `<div class="battle-day-band">${side === 'enemy'
-    ? '<p class="battle-day-title">敌军行动</p>'
+  const weatherNotice = weatherChanged ? `天气由${previousWeather}转为${weather}` : `天气${weather}`;
+  overlay.setAttribute('aria-label', enemy ? `第 ${day} 天，敌军行动` : `第 ${day} 天，我军行动，${weatherNotice}`);
+  overlay.innerHTML = `<div class="battle-day-band">${enemy
+    ? `<p class="battle-day-title">敌军行动</p><span class="battle-day-context">第 ${safe(day)} 天</span>`
     : `<div><p class="battle-day-title">第 <span>${safe(day)}</span> 天</p>
        <p class="battle-day-action">我军行动</p></div>
        <div class="battle-day-weather">${weatherChanged ? `<span>${safe(previousWeather)}</span><span aria-hidden="true">→</span>` : ''}${battleWeatherBadge(weather)}</div>`}</div>`;
-  const toolbar = shell.querySelector('.battle-map-toolbar');
   const position = () => {
     const bounds = toolbar.getBoundingClientRect();
     overlay.style.setProperty('--battle-day-left', `${bounds.left}px`);
     overlay.style.setProperty('--battle-day-width', `${bounds.width}px`);
     overlay.style.setProperty('--battle-day-bottom', `${bounds.bottom - 8}px`);
   };
-  if (side === 'player') {
-    position();
-    window.addEventListener('resize', position);
-  }
+  position();
+  window.addEventListener('resize', position);
   shell.inert = true;
   app.append(overlay);
   drawBattleWeatherIcons(overlay);
@@ -2294,7 +2292,7 @@ async function showBattleTurnNotice(side, day, previousWeather, weather) {
     const [fade] = overlay.getAnimations();
     if (fade) await fade.finished;
   } finally {
-    if (side === 'player') window.removeEventListener('resize', position);
+    window.removeEventListener('resize', position);
     overlay.remove();
     shell.inert = false;
   }
@@ -2357,7 +2355,7 @@ async function startEnemyTurn(battle) {
   ui.battlePreview = null;
   battle.message = '敌军开始行动。';
   render();
-  await showBattleTurnNotice('enemy').catch(error => console.warn('敌军过场动画中断', error));
+  await showBattleTurnNotice('enemy', battle.turn).catch(error => console.warn('敌军过场动画中断', error));
   autoEnemyTurnPending = false;
   ui.battleAnimating = false;
   if (ui.screen !== 'battle' || ui.game?.battle !== battle) return;
