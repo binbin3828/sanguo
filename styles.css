@@ -3075,11 +3075,11 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-weather-icon { width:22px; height:22px; }
 .battle-map-toolbar button { flex:none; min-width:44px; min-height:44px; padding:0 3px; border:0; background:none; color:#f1dfb8; font-size:13px; font-weight:700 }
 .battle-map-toolbar button:active { background:#503c29 }
-.battle-map-frame { margin:0; background:var(--campaign-dark) }
+.battle-map-frame { isolation:isolate; margin:0; background:var(--campaign-dark) }
 .battle-minimap-button { width:clamp(62px,21vw,86px); height:clamp(62px,21vw,86px); border:1px solid #d8ba7e; background:var(--battle-wood); box-shadow:none }
 .battle-map-frame.is-targeting .battle-minimap-button { display:none }
-.battle-shell .battle-main .battle-instruction { flex:none; min-height:19px; margin:0; padding:2px 4px; color:#e5dac0; font-size:12px; line-height:1.3 }
-.battle-instruction:has(.battle-range-key) { display:flex; align-items:center; gap:4px 7px; flex-wrap:wrap; }
+.battle-shell .battle-main .battle-instruction { display:flex; flex:none; align-items:center; gap:7px; min-height:20px; margin:0; padding:2px 4px; color:#e5dac0; font-size:12px; line-height:1.3 }
+.battle-instruction-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .battle-range-key { display:inline-flex; align-items:center; gap:7px; flex:none; margin-inline-start:auto; }
 .battle-range-key b { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
 .battle-range-key b::before { content:''; width:10px; height:10px; background:url('./src/assets/images/attack-target.svg?v=20261202-crossed-swords') center / contain no-repeat; }
@@ -3087,14 +3087,14 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-side { display:flex; flex:none; align-self:stretch; flex-direction:column; gap:4px; width:100%; min-height:0; padding:4px 8px 5px; border-top:1px solid var(--battle-rule); background:var(--battle-wood) }
 .battle-unit-detail {
   --battle-troops-fill:#d57867;
-  width:100%;
-  display:grid; grid-template-columns:50px minmax(0,1fr); align-items:center; gap:8px;
+  flex:none; width:100%;
+  display:grid; grid-template-columns:50px minmax(0,1fr); grid-template-rows:62px 25px;
+  align-items:center; gap:2px 8px;
   padding:4px 8px 5px; border:1px solid var(--battle-rule); border-radius:6px;
   background:var(--campaign-dark); color:var(--battle-ink);
 }
 .battle-unit-detail[data-side="enemy"] { --battle-troops-fill:#82b4df }
-.battle-unit-detail.is-empty { display:block; padding:12px 8px }
-.battle-unit-detail.is-empty p { margin:0; color:#dec7a4; font-size:13px }
+.battle-unit-detail.is-empty p { grid-column:1 / -1; margin:0; color:#dec7a4; font-size:13px }
 .battle-detail-portrait { display:grid; place-items:center; width:50px; height:50px }
 .battle-detail-portrait .battle-figure { width:100%; height:100% }
 .battle-detail-copy,.battle-detail-stat { display:grid; min-width:0; gap:2px }
@@ -3118,11 +3118,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-detail-attributes dt { color:#dec7a4 }
 .battle-detail-attributes dd { margin:0; color:#ffdfaa; font-size:clamp(14px,2.8vw,16px); font-weight:750 }
 .battle-detail-notes {
-  grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 7px; min-width:0;
-  padding-top:4px; border-top:1px solid var(--battle-rule);
+  grid-column:1 / -1; align-self:stretch; display:flex; align-items:flex-start; gap:7px; min-width:0;
+  overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin;
+  padding-top:2px; border-top:1px solid var(--battle-rule);
   color:#e6bf88; font-size:12px; line-height:1.35; font-variant-numeric:tabular-nums;
 }
-.battle-detail-notes span { white-space:nowrap }
+.battle-detail-notes span { flex:none; white-space:nowrap }
 .battle-terrain-status,.battle-unit-note { padding:0 4px; border-radius:3px; background:#493326 }
 .battle-terrain-status { color:#ffdfaa; font-weight:700 }
 .battle-unit-note { color:#e6bc9d }
@@ -3147,6 +3148,13 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-side .battle-order-row>button[aria-pressed="true"]:not(:disabled) { border-color:#e1bd82; background:#563a27; box-shadow:inset 0 -2px 0 #e1bd82; color:#ffdf9f }
 .battle-side :is(.battle-end-turn,.battle-forecast-actions>.button.primary) { background:#e2af66; color:#261c13; border-color:#f0c789 }
 .battle-side .battle-auto-toggle.active { border-color:#e6ba85; background:var(--campaign-seal); color:#fff1d8 }
+.battle-side:has(.battle-context-panel) { position:relative; z-index:31 }
+.battle-context-panel {
+  position:absolute; inset:auto 8px 100%; max-block-size:35dvh; overflow:auto;
+  overscroll-behavior:contain; border-radius:7px; box-shadow:0 -4px 12px #0006;
+}
+.battle-context-panel .battle-command-tray { max-height:none; padding:5px 8px 8px; border:1px solid var(--battle-rule); background:var(--battle-wood) }
+.battle-action-bar[inert] { opacity:.5 }
 .battle-forecast { padding:4px 6px; border:1px solid #a08056; border-radius:7px; background:#3b2b20; color:var(--battle-ink) }
 .battle-forecast h2 { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; margin:0 0 4px; font:700 17px/1.25 serif }
 .battle-forecast-matchup { display:inline-flex; flex-wrap:wrap; gap:0 5px; color:#ebc58a; font-size:14px }
@@ -3187,7 +3195,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   .battle-action-bar { grid-template-columns:minmax(0,1fr) }
 }
 @media (max-width:355px) {
-  .battle-unit-detail { grid-template-columns:34px minmax(0,1fr); gap:5px 6px }
+  .battle-unit-detail { grid-template-columns:34px minmax(0,1fr); column-gap:6px }
   .battle-detail-portrait { width:34px; height:34px }
   .battle-detail-name { gap:4px }
   .battle-detail-name h2 { font-size:17px }
@@ -3198,7 +3206,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   .battle-unit-detail { position:relative; grid-template-columns:minmax(0,1fr) }
   .battle-detail-portrait { position:absolute; inset-block-start:2px; inset-inline-start:8px; width:29px; height:29px }
   .battle-detail-head { padding-inline-start:34px; gap:5px }
-  .battle-detail-name { flex-wrap:wrap; gap:1px 4px }
+  .battle-detail-name { gap:4px }
   .battle-detail-name h2 { font-size:17px }
   .battle-detail-faction,.battle-detail-arms,.battle-detail-attributes { font-size:11px }
   .battle-detail-attributes { gap:6px }
@@ -3207,6 +3215,9 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   .battle-detail-meters { gap:6px }
   .battle-detail-stat strong { font-size:12px }
   .battle-action-bar { grid-template-columns:minmax(0,1fr); margin-top:auto }
+  .battle-action-bar[inert] { display:none }
+  .battle-context-panel { flex:none; position:static; max-block-size:none; box-shadow:none }
+  .battle-context-panel .battle-command-tray { padding:0 4px 4px; border:0; background:none }
   .battle-turn-controls { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .battle-command-tray { max-height:none }
 }

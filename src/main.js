@@ -1467,14 +1467,17 @@ function battleTerrainNotice(battle, unit, stance) {
 
 function battleUnitDetail(battle) {
   const unit = battleDetailUnit(battle);
-  if (!unit) return '<section class="battle-unit-detail is-empty" aria-label="武将详情"><p>点选战场上的武将</p></section>';
+  if (!unit) return `<section class="battle-unit-detail is-empty" aria-label="武将详情">
+    <p>点选战场上的武将</p><div class="battle-detail-notes" aria-hidden="true"></div>
+  </section>`;
   const capacity = Math.max(0, battleTroopCapacity(unit));
   const stance = riverStance(unit, tileAt(battle, unit.x, unit.y));
   const terrain = battleTerrainNotice(battle, unit, stance);
   const experience = unit.experience ?? 0;
   const atMaxLevel = unit.level >= MAX_GENERAL_LEVEL;
   const notes = [
-    unit.acted && '已行动', unit.status?.stone && '石阵中', unit.status?.confusion && '混乱',
+    unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动',
+    unit.status?.stone && '石阵中', unit.status?.confusion && '混乱',
     unit.status?.bind && '定身', unit.status?.silence && '禁咒', unit.status?.ward && '免受敌军阻拦'
   ].filter(Boolean);
   return `<section class="battle-unit-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
@@ -1501,11 +1504,11 @@ function battleUnitDetail(battle) {
         <div class="battle-detail-stat battle-detail-mp"><span>计谋点</span><strong>${fmt(unit.mp)} / ${fmt(unit.maxMp)}</strong></div>
       </div>
     </div>
-    ${terrain || notes.length ? `<div class="battle-detail-notes">
+    <div class="battle-detail-notes"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
       ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
         `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-modifier="${effect.modifier}">${safe(effect.value)}</b></span>`).join('')}` : ''}
       ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
-    </div>` : ''}
+    </div>
   </section>`;
 }
 
@@ -1517,7 +1520,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
   const preview = ui.battlePreview;
   const target = preview && battle.units.find(unit => unit.id === preview.targetId);
   const forecast = active && preview?.attackerId === chosen.id && game.battleStrikePreview(chosen, target, preview.skillId);
-  let controls;
+  let context;
   if (forecast) {
     const skill = SKILLS[preview.skillId];
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
@@ -1526,7 +1529,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`,
       !skill && forecast.defeated && '目标将失能']
       .filter(Boolean).join(' · ');
-    controls = `<section class="battle-forecast" aria-labelledby="battle-forecast-title">
+    context = `<section class="battle-forecast" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
           <span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span></span></h2>
@@ -1535,11 +1538,14 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
   } else if (active && mode === 'skills') {
-    controls = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
+    context = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
       <div class="battle-skill-list">${skills.map(item => `<button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.cost} 计谋点${item.available ? '' : ` · ${safe(skillError(battle, chosen, item.id))}`}</small></button>`).join('')}</div></section>`;
-  } else {
-    const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
-    controls = `<div class="battle-action-bar">
+  }
+  const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  return `<aside class="battle-side" aria-label="我军武将与军令">
+    ${battleUnitDetail(battle)}
+    ${context ? `<div class="battle-context-panel">${context}</div>` : ''}
+    <div class="battle-action-bar"${context ? ' inert' : ''}>
       <div class="battle-order-row" role="group" aria-label="武将行动">
         ${chosen?.moved ? `<button data-action="battle-undo" aria-label="撤回移动" ${active ? '' : 'disabled'}>撤回</button>` : choose('移动', 'battle-move', mode === 'move' && !!active, !active)}
         ${choose('攻击', 'battle-attack', showAttackRange, !active || !attackReady)}
@@ -1550,11 +1556,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
         <button class="battle-auto-toggle ${autoBattleEnabled ? 'active' : ''}" data-action="battle-auto-toggle" aria-label="${autoBattleEnabled ? '接管作战，停止自动' : '自动作战'}" ${busy && !autoBattleEnabled ? 'disabled' : ''}>${autoBattleEnabled ? '接管' : '自动'}</button>
         <button class="battle-end-turn" data-action="battle-turn" ${busy || autoBattleEnabled ? 'disabled' : ''}>${busy ? '进行中' : '结束回合'}</button>
       </div>
-    </div>`;
-  }
-  return `<aside class="battle-side" aria-label="我军武将与军令">
-    ${battleUnitDetail(battle)}
-    ${controls}
+    </div>
   </aside>`;
 }
 
@@ -1764,7 +1766,7 @@ function battleScreen() {
           </div>
         </div></div><div class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="320" height="320" aria-hidden="true"></canvas></button></div>
-        <p class="battle-instruction" role="status"><span class="battle-instruction-text">${safe(modeHint)}</span>${rangeKey}</p>
+        <p class="battle-instruction" role="status"><span class="battle-instruction-text" title="${safe(modeHint)}">${safe(modeHint)}</span>${rangeKey}</p>
       </div>
       ${battleDock(g, b, chosen, { attackReady, showAttackRange, targetingSkill })}
     </main>
