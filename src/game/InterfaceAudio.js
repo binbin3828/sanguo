@@ -6,6 +6,31 @@ const cues = {
   back: { duration: .071, strikes: [{ at: 0, tone: 264, level: .24 }] },
   confirm: { duration: .135, strikes: [{ at: 0, tone: 286, level: .29 }, { at: .034, tone: 468, level: .22 }] }
 };
+const battleCues = {
+  sword: { duration: .27, strikes: [{ at: 0, tone: 116, level: .36 }, { at: .018, tone: 793, level: .16 }] },
+  bow: { duration: .18, strikes: [{ at: 0, tone: 170, level: .38 }, { at: .012, tone: 512, level: .12 }] },
+  lance: { duration: .24, strikes: [{ at: 0, tone: 100, level: .37, decay: 37 }, { at: .017, tone: 680, level: .17 }] },
+  harpoon: { duration: .33, strikes: [
+    { at: 0, tone: 146, level: .31, noise: 1.05, noiseDecay: 39 },
+    { at: .037, tone: 313, level: .14, noise: 1.4, noiseDecay: 33 },
+    { at: .083, tone: 248, level: .065, noise: 1.2, noiseDecay: 41 }
+  ] },
+  halberd: { duration: .38, strikes: [
+    { at: 0, tone: 78, level: .47, decay: 25, noise: 1.1, noiseDecay: 70 },
+    { at: .012, tone: 340, level: .18, decay: 30 },
+    { at: .064, tone: 123, level: .12, decay: 36 }
+  ] },
+  mysticRelease: { duration: .31, strikes: [
+    { at: 0, tone: 416, level: .17, decay: 23, noise: .95, noiseDecay: 49 },
+    { at: .033, tone: 624, level: .12, decay: 27 },
+    { at: .052, tone: 929, level: .095, decay: 32 }
+  ] },
+  mystic: { duration: .36, strikes: [
+    { at: 0, tone: 125, level: .30, decay: 27 },
+    { at: .013, tone: 485, level: .15, decay: 24 },
+    { at: .069, tone: 706, level: .12, decay: 25 }
+  ] }
+};
 
 const confirmations = new Set([
   'start', 'load-slot', 'save-slot', 'submit-order', 'save-distribution',
@@ -53,7 +78,7 @@ export function prepareBattleSounds() {
   }
 }
 
-function playBattleSample(clip, volume) {
+function playBattleSample(clip, volume, offset = 0, speed = 1) {
   if (!clip || document.hidden) return;
   const requestedAt = performance.now();
   try {
@@ -66,18 +91,43 @@ function playBattleSample(clip, volume) {
       const gain = audio.createGain();
       gain.gain.value = volume;
       source.buffer = buffer;
+      source.playbackRate.value = 1 / speed;
       source.connect(gain);
       gain.connect(audio.destination);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
-      source.start();
+      source.start(0, offset);
     }).catch(() => {});
   } catch {
     // Audio availability should never prevent an action from running.
   }
 }
 
-export function playBattleAttackSound(armsType) {
-  playBattleSample(battleAttackClips[armsType], .55);
+export function playBattleAttackSound(armsType, offset = 0, speed = 1) {
+  if (armsType === '玄兵') {
+    playSynthesizedBattleCue('mysticRelease');
+    return;
+  }
+  playBattleSample(battleAttackClips[armsType], .55, offset, speed);
+}
+
+export function playBattleImpactSound(shape) {
+  playSynthesizedBattleCue(shape);
+}
+
+function playSynthesizedBattleCue(cue) {
+  if (document.hidden) return;
+  try {
+    const audio = audioContext();
+    if (audio?.state !== 'running') return;
+    if (!buffers.has(cue)) buffers.set(cue, synthesizeCue(audio, battleCues[cue]));
+    const source = audio.createBufferSource();
+    source.buffer = buffers.get(cue);
+    source.connect(audio.destination);
+    source.onended = () => source.disconnect();
+    source.start();
+  } catch {
+    // A local audio failure does not affect the strike.
+  }
 }
 
 export function playBattleMarchSound() {
@@ -98,7 +148,7 @@ function buttonCue(button) {
 function synthesizeCue(audio, { duration, strikes }) {
   const buffer = audio.createBuffer(1, Math.ceil(duration * sampleRate), sampleRate);
   const samples = buffer.getChannelData(0);
-  for (const { at, tone, level } of strikes) {
+  for (const { at, tone, level, decay = 63, noise: noiseLevel = .67, noiseDecay = 148 } of strikes) {
     const start = Math.round(at * sampleRate);
     let noise = 0;
     let seed = 21713;
@@ -110,7 +160,7 @@ function synthesizeCue(audio, { duration, strikes }) {
       const body = .66 * Math.sin(phase) + .23 * Math.sin(phase * 1.61) + .11 * Math.sin(phase * 2.27);
       const attack = Math.min(1, time / .0015);
       const release = Math.min(1, (samples.length - 1 - i) / (sampleRate * .008));
-      samples[i] += level * attack * release * (body * Math.exp(-63 * time) + .67 * noise * Math.exp(-148 * time));
+      samples[i] += level * attack * release * (body * Math.exp(-decay * time) + noiseLevel * noise * Math.exp(-noiseDecay * time));
     }
   }
   return buffer;

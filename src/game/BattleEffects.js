@@ -1,4 +1,7 @@
-import { playBattleAttackSound } from './InterfaceAudio.js?v=20261202-battle-sounds';
+import { playBattleAttackSound, playBattleImpactSound } from './InterfaceAudio.js?v=20261210-all-attack-frames';
+import { attackChoreography, attackPose, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-all-attack-frames';
+
+export { prepareBattleAttackFrames };
 
 // Paint short-lived effects over the viewport. The model commits the result;
 // the replay applies it at contact so the bar and the number agree.
@@ -295,24 +298,27 @@ function paintPromotion(ctx, point, time, contact, cell) {
   scatter(ctx, point.x, point.y - cell * (.20 + progress * .58), progress, 10, '#ffe5a2', cell);
 }
 
-function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project) {
+function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project, pose) {
   const dash = shape === 'melee' || shape === 'charge';
   const travel = wave(time, contact - 142, contact, contact + 165);
   const windup = wave(time, 12, contact * .29, contact * .57);
   const distance = cell * (dash ? (shape === 'charge' ? .75 : .48) * easeOut(travel) : travel * .09);
-  if (source?.figure) {
+  if (source?.figure && pose) {
+    source.figure.style.setProperty('--battle-figure-motion', pose.transform);
+  } else if (source?.figure) {
     const advance = distance - windup * cell * .12;
     source.figure.style.setProperty('--battle-figure-motion', 'translate(' + heading.x * advance + 'px,' + (heading.y * advance - distance * .10) + 'px)');
   }
   for (const entry of entries) {
     if (!entry.figure || entry.retreatLine || (!(entry.loss > 0) && !entry.exit)) continue;
-    const jolt = entry.loss > 0 ? wave(time, contact, contact + 47, contact + 154) : 0;
+    const jolt = entry.loss > 0 ? wave(time, contact, contact + 39, contact + (pose ? 245 : 154)) : 0;
     const retreat = entry.exit ? phase(time, contact + 145, contact + 535) : 0;
     const dead = entry.exit === 'death';
-    const shift = cell * (.18 * jolt + (dead ? .12 : .49) * easeOut(retreat));
+    const shift = cell * ((pose ? .34 : .18) * jolt + (dead ? .12 : .49) * easeOut(retreat));
     const x = heading.x * shift, y = heading.y * shift + cell * retreat * (dead ? .23 : .12);
-    const turn = dead ? -50 * easeOut(retreat) : -5 * retreat;
+    const turn = dead ? -50 * easeOut(retreat) : -5 * retreat + (pose ? heading.x * jolt * 12 : 0);
     entry.figure.style.setProperty('--battle-figure-motion', 'translate(' + x + 'px,' + y + 'px) rotate(' + turn + 'deg) scale(' + (1 - retreat * .17) + ')');
+    if (pose) entry.figure.style.setProperty('--battle-impact-brightness', String(1 + .56 * wave(time, contact - 10, contact + 22, contact + 110)));
     if (entry.exit) {
       entry.logo.style.opacity = String(1 - easeOut(retreat) ** 1.5);
       const at = project(entry.to);
@@ -373,9 +379,12 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cityRecovery = effect.type === 'city-recovery';
   const counter = effect.kind === 'counter';
+  const onWater = sourceTile?.classList.contains('terrain-river') || entries.some(entry => entry.tile?.classList.contains('terrain-river'));
+  const attack = attackChoreography(effect, onWater);
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];
   const timing = cityRecovery ? ['help', 0] : casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
-  const [shape, contact] = reduced ? [timing[0], 0] : timing;
+  const [shape, defaultContact] = timing;
+  const contact = reduced ? 0 : attack?.contact ?? defaultContact;
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
   const speed = quick ? (promotion ? .78 : .56) : 1;
@@ -411,22 +420,29 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   ctx?.scale(ratio, ratio);
 
   let applied = false;
-  const bowAttack = effect.type === 'hit' && effect.armsType === '弓兵';
+  let releasePlayed = false;
+  const facing = source?.logo?.dataset.facing === 'left' ? -1 : 1;
+  const playRelease = () => {
+    if (!attack || releasePlayed) return;
+    releasePlayed = true;
+    playBattleAttackSound(effect.armsType, .05, speed);
+  };
   const apply = () => {
     if (applied) return;
     applied = true;
-    if (effect.type === 'hit' && !bowAttack) playBattleAttackSound(effect.armsType);
+    if (attack && !reduced) playBattleImpactSound(attack.shape);
+    else if (effect.type === 'hit') playBattleAttackSound(effect.armsType);
     for (const entry of entries)
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
   };
   try {
-    if (bowAttack) playBattleAttackSound(effect.armsType);
-    const normalTail = reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
+    const normalTail = reduced ? 560 : Math.max(attack?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : 550);
     const retreatTime = retreats.length ? (retreatDelay + (reduced ? 0 : retreatFade)) / speed : 0;
     const feedbackEnd = promotion ? promotionStart + promotionDuration : experienceEnd;
     let impactTime;
     await runTimeline(Math.max(contact + Math.max(normalTail, retreatTime), feedbackEnd), speed, time => {
+      if (attack && !reduced && time >= attack.release) playRelease();
       if (time >= contact) {
         impactTime ??= time;
         apply();
@@ -435,8 +451,11 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       const heading = direction(from, to);
       if (!reduced && ctx) {
         ctx.clearRect(0, 0, span.width, span.height);
-        if (!effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
-        if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
+        const pose = attack && attackPose(attack, time, cell, heading, facing);
+        const painted = attack && paintAttackFrames(ctx, attack, from, to, heading, pose, time, cell, facing);
+        if (!painted && !effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
+        source?.figure?.classList.toggle('battle-bow-draw', painted && attack.shape === 'bow' && time < attack.release + 160);
+        if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project, pose);
         if (promotion) paintPromotion(ctx, from, time, promotionStart, cell);
       } else if (reduced && time >= contact + 390) {
         for (const entry of entries) if (entry.exit && !entry.retreatLine && entry.logo) entry.logo.style.opacity = '0';
@@ -447,11 +466,13 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   } finally {
     try { apply(); }
     finally {
-      source.figure?.style.removeProperty('--battle-figure-motion');
+      source?.figure?.classList.remove('battle-bow-draw');
+      source?.figure?.style.removeProperty('--battle-figure-motion');
       for (const entry of entries) {
         entry.tile?.classList.remove('battle-hit-impact');
         if (entry.logo) entry.logo.style.opacity = '';
         entry.figure?.style.removeProperty('--battle-figure-motion');
+        entry.figure?.style.removeProperty('--battle-impact-brightness');
         if (entry.retreatLine) {
           entry.tile?.style.setProperty('--battle-retreat-opacity', '0');
           entry.figure?.style.removeProperty('filter');

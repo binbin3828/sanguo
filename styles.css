@@ -2800,6 +2800,9 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   content:''; position:absolute; inset:var(--gust-top) auto auto var(--gust-left);
   width:var(--gust-width); height:5px; border-top:1px solid #e9ecd1; border-radius:55% 44% 0 0;
   background:none; mask-image:linear-gradient(to right,transparent,#000 27% 70%,transparent);
+.battle-unit-logo .battle-bow-draw:not(.figure-fallback)[data-figure-sheet^="battle-commanders-"] {
+  clip-path:polygon(0 0,65% 0,65% 34%,71% 49%,76% 62%,75% 100%,0 100%);
+}
   opacity:.28; animation:battle-weather-wind var(--gust-duration) linear var(--gust-delay) infinite;
 }
 .battle-weather-effects[data-weather="风"] i:nth-child(1)::before {
@@ -2860,7 +2863,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   --figure-size:calc(var(--battle-cell) * 1.16);
   position:absolute; z-index:1; bottom:0; left:50%; translate:-50% 0;
   width:var(--figure-size); height:var(--figure-size);
-  filter:contrast(1.12) saturate(1.16);
+  filter:contrast(1.12) saturate(1.16) brightness(var(--battle-impact-brightness,1));
   transform:var(--battle-figure-motion, translateX(0)) scaleX(var(--battle-facing-scale,1));
 }
 .battle-unit-logo[data-facing="left"] { --battle-facing-scale:-1 }
@@ -2904,7 +2907,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   pointer-events:none; background:#ffcb79;
   mask:center / contain no-repeat url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"%3E%3Cpath d="M1 2q1.7-1.5 3.4 0t3.4 0t3.2 0M1 5q1.7-1.5 3.4 0t3.4 0t3.2 0M3.5 8.5 6 11l2.5-2.5" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/%3E%3C/svg%3E');
 }
-.battle-grid .tile:is(.selected,.targetable,.preview-target):not(.offensive-target)::after {
+.battle-grid .tile:is(.selected,.targetable,.preview-target):not(.range-target)::after {
   content:''; position:absolute; inset:1px; pointer-events:none; border:1px solid var(--battle-corner,#ffdf97);
   mask:linear-gradient(#000 0 0) top left / 6px 6px no-repeat,
     linear-gradient(#000 0 0) top right / 6px 6px no-repeat,
@@ -2914,7 +2917,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-grid .tile.targetable { --battle-corner:#f5be94; }
 .battle-grid .tile.skill-target { --battle-corner:#a8e5f5; }
 .battle-grid .tile.preview-target::after { border-width:2px; }
-/* Range hints sit beneath figures, while target veils sit above enemies. */
+/* Keep range hints below figures and target badges above them. */
 .battle-move-grid {
   position:absolute; z-index:1; inset:0; display:block; width:100%; height:100%; overflow:visible;
   pointer-events:none; fill:none; stroke:#f8dd83; stroke-width:3px; stroke-linecap:square; shape-rendering:crispEdges;
@@ -2922,42 +2925,37 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-target-layer {
   position:absolute; z-index:1; inset:0; display:grid; grid-template-columns:inherit; grid-template-rows:inherit;
   pointer-events:none;
-  --attack-target-emblem:url('./src/assets/images/attack-target.svg?v=20261202-crossed-swords');
-  --skill-target-emblem:url('./src/assets/images/skill-target.svg?v=20261203-skill-diamond');
   --range-corners:linear-gradient(#000 0 0) top left / 7px 7px no-repeat,
     linear-gradient(#000 0 0) top right / 7px 7px no-repeat,
     linear-gradient(#000 0 0) bottom left / 7px 7px no-repeat,
     linear-gradient(#000 0 0) bottom right / 7px 7px no-repeat;
 }
-.battle-target-layer.is-target-veil { z-index:99; }
-.battle-range-cell {
-  position:relative; display:flex; align-items:center; justify-content:center;
-  min-width:0; min-height:0;
+.battle-target-layer.is-above-units { z-index:99; }
+.battle-range-attack {
+  --battle-range-color:#ffd27d;
+  --battle-range-icon:url('./src/assets/images/attack-target.svg?v=20261210-target-badges');
 }
-.battle-range-cell.shows-attack::before,.battle-range-cell.shows-skill::after {
-  content:''; position:absolute; inset:1px; border:2px solid #ffda7e;
+.battle-range-skill {
+  --battle-range-color:#9ae6ed;
+  --battle-range-icon:url('./src/assets/images/skill-target.svg?v=20261210-target-badges');
+}
+.battle-range-cell { position:relative; min-width:0; min-height:0; }
+.battle-range-cell::before {
+  content:''; position:absolute; inset:1px; border:2px solid var(--battle-range-color);
   mask:var(--range-corners);
 }
-.battle-range-cell.shows-skill::after { border-color:#9ce8fa; }
-.battle-range-cell.is-range-hint.shows-attack::before,.battle-range-cell.is-range-hint.shows-skill::after {
-  inset:2px; border-width:1px; border-style:dashed; mask:none;
+.battle-range-cell.is-range-hint::before {
+  inset:2px; border-width:1px; border-style:dashed; opacity:.64; mask:none;
 }
-.battle-target-frame {
-  -webkit-backdrop-filter:blur(.5px) saturate(.92);
-  backdrop-filter:blur(.5px) saturate(.92);
-  background-color:#6a2d2647;
+.battle-range-cell.is-previewed::before {
+  border-width:3px; filter:brightness(1.22);
 }
-.battle-target-frame.is-skill { background-color:#214e5d47; }
-.battle-target-frame.is-previewed {
-  box-shadow:inset 0 0 7px #ffdc8159;
+.battle-range-mark,.battle-range-key b::before {
+  background:var(--battle-range-icon) center / contain no-repeat;
 }
 .battle-range-mark {
-  position:relative; z-index:1; flex:none; width:43%; height:43%;
-  background:var(--attack-target-emblem) center / contain no-repeat;
-  filter:drop-shadow(0 1px 1px #241a16);
+  position:absolute; inset-inline-end:3px; bottom:3px; width:19px; height:19px;
 }
-.battle-range-mark.is-attack { width:92%; height:92%; }
-.battle-range-mark.is-skill { background-image:var(--skill-target-emblem); }
 .battle-shell .battle-grid .tile.march-route::before { content:''; position:absolute; z-index:2; width:11px; height:11px; border:2px solid #fff0a2; border-radius:50%; background:#e8ae4b99; box-shadow:0 0 10px #ffe18a; pointer-events:none; }
 .battle-shell .battle-grid .tile.march-origin :is(.battle-unit-logo,.battle-wading-marker,.battle-commander-mark),
 .battle-shell .battle-grid .tile.march-origin::after { visibility:hidden; }
@@ -2990,7 +2988,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-retreat-caption small { color:#d5bd97; font:12px/1.3 system-ui,sans-serif; }
 .battle-retreat-caption blockquote { margin:2px 0 0; font:15px/1.45 'Songti SC',STSong,SimSun,serif; overflow-wrap:anywhere; }
 .battle-shell .battle-grid .tile.selected.player { z-index:calc(11 + 2 * var(--battle-row)); }
-.battle-shell .battle-grid:has(> .is-target-veil) .tile.selected.player { z-index:101; }
+.battle-shell .battle-grid:has(> .is-above-units) .tile.selected.player:not(.range-target) { z-index:101; }
 .battle-shell .battle-guide { flex:none; min-height:18px; height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:1px 3px; }
 .battle-selected-info { flex:none; min-height:24px; height:24px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:3px 5px; color:#dce6d0; font-size:11px; }
 .battle-selected-logo { display:inline-block; width:17px; height:17px; margin:-2px 4px -4px 0; vertical-align:middle; }
@@ -3082,8 +3080,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-instruction-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .battle-range-key { display:inline-flex; align-items:center; gap:7px; flex:none; margin-inline-start:auto; }
 .battle-range-key b { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
-.battle-range-key b::before { content:''; width:10px; height:10px; background:url('./src/assets/images/attack-target.svg?v=20261202-crossed-swords') center / contain no-repeat; }
-.battle-range-key .key-skill::before { background-image:url('./src/assets/images/skill-target.svg?v=20261203-skill-diamond'); }
+.battle-range-key b::before { content:''; width:12px; height:12px; }
 .battle-shell .battle-side { display:flex; flex:none; align-self:stretch; flex-direction:column; gap:4px; width:100%; min-height:0; padding:4px 8px 5px; border-top:1px solid var(--battle-rule); background:var(--battle-wood) }
 .battle-unit-detail {
   --battle-troops-fill:#d57867;
@@ -3231,7 +3228,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 
 /* Action state stays visible on the map and in the general strip. */
-.battle-shell .battle-grid .tile.player.unit-acted .battle-figure { filter:grayscale(.96) brightness(.83); }
+.battle-shell .battle-grid .tile.player.unit-acted .battle-figure { filter:grayscale(.96) brightness(calc(.83 * var(--battle-impact-brightness,1))); }
 .battle-shell .battle-grid .tile.player.unit-acted.selected { --battle-corner:#c1c6b8; }
 
 /* The campaign uses a shared seal, wood surfaces and an illustrated survey map. */

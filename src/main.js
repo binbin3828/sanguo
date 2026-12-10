@@ -10,12 +10,12 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue } from './game/BattleEffects.js?v=20261204-battle-facing';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-all-attack-frames';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { generalIntroduction } from './game/GeneralProfiles.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261210-all-attack-frames';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js';
-import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261202-battle-sounds';
+import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261210-all-attack-frames';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
@@ -1609,7 +1609,7 @@ async function revealBattle(terrain) {
       advance();
       if (completed < 2) label.textContent = '正在集结武将';
     }),
-    Promise.all(figures).then(advance)
+    Promise.all([...figures, prepareBattleAttackFrames()]).then(advance)
   ]);
   label.textContent = '正在准备战场界面';
   await new Promise(resolve => requestAnimationFrame(resolve));
@@ -1701,15 +1701,15 @@ function battleScreen() {
     const attackTarget = attackCheck && !attackFailure;
     const skillTarget = skillCheck && !skillFailure;
     const validTarget = attackTarget || skillTarget;
-    const offensiveTarget = validTarget && unit.side === 'enemy';
+    const rangeTarget = validTarget && (inAttackRange || inSkillRange);
     const previewed = unit && previewTarget?.id === unit.id;
     const blocked = !validTarget && (attackFailure || skillFailure);
     if (inAttackRange || inSkillRange) {
-      const overlay = ['battle-range-cell', !validTarget && 'is-range-hint', inAttackRange && 'shows-attack', inSkillRange && 'shows-skill',
-        offensiveTarget && 'battle-target-frame', skillTarget && offensiveTarget && 'is-skill', previewed && 'is-previewed']
+      const overlay = ['battle-range-cell', inAttackRange ? 'battle-range-attack' : 'battle-range-skill',
+        !rangeTarget && 'is-range-hint', rangeTarget && previewed && 'is-previewed']
         .filter(Boolean).join(' ');
-      const layer = offensiveTarget ? targetOverlays : rangeOverlays;
-      const mark = validTarget ? `<span class="battle-range-mark ${inAttackRange ? 'is-attack' : 'is-skill'}"></span>` : '';
+      const layer = rangeTarget ? targetOverlays : rangeOverlays;
+      const mark = rangeTarget ? '<span class="battle-range-mark"></span>' : '';
       layer.push(`<span class="${overlay}" style="grid-area:${y + 1}/${x + 1}">${mark}</span>`);
     }
     const friendly = unit?.side === 'player';
@@ -1724,7 +1724,7 @@ function battleScreen() {
       'tile', `terrain-${terrain}`, moveHere && 'reachable',
       (inAttackRange || inSkillRange) && 'range-covered',
       inAttackRange && 'range-attack', inSkillRange && 'range-skill',
-      validTarget && 'targetable', skillTarget && 'skill-target', offensiveTarget && 'offensive-target', previewed && 'preview-target',
+      validTarget && 'targetable', skillTarget && 'skill-target', rangeTarget && 'range-target', previewed && 'preview-target',
       blocked && 'range-blocked', unit?.side, friendly && (canAct(unit) ? 'unit-ready' : 'unit-acted'),
       unit?.id === ui.battleInspectId && !previewed && 'is-inspected',
       unit && chosen?.id === unit.id && 'selected', x === b.map.objective.x && y === b.map.objective.y && 'objective'
@@ -1746,7 +1746,7 @@ function battleScreen() {
     ui.battleMode === 'skills' ? '从下方选取计谋' :
     chosen.moved ? '可继续攻击、施计，或待机' : '点亮格行军，拖动地图查看战场';
   const rangeKey = !ui.battlePreview && (attackCoverage.size || skillCoverage.size)
-    ? `<span class="battle-range-key">${attackCoverage.size ? '<b class="key-attack">普攻</b>' : ''}${skillCoverage.size ? '<b class="key-skill">计谋</b>' : ''}</span>` : '';
+    ? `<span class="battle-range-key">${attackCoverage.size ? '<b class="battle-range-attack">普攻</b>' : ''}${skillCoverage.size ? '<b class="battle-range-skill">计谋</b>' : ''}</span>` : '';
   return `<div class="battle-shell"${battleLoading ? ' inert' : ''}>
     ${battleHeader(b, to, dialogOpen)}
     <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
@@ -1762,7 +1762,7 @@ function battleScreen() {
           <div class="battle-grid" style="grid-template-columns:repeat(${b.map.width},var(--battle-cell));grid-template-rows:repeat(${b.map.height},var(--battle-cell));width:max-content;height:max-content">${tiles}
             ${battleMoveGrid(moveTiles, b.map)}
             ${rangeOverlays.length ? `<div class="battle-target-layer" aria-hidden="true">${rangeOverlays.join('')}</div>` : ''}
-            ${targetOverlays.length ? `<div class="battle-target-layer is-target-veil" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
+            ${targetOverlays.length ? `<div class="battle-target-layer is-above-units" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
           </div>
         </div></div><div class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="320" height="320" aria-hidden="true"></canvas></button></div>
@@ -2136,6 +2136,7 @@ async function animateBattleMarch(path, stepDuration = 165) {
       const toTransform = `translate(${(to.x - start.x) * cell}px, ${(to.y - start.y) * cell}px)`;
       const screenX = to.x * cell - viewport.scrollLeft;
       const screenY = to.y * cell - viewport.scrollTop;
+    void prepareBattleAttackFrames();
       if (screenX < cell || screenX > viewport.clientWidth - cell * 2) viewport.scrollLeft = to.x * cell - viewport.clientWidth / 2;
       if (screenY < cell || screenY > viewport.clientHeight - cell * 2) viewport.scrollTop = to.y * cell - viewport.clientHeight / 2;
       const motion = sprite.animate([{ transform: fromTransform }, { transform: toTransform }], {
