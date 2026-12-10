@@ -2789,35 +2789,58 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 .battle-weather-effects i:nth-child(even)::before { animation-delay:-.8s; }
 .battle-weather-effects[data-weather="晴"] {
-  --weather-pattern:radial-gradient(ellipse at center,#ffde9ac7,transparent 68%);
+  --weather-pattern:radial-gradient(ellipse at center,#ffde9aaa,transparent 68%);
   --weather-size:160px 57px; --weather-animation:battle-weather-sun 5s ease-in-out infinite alternate;
 }
 .battle-weather-effects[data-weather="阴"] {
-  --weather-pattern:radial-gradient(ellipse at center,#9facabd1,transparent 71%);
-  --weather-size:134px 32px; --weather-animation:battle-weather-cloud 8s linear infinite;
+  --weather-pattern:radial-gradient(ellipse at center,#9facaba8,transparent 71%);
+  --weather-size:164px 32px; --weather-animation:battle-weather-cloud 10s linear infinite; --weather-opacity:.46;
 }
-.battle-weather-effects[data-weather="风"] {
-  --weather-pattern:linear-gradient(173deg,transparent 44%,#e5ecbedd 47% 53%,transparent 56%);
-  --weather-size:36px 10px; --weather-animation:battle-weather-wind 1.15s linear infinite;
+.battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::before,
+.battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::after {
+  content:''; position:absolute; inset:var(--gust-top) auto auto var(--gust-left);
+  width:var(--gust-width); height:5px; border-top:1px solid #e9ecd1; border-radius:55% 44% 0 0;
+  background:none; mask-image:linear-gradient(to right,transparent,#000 27% 70%,transparent);
+  opacity:.28; animation:battle-weather-wind var(--gust-duration) linear var(--gust-delay) infinite;
+}
+.battle-weather-effects[data-weather="风"] i:nth-child(1)::before {
+  --gust-top:22%; --gust-left:17%; --gust-width:38px; --gust-duration:3.8s; --gust-delay:-1.1s;
+}
+.battle-weather-effects[data-weather="风"] i:nth-child(1)::after {
+  --gust-top:43%; --gust-left:53%; --gust-width:29px; --gust-duration:4.6s; --gust-delay:-2.7s;
+}
+.battle-weather-effects[data-weather="风"] i:nth-child(2)::before {
+  --gust-top:41%; --gust-left:25%; --gust-width:31px; --gust-duration:4.4s; --gust-delay:-3.2s;
+}
+.battle-weather-effects[data-weather="风"] i:nth-child(2)::after {
+  --gust-top:63%; --gust-left:67%; --gust-width:45px; --gust-duration:5.1s; --gust-delay:-1.6s;
 }
 .battle-weather-effects[data-weather="雨"] {
-  --weather-pattern:linear-gradient(113deg,transparent 45%,#a9dcf6d9 48% 51%,transparent 54%);
-  --weather-size:17px 19px; --weather-animation:battle-weather-rain .57s linear infinite;
+  --weather-pattern:linear-gradient(113deg,transparent 47%,#b7ddedb8 49% 51%,transparent 53%);
+  --weather-size:26px 24px; --weather-animation:battle-weather-rain .88s linear infinite; --weather-opacity:.49;
 }
 .battle-weather-effects[data-weather="冰雹"] {
-  --weather-pattern:radial-gradient(circle at 5px 5px,#f1f9ffd6 1.45px,transparent 1.95px),
-    radial-gradient(circle at 15px 14px,#e4effaa8 1.05px,transparent 1.55px);
-  --weather-size:23px 22px; --weather-animation:battle-weather-hail .8s linear infinite;
+  --weather-pattern:radial-gradient(circle at 7px 6px,#f1f9ffd6 1.25px,transparent 1.85px),
+    radial-gradient(circle at 19px 16px,#e4effaa8 1px,transparent 1.5px);
+  --weather-size:32px 29px; --weather-animation:battle-weather-hail 1.04s linear infinite; --weather-opacity:.53;
 }
-@keyframes battle-weather-sun { from { opacity:.39; } to { opacity:.80; } }
-@keyframes battle-weather-cloud { to { background-position:134px 0; } }
-@keyframes battle-weather-wind { to { background-position:72px 10px; } }
-@keyframes battle-weather-rain { to { background-position:-17px 38px; } }
+@keyframes battle-weather-sun { from { opacity:.28; } to { opacity:.56; } }
+@keyframes battle-weather-cloud { to { background-position:164px 0; } }
+@keyframes battle-weather-wind {
+  0% { opacity:0; transform:translateX(-22px); }
+  30%,58% { opacity:.46; }
+  100% { opacity:0; transform:translateX(43px); }
+}
+@keyframes battle-weather-rain { to { background-position:-26px 48px; } }
 @keyframes battle-weather-hail {
   from { background-position:0 0,0 0; }
-  to { background-position:-23px 44px,23px 22px; }
+  to { background-position:-32px 58px,32px 29px; }
 }
-@media (prefers-reduced-motion:reduce) { .battle-weather-effects i::before { animation:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .battle-weather-effects i::before,
+  .battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::before,
+  .battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::after { animation:none; }
+}
 .battle-shell .battle-grid { position:relative; z-index:1; display:grid; gap:0; max-width:none; min-width:0; max-height:none; margin:0; padding:0; border:0; border-radius:0; aspect-ratio:auto; box-shadow:none; }
 .battle-shell .battle-grid .tile { width:var(--battle-cell); height:var(--battle-cell); min-width:var(--battle-cell); min-height:var(--battle-cell); margin:0; padding:0; border:0; appearance:none; -webkit-appearance:none; background:transparent; }
 /* Draw the nearer row in front so a tall piece keeps its face visible. */
