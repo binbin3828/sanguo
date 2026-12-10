@@ -19,12 +19,28 @@ const easeOut = value => 1 - (1 - value) ** 3;
 
 let atlas;
 let loadingAtlas;
+const eliteAttackFigures = new Map();
+let loadingEliteAttackFigures;
+
+export function eliteAttackFigure(idleSheet) {
+  return eliteAttackFigures.get(idleSheet);
+}
 
 export function prepareBattleAttackFrames() {
   if (loadingAtlas || matchMedia('(prefers-reduced-motion: reduce)').matches) return loadingAtlas;
+  loadingEliteAttackFigures ??= Promise.all(['player', 'enemy'].map(async side => {
+    const image = new Image();
+    image.src = new URL(`../assets/images/battle-elite-attack-${side}.png`, import.meta.url);
+    try {
+      await image.decode();
+      eliteAttackFigures.set(`battle-elite-${side}.png`, image.src);
+    } catch {
+      // Keep the armed idle sprite if the matching attack image is unavailable.
+    }
+  }));
   const image = new Image();
-  image.src = new URL('../assets/images/battle-attack-frames.svg?v=20261210-all-attack-frames', import.meta.url);
-  loadingAtlas = image.decode().then(() => {
+  image.src = new URL('../assets/images/battle-attack-frames.svg?v=20261210-elite-white-blade', import.meta.url);
+  loadingAtlas = Promise.all([image.decode(), loadingEliteAttackFigures]).then(() => {
     // Bake the SVG once so each attack only blits small rectangles.
     const bitmap = document.createElement('canvas');
     bitmap.width = image.naturalWidth;
@@ -53,12 +69,18 @@ export function attackChoreography(effect, onWater = false) {
     return { shape: 'bow', release, contact: release + flight, tail: counter ? 560 : 650 };
   }
   const shape = additionalArms[effect.armsType];
+  if (shape === 'harpoon' && !onWater) {
+    const contact = counter ? 270 : 375;
+    return { shape: 'sword', shortBlade: true, contact, release: contact - 82, tail: 620 };
+  }
   const style = attackStyles[shape];
   if (!style) return null;
   const distance = Math.hypot(effect.to.x - effect.from.x, effect.to.y - effect.from.y);
   const release = counter ? Math.round(style.windup * .71) : style.windup;
   const travel = style.travel + Math.min(275, distance * (style.perTile ?? 0));
-  return { shape, style, distance, onWater, release, contact: release + travel, tail: counter ? 620 : style.tail };
+  const contact = release + travel;
+  const weaponEnd = style.perTile ? release + 175 : contact + 298;
+  return { shape, style, distance, onWater, release, contact, weaponEnd, tail: counter ? 620 : style.tail };
 }
 
 export function attackPose(attack, time, cell, heading, facing) {
@@ -108,14 +130,15 @@ function drawFrame(ctx, row, frame, x, y, size, angle = 0, facing = 1, opacity =
 
 const frameAt = (progress, count = 8) => Math.min(count - 1, Math.floor(progress * count));
 
-function slash(ctx, target, heading, time, contact, cell, facing) {
+function slash(ctx, target, heading, time, contact, cell, facing, shortBlade) {
   const elapsed = time - contact + 45;
   if (elapsed < 0 || elapsed >= 365) return;
   const progress = elapsed / 365;
   const angle = Math.atan2(heading.y, Math.abs(heading.x) + .6) * .62;
   const x = target.x + heading.x * cell * (progress * .65 - .23);
   const y = target.y - cell * .46 + heading.y * cell * (progress * .65 - .23);
-  drawFrame(ctx, 'slash', frameAt(progress), x, y, cell * (2.55 + .45 * progress), angle, facing);
+  const width = shortBlade ? 1.96 : 2.55;
+  drawFrame(ctx, 'slash', frameAt(progress), x, y, cell * (width + .45 * progress), angle, facing);
 }
 
 function streak(ctx, x1, y1, x2, y2, color, width) {
@@ -359,15 +382,16 @@ function eliteCleave(ctx, target, heading, time, contact, cell, facing) {
   ctx.restore();
 }
 
-function paintAdditionalFrames(ctx, attack, source, target, heading, pose, time, cell, facing) {
-  const { shape, style, release, contact, onWater } = attack;
+function paintAdditionalFrames(ctx, attack, source, target, heading, pose, time, cell, facing, showEliteWeapon) {
+  const { shape, style, release, contact, onWater, weaponEnd } = attack;
   const ranged = Boolean(style.perTile);
-  const settle = ranged ? release + 175 : contact + 298;
-  if (time < settle && !(shape === 'harpoon' && time > release + 42)) {
+  const showWeapon = shape === 'halberd' ? showEliteWeapon : !(shape === 'harpoon' && time > release + 42);
+  if (showWeapon && time < weaponEnd) {
     const index = time < release ? frameAt(phase(time, 0, release), ranged ? 5 : 4)
-      : 4 + frameAt(phase(time, release, settle), 4);
-    const fade = 1 - phase(time, settle - 105, settle);
-    const x = source.x + pose.x + facing * cell * (shape === 'lance' ? .18 : .05);
+      : 4 + frameAt(phase(time, release, weaponEnd), 4);
+    const fade = 1 - phase(time, weaponEnd - 105, weaponEnd);
+    const grip = shape === 'halberd' ? -.08 : (shape === 'lance' ? .18 : .05);
+    const x = source.x + pose.x + facing * cell * grip;
     const y = source.y + pose.y - cell * (shape === 'lance' ? .57 : .40);
     drawFrame(ctx, shape, index, x, y, cell * style.size, (ranged ? .24 : .41) * heading.y, facing, fade);
   }
@@ -384,14 +408,15 @@ function paintAdditionalFrames(ctx, attack, source, target, heading, pose, time,
   impact(ctx, target, heading, time - contact, cell, attack);
 }
 
-export function paintAttackFrames(ctx, attack, source, target, heading, pose, time, cell, facing) {
+export function paintAttackFrames(ctx, attack, source, target, heading, pose, time, cell, facing, showEliteWeapon) {
   if (!atlas) return false;
   if (attack.style) {
-    paintAdditionalFrames(ctx, attack, source, target, heading, pose, time, cell, facing);
+    paintAdditionalFrames(ctx, attack, source, target, heading, pose, time, cell, facing, showEliteWeapon);
     return true;
   }
-  const { shape, release, contact } = attack;
+  const { shape, release, contact, shortBlade } = attack;
   const bow = shape === 'bow';
+  const weaponSize = bow ? 1.56 : (shortBlade ? 1.07 : 1.39);
   const activeUntil = bow ? release + 190 : contact + 325;
   if (time < activeUntil) {
     const index = time < release
@@ -402,7 +427,7 @@ export function paintAttackFrames(ctx, attack, source, target, heading, pose, ti
     const x = source.x + pose.x + facing * cell * (bow ? .07 : .04);
     const y = source.y + pose.y - cell * .39;
     const pitch = (bow ? .18 : .10) * heading.y * facing;
-    drawFrame(ctx, shape, index, x, y, cell * (bow ? 1.56 : 1.39), pitch, facing, fade);
+    drawFrame(ctx, shape, index, x, y, cell * weaponSize, pitch, facing, fade);
   }
   if (bow) {
     if (time >= release && time < release + 105) {
@@ -412,7 +437,7 @@ export function paintAttackFrames(ctx, attack, source, target, heading, pose, ti
     }
     projectile(ctx, source, target, heading, time, attack, cell, facing);
   } else {
-    slash(ctx, target, heading, time, contact, cell, facing);
+    slash(ctx, target, heading, time, contact, cell, facing, shortBlade);
   }
   impact(ctx, target, heading, time - contact, cell, attack);
   return true;

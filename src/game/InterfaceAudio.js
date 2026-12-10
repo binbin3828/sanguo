@@ -41,7 +41,28 @@ const battleAttackClips = {
   骑兵: 'attack-cavalry', 极兵: 'attack-cavalry',
   步兵: 'attack-infantry', 水军: 'attack-navy', 水兵: 'attack-navy', 弓兵: 'attack-archer'
 };
-const battleClips = new Set(['march', ...Object.values(battleAttackClips)]);
+const mysticArcane = {
+  charge: { clip: 'mystic-arcane-charge', duration: 350 },
+  release: { clip: 'mystic-arcane-launch', duration: 250 },
+  impact: { clip: 'mystic-arcane-impact' }
+};
+const mysticArcaneClips = new Set(Object.values(mysticArcane).map(cue => cue.clip));
+const battleClips = new Set(['march', 'bolt-pass', ...mysticArcaneClips, ...Object.values(battleAttackClips)]);
+// Match the audition's gains and trim each clip's quiet lead to line up with the animation.
+const referenceAttacks = {
+  步兵: { release: 'se34', offset: .009, gain: .32 },
+  骑兵: { release: 'se32', offset: .093, gain: .40 },
+  弓兵: { release: 'se37', offset: .029, gain: .36 }
+};
+const eliteReferenceCues = {
+  charge: { clip: 'se33-elite', gain: .47, duration: 416 },
+  release: { clip: 'se37-elite', gain: .59 },
+  impact: { clip: 'se36', gain: .45 }
+};
+const referenceClips = new Set(['se35', ...Object.values(eliteReferenceCues).map(cue => cue.clip),
+  ...Object.values(referenceAttacks).map(cue => cue.release)]);
+const useReferenceClips = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
+if (useReferenceClips) for (const clip of referenceClips) battleClips.add(clip);
 let context;
 let lastPlayed = -Infinity;
 const buffers = new Map();
@@ -55,12 +76,14 @@ function audioContext() {
 
 function loadBattleSample(audio, clip) {
   if (!sampleBuffers.has(clip)) {
-    const url = new URL(`../assets/audio/battle/${clip}.mp3`, import.meta.url);
+    const reference = referenceClips.has(clip);
+    const extension = mysticArcaneClips.has(clip) ? 'wav' : 'mp3';
+    const url = new URL(reference ? `../../refer/battle-audio/${clip}.wav` : `../assets/audio/battle/${clip}.${extension}`, import.meta.url);
     const pending = fetch(url).then(response => {
       if (!response.ok) throw new Error(`音效载入失败 (${response.status})`);
       return response.arrayBuffer();
     }).then(data => audio.decodeAudioData(data)).catch(() => {
-      sampleBuffers.delete(clip);
+      if (!reference) sampleBuffers.delete(clip);
       return null;
     });
     sampleBuffers.set(clip, pending);
@@ -78,7 +101,7 @@ export function prepareBattleSounds() {
   }
 }
 
-function playBattleSample(clip, volume, offset = 0, speed = 1) {
+function playBattleSample(clip, volume, offset = 0, speed = 1, fallback) {
   if (!clip || document.hidden) return;
   const requestedAt = performance.now();
   try {
@@ -86,7 +109,11 @@ function playBattleSample(clip, volume, offset = 0, speed = 1) {
     if (!audio) return;
     const running = audio.state === 'running' ? Promise.resolve() : audio.resume();
     void Promise.all([running, loadBattleSample(audio, clip)]).then(([, buffer]) => {
-      if (!buffer || document.hidden || performance.now() - requestedAt > 150) return;
+      if (document.hidden || performance.now() - requestedAt > 150) return;
+      if (!buffer) {
+        fallback?.();
+        return;
+      }
       const source = audio.createBufferSource();
       const gain = audio.createGain();
       gain.gain.value = volume;
@@ -102,7 +129,40 @@ function playBattleSample(clip, volume, offset = 0, speed = 1) {
   }
 }
 
-export function playBattleAttackSound(armsType, offset = 0, speed = 1) {
+export function playBattleChargeSound(shape, duration) {
+  const cue = shape === 'mystic'
+    ? mysticArcane.charge
+    : shape === 'halberd' && useReferenceClips && eliteReferenceCues.charge;
+  if (!cue) return;
+  const { clip, gain = 1, duration: sampleDuration } = cue;
+  playBattleSample(clip, gain, 0, duration / sampleDuration);
+}
+
+export function playBattleAttackSound(armsType, offset = 0, speed = 1, { shape, flightTime } = {}) {
+  const fallback = () => playDefaultBattleAttackSound(armsType, offset, speed);
+  if (shape === 'mystic') {
+    const { clip, duration } = mysticArcane.release;
+    playBattleSample(clip, 1, 0, speed * (flightTime ?? duration) / duration, fallback);
+    return;
+  }
+  if (shape === 'harpoon') {
+    playBattleSample('bolt-pass', .36, 0, speed, fallback);
+    return;
+  }
+  if (useReferenceClips && shape === 'halberd') {
+    const { clip, gain } = eliteReferenceCues.release;
+    playBattleSample(clip, gain, 0, speed, fallback);
+    return;
+  }
+  const reference = useReferenceClips && referenceAttacks[armsType];
+  if (reference) {
+    playBattleSample(reference.release, reference.gain, reference.offset, speed, fallback);
+  } else {
+    fallback();
+  }
+}
+
+function playDefaultBattleAttackSound(armsType, offset = 0, speed = 1) {
   if (armsType === '玄兵') {
     playSynthesizedBattleCue('mysticRelease');
     return;
@@ -110,8 +170,21 @@ export function playBattleAttackSound(armsType, offset = 0, speed = 1) {
   playBattleSample(battleAttackClips[armsType], .55, offset, speed);
 }
 
-export function playBattleImpactSound(shape) {
-  playSynthesizedBattleCue(shape);
+export function playBattleImpactSound(shape, { armsType, lethal, reduced, shortBlade }) {
+  const fallback = reduced ? () => playDefaultBattleAttackSound(armsType) : () => playSynthesizedBattleCue(shape);
+  const reference = useReferenceClips && referenceAttacks[armsType];
+  if (shape === 'mystic') {
+    playBattleSample(mysticArcane.impact.clip, 1, 0, 1, fallback);
+  } else if (useReferenceClips && shape === 'halberd') {
+    const { clip, gain } = eliteReferenceCues.impact;
+    playBattleSample(clip, gain, 0, 1, fallback);
+  } else if (useReferenceClips && (shortBlade || shape === 'harpoon')) {
+    playBattleSample('se35', .36, .013, 1, fallback);
+  } else if (reference) {
+    playBattleSample(lethal ? 'se36' : 'se35', reference.gain, lethal ? 0 : .013, 1, fallback);
+  } else {
+    fallback();
+  }
 }
 
 function playSynthesizedBattleCue(cue) {

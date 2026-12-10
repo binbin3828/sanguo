@@ -7,6 +7,7 @@ const os = require('node:os');
 const root = __dirname;
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || '127.0.0.1';
+const localOnly = ['127.0.0.1', '::1', 'localhost'].includes(host);
 const files = new Set([
   '/index.html', '/styles.css', '/data/dat.xml',
   '/src/assets/images/campaign-shanchuan.webp', '/src/assets/images/campaign-home.webp', '/src/assets/images/campaign-title-wordmark.webp',
@@ -17,15 +18,20 @@ const files = new Set([
   '/src/assets/images/battle-terrain.webp', '/src/assets/images/battle-terrain-regional.webp', '/src/assets/images/battle-camp.webp',
   '/src/assets/images/battle-commanders-player.png', '/src/assets/images/battle-commanders-enemy.png',
   '/src/assets/images/battle-elite-player.png', '/src/assets/images/battle-elite-enemy.png',
+  '/src/assets/images/battle-elite-attack-player.png', '/src/assets/images/battle-elite-attack-enemy.png',
   '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg', '/src/assets/images/battle-attack-frames.svg',
   '/src/assets/audio/battle/attack-cavalry.mp3', '/src/assets/audio/battle/attack-infantry.mp3',
   '/src/assets/audio/battle/attack-navy.mp3', '/src/assets/audio/battle/attack-archer.mp3',
-  '/src/assets/audio/battle/march.mp3'
+  '/src/assets/audio/battle/march.mp3', '/src/assets/audio/battle/bolt-pass.mp3',
+  '/src/assets/audio/battle/mystic-arcane-charge.wav',
+  '/src/assets/audio/battle/mystic-arcane-launch.wav',
+  '/src/assets/audio/battle/mystic-arcane-impact.wav'
 ]);
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
 
 function allowed(pathname) {
   return files.has(pathname)
+    || (localOnly && /^\/refer\/battle-audio\/se(?:32|34|35|36|37|33-elite|37-elite)\.wav$/.test(pathname))
     || /^\/src\/(?:main\.js|game\/[\w-]+\.js|assets\/images\/(?:terrain|army)\/[\w-]+\.svg)$/.test(pathname)
     || /^\/src\/assets\/images\/scenarios\/(?:header|wood|190|198|208|225)\.webp$/.test(pathname)
     || /^\/src\/assets\/images\/rulers\/(?:header|\p{Script=Han}{2,3})\.webp$/u.test(pathname)

@@ -1,4 +1,4 @@
-import { playButtonSound } from './InterfaceAudio.js?v=20261210-all-attack-frames';
+import { playButtonSound } from './InterfaceAudio.js?v=20261210-reference-attack-audio';
 import { chooseDialogue, DISASTER_DIALOGUE, OFFICER_DIALOGUE } from './OfficerDialogue.js';
 
 const valley = 'scenarios/225.webp';

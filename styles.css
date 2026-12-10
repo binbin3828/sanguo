@@ -2852,7 +2852,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   background:url('./src/assets/images/battle-commanders-player.png') var(--figure-col) var(--figure-row) / 400% 200% no-repeat;
 }
 .battle-figure.enemy-figure { background-image:url('./src/assets/images/battle-commanders-enemy.png'); }
-.battle-figure.elite-figure { background:var(--figure-art) center / contain no-repeat; }
+.battle-figure.elite-figure { background:var(--battle-attack-figure,var(--figure-art)) center / contain no-repeat; }
 .battle-figure.figure-fallback { background:var(--figure-fallback) center / contain no-repeat; }
 .battle-shell .battle-grid .battle-unit-logo {
   position:absolute; z-index:1; bottom:0; left:50%; translate:-50% 0;

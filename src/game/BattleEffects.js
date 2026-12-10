@@ -1,5 +1,5 @@
-import { playBattleAttackSound, playBattleImpactSound } from './InterfaceAudio.js?v=20261210-all-attack-frames';
-import { attackChoreography, attackPose, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-all-attack-frames';
+import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound } from './InterfaceAudio.js?v=20261210-reference-attack-audio';
+import { attackChoreography, attackPose, eliteAttackFigure, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-elite-white-blade';
 
 export { prepareBattleAttackFrames };
 
@@ -381,6 +381,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const counter = effect.kind === 'counter';
   const onWater = sourceTile?.classList.contains('terrain-river') || entries.some(entry => entry.tile?.classList.contains('terrain-river'));
   const attack = attackChoreography(effect, onWater);
+  const attackFigure = attack?.shape === 'halberd' && eliteAttackFigure(source?.figure?.dataset.figureSheet);
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];
   const timing = cityRecovery ? ['help', 0] : casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
   const [shape, defaultContact] = timing;
@@ -421,17 +422,23 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
 
   let applied = false;
   let releasePlayed = false;
+  let chargePlayed = false;
+  const chargeAt = attack?.shape === 'mystic' ? 13 : 10;
+  const hasChargeCue = attack?.shape === 'mystic' || attack?.shape === 'halberd';
   const facing = source?.logo?.dataset.facing === 'left' ? -1 : 1;
   const playRelease = () => {
     if (!attack || releasePlayed) return;
     releasePlayed = true;
-    playBattleAttackSound(effect.armsType, .05, speed);
+    playBattleAttackSound(effect.armsType, .05, speed, { shape: attack.shape, flightTime: attack.contact - attack.release });
   };
   const apply = () => {
     if (applied) return;
     applied = true;
-    if (attack && !reduced) playBattleImpactSound(attack.shape);
-    else if (effect.type === 'hit') playBattleAttackSound(effect.armsType);
+    if (attack) {
+      playBattleImpactSound(attack.shape, {
+        armsType: effect.armsType, lethal: effect.loss > 0 && effect.after === 0, reduced, shortBlade: attack.shortBlade
+      });
+    } else if (effect.type === 'hit') playBattleAttackSound(effect.armsType);
     for (const entry of entries)
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
@@ -442,6 +449,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     const feedbackEnd = promotion ? promotionStart + promotionDuration : experienceEnd;
     let impactTime;
     await runTimeline(Math.max(contact + Math.max(normalTail, retreatTime), feedbackEnd), speed, time => {
+      if (hasChargeCue && !reduced && !chargePlayed && time >= chargeAt && time < attack.release) {
+        chargePlayed = true;
+        playBattleChargeSound(attack.shape, (attack.release - time) * speed);
+      }
       if (attack && !reduced && time >= attack.release) playRelease();
       if (time >= contact) {
         impactTime ??= time;
@@ -452,7 +463,13 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       if (!reduced && ctx) {
         ctx.clearRect(0, 0, span.width, span.height);
         const pose = attack && attackPose(attack, time, cell, heading, facing);
-        const painted = attack && paintAttackFrames(ctx, attack, from, to, heading, pose, time, cell, facing);
+        const showEliteWeapon = Boolean(attackFigure && time < attack.weaponEnd);
+        const painted = attack && paintAttackFrames(ctx, attack, from, to, heading, pose, time, cell, facing, showEliteWeapon);
+        if (painted && showEliteWeapon) {
+          source.figure.style.setProperty('--battle-attack-figure', `url("${attackFigure}")`);
+        } else if (attackFigure) {
+          source.figure.style.removeProperty('--battle-attack-figure');
+        }
         if (!painted && !effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
         source?.figure?.classList.toggle('battle-bow-draw', painted && attack.shape === 'bow' && time < attack.release + 160);
         if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project, pose);
@@ -467,6 +484,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     try { apply(); }
     finally {
       source?.figure?.classList.remove('battle-bow-draw');
+      source?.figure?.style.removeProperty('--battle-attack-figure');
       source?.figure?.style.removeProperty('--battle-figure-motion');
       for (const entry of entries) {
         entry.tile?.classList.remove('battle-hit-impact');
