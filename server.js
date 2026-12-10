@@ -27,6 +27,7 @@ const files = new Set([
   '/src/assets/audio/battle/archer-bow-release.wav', '/src/assets/audio/battle/elite-halberd-charge.wav',
   '/src/assets/audio/battle/elite-halberd-release.wav', '/src/assets/audio/battle/weapon-impact.wav',
   '/src/assets/audio/battle/heavy-impact.wav',
+  '/src/assets/audio/battle/officer-defeat.wav',
   '/src/assets/audio/battle/mystic-arcane-charge.wav',
   '/src/assets/audio/battle/mystic-arcane-launch.wav',
   '/src/assets/audio/battle/mystic-arcane-impact.wav'

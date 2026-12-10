@@ -1,4 +1,4 @@
-import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound } from './InterfaceAudio.js?v=20261210-battle-audio-assets';
+import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playOfficerDefeatSound } from './InterfaceAudio.js?v=20261210-officer-defeat';
 import { attackChoreography, attackPose, eliteAttackFigure, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-elite-white-blade';
 
 export { prepareBattleAttackFrames };
@@ -21,9 +21,9 @@ const skillShapes = {
 };
 const impactLabelDuration = 540;
 const experienceDuration = 700;
-const promotionDuration = 820;
-const retreatDelay = 1000;
-const retreatFade = 1000;
+const feedbackPause = 160;
+const promotionDuration = 1150;
+const retreatFade = 1300;
 const rangedArms = new Set(['弓兵', '水军', '水兵', '玄兵']);
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const phase = (time, start, end) => clamp((time - start) / (end - start));
@@ -311,16 +311,17 @@ function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, p
     source.figure.style.setProperty('--battle-figure-motion', 'translate(' + heading.x * advance + 'px,' + (heading.y * advance - distance * .10) + 'px)');
   }
   for (const entry of entries) {
-    if (!entry.figure || entry.retreatLine || (!(entry.loss > 0) && !entry.exit)) continue;
+    if (!entry.figure || (!(entry.loss > 0) && !entry.exit)) continue;
     const jolt = entry.loss > 0 ? wave(time, contact, contact + 39, contact + (pose ? 245 : 154)) : 0;
-    const retreat = entry.exit ? phase(time, contact + 145, contact + 535) : 0;
+    const immediateExit = entry.exit && !entry.retreatLine;
+    const retreat = immediateExit ? phase(time, contact + 145, contact + 535) : 0;
     const dead = entry.exit === 'death';
     const shift = cell * ((pose ? .34 : .18) * jolt + (dead ? .12 : .49) * easeOut(retreat));
     const x = heading.x * shift, y = heading.y * shift + cell * retreat * (dead ? .23 : .12);
     const turn = dead ? -50 * easeOut(retreat) : -5 * retreat + (pose ? heading.x * jolt * 12 : 0);
     entry.figure.style.setProperty('--battle-figure-motion', 'translate(' + x + 'px,' + y + 'px) rotate(' + turn + 'deg) scale(' + (1 - retreat * .17) + ')');
     if (pose) entry.figure.style.setProperty('--battle-impact-brightness', String(1 + .56 * wave(time, contact - 10, contact + 22, contact + 110)));
-    if (entry.exit) {
+    if (immediateExit) {
       entry.logo.style.opacity = String(1 - easeOut(retreat) ** 1.5);
       const at = project(entry.to);
       scatter(ctx, at.x + x, at.y + y, retreat, dead ? 10 : 7, '#debe90', cell);
@@ -328,14 +329,13 @@ function applyPoses(source, entries, heading, time, contact, shape, cell, ctx, p
   }
 }
 
-function fadeRetreatingOfficers(entries, elapsed, reduced) {
-  if (elapsed < retreatDelay) return;
-  const progress = reduced ? 1 : phase(elapsed, retreatDelay, retreatDelay + retreatFade);
-  const glow = phase(elapsed, retreatDelay, retreatDelay + 240) * (1 - progress);
-  for (const { tile, figure } of entries) {
-    tile?.style.setProperty('--battle-retreat-opacity', String(1 - progress));
-    if (!reduced && figure) figure.style.filter = `saturate(${1 - .24 * glow}) sepia(${.12 * glow}) drop-shadow(0 0 2px rgba(221,193,153,${.24 * glow}))`;
-  }
+function fadeRetreatingOfficer({ tile, figure }, progress, heading, cell, reduced) {
+  tile?.style.setProperty('--battle-retreat-opacity', String(1 - progress));
+  if (!figure || reduced) return;
+  const step = easeOut(progress);
+  figure.style.setProperty('--battle-figure-motion',
+    `translate(${heading.x * cell * .34 * step}px,${(heading.y * .22 + .18) * cell * step}px) rotate(${heading.x * 12 * step}deg)`);
+  figure.style.filter = `saturate(${1 - .48 * progress})`;
 }
 
 function runTimeline(length, speed, draw) {
@@ -360,7 +360,7 @@ function runTimeline(length, speed, draw) {
   });
 }
 
-export async function playBattleCue({ grid, viewport, effect, impacts, quick, onImpact, onExperience, onPromotion }) {
+export async function playBattleCue({ grid, viewport, effect, impacts, quick, onImpact, onExperience, onPromotion, onRetreatLine }) {
   if (!grid || !viewport || document.hidden) {
     onImpact();
     onExperience?.();
@@ -395,9 +395,19 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
   const speed = quick ? (promotion ? .78 : .56) : 1;
-  const experienceStart = contact + impactLabelDuration;
+  let nextRetreatStart = contact + impactLabelDuration + feedbackPause / speed;
+  const departures = retreats.map(entry => {
+    const start = nextRetreatStart;
+    const lineDuration = clamp(900 + Array.from(entry.retreatLine).length * 95, 1650, 2900);
+    const fadeStart = start + lineDuration / speed;
+    const end = fadeStart + retreatFade / speed;
+    nextRetreatStart = end + feedbackPause / speed;
+    return { entry, start, fadeStart, end, soundPlayed: false };
+  });
+  const experienceStart = nextRetreatStart;
   const experienceEnd = experience ? experienceStart + Math.max(experienceDuration, 470 / speed) : experienceStart;
-  const promotionStart = experienceEnd;
+  const promotionStart = experienceEnd + feedbackPause / speed;
+  const promotionTime = promotionDuration / speed;
   focusIfNeeded(viewport, [effect.from, effect.to], cell);
   const labels = entries.map(entry => {
     const label = labelText(effect, entry);
@@ -413,7 +423,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   }, effect.from));
   if (promotion) labels.unshift(labelElement(frame, {
     text: '升至 LV.' + promotion.level, tone: 'promotion', centered: true,
-    start: promotionStart, duration: promotionDuration
+    start: promotionStart, duration: promotionTime
   }, effect.from));
   const canvas = document.createElement('canvas');
   canvas.className = 'battle-effect-canvas';
@@ -431,6 +441,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   let promotionApplied = false;
   let releasePlayed = false;
   let chargePlayed = false;
+  let speaking = null;
+  let departureIndex = 0;
   const chargeAt = attack?.shape === 'mystic' ? 13 : 10;
   const hasChargeCue = attack?.shape === 'mystic' || attack?.shape === 'halberd';
   const facing = source?.logo?.dataset.facing === 'left' ? -1 : 1;
@@ -463,20 +475,19 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   };
   try {
     const normalTail = reduced ? 560 : Math.max(attack?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : 550);
-    const retreatTime = retreats.length ? (retreatDelay + (reduced ? 0 : retreatFade)) / speed : 0;
-    const feedbackEnd = promotion ? promotionStart + promotionDuration : experience ? experienceEnd : contact;
-    let impactTime;
-    await runTimeline(Math.max(contact + Math.max(normalTail, retreatTime), feedbackEnd), speed, time => {
+    const feedbackEnd = promotion ? promotionStart + promotionTime + feedbackPause / speed
+      : experience ? experienceEnd : departures.length ? nextRetreatStart : contact;
+    await runTimeline(Math.max(contact + normalTail, feedbackEnd), speed, time => {
       if (hasChargeCue && !reduced && !chargePlayed && time >= chargeAt && time < attack.release) {
         chargePlayed = true;
         playBattleChargeSound(attack.shape, (attack.release - time) * speed);
       }
       if (attack && !reduced && time >= attack.release) playRelease();
-      if (time >= contact) {
-        impactTime ??= time;
-        apply();
+      if (time >= contact) apply();
+      if (time >= experienceStart) {
+        if (!experienceApplied && experience && departures.length) focusIfNeeded(viewport, [effect.from], cell);
+        applyExperience();
       }
-      if (time >= experienceStart) applyExperience();
       if (time >= promotionStart) applyPromotion();
       const from = project(effect.from), to = project(effect.to);
       const heading = direction(from, to);
@@ -497,7 +508,26 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       } else if (reduced && time >= contact + 390) {
         for (const entry of entries) if (entry.exit && !entry.retreatLine && entry.logo) entry.logo.style.opacity = '0';
       }
-      if (retreats.length && impactTime != null) fadeRetreatingOfficers(retreats, (time - impactTime) * speed, reduced);
+      while (departureIndex < departures.length && time >= departures[departureIndex].end) {
+        const { entry } = departures[departureIndex++];
+        fadeRetreatingOfficer(entry, 1, direction(from, project(entry.to)), cell, reduced);
+      }
+      const departure = departures[departureIndex];
+      const nextSpeaker = departure && time >= departure.start && time < departure.fadeStart ? departure.entry : null;
+      if (nextSpeaker !== speaking) {
+        speaking = nextSpeaker;
+        if (speaking) focusIfNeeded(viewport, [speaking.to], cell);
+        onRetreatLine?.(speaking);
+      }
+      if (departure && time >= departure.fadeStart) {
+        const { entry, fadeStart, end } = departure;
+        if (!departure.soundPlayed) {
+          departure.soundPlayed = true;
+          playOfficerDefeatSound();
+        }
+        const progress = reduced ? 1 : phase(time, fadeStart, end);
+        fadeRetreatingOfficer(entry, progress, direction(from, project(entry.to)), cell, reduced);
+      }
       moveLabels(labels, viewport, project, to, heading, time, contact, reduced, cell);
     });
   } finally {
@@ -507,6 +537,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       applyPromotion();
     }
     finally {
+      if (speaking) onRetreatLine?.(null);
       source?.figure?.classList.remove('battle-bow-draw');
       source?.figure?.style.removeProperty('--battle-attack-figure');
       source?.figure?.style.removeProperty('--battle-figure-motion');

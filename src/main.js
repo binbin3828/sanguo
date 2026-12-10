@@ -10,12 +10,12 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-battle-feedback';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-officer-defeat';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { generalIntroduction } from './game/GeneralProfiles.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261210-battle-audio-assets';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261210-officer-defeat';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js';
-import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261210-battle-audio-assets';
+import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './game/InterfaceAudio.js?v=20261210-officer-defeat';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
@@ -30,9 +30,6 @@ let battleDragAt = 0;
 let autoEnemyTurnPending = false;
 let autoBattleEnabled = false;
 let autoBattleTimer = null;
-const battleRetreatQueue = [];
-let battleRetreatCaption = null;
-let battleRetreatPlayback = null;
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = value => Number(value || 0).toLocaleString('zh-CN');
 const maxRecruitAmount = (city, count = 1) => Math.min(city.loyalty * 20, Math.floor(city.money / Math.max(1, count)) * 10);
@@ -2340,55 +2337,30 @@ function applyBattleImpact(impact) {
   targetUnit.troops = impact.after;
   targetUnit.status = impact.status;
   updateBattleTroopBar(targetUnit);
-  if (impact.retreatLine && !document.hidden) {
-    battleRetreatQueue.push({ unit: targetUnit, line: impact.retreatLine });
-    battleRetreatPlayback ||= playBattleRetreatCaptions();
-  }
 }
 
-function positionBattleRetreatCaption() {
-  const bounds = app.querySelector('.battle-map-frame')?.getBoundingClientRect();
-  if (!bounds || !battleRetreatCaption) return;
-  const caption = battleRetreatCaption;
-  caption.style.left = `${bounds.left + 10}px`;
-  caption.style.width = `${bounds.width - 20}px`;
-  const inset = Math.min(28, Math.max(4, bounds.height - caption.offsetHeight));
-  caption.style.bottom = `${window.innerHeight - bounds.bottom + inset}px`;
-}
-
-async function playBattleRetreatCaptions() {
+function showBattleRetreatCaption(unit, line) {
+  if (!app.querySelector('.battle-map-frame')) return null;
   const caption = document.createElement('aside');
   caption.className = 'battle-retreat-caption';
   caption.setAttribute('role', 'status');
   caption.setAttribute('aria-atomic', 'true');
-  battleRetreatCaption = caption;
-  // The battle DOM is rebuilt after each impact; the caption survives those renders.
+  caption.dataset.side = unit.side;
+  caption.innerHTML = `${generalPortrait(unit, unit.side)}<div>
+    <header><strong>${safe(unit.name)}</strong><small>${unit.side === 'player' ? '我军' : '敌军'} · 兵力耗尽</small></header>
+    <blockquote>「${safe(line)}」</blockquote></div>`;
   document.body.append(caption);
-  try {
-    while (battleRetreatQueue.length && ui.screen === 'battle' && !document.hidden) {
-      const { unit, line } = battleRetreatQueue.shift();
-      caption.dataset.side = unit.side;
-      caption.innerHTML = `${generalPortrait(unit, unit.side)}<div>
-        <header><strong>${safe(unit.name)}</strong><small>${unit.side === 'player' ? '我军' : '敌军'} · 兵力耗尽</small></header>
-        <blockquote>「${safe(line)}」</blockquote></div>`;
-      positionBattleRetreatCaption();
-      await new Promise(resolve => {
-        const finish = () => {
-          clearTimeout(timer);
-          document.removeEventListener('visibilitychange', onVisibility);
-          resolve();
-        };
-        const onVisibility = () => { if (document.hidden) finish(); };
-        const timer = setTimeout(finish, 2400);
-        document.addEventListener('visibilitychange', onVisibility);
-      });
-    }
-  } finally {
-    caption.remove();
-    battleRetreatQueue.length = 0;
-    battleRetreatCaption = null;
-    battleRetreatPlayback = null;
-  }
+  positionBattleRetreatCaption(caption);
+  return caption;
+}
+
+function positionBattleRetreatCaption(caption = document.querySelector('.battle-retreat-caption')) {
+  const bounds = app.querySelector('.battle-map-frame')?.getBoundingClientRect();
+  if (!caption || !bounds) return;
+  caption.style.left = `${bounds.left + 10}px`;
+  caption.style.width = `${bounds.width - 20}px`;
+  const inset = Math.min(28, Math.max(4, bounds.height - caption.offsetHeight));
+  caption.style.bottom = `${window.innerHeight - bounds.bottom + inset}px`;
 }
 
 function updateBattleTroopBar(unit) {
@@ -2400,6 +2372,7 @@ function playBattleExchange(effect, quick) {
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
   const impacts = effect.type === 'cast' ? effect.impacts : [effect];
+  let retreatCaption;
   const refreshDetail = () => {
     const detail = app.querySelector('.battle-unit-detail');
     if (!detail) return;
@@ -2427,6 +2400,13 @@ function playBattleExchange(effect, quick) {
         if (unit) unit.mp = effect.skillPoints.value;
       }
       refreshDetail();
+    },
+    onRetreatLine: impact => {
+      retreatCaption?.remove();
+      retreatCaption = null;
+      if (!impact) return;
+      const unit = ui.battleReplay.units.find(candidate => candidate.id === impact.targetId);
+      if (unit) retreatCaption = showBattleRetreatCaption(unit, impact.retreatLine);
     },
     onExperience: effect.experience && (() => {
       const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.experience.unitId);
@@ -2507,7 +2487,6 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
     }
   } catch (error) { console.warn('战斗特效中断，显示最终战况', error); }
   finally {
-    if (!ui.game.battle && battleRetreatPlayback) await battleRetreatPlayback;
     const nextBattle = ui.game.battle;
     if (nextBattle?.turn > ui.battleReplay.turn) {
       const previousWeather = ui.battleReplay.weather;

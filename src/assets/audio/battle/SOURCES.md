@@ -22,5 +22,6 @@
 | heavy-impact.wav | se36.wav | 极兵命中及步兵、骑兵、弓兵的致死命中 |
 | archer-bow-release.wav | se37.wav | 弓兵出手 |
 | elite-halberd-release.wav | se37.wav | 极兵出手的试听剪辑 |
+| officer-defeat.wav | se22.wav | 武将阵亡，台词结束后开始退场 |
 
 `mystic-arcane-charge.wav`、`mystic-arcane-launch.wav` 和 `mystic-arcane-impact.wav` 是为玄兵法球制作的合成音效。
