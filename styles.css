@@ -2952,6 +2952,22 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-weather-badge[data-weather="雨"] { color:#9ad4f2; }
 .battle-weather-badge[data-weather="冰雹"] { color:#e0f0ff; }
 .battle-weather-icon { width:22px; height:22px; }
+.battle-weather-control { position:relative; flex:none }
+.battle-weather-control summary {
+  display:flex; align-items:center; min-height:44px; list-style:none; cursor:pointer;
+}
+.battle-weather-control summary::-webkit-details-marker { display:none }
+.battle-weather-control summary .battle-weather-badge::after {
+  content:''; width:5px; height:5px; margin:0 1px 3px 2px;
+  border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg);
+}
+.battle-weather-control[open] summary .battle-weather-badge::after { transform:translateY(3px) rotate(225deg) }
+.battle-shell .battle-main .battle-weather-hint {
+  position:absolute; z-index:24; inset-block-start:100%; inset-inline-start:0;
+  width:min(292px,calc(100vw - 20px)); margin:0; padding:9px 11px;
+  border:1px solid #a17d52; border-radius:7px; background:#30241a;
+  color:#f4e1bd; font-size:13px; line-height:1.5; box-shadow:0 5px 13px #17100899;
+}
 .battle-map-toolbar button { flex:none; min-width:44px; min-height:44px; padding:0 3px; border:0; background:none; color:#f1dfb8; font-size:13px; font-weight:700 }
 .battle-map-toolbar button:active { background:#503c29 }
 .battle-map-frame { isolation:isolate; margin:0; background:var(--campaign-dark) }

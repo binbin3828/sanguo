@@ -12,6 +12,7 @@ import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWea
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-officer-level-up';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
+import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261210-officer-level-up';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js';
@@ -27,6 +28,7 @@ let renderedScreen = null;
 let releaseMonthAudience = null;
 let battlePointer = null;
 let battleDragAt = 0;
+let battleReplayEnemyId = null;
 let autoEnemyTurnPending = false;
 let autoBattleEnabled = false;
 let autoBattleTimer = null;
@@ -1397,20 +1399,35 @@ function gameScreen() {
 }
 
 function battleCombatOptions(battle, unit) {
-  if (!battle || !canAct(unit)) return { attackReady: false, targetedSkills: [], anySkillReady: false };
+  if (!battle || !canAct(unit)) return {
+    attackTargets: [], attackReady: false, targetedSkills: [], utilitySkillReady: false, anySkillReady: false
+  };
   const units = battle.units.filter(alive);
-  const attackReady = units.some(target => target.side !== unit.side && attackError(battle, unit, target) === null);
+  const attackTargets = units.filter(target => target.side !== unit.side && attackError(battle, unit, target) === null);
   const skills = availableSkills(battle, unit).filter(item => item.available);
   const targetedSkills = skills.filter(item => item.target !== 'none' &&
     units.some(target => skillError(battle, unit, item.id, target) === null)).map(item => item.id);
-  return { attackReady, targetedSkills, anySkillReady: targetedSkills.length > 0 || skills.some(item => item.target === 'none') };
+  const utilitySkillReady = skills.some(item => item.target === 'none');
+  return {
+    attackTargets, attackReady: attackTargets.length > 0, targetedSkills, utilitySkillReady,
+    anySkillReady: targetedSkills.length > 0 || utilitySkillReady
+  };
+}
+
+function battleMarchMode(unit, { attackReady, targetedSkills, utilitySkillReady }) {
+  const openSkillList = utilitySkillReady && !targetedSkills.length && (unit.armsType === '玄兵' || !attackReady);
+  return openSkillList ? 'skills' : 'move';
 }
 
 function battleTargetingSkill(battle, unit, options) {
   if (ui.battleMode === 'skill') return ui.battleSkillId;
-  if (!unit?.moved || !['move', 'attack'].includes(ui.battleMode)) return null;
-  const { attackReady, targetedSkills } = options ?? battleCombatOptions(battle, unit);
-  return attackReady ? null : targetedSkills[0] ?? null;
+  if (!unit?.moved || ui.battleMode !== 'move') return null;
+  const { attackTargets, targetedSkills } = options ?? battleCombatOptions(battle, unit);
+  if (!targetedSkills.length) return null;
+  const skill = bestSkill(battle, unit);
+  if (unit.armsType === '玄兵' || !attackTargets.length) return skill?.skillId ?? targetedSkills[0];
+  const bestAttackScore = Math.max(...attackTargets.map(target => attackScore(battle, unit, target)));
+  return skill && skill.score >= bestAttackScore * 1.15 ? skill.skillId : null;
 }
 
 function selectBattleUnit(unitId, focus = false) {
@@ -1427,7 +1444,7 @@ function selectBattleUnit(unitId, focus = false) {
   ui.battleInspectId = null;
   ui.battleInspectTile = null;
   const selected = battle?.units.find(unit => unit.id === unitId);
-  ui.battleMode = selected?.moved && battleCombatOptions(battle, selected).attackReady ? 'attack' : 'move';
+  ui.battleMode = selected?.moved ? battleMarchMode(selected, battleCombatOptions(battle, selected)) : 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
   if (focus) ui.battleFocus = selected || null;
@@ -1527,7 +1544,7 @@ function battleTileFigure(unit, stance) {
 }
 
 function battleDetailUnit(battle) {
-  return battle.units.find(unit => unit.id === ui.battleInspectId) ??
+  return battle.units.find(unit => unit.id === (battleReplayEnemyId ?? ui.battleInspectId)) ??
     battle.units.find(unit => unit.id === ui.unitId) ??
     battle.units.find(unit => unit.side === 'player' && alive(unit));
 }
@@ -1737,7 +1754,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       <div class="battle-skill-list">${skills.map(item => `<button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.cost} 计谋点${item.available ? '' : ` · ${safe(skillError(battle, chosen, item.id))}`}</small></button>`).join('')}</div></section>`;
   }
   const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
-  return `<aside class="battle-side" aria-label="我军武将与军令">
+  return `<aside class="battle-side" aria-label="战场武将与军令">
     ${ui.battleInspectTile ? battleTileDetail(battle, ui.battleInspectTile) : battleUnitDetail(game, battle, busy || !!context || autoBattleEnabled)}
     ${context ? `<div class="battle-context-panel">${context}</div>` : ''}
     <div class="battle-action-bar"${context ? ' inert' : ''}>
@@ -1864,7 +1881,9 @@ function battleScreen() {
   const to = g.city(b.toId);
   const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen;
   if (!ui.unitId && !ui.battleReplay && !ui.battleAnimating && !autoBattleEnabled) {
-    ui.unitId = b.units.find(unit => unit.side === 'player' && canAct(unit))?.id || null;
+    const selected = b.units.find(unit => unit.side === 'player' && canAct(unit));
+    ui.unitId = selected?.id || null;
+    if (selected?.moved) ui.battleMode = battleMarchMode(selected, battleCombatOptions(b, selected));
   }
   const chosen = b.units.find(u => u.id === ui.unitId && u.side === 'player' && alive(u));
   const active = !ui.battleReplay && canAct(chosen);
@@ -1948,7 +1967,7 @@ function battleScreen() {
     <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
       <div class="battle-main">
         <div class="battle-map-toolbar">
-          ${battleWeatherBadge(b.weather)}<span class="battle-enemy-supplies">敌粮 <b>${fmt(b.supplies.enemy)}</b></span>
+          ${battleWeatherControl(b.weather)}<span class="battle-enemy-supplies">敌粮 <b>${fmt(b.supplies.enemy)}</b></span>
           <button data-action="battle-overview" aria-label="查看全图" ${ui.battleAnimating || autoBattleEnabled ? 'disabled' : ''}>全图</button>
           <button data-action="battle-focus-player" aria-label="定位我军" ${ui.battleAnimating ? 'disabled' : ''}>我军</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
@@ -1974,11 +1993,36 @@ function battleWeatherBadge(weather) {
   return `<span class="battle-weather-badge" data-weather="${safe(weather)}"><canvas class="battle-weather-icon" width="28" height="28" aria-hidden="true"></canvas><b>${safe(weather)}</b></span>`;
 }
 
+const BATTLE_WEATHER_HINTS = {
+  晴: '晴天，火计、箭计效果正常。水计和突袭效果受损。雷暴无法施展。',
+  阴: '阴天，火计、水计和突袭效果受损。箭计效果正常。雷暴无法施展。',
+  风: '刮风时，箭计、水计和突袭效果受损。火计效果正常。雷暴无法施展。',
+  雨: '雨天，火计无法施展。水计效果正常。箭计、突袭和雷暴效果受损。',
+  冰雹: '冰雹天，多数计谋无法施展，包括火计、箭计和水计。雷暴和突袭效果正常。'
+};
+const battleWeatherHint = weather => BATTLE_WEATHER_HINTS[weather] ?? '暂无当前天气说明。';
+
+function battleWeatherControl(weather) {
+  return `<details class="battle-weather-control">
+    <summary title="查看天气影响">${battleWeatherBadge(weather)}</summary>
+    <p class="battle-weather-hint">${safe(battleWeatherHint(weather))}</p>
+  </details>`;
+}
+
+function closeBattleWeatherHint() {
+  const control = app.querySelector('.battle-weather-control[open]');
+  if (!control) return false;
+  control.open = false;
+  return true;
+}
+
 function updateBattleWeather(weather) {
-  const badge = app.querySelector('.battle-map-toolbar .battle-weather-badge');
+  const control = app.querySelector('.battle-weather-control');
+  const badge = control?.querySelector('.battle-weather-badge');
   if (!badge || badge.dataset.weather === weather) return;
   badge.dataset.weather = weather;
   badge.querySelector('b').textContent = weather;
+  control.querySelector('.battle-weather-hint').textContent = battleWeatherHint(weather);
   app.querySelector('.battle-weather-effects').dataset.weather = weather;
   drawBattleWeatherEdges(app);
   drawBattleWeatherIcons(app);
@@ -2153,6 +2197,7 @@ function render() {
   const previousMapPanel = app.querySelector('.world-map-dialog')?.dataset.panel;
   const focusedTile = document.activeElement?.closest('.battle-grid .tile');
   const previousViewport = app.querySelector('.battle-viewport');
+  const weatherHintOpen = app.querySelector('.battle-weather-control[open]');
   if (previousViewport && !ui.battleFocus) ui.battleViewport = { left: previousViewport.scrollLeft, top: previousViewport.scrollTop };
   document.body.classList.toggle('playing', ui.screen === 'game');
   document.body.classList.toggle('battling', ui.screen === 'battle');
@@ -2162,6 +2207,7 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
+  if (weatherHintOpen) app.querySelector('.battle-weather-control')?.setAttribute('open', '');
   fitBattleEquipment();
   drawBattleWeatherEdges(app);
   if (!wasEnding) app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
@@ -2380,14 +2426,14 @@ async function finishBattleMarch(preview, unitId) {
     ui.battleFocus = ui.game.battle?.units.find(unit => unit.id === unitId) || null;
     const battle = ui.game.battle;
     const movedUnit = battle.units.find(unit => unit.id === unitId);
-    const { attackReady, anySkillReady } = battleCombatOptions(battle, movedUnit);
+    const options = battleCombatOptions(battle, movedUnit);
     const othersCanAct = battle.units.some(unit => unit.side === 'player' && unit.id !== unitId && canAct(unit));
-    if (autoBattleEnabled && !attackReady && !anySkillReady && !othersCanAct) {
+    if (autoBattleEnabled && !options.attackReady && !options.anySkillReady && !othersCanAct) {
       ui.game.battleWait(unitId);
       ui.battleMode = 'move';
       autoFinishTurn = true;
     } else {
-      ui.battleMode = attackReady ? 'attack' : 'move';
+      ui.battleMode = autoBattleEnabled ? 'move' : battleMarchMode(movedUnit, options);
     }
   } catch (error) {
     console.error('行军失败', error);
@@ -2439,17 +2485,24 @@ function updateBattleTroopBar(unit) {
   meter?.style.setProperty('--troop-fill', battleTroopFill(unit));
 }
 
+function refreshBattleUnitDetail() {
+  const detail = app.querySelector('.battle-unit-detail');
+  if (!detail) return;
+  detail.outerHTML = battleUnitDetail(ui.game, ui.battleReplay, true);
+  fitBattleEquipment();
+}
+
+function showReplayEnemy(unit) {
+  if (unit?.side !== 'enemy' || unit.id === battleReplayEnemyId) return;
+  battleReplayEnemyId = unit.id;
+  refreshBattleUnitDetail();
+}
+
 function playBattleExchange(effect, quick) {
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
   const impacts = effect.type === 'cast' ? effect.impacts : [effect];
   let retreatCaption;
-  const refreshDetail = () => {
-    const detail = app.querySelector('.battle-unit-detail');
-    if (!detail) return;
-    detail.outerHTML = battleUnitDetail(ui.game, ui.battleReplay, true);
-    fitBattleEquipment();
-  };
   const faceTarget = (from, to) => {
     const unit = occupantAt(ui.battleReplay, from.x, from.y);
     if (!unit || from.x === to.x) return;
@@ -2470,7 +2523,7 @@ function playBattleExchange(effect, quick) {
         const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.skillPoints.unitId);
         if (unit) unit.mp = effect.skillPoints.value;
       }
-      refreshDetail();
+      refreshBattleUnitDetail();
     },
     onRetreatLine: impact => {
       retreatCaption?.remove();
@@ -2483,7 +2536,7 @@ function playBattleExchange(effect, quick) {
       const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.experience.unitId);
       if (!unit) return;
       unit.experience = effect.promotion ? GENERAL_LEVEL_EXPERIENCE : effect.experience.value;
-      refreshDetail();
+      refreshBattleUnitDetail();
     }),
     onPromotion: effect.promotion && (() => {
       const { unitId, level, maxMp } = effect.promotion;
@@ -2493,7 +2546,7 @@ function playBattleExchange(effect, quick) {
       unit.maxMp = maxMp;
       if (effect.experience?.unitId === unitId) unit.experience = effect.experience.value;
       updateBattleTroopBar(unit);
-      refreshDetail();
+      refreshBattleUnitDetail();
     })
   });
 }
@@ -2542,8 +2595,9 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
   try {
     for (const effect of effects) {
       if (effect.type === 'move') {
-        await animateBattleMarch(effect.path, quick ? 85 : 165);
         const unit = ui.battleReplay.units.find(item => item.id === effect.unitId);
+        showReplayEnemy(unit);
+        await animateBattleMarch(effect.path, quick ? 85 : 165);
         if (unit) {
           unit.facing = battlePathFacing(effect.path, unit.facing);
           const { x, y } = effect.path.at(-1);
@@ -2552,6 +2606,9 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
         }
         render();
       } else if (effect.type === 'hit' || effect.type === 'cast' || effect.type === 'city-recovery') {
+        if (quick && effect.type !== 'city-recovery' && effect.kind !== 'counter') {
+          showReplayEnemy(occupantAt(ui.battleReplay, effect.from.x, effect.from.y));
+        }
         await playBattleExchange(effect, quick || autoBattleEnabled);
         render();
       }
@@ -2565,6 +2622,7 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
       updateBattleWeather(nextBattle.weather);
       await showBattleTurnNotice('player', nextBattle.turn, previousWeather, nextBattle.weather).catch(error => console.warn('战场换日动画中断', error));
     }
+    battleReplayEnemyId = null;
     ui.battleReplay = null;
     ui.battleAnimating = false;
     if (!ui.game.battle) { ui.screen = 'game'; ui.unitId = null; showBattleReport(targetCityId); }
@@ -3125,7 +3183,7 @@ app.addEventListener('click', event => {
     else if (a === 'battle-move') { ui.battleMode = 'move'; ui.battleSkillId = null; ui.battlePreview = null; }
     else if (a === 'battle-attack') { ui.battleMode = 'attack'; ui.battleSkillId = null; ui.battlePreview = null; }
     else if (a === 'battle-skill-open') { if (!ui.unitId) throw new Error('请先选择我军武将'); ui.battleMode = 'skills'; ui.battlePreview = null; }
-    else if (a === 'battle-skill-close') { const chosen = ui.game.battle?.units.find(unit => unit.id === ui.unitId); ui.battleMode = chosen?.moved && battleCombatOptions(ui.game.battle, chosen).attackReady ? 'attack' : 'move'; ui.battleSkillId = null; ui.battlePreview = null; }
+    else if (a === 'battle-skill-close') { ui.battleMode = 'move'; ui.battleSkillId = null; ui.battlePreview = null; }
     else if (a === 'battle-equipment' || a === 'battle-equipment-close') {
       toggleBattleEquipment(a === 'battle-equipment' ? t : null, a === 'battle-equipment-close');
       return;
@@ -3182,9 +3240,13 @@ app.addEventListener('click', event => {
   } catch (error) { battleLoading = false; console.error('游戏交互失败', error); ui.toast = error.message; render(); }
 });
 
+document.addEventListener('click', event => {
+  if (!event.target.closest('.battle-weather-control')) closeBattleWeatherHint();
+}, true);
+
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || ui.screen !== 'battle') return;
-  if (toggleBattleEquipment(null, true)) {
+  if (closeBattleWeatherHint() || toggleBattleEquipment(null, true)) {
     event.preventDefault();
     return;
   }
