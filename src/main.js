@@ -3,12 +3,12 @@ import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
 import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261204-troop-only';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
-import { EQUIPMENT_ATTACK_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
+import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
 import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js';
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
-import { drawBattleWeatherIcons } from './game/BattleWeather.js';
+import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-battle-feedback';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
@@ -20,7 +20,7 @@ import { playButtonSound, prepareBattleSounds, playBattleMarchSound } from './ga
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
 const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
-Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null });
+Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false });
 let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
@@ -736,9 +736,9 @@ function successionDialog(game) {
 }
 
 function enterQueuedBattle() {
-  Object.assign(ui, { worldReport: null, screen: 'battle', unitId: null, battleInspectId: null, battleMode: 'move', battlePreview: null,
+  Object.assign(ui, { worldReport: null, screen: 'battle', unitId: null, battleInspectId: null, battleInspectTile: null, battleMode: 'move', battlePreview: null,
     battleViewport: null, battleFocus: null, battleSkillId: null, battleMoreOpen: false, battleLogOpen: false,
-    battleOverviewOpen: false, retreatConfirm: false });
+    battleOverviewOpen: false, battleTerrainOpen: false, retreatConfirm: false });
   battleLoading = !ui.game.battle.deployment;
   if (battleLoading) unavailableBattleFigureSheets.clear();
   return battleLoading;
@@ -1358,6 +1358,7 @@ function selectBattleUnit(unitId, focus = false) {
   }
   ui.unitId = unitId;
   ui.battleInspectId = null;
+  ui.battleInspectTile = null;
   const selected = battle?.units.find(unit => unit.id === unitId);
   ui.battleMode = selected?.moved && battleCombatOptions(battle, selected).attackReady ? 'attack' : 'move';
   ui.battleSkillId = null;
@@ -1412,23 +1413,39 @@ function battleHeader(battle, city, dialogOpen) {
 }
 
 const battleFigureSlots = { 骑兵: 0, 步兵: 1, 弓兵: 2, 水军: 3, 极兵: 5, 玄兵: 6 };
+const officerFigureSlots = {
+  貂蝉: { arms: '步兵', slot: 0 },
+  黄月英: { arms: '弓兵', slot: 1 },
+  孙尚香: { arms: '弓兵', slot: 2 },
+  祝融夫人: { arms: '水军', slot: 3, aboard: 7 },
+  鲍三娘: { arms: '骑兵', slot: 4 },
+  蔡文姬: { arms: '玄兵', slot: 5 },
+  甄姬: { arms: '步兵', slot: 6 }
+};
 const unavailableBattleFigureSheets = new Set();
 
-function battleFigure(arms, side = 'player', stance = '') {
-  const slot = stance === 'aboard' ? 4 : battleFigureSlots[arms === '水兵' ? '水军' : arms] ?? 1;
+function battleFigure(arms, side = 'player', stance = '', name) {
+  const army = arms === '水兵' ? '水军' : arms;
+  const officer = officerFigureSlots[name];
+  const officerSlot = officer && officer.arms === army ? (stance === 'aboard' ? officer.aboard : officer.slot) : undefined;
+  const hasOfficerArt = officerSlot !== undefined;
+  const slot = officerSlot ?? (stance === 'aboard' ? 4 : battleFigureSlots[army] ?? 1);
   const column = slot % 4 / 3 * 100;
   const row = Math.floor(slot / 4) * 100;
   const logo = ARMY_LOGOS[stance === 'aboard' ? '水军' : arms] || 'infantry';
   const elite = logo === 'elite';
-  const sheet = elite ? `battle-elite-${side}.png` : `battle-commanders-${side}.png`;
+  const sheet = hasOfficerArt ? `battle-female-officers-${side}.png` :
+    elite ? `battle-elite-${side}.png` : `battle-commanders-${side}.png`;
   const fallback = unavailableBattleFigureSheets.has(sheet);
+  const artUrl = `--figure-art:url(./src/assets/images/${sheet})`;
+  const position = `--figure-col:${column}%;--figure-row:${row}%`;
   const artwork = fallback ? `--figure-fallback:url(${ARMY_ART[logo]})` :
-    elite ? `--figure-art:url(./src/assets/images/${sheet})` : `--figure-col:${column}%;--figure-row:${row}%`;
-  return `<i class="battle-figure${side === 'enemy' ? ' enemy-figure' : ''}${slot === 0 ? ' cavalry-figure' : ''}${elite ? ' elite-figure' : ''}${fallback ? ' figure-fallback' : ''}" data-figure-sheet="${sheet}" data-figure-logo="${logo}" style="${artwork}" aria-hidden="true"></i>`;
+    hasOfficerArt ? `${artUrl};${position}` : elite ? artUrl : position;
+  return `<i class="battle-figure${side === 'enemy' ? ' enemy-figure' : ''}${army === '骑兵' ? ' cavalry-figure' : ''}${elite ? ' elite-figure' : ''}${hasOfficerArt ? ' officer-figure' : ''}${fallback ? ' figure-fallback' : ''}" data-figure-sheet="${sheet}" data-figure-logo="${logo}" style="${artwork}" aria-hidden="true"></i>`;
 }
 
 function generalPortrait(general, side = 'player') {
-  return `<span class="general-arm-frame" aria-hidden="true">${battleFigure(general.armsType, side)}</span>`;
+  return `<span class="general-arm-frame" aria-hidden="true">${battleFigure(general.armsType, side, '', general.name)}</span>`;
 }
 
 function battleTroopFill(unit) {
@@ -1439,7 +1456,7 @@ function battleTroopFill(unit) {
 function battleTileFigure(unit, stance) {
   const water = stance ? `<i class="battle-waterline" data-stance="${stance}"></i>` : '';
   const troops = `<span class="battle-troop-bar" style="--troop-fill:${battleTroopFill(unit)}"></span>`;
-  return battleFigure(unit.armsType, unit.side, stance) + water + troops;
+  return battleFigure(unit.armsType, unit.side, stance, unit.name) + water + troops;
 }
 
 function battleDetailUnit(battle) {
@@ -1463,6 +1480,56 @@ function battleTerrainNotice(battle, unit, stance) {
   if (!effects.length) return null;
   const name = stance === 'wading' ? '涉水' : stance === 'aboard' ? '水战' : tile === 'bridge' ? '过桥' : TERRAIN[tile].name;
   return { name, effects, summary: [name, ...effects.map(effect => effect.detail)].join(' · ') };
+}
+
+const BATTLE_TERRAIN_SUMMARY = {
+  plain: '开阔平地，各兵种使用基础数值。',
+  grass: '开阔草地，各项效果与平原相同。',
+  mountain: '步兵、弓兵、玄兵据守有利。',
+  forest: '步兵、弓兵、玄兵借林木防守。',
+  village: '所有兵种驻守时获得防御加成。',
+  city: '便于固守，受损武将换日可恢复兵力。',
+  camp: '扎营设防的据点，所有兵种防御提高。',
+  river: '水军擅长水战，其余兵种涉水不利。',
+  bridge: '可从桥上渡河，水军步耗较低。',
+  wall: '部队无法通行，会挡住部分攻势。',
+  gate: '穿过城墙的入口，效果与平原相同。'
+};
+
+function battleTileDetail(battle, { x, y, hint }) {
+  const kind = tileAt(battle, x, y);
+  return `<section class="battle-unit-detail" aria-label="地形详情" aria-live="polite">
+    <div class="battle-tile-detail-copy">
+      <div><h2>${safe(TERRAIN[kind].name)}</h2><p>${safe(BATTLE_TERRAIN_SUMMARY[kind])}</p></div>
+      ${btn('兵种效果', 'battle-terrain-open', 'quiet')}
+    </div>
+    <div class="battle-detail-notes"><span class="battle-unit-note">${safe(hint)}</span></div>
+  </section>`;
+}
+
+function battleTerrainDialog(battle, { x, y }) {
+  const kind = tileAt(battle, x, y);
+  const effect = (delta, bonus = '提高', penalty = '降低') => {
+    const modifier = delta > 0 ? 'bonus' : delta < 0 ? 'penalty' : '';
+    const label = modifier === 'bonus' ? bonus : modifier === 'penalty' ? penalty : '不变';
+    return `<td data-modifier="${modifier}">${label}</td>`;
+  };
+  const rows = ARMY_ORDER.map(armsType => {
+    const { attack, defense, rangeChange, stepCost, plainStepCost } = battleTerrainEffects(battle, { x, y, armsType });
+    const cells = Number.isFinite(stepCost) ?
+      effect(attack) + effect(defense) + effect(rangeChange, '扩大', '缩小') + effect(plainStepCost - stepCost, '减少', '增加') :
+      '<td colspan="3">无法驻守</td><td>不可通行</td>';
+    return `<tr><th scope="row">${armsType}</th>${cells}</tr>`;
+  }).join('');
+  return `<div class="report-overlay"><section class="report-dialog battle-terrain-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-terrain-title">
+    <h2 id="battle-terrain-title">${safe(TERRAIN[kind].name)} · 兵种效果</h2>
+    <p>${safe(BATTLE_TERRAIN_SUMMARY[kind])}</p>
+    <p>各项效果与同兵种在平原时相比。</p>
+    <div class="battle-terrain-table" role="region" aria-label="各兵种地形效果" tabindex="0">
+      <table><thead><tr><th scope="col">兵种</th><th scope="col">攻击</th><th scope="col">防御</th><th scope="col">普攻范围</th><th scope="col">步耗</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    ${btn('返回地形', 'battle-terrain-close', 'primary')}
+  </section></div>`;
 }
 
 function equipmentEffects(game, name) {
@@ -1539,7 +1606,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
     unit.status?.bind && '定身', unit.status?.silence && '禁咒', unit.status?.ward && '免受敌军阻拦'
   ].filter(Boolean);
   return `<section class="battle-unit-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
-    <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance)}</span>
+    <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
     <div class="battle-detail-copy">
       <div class="battle-detail-head">
         <div class="battle-detail-name">
@@ -1604,7 +1671,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
   }
   const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
   return `<aside class="battle-side" aria-label="我军武将与军令">
-    ${battleUnitDetail(game, battle, busy || !!context || autoBattleEnabled)}
+    ${ui.battleInspectTile ? battleTileDetail(battle, ui.battleInspectTile) : battleUnitDetail(game, battle, busy || !!context || autoBattleEnabled)}
     ${context ? `<div class="battle-context-panel">${context}</div>` : ''}
     <div class="battle-action-bar"${context ? ' inert' : ''}>
       <div class="battle-order-row" role="group" aria-label="武将行动">
@@ -1728,7 +1795,7 @@ function battleScreen() {
   if (!b) { ui.screen = 'game'; return gameScreen(); }
   if (b.deployment) return defenseDeployment(g, b);
   const to = g.city(b.toId);
-  const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm;
+  const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen;
   if (!ui.unitId && !ui.battleReplay && !ui.battleAnimating && !autoBattleEnabled) {
     ui.unitId = b.units.find(unit => unit.side === 'player' && canAct(unit))?.id || null;
   }
@@ -1788,6 +1855,7 @@ function battleScreen() {
       validTarget && 'targetable', skillTarget && 'skill-target', rangeTarget && 'range-target', previewed && 'preview-target',
       blocked && 'range-blocked', unit?.side, friendly && (canAct(unit) ? 'unit-ready' : 'unit-acted'),
       unit?.id === ui.battleInspectId && !previewed && 'is-inspected',
+      ui.battleInspectTile?.x === x && ui.battleInspectTile.y === y && 'is-terrain-inspected',
       unit && chosen?.id === unit.id && 'selected', x === b.map.objective.x && y === b.map.objective.y && 'objective'
     ].filter(Boolean).join(' ');
     const figure = unit ? `${commander ? '<span class="battle-commander-mark" aria-hidden="true">帅</span>' : ''}<span class="battle-unit-logo" data-facing="${unit.facing === 'left' ? 'left' : 'right'}" aria-hidden="true">${battleTileFigure(unit, stance)}</span>
@@ -1825,7 +1893,7 @@ function battleScreen() {
             ${rangeOverlays.length ? `<div class="battle-target-layer" aria-hidden="true">${rangeOverlays.join('')}</div>` : ''}
             ${targetOverlays.length ? `<div class="battle-target-layer is-above-units" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
           </div>
-        </div></div><div class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div></div><canvas class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"></canvas>
           <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="320" height="320" aria-hidden="true"></canvas></button></div>
         <p class="battle-instruction" role="status"><span class="battle-instruction-text" title="${safe(modeHint)}">${safe(modeHint)}</span>${rangeKey}</p>
       </div>
@@ -1845,12 +1913,16 @@ function updateBattleWeather(weather) {
   badge.dataset.weather = weather;
   badge.querySelector('b').textContent = weather;
   app.querySelector('.battle-weather-effects').dataset.weather = weather;
+  drawBattleWeatherEdges(app);
   drawBattleWeatherIcons(app);
   void drawBattleTerrain().catch(error => console.warn('战场天气刷新失败', error));
 }
 
 function battlePanels(game, battle) {
   const interactions = [];
+  if (ui.battleTerrainOpen && ui.battleInspectTile) {
+    interactions.push(battleTerrainDialog(battle, ui.battleInspectTile));
+  }
   if (ui.battleOverviewOpen) {
     const routes = battle.map.showcase && showcaseRoutes[battle.map.cityName]?.routes;
     const landmarks = routes ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
@@ -2024,6 +2096,7 @@ function render() {
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
   fitBattleEquipment();
+  drawBattleWeatherEdges(app);
   if (!wasEnding) app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
   const nextOpeningList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   if (nextOpeningList && ui.screen === renderedScreen) {
@@ -2063,6 +2136,7 @@ function render() {
   const viewport = app.querySelector('.battle-viewport');
   if (viewport) {
     prepareBattleSounds();
+    void prepareBattleAttackFrames();
     drawBattleWeatherIcons(app);
     if (ui.battleFocus) {
       const cell = viewport.querySelector('.tile')?.getBoundingClientRect().width || 32;
@@ -2120,6 +2194,8 @@ function loadSlot(slot) {
   ui.importPreview = null;
   ui.unitId = null;
   ui.battleInspectId = null;
+  ui.battleInspectTile = null;
+  ui.battleTerrainOpen = false;
   ui.battleMode = 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
@@ -2198,7 +2274,6 @@ async function animateBattleMarch(path, stepDuration = 165) {
       const toTransform = `translate(${(to.x - start.x) * cell}px, ${(to.y - start.y) * cell}px)`;
       const screenX = to.x * cell - viewport.scrollLeft;
       const screenY = to.y * cell - viewport.scrollTop;
-    void prepareBattleAttackFrames();
       if (screenX < cell || screenX > viewport.clientWidth - cell * 2) viewport.scrollLeft = to.x * cell - viewport.clientWidth / 2;
       if (screenY < cell || screenY > viewport.clientHeight - cell * 2) viewport.scrollTop = to.y * cell - viewport.clientHeight / 2;
       const motion = sprite.animate([{ transform: fromTransform }, { transform: toTransform }], {
@@ -2464,6 +2539,7 @@ async function startEnemyTurn(battle) {
   ui.battleAnimating = true;
   ui.unitId = null;
   ui.battleInspectId = null;
+  ui.battleInspectTile = null;
   ui.battleMode = 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
@@ -2589,7 +2665,10 @@ app.addEventListener('click', event => {
     if (ui.mapPanel && a !== 'open-map-panel') ui.mapPanel = null;
     if (autoBattleEnabled && ui.screen === 'battle' && !['battle-auto-toggle', 'retreat', 'battle-minimap-pick', 'battle-focus-player', 'battle-focus-city'].includes(a)) return;
     if (['battle-move', 'battle-attack', 'battle-skill-open', 'battle-skill-pick', 'battle-wait',
-      'battle-undo', 'battle-preview-confirm', 'battle-preview-cancel'].includes(a)) ui.battleInspectId = null;
+      'battle-undo', 'battle-preview-confirm', 'battle-preview-cancel'].includes(a)) {
+      ui.battleInspectId = null;
+      ui.battleInspectTile = null;
+    }
     if (event.isTrusted) playButtonSound(t);
     if (a === 'menu') { ui.screen = 'menu'; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; }
     else if (a === 'return-scenarios') ui.confirmScenarios = true;
@@ -2929,6 +3008,7 @@ app.addEventListener('click', event => {
       } else if (!ui.battleAnimating && ui.game?.battle) {
         autoBattleEnabled = true;
         ui.battleInspectId = null;
+        ui.battleInspectTile = null;
         ui.battlePreview = null;
         render();
         queueAutoBattleStep(120);
@@ -2951,6 +3031,7 @@ app.addEventListener('click', event => {
       const targetingSkill = battleTargetingSkill(battle, chosen);
       const targetingAttack = ui.battleMode === 'attack' || chosen?.moved && ui.battleMode !== 'skills';
       if (occupant) {
+        ui.battleInspectTile = null;
         ui.battleInspectId = occupant.id;
         ui.battlePreview = null;
         if (targetingSkill && !skillError(battle, chosen, targetingSkill, occupant)) {
@@ -2960,19 +3041,20 @@ app.addEventListener('click', event => {
         } else if (!targetingSkill && targetingAttack && !attackError(battle, chosen, occupant)) {
           ui.battlePreview = { attackerId: chosen.id, targetId: occupant.id, skillId: null };
         }
-      } else if (ui.battleMode === 'skills') throw new Error('请先选择一个计谋，或重新点选武将');
-      else if (targetingSkill || targetingAttack) throw new Error('请选择高亮目标');
-      else if (!chosen) ui.toast = `${TERRAIN[battle.map.tiles[y][x]].name} · 坐标 ${x + 1},${y + 1}。请先选择我军武将。`;
-      else {
-        const move = reachableTiles(battle, chosen).find(tile => tile.x === x && tile.y === y);
-        if (!move) throw new Error('该格无法到达');
-        const unitId = ui.unitId;
+      } else {
+        const hint = ui.battleMode === 'skills' ? '请先选择计谋' :
+          targetingSkill || targetingAttack ? '请选择高亮目标' :
+          !canAct(chosen) ? '请选择一名可行动的武将' : '';
+        const move = !hint && reachableTiles(battle, chosen).find(tile => tile.x === x && tile.y === y);
+        ui.battleInspectTile = move ? null : { x, y, hint: hint || '当前武将无法到达此格' };
         ui.battleInspectId = null;
         ui.battlePreview = null;
-        ui.battleAnimating = true;
-        render();
-        void finishBattleMarch({ x, y, path: move.path }, unitId);
-        return;
+        if (move) {
+          ui.battleAnimating = true;
+          render();
+          void finishBattleMarch({ x, y, path: move.path }, chosen.id);
+          return;
+        }
       }
     } else if (a === 'battle-preview-cancel') ui.battlePreview = null;
     else if (a === 'battle-preview-confirm') {
@@ -3006,6 +3088,14 @@ app.addEventListener('click', event => {
     else if (a === 'battle-log-close') {
       ui.battleLogOpen = false;
       nextFocus = '[data-action="battle-more"]';
+    }
+    else if (a === 'battle-terrain-open' && ui.battleInspectTile) {
+      ui.battleTerrainOpen = true;
+      nextFocus = '[data-action="battle-terrain-close"]';
+    }
+    else if (a === 'battle-terrain-close') {
+      ui.battleTerrainOpen = false;
+      nextFocus = '[data-action="battle-terrain-open"]';
     }
     else if (a === 'battle-more' || a === 'battle-more-close') {
       ui.battleMoreOpen = a === 'battle-more' && !ui.battleMoreOpen;
@@ -3048,7 +3138,7 @@ window.addEventListener('keydown', event => {
     event.preventDefault();
     return;
   }
-  const close = app.querySelector('[data-action="battle-more-close"]');
+  const close = app.querySelector('[data-action="battle-terrain-close"], [data-action="battle-more-close"]');
   if (close) {
     event.preventDefault();
     close.click();

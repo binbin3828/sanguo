@@ -2774,75 +2774,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-map-content { position:relative; width:max-content; height:max-content; }
 .battle-terrain-canvas { position:absolute; inset:0; display:block; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; }
 .battle-terrain-canvas.is-painted { image-rendering:auto; }
-.battle-weather-effects { position:absolute; z-index:0; inset:0; pointer-events:none; }
-.battle-weather-effects i {
-  position:absolute; display:block; overflow:hidden; mask-image:linear-gradient(var(--weather-inset),#000 24%,transparent);
-}
-.battle-weather-effects i:nth-child(1) { --weather-inset:to bottom; inset:0 0 auto; height:21px; }
-.battle-weather-effects i:nth-child(2) { --weather-inset:to top; inset:auto 0 0; height:18px; }
-.battle-weather-effects i:nth-child(3) { --weather-inset:to right; inset:18px auto 18px 0; width:14px; }
-.battle-weather-effects i:nth-child(4) { --weather-inset:to left; inset:18px 0 18px auto; width:14px; }
-.battle-weather-effects i::before {
-  content:''; position:absolute; inset:0; background:var(--weather-pattern); background-size:var(--weather-size);
-  animation:var(--weather-animation); opacity:var(--weather-opacity,.65);
-}
-.battle-weather-effects i:nth-child(even)::before { animation-delay:-.8s; }
-.battle-weather-effects[data-weather="晴"] {
-  --weather-pattern:radial-gradient(ellipse at center,#ffde9aaa,transparent 68%);
-  --weather-size:160px 57px; --weather-animation:battle-weather-sun 5s ease-in-out infinite alternate;
-}
-.battle-weather-effects[data-weather="阴"] {
-  --weather-pattern:radial-gradient(ellipse at center,#9facaba8,transparent 71%);
-  --weather-size:164px 32px; --weather-animation:battle-weather-cloud 10s linear infinite; --weather-opacity:.46;
-}
-.battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::before,
-.battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::after {
-  content:''; position:absolute; inset:var(--gust-top) auto auto var(--gust-left);
-  width:var(--gust-width); height:5px; border-top:1px solid #e9ecd1; border-radius:55% 44% 0 0;
-  background:none; mask-image:linear-gradient(to right,transparent,#000 27% 70%,transparent);
-.battle-unit-logo .battle-bow-draw:not(.figure-fallback)[data-figure-sheet^="battle-commanders-"] {
-  clip-path:polygon(0 0,65% 0,65% 34%,71% 49%,76% 62%,75% 100%,0 100%);
-}
-  opacity:.28; animation:battle-weather-wind var(--gust-duration) linear var(--gust-delay) infinite;
-}
-.battle-weather-effects[data-weather="风"] i:nth-child(1)::before {
-  --gust-top:22%; --gust-left:17%; --gust-width:38px; --gust-duration:3.8s; --gust-delay:-1.1s;
-}
-.battle-weather-effects[data-weather="风"] i:nth-child(1)::after {
-  --gust-top:43%; --gust-left:53%; --gust-width:29px; --gust-duration:4.6s; --gust-delay:-2.7s;
-}
-.battle-weather-effects[data-weather="风"] i:nth-child(2)::before {
-  --gust-top:41%; --gust-left:25%; --gust-width:31px; --gust-duration:4.4s; --gust-delay:-3.2s;
-}
-.battle-weather-effects[data-weather="风"] i:nth-child(2)::after {
-  --gust-top:63%; --gust-left:67%; --gust-width:45px; --gust-duration:5.1s; --gust-delay:-1.6s;
-}
-.battle-weather-effects[data-weather="雨"] {
-  --weather-pattern:linear-gradient(113deg,transparent 47%,#b7ddedb8 49% 51%,transparent 53%);
-  --weather-size:26px 24px; --weather-animation:battle-weather-rain .88s linear infinite; --weather-opacity:.49;
-}
-.battle-weather-effects[data-weather="冰雹"] {
-  --weather-pattern:radial-gradient(circle at 7px 6px,#f1f9ffd6 1.25px,transparent 1.85px),
-    radial-gradient(circle at 19px 16px,#e4effaa8 1px,transparent 1.5px);
-  --weather-size:32px 29px; --weather-animation:battle-weather-hail 1.04s linear infinite; --weather-opacity:.53;
-}
-@keyframes battle-weather-sun { from { opacity:.28; } to { opacity:.56; } }
-@keyframes battle-weather-cloud { to { background-position:164px 0; } }
-@keyframes battle-weather-wind {
-  0% { opacity:0; transform:translateX(-22px); }
-  30%,58% { opacity:.46; }
-  100% { opacity:0; transform:translateX(43px); }
-}
-@keyframes battle-weather-rain { to { background-position:-26px 48px; } }
-@keyframes battle-weather-hail {
-  from { background-position:0 0,0 0; }
-  to { background-position:-32px 58px,32px 29px; }
-}
-@media (prefers-reduced-motion:reduce) {
-  .battle-weather-effects i::before,
-  .battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::before,
-  .battle-weather-effects[data-weather="风"] i:nth-child(-n+2)::after { animation:none; }
-}
+.battle-weather-effects { position:absolute; z-index:0; inset:0; display:block; width:100%; height:100%; pointer-events:none; }
 .battle-shell .battle-grid { position:relative; z-index:1; display:grid; gap:0; max-width:none; min-width:0; max-height:none; margin:0; padding:0; border:0; border-radius:0; aspect-ratio:auto; box-shadow:none; }
 .battle-shell .battle-grid .tile { width:var(--battle-cell); height:var(--battle-cell); min-width:var(--battle-cell); min-height:var(--battle-cell); margin:0; padding:0; border:0; appearance:none; -webkit-appearance:none; background:transparent; }
 /* Draw the nearer row in front so a tall piece keeps its face visible. */
@@ -2852,6 +2784,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   background:url('./src/assets/images/battle-commanders-player.png') var(--figure-col) var(--figure-row) / 400% 200% no-repeat;
 }
 .battle-figure.enemy-figure { background-image:url('./src/assets/images/battle-commanders-enemy.png'); }
+.battle-figure.officer-figure { background-image:var(--figure-art); }
 .battle-figure.elite-figure { background:var(--battle-attack-figure,var(--figure-art)) center / contain no-repeat; }
 .battle-figure.figure-fallback { background:var(--figure-fallback) center / contain no-repeat; }
 .battle-shell .battle-grid .battle-unit-logo {
@@ -2867,6 +2800,9 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   transform:var(--battle-figure-motion, translateX(0)) scaleX(var(--battle-facing-scale,1));
 }
 .battle-unit-logo[data-facing="left"] { --battle-facing-scale:-1 }
+.battle-unit-logo .battle-bow-draw:not(.figure-fallback)[data-figure-sheet^="battle-commanders-"] {
+  clip-path:polygon(0 0,65% 0,65% 34%,71% 49%,76% 62%,75% 100%,0 100%);
+}
 /* The rider art has extra transparent space above the horse and spear. */
 .battle-unit-logo .cavalry-figure { --figure-size:calc(var(--battle-cell) * 1.25); }
 .battle-troop-bar {
@@ -3092,6 +3028,10 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 .battle-unit-detail[data-side="enemy"] { --battle-troops-fill:#82b4df }
 .battle-unit-detail.is-empty p { grid-column:1 / -1; margin:0; color:#dec7a4; font-size:13px }
+.battle-tile-detail-copy { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0 }
+.battle-tile-detail-copy h2 { margin:0 0 4px; font:700 20px/1.15 serif }
+.battle-tile-detail-copy p { margin:0; color:#dec7a4; font-size:13px; line-height:1.3 }
+.battle-tile-detail-copy > .button { flex:none; min-height:44px; padding:5px 8px; color:#ffe2ad; background:#493326; border-color:#8b7150; border-radius:6px; font-size:13px }
 .battle-detail-portrait { display:grid; place-items:center; width:50px; height:50px }
 .battle-detail-portrait .battle-figure { width:100%; height:100% }
 .battle-detail-copy,.battle-detail-stat { display:grid; min-width:0; gap:2px }
@@ -3158,6 +3098,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-detail-stat progress::-webkit-progress-value { background:var(--battle-progress-fill) }
 .battle-detail-stat progress::-moz-progress-bar { background:var(--battle-progress-fill) }
 .battle-grid .tile.is-inspected::after { content:''; position:absolute; inset:2px; border:2px solid var(--battle-enemy-marker); pointer-events:none }
+.battle-grid .tile.is-terrain-inspected::after { content:''; position:absolute; inset:2px; border:2px solid var(--battle-brass); pointer-events:none }
 .battle-action-bar { display:grid; grid-template-columns:minmax(188px,3fr) minmax(108px,2fr); gap:4px }
 .battle-order-row,.battle-turn-controls,.battle-forecast-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
 .battle-order-row { grid-template-columns:repeat(4,minmax(44px,1fr)) }
@@ -3202,6 +3143,16 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-log-context dl div { display:flex; align-items:center; gap:6px; color:#e4cca7; font-size:13px }
 .battle-log-context dd { margin:0 }
 .battle-log-dialog > .button { flex:none; min-height:44px }
+.battle-terrain-dialog { width:min(100%,520px); gap:8px }
+.battle-terrain-dialog h2,.battle-terrain-dialog p { margin:0 }
+.battle-terrain-dialog p { color:#e4cca7; font-size:13px }
+.battle-terrain-table { min-height:0; overflow:auto; overscroll-behavior:contain }
+.battle-terrain-table table { width:100%; border-collapse:collapse; text-align:center; font-size:13px; font-variant-numeric:tabular-nums }
+.battle-terrain-table :is(th,td) { padding:7px 2px; white-space:nowrap; border-bottom:1px solid #795f42 }
+.battle-terrain-table thead { position:sticky; top:0; background:#493326; color:#ffdfaa }
+.battle-terrain-table td[data-modifier="bonus"] { color:#b5d9a0 }
+.battle-terrain-table td[data-modifier="penalty"] { color:#f3aa98 }
+.battle-terrain-dialog > .button { flex:none; min-height:44px }
 .battle-save-dialog { width:min(100%,440px) }
 .battle-save-dialog :is(.save-heading > button,.save-slot-actions .button) { min-height:44px; font-size:14px }
 .battle-save-dialog .save-heading > button { min-width:44px; font-size:26px }
@@ -4273,7 +4224,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   border:1px solid #ebc78b; border-radius:6px; background:#30251a;
   animation:battle-day-rise 180ms ease-out both;
 }
-.battle-day-overlay[data-side="enemy"] .battle-day-band { border-color:#9bafc3; }
 .battle-day-title {
   margin:0; color:#ffe5b4;
   font:700 clamp(22px,6vw,28px)/1.14 'Songti SC','STSong','Noto Serif CJK SC','SimSun',serif;
