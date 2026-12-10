@@ -25,8 +25,8 @@ const combatExperience = (level, targetLevel, troops) =>
   Math.max(0, Math.floor(Math.sqrt(troops) / 4) + targetLevel - level) + 2;
 const strikeExperience = (level, targetLevel, troops, routed) =>
   combatExperience(level, targetLevel, troops) + (routed ? level < targetLevel ? 24 : level === targetLevel ? 16 : 8 : 0);
-const battleMaxMp = (force, intelligence, level, stamina) =>
-  Math.floor((Math.floor(intelligence * 80 / 100) + Math.floor(Math.sqrt(force) / 2) + level) * stamina / 100);
+const battleMaxMp = ({ force = 0, intelligence = 0, level = 1 }) =>
+  Math.floor(intelligence * 80 / 100) + Math.floor(Math.sqrt(force) / 2) + level;
 export { MAX_GENERAL_LEVEL };
 export const GENERAL_LEVEL_EXPERIENCE = 100;
 export const MONTHLY_GENERAL_EXPERIENCE = 8;
@@ -214,6 +214,14 @@ export class GameModel {
         if (unit.hp === 0 && unit.maxHp > 0) unit.status = { ...unit.status, rout: 1 };
         delete unit.hp;
         delete unit.maxHp;
+        delete unit.stamina;
+        if (unit.personId != null) {
+          const maxMp = battleMaxMp(unit);
+          // Keep the amount spent in battle when restoring a save with a stamina-based cap.
+          const spent = (unit.maxMp ?? maxMp) - (unit.mp ?? maxMp);
+          unit.mp = clamp(maxMp - spent, 0, maxMp);
+          unit.maxMp = maxMp;
+        }
         const general = officers.get(unit.personId);
         unit.experience ??= general?.experience ?? 0;
         if (general?.specialty) unit.specialty ||= general.specialty;
@@ -1523,10 +1531,10 @@ export class GameModel {
 
   battleUnits(generals, side, spawns, ruler) {
     return generals.map((general, index) => {
-      const force = this.force(general), intelligence = this.intelligence(general), stamina = general.stamina ?? 100;
+      const force = this.force(general), intelligence = this.intelligence(general);
       const level = general.level || 1;
-      const mp = battleMaxMp(force, intelligence, level, stamina);
-      return { id: `${side}-${index}`, personId: general.id, name: general.name, side, force, intelligence, level, stamina,
+      const mp = battleMaxMp({ force, intelligence, level });
+      return { id: `${side}-${index}`, personId: general.id, name: general.name, side, force, intelligence, level,
         experience: general.experience ?? 0,
         specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
@@ -1626,13 +1634,13 @@ export class GameModel {
       if (general.level < MAX_GENERAL_LEVEL) {
         general.level++;
         attacker.level = general.level;
-        if (attacker.stamina != null) attacker.maxMp = battleMaxMp(attacker.force, attacker.intelligence, attacker.level, attacker.stamina);
+        attacker.maxMp = battleMaxMp(attacker);
         leveled = true;
         if (effect) effect.promotion = { unitId: attacker.id, level: general.level, maxMp: attacker.maxMp };
       }
     }
     attacker.experience = general.experience;
-    if (effect) effect.experience = { unitId: attacker.id, value: attacker.experience };
+    if (effect) effect.experience = { unitId: attacker.id, gained: total, value: attacker.experience };
     this.battleLog(`${general.name}获得战场经验 ${total}${leveled ? `，升至 ${general.level} 级` : ''}（${general.experience}/${GENERAL_LEVEL_EXPERIENCE}）。`);
   }
 

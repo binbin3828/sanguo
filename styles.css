@@ -2906,12 +2906,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-effect-label.own-loss { color:#ffc3a2; }
 .battle-effect-label.gain { color:#bcf1cf; }
 .battle-effect-label.condition { color:#f0e6c9; font-size:clamp(14px,3.6vw,17px); }
-.battle-effect-label.promotion {
-  z-index:15; padding:4px 8px; border:1px solid #cf9f56; border-radius:4px;
-  background:#35271bf5; color:#ffdf96; text-shadow:0 1px 2px #1f1813;
-  font-size:clamp(13px,3.4vw,17px); -webkit-text-stroke:0;
-  box-shadow:0 0 8px #efba6270;
+.battle-effect-label.experience,.battle-effect-label.promotion {
+  paint-order:stroke fill; -webkit-text-stroke:2px #261910;
+  text-shadow:0 2px 4px #22170f;
 }
+.battle-effect-label.experience { color:#ffeac5; font-size:clamp(13px,3.8vw,17px); }
+.battle-effect-label.promotion { z-index:15; color:#ffda82; font-size:clamp(16px,4.8vw,22px); }
 .battle-retreat-caption {
   position:fixed; z-index:21; display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px;
   padding:6px 9px; border:1px solid #b38a55; border-inline-start:3px solid var(--retreat-speaker,#f3a893);

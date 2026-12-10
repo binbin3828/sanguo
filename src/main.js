@@ -2230,8 +2230,6 @@ function playBattleExchange(effect, quick) {
         unit.level = level;
         unit.maxMp = maxMp;
         updateBattleTroopBar(unit);
-        const instruction = app.querySelector('.battle-instruction span');
-        if (instruction) instruction.textContent = `${unit.name}升至 LV.${level}`;
       }
       const detail = app.querySelector('.battle-unit-detail');
       if (detail) detail.outerHTML = battleUnitDetail(ui.battleReplay);

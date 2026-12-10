@@ -16,6 +16,7 @@ const skillShapes = {
   remedy: 'help', duel: 'charge', wildfire: 'fire', sweep: 'arrows', deception: 'bind',
   breakEnemy: 'charge', rout: 'charge', focus: 'bind', harmony: 'help', prayer: 'help'
 };
+const experienceDuration = 700;
 const promotionDuration = 820;
 const retreatDelay = 1000;
 const retreatFade = 1000;
@@ -262,18 +263,18 @@ function labelElement(frame, label, point) {
   element.setAttribute('aria-hidden', 'true');
   frame.append(element);
   const { width, height } = element.getBoundingClientRect();
-  return { element, point, tone: label.tone, centered: label.centered, halfWidth: width / 2 + 4, halfHeight: height / 2 + 2 };
+  return { ...label, element, point, halfWidth: width / 2 + 4, halfHeight: height / 2 + 2 };
 }
 
 function moveLabels(labels, viewport, project, target, heading, time, contact, reduced, cell) {
   const taken = [];
-  for (const {element, point, tone, centered, halfWidth: w, halfHeight: h} of labels) {
+  for (const {element, point, tone, centered, start = contact, duration = 540, halfWidth: w, halfHeight: h} of labels) {
     const promotion = tone === 'promotion';
-    const progress = phase(time, contact, contact + (promotion ? promotionDuration : 540));
-    if (time < contact || progress >= 1) { element.style.opacity = '0'; continue; }
+    const progress = phase(time, start, start + duration);
+    if (time < start || progress >= 1) { element.style.opacity = '0'; continue; }
     element.style.opacity = String(reduced ? 1 : clamp(Math.min(progress * 11, (1 - progress) * 5)));
     const p = project(point);
-    const offsetX = promotion || centered ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
+    const offsetX = centered ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
     const x = clamp(p.x + offsetX, w, Math.max(w, viewport.clientWidth - w));
     const base = p.y - cell * 1.18 - (reduced ? 0 : easeOut(progress) * (promotion ? 19 : 14));
     const positions = [0, -1, 1, -2, 2].map(step => clamp(base + step * h * 2, h, viewport.clientHeight - h));
@@ -375,6 +376,12 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];
   const timing = cityRecovery ? ['help', 0] : casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
   const [shape, contact] = reduced ? [timing[0], 0] : timing;
+  const promotion = effect.promotion;
+  const experience = effect.experience?.gained;
+  const speed = quick ? (promotion ? .78 : .56) : 1;
+  const experienceStart = contact + (reduced ? 0 : 170);
+  const experienceEnd = experience ? experienceStart + Math.max(experienceDuration, 470 / speed) : contact;
+  const promotionStart = experienceEnd;
   focusIfNeeded(viewport, [effect.from, effect.to], cell);
   const labels = entries.map(entry => {
     const label = labelText(effect, entry);
@@ -384,8 +391,14 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     const label = labelText(effect);
     if (label) labels.push(labelElement(frame, label, effect.from));
   }
-  const promotion = effect.promotion;
-  if (promotion) labels.unshift(labelElement(frame, { text: '升至 LV.' + promotion.level, tone: 'promotion' }, effect.from));
+  if (experience) labels.unshift(labelElement(frame, {
+    text: '获得经验：' + experience.toLocaleString('zh-CN'), tone: 'experience', centered: true,
+    start: experienceStart, duration: experienceEnd - experienceStart
+  }, effect.from));
+  if (promotion) labels.unshift(labelElement(frame, {
+    text: '升至 LV.' + promotion.level, tone: 'promotion', centered: true,
+    start: promotionStart, duration: promotionDuration
+  }, effect.from));
   const canvas = document.createElement('canvas');
   canvas.className = 'battle-effect-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -409,11 +422,11 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   };
   try {
     if (bowAttack) playBattleAttackSound(effect.armsType);
-    const speed = quick ? (promotion ? .78 : .56) : 1;
-    const normalTail = promotion ? promotionDuration : reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
+    const normalTail = reduced ? 560 : entries.some(entry => entry.exit) ? 690 : 550;
     const retreatTime = retreats.length ? (retreatDelay + (reduced ? 0 : retreatFade)) / speed : 0;
+    const feedbackEnd = promotion ? promotionStart + promotionDuration : experienceEnd;
     let impactTime;
-    await runTimeline(contact + Math.max(normalTail, retreatTime), speed, time => {
+    await runTimeline(Math.max(contact + Math.max(normalTail, retreatTime), feedbackEnd), speed, time => {
       if (time >= contact) {
         impactTime ??= time;
         apply();
@@ -424,7 +437,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         ctx.clearRect(0, 0, span.width, span.height);
         if (!effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
         if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project);
-        if (promotion) paintPromotion(ctx, from, time, contact, cell);
+        if (promotion) paintPromotion(ctx, from, time, promotionStart, cell);
       } else if (reduced && time >= contact + 390) {
         for (const entry of entries) if (entry.exit && !entry.retreatLine && entry.logo) entry.logo.style.opacity = '0';
       }
