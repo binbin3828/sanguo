@@ -9,4 +9,18 @@
 | attack-archer.mp3 | 05 | artisticdude，Bow.wav，Ogrebane 上传的 [Battle Sound Effects](https://opengameart.org/content/battle-sound-effects) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | march.mp3 | 08 | congusbongus，ground.mp3，[Horse gallop on different surfaces](https://opengameart.org/content/horse-gallop-on-different-surfaces)，衍生自 D4XX 的 [Single Horse Galopp](https://freesound.org/people/D4XX/sounds/564628/)（CC0） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-游戏文件使用经试听的版本，做了节选、淡化、音量调整，并转为单声道 MP3。
+以上 MP3 使用经试听的单声道版本，按需要做了节选、淡化和音量调整。
+
+以下 WAV 来自《瓦岗山异闻录》音效，版权归原权利人。
+
+| 游戏素材 | 原文件 | 游戏用途 |
+|---|---|---|
+| cavalry-lance-release.wav | se32.wav | 骑兵出手 |
+| elite-halberd-charge.wav | se33.wav | 极兵蓄力，试听版压缩时长 |
+| infantry-sword-release.wav | se34.wav | 步兵出手 |
+| weapon-impact.wav | se35.wav | 常规武器命中 |
+| heavy-impact.wav | se36.wav | 极兵命中及步兵、骑兵、弓兵的致死命中 |
+| archer-bow-release.wav | se37.wav | 弓兵出手 |
+| elite-halberd-release.wav | se37.wav | 极兵出手的试听剪辑 |
+
+`mystic-arcane-charge.wav`、`mystic-arcane-launch.wav` 和 `mystic-arcane-impact.wav` 是为玄兵法球制作的合成音效。

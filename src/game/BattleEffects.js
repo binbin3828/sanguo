@@ -1,4 +1,4 @@
-import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound } from './InterfaceAudio.js?v=20261210-reference-attack-audio';
+import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound } from './InterfaceAudio.js?v=20261210-battle-audio-assets';
 import { attackChoreography, attackPose, eliteAttackFigure, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-elite-white-blade';
 
 export { prepareBattleAttackFrames };

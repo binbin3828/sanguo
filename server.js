@@ -7,7 +7,6 @@ const os = require('node:os');
 const root = __dirname;
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || '127.0.0.1';
-const localOnly = ['127.0.0.1', '::1', 'localhost'].includes(host);
 const files = new Set([
   '/index.html', '/styles.css', '/data/dat.xml',
   '/src/assets/images/campaign-shanchuan.webp', '/src/assets/images/campaign-home.webp', '/src/assets/images/campaign-title-wordmark.webp',
@@ -23,6 +22,10 @@ const files = new Set([
   '/src/assets/audio/battle/attack-cavalry.mp3', '/src/assets/audio/battle/attack-infantry.mp3',
   '/src/assets/audio/battle/attack-navy.mp3', '/src/assets/audio/battle/attack-archer.mp3',
   '/src/assets/audio/battle/march.mp3', '/src/assets/audio/battle/bolt-pass.mp3',
+  '/src/assets/audio/battle/infantry-sword-release.wav', '/src/assets/audio/battle/cavalry-lance-release.wav',
+  '/src/assets/audio/battle/archer-bow-release.wav', '/src/assets/audio/battle/elite-halberd-charge.wav',
+  '/src/assets/audio/battle/elite-halberd-release.wav', '/src/assets/audio/battle/weapon-impact.wav',
+  '/src/assets/audio/battle/heavy-impact.wav',
   '/src/assets/audio/battle/mystic-arcane-charge.wav',
   '/src/assets/audio/battle/mystic-arcane-launch.wav',
   '/src/assets/audio/battle/mystic-arcane-impact.wav'
@@ -31,7 +34,6 @@ const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript
 
 function allowed(pathname) {
   return files.has(pathname)
-    || (localOnly && /^\/refer\/battle-audio\/se(?:32|34|35|36|37|33-elite|37-elite)\.wav$/.test(pathname))
     || /^\/src\/(?:main\.js|game\/[\w-]+\.js|assets\/images\/(?:terrain|army)\/[\w-]+\.svg)$/.test(pathname)
     || /^\/src\/assets\/images\/scenarios\/(?:header|wood|190|198|208|225)\.webp$/.test(pathname)
     || /^\/src\/assets\/images\/rulers\/(?:header|\p{Script=Han}{2,3})\.webp$/u.test(pathname)
