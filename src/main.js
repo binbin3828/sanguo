@@ -10,7 +10,7 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-battle-audio-assets';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261210-battle-feedback';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261210-battle-audio-assets';
@@ -1465,7 +1465,65 @@ function battleTerrainNotice(battle, unit, stance) {
   return { name, effects, summary: [name, ...effects.map(effect => effect.detail)].join(' · ') };
 }
 
-function battleUnitDetail(battle) {
+function equipmentEffects(game, name) {
+  const good = game.good(name);
+  return [
+    good?.force ? `武力 +${good.force}` : '',
+    good?.intelligence ? `智力 +${good.intelligence}` : '',
+    good?.speed ? `移动力 +${good.speed}` : '',
+    Object.hasOwn(EQUIPMENT_ATTACK_MASKS, name) ? '改变普攻范围' : ''
+  ].filter(Boolean);
+}
+
+function battleEquipment(game, unit, disabled) {
+  const equipment = (unit.equipmentNames || []).filter(Boolean);
+  if (!equipment.length) return '';
+  const trigger = (label, index) => `<button type="button" data-action="battle-equipment" data-index="${index}" aria-controls="battle-equipment-panel" aria-expanded="false"${disabled ? ' disabled' : ''}><span>${safe(label)}</span></button>`;
+  return `<div class="battle-equipment" role="group" aria-label="已装备道具">
+    <div class="battle-equipment-items">${equipment.map(trigger).join('')}</div>
+    <div class="battle-equipment-summary">${trigger(`装备 ${equipment.length}`, 'all')}</div>
+    <section class="battle-equipment-panel" id="battle-equipment-panel" aria-labelledby="battle-equipment-title" hidden>
+      <header><h3 id="battle-equipment-title">已装备道具</h3><button type="button" data-action="battle-equipment-close" aria-label="关闭装备详情">×</button></header>
+      <dl>${equipment.map((name, index) => `<div data-equipment-effect="${index}"><dt>${safe(name)}</dt><dd>${safe(equipmentEffects(game, name).join(' · ') || game.good(name)?.description || '暂无数值加成')}</dd></div>`).join('')}</dl>
+    </section>
+  </div>`;
+}
+
+function fitBattleEquipment() {
+  const row = app.querySelector('.battle-detail-notes:has(.battle-equipment)');
+  if (!row) return;
+  const equipment = row.querySelector('.battle-equipment');
+  const items = equipment.querySelector('.battle-equipment-items');
+  const context = row.querySelector('.battle-detail-context');
+  equipment.classList.toggle('is-compact', items.getBoundingClientRect().width + context.scrollWidth +
+    parseFloat(getComputedStyle(row).columnGap) > row.clientWidth);
+}
+
+function toggleBattleEquipment(trigger, restoreFocus = false) {
+  const equipment = app.querySelector('.battle-equipment');
+  if (!equipment) return false;
+  const panel = equipment.querySelector('.battle-equipment-panel');
+  const previous = equipment.querySelector('[aria-expanded="true"]');
+  previous?.setAttribute('aria-expanded', 'false');
+  if (!trigger || previous === trigger) {
+    panel.hidden = true;
+    if (restoreFocus) previous?.focus({ preventScroll: true });
+    return Boolean(previous);
+  }
+  trigger.setAttribute('aria-expanded', 'true');
+  for (const row of panel.querySelectorAll('[data-equipment-effect]')) {
+    row.hidden = trigger.dataset.index !== 'all' && trigger.dataset.index !== row.dataset.equipmentEffect;
+  }
+  const anchor = trigger.getBoundingClientRect();
+  panel.hidden = false;
+  panel.style.maxHeight = `${Math.max(80, anchor.top - 16)}px`;
+  const bounds = panel.getBoundingClientRect();
+  panel.style.left = `${Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8))}px`;
+  panel.style.top = `${Math.max(8, anchor.top - bounds.height - 6)}px`;
+  return true;
+}
+
+function battleUnitDetail(game, battle, equipmentDisabled) {
   const unit = battleDetailUnit(battle);
   if (!unit) return `<section class="battle-unit-detail is-empty" aria-label="武将详情">
     <p>点选战场上的武将</p><div class="battle-detail-notes" aria-hidden="true"></div>
@@ -1504,10 +1562,13 @@ function battleUnitDetail(battle) {
         <div class="battle-detail-stat battle-detail-mp"><span>计谋点</span><strong>${fmt(unit.mp)} / ${fmt(unit.maxMp)}</strong></div>
       </div>
     </div>
-    <div class="battle-detail-notes"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
-      ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
+    <div class="battle-detail-notes">
+      <div class="battle-detail-context"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
+        ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
         `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-modifier="${effect.modifier}">${safe(effect.value)}</b></span>`).join('')}` : ''}
-      ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
+        ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
+      </div>
+      ${battleEquipment(game, unit, equipmentDisabled)}
     </div>
   </section>`;
 }
@@ -1543,7 +1604,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
   }
   const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
   return `<aside class="battle-side" aria-label="我军武将与军令">
-    ${battleUnitDetail(battle)}
+    ${battleUnitDetail(game, battle, busy || !!context || autoBattleEnabled)}
     ${context ? `<div class="battle-context-panel">${context}</div>` : ''}
     <div class="battle-action-bar"${context ? ' inert' : ''}>
       <div class="battle-order-row" role="group" aria-label="武将行动">
@@ -1962,6 +2023,7 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
+  fitBattleEquipment();
   if (!wasEnding) app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
   const nextOpeningList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   if (nextOpeningList && ui.screen === renderedScreen) {
@@ -2263,6 +2325,12 @@ function playBattleExchange(effect, quick) {
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
   const impacts = effect.type === 'cast' ? effect.impacts : [effect];
+  const refreshDetail = () => {
+    const detail = app.querySelector('.battle-unit-detail');
+    if (!detail) return;
+    detail.outerHTML = battleUnitDetail(ui.game, ui.battleReplay, true);
+    fitBattleEquipment();
+  };
   const faceTarget = (from, to) => {
     const unit = occupantAt(ui.battleReplay, from.x, from.y);
     if (!unit || from.x === to.x) return;
@@ -2279,25 +2347,28 @@ function playBattleExchange(effect, quick) {
         updateBattleWeather(effect.weather);
       }
       for (const impact of impacts) applyBattleImpact(impact);
-      if (effect.experience) {
-        const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.experience.unitId);
-        if (unit) unit.experience = effect.experience.value;
-      }
       if (effect.skillPoints) {
         const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.skillPoints.unitId);
         if (unit) unit.mp = effect.skillPoints.value;
       }
-      if (effect.promotion) {
-        const { unitId, level, maxMp } = effect.promotion;
-        const unit = ui.battleReplay.units.find(candidate => candidate.id === unitId);
-        if (!unit) return;
-        unit.level = level;
-        unit.maxMp = maxMp;
-        updateBattleTroopBar(unit);
-      }
-      const detail = app.querySelector('.battle-unit-detail');
-      if (detail) detail.outerHTML = battleUnitDetail(ui.battleReplay);
-    }
+      refreshDetail();
+    },
+    onExperience: effect.experience && (() => {
+      const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.experience.unitId);
+      if (!unit) return;
+      unit.experience = effect.promotion ? GENERAL_LEVEL_EXPERIENCE : effect.experience.value;
+      refreshDetail();
+    }),
+    onPromotion: effect.promotion && (() => {
+      const { unitId, level, maxMp } = effect.promotion;
+      const unit = ui.battleReplay.units.find(candidate => candidate.id === unitId);
+      if (!unit) return;
+      unit.level = level;
+      unit.maxMp = maxMp;
+      if (effect.experience?.unitId === unitId) unit.experience = effect.experience.value;
+      updateBattleTroopBar(unit);
+      refreshDetail();
+    })
   });
 }
 
@@ -2499,6 +2570,7 @@ function runAutoBattleStep() {
 
 app.addEventListener('click', event => {
   if (battleLoading) return;
+  if (!event.target.closest('.battle-equipment')) toggleBattleEquipment(null);
   if (event.target.matches('.world-map-dialog')) {
     ui.mapPanel = null;
     render();
@@ -2922,6 +2994,10 @@ app.addEventListener('click', event => {
     else if (a === 'battle-attack') { ui.battleMode = 'attack'; ui.battleSkillId = null; ui.battlePreview = null; }
     else if (a === 'battle-skill-open') { if (!ui.unitId) throw new Error('请先选择我军武将'); ui.battleMode = 'skills'; ui.battlePreview = null; }
     else if (a === 'battle-skill-close') { const chosen = ui.game.battle?.units.find(unit => unit.id === ui.unitId); ui.battleMode = chosen?.moved && battleCombatOptions(ui.game.battle, chosen).attackReady ? 'attack' : 'move'; ui.battleSkillId = null; ui.battlePreview = null; }
+    else if (a === 'battle-equipment' || a === 'battle-equipment-close') {
+      toggleBattleEquipment(a === 'battle-equipment' ? t : null, a === 'battle-equipment-close');
+      return;
+    }
     else if (a === 'battle-log') {
       ui.battleMoreOpen = false;
       ui.battleLogOpen = true;
@@ -2967,9 +3043,16 @@ app.addEventListener('click', event => {
 });
 
 window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || ui.screen !== 'battle' || !ui.battleMoreOpen) return;
-  event.preventDefault();
-  app.querySelector('[data-action="battle-more-close"]')?.click();
+  if (event.key !== 'Escape' || ui.screen !== 'battle') return;
+  if (toggleBattleEquipment(null, true)) {
+    event.preventDefault();
+    return;
+  }
+  const close = app.querySelector('[data-action="battle-more-close"]');
+  if (close) {
+    event.preventDefault();
+    close.click();
+  }
 });
 
 app.addEventListener('pointerdown', event => {

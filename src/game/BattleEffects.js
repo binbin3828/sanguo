@@ -19,6 +19,7 @@ const skillShapes = {
   remedy: 'help', duel: 'charge', wildfire: 'fire', sweep: 'arrows', deception: 'bind',
   breakEnemy: 'charge', rout: 'charge', focus: 'bind', harmony: 'help', prayer: 'help'
 };
+const impactLabelDuration = 540;
 const experienceDuration = 700;
 const promotionDuration = 820;
 const retreatDelay = 1000;
@@ -271,7 +272,7 @@ function labelElement(frame, label, point) {
 
 function moveLabels(labels, viewport, project, target, heading, time, contact, reduced, cell) {
   const taken = [];
-  for (const {element, point, tone, centered, start = contact, duration = 540, halfWidth: w, halfHeight: h} of labels) {
+  for (const {element, point, tone, centered, start = contact, duration = impactLabelDuration, halfWidth: w, halfHeight: h} of labels) {
     const promotion = tone === 'promotion';
     const progress = phase(time, start, start + duration);
     if (time < start || progress >= 1) { element.style.opacity = '0'; continue; }
@@ -359,8 +360,13 @@ function runTimeline(length, speed, draw) {
   });
 }
 
-export async function playBattleCue({ grid, viewport, effect, impacts, quick, onImpact }) {
-  if (!grid || !viewport || document.hidden) { onImpact(); return; }
+export async function playBattleCue({ grid, viewport, effect, impacts, quick, onImpact, onExperience, onPromotion }) {
+  if (!grid || !viewport || document.hidden) {
+    onImpact();
+    onExperience?.();
+    onPromotion?.();
+    return;
+  }
   const frame = viewport.parentElement;
   const cell = grid.querySelector('.tile')?.getBoundingClientRect().width || 32;
   const tileAt = point => grid.querySelector('[data-x="' + point.x + '"][data-y="' + point.y + '"]');
@@ -389,8 +395,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
   const speed = quick ? (promotion ? .78 : .56) : 1;
-  const experienceStart = contact + (reduced ? 0 : 170);
-  const experienceEnd = experience ? experienceStart + Math.max(experienceDuration, 470 / speed) : contact;
+  const experienceStart = contact + impactLabelDuration;
+  const experienceEnd = experience ? experienceStart + Math.max(experienceDuration, 470 / speed) : experienceStart;
   const promotionStart = experienceEnd;
   focusIfNeeded(viewport, [effect.from, effect.to], cell);
   const labels = entries.map(entry => {
@@ -421,6 +427,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   ctx?.scale(ratio, ratio);
 
   let applied = false;
+  let experienceApplied = false;
+  let promotionApplied = false;
   let releasePlayed = false;
   let chargePlayed = false;
   const chargeAt = attack?.shape === 'mystic' ? 13 : 10;
@@ -443,10 +451,20 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
   };
+  const applyExperience = () => {
+    if (!experience || experienceApplied) return;
+    experienceApplied = true;
+    onExperience?.();
+  };
+  const applyPromotion = () => {
+    if (!promotion || promotionApplied) return;
+    promotionApplied = true;
+    onPromotion?.();
+  };
   try {
     const normalTail = reduced ? 560 : Math.max(attack?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : 550);
     const retreatTime = retreats.length ? (retreatDelay + (reduced ? 0 : retreatFade)) / speed : 0;
-    const feedbackEnd = promotion ? promotionStart + promotionDuration : experienceEnd;
+    const feedbackEnd = promotion ? promotionStart + promotionDuration : experience ? experienceEnd : contact;
     let impactTime;
     await runTimeline(Math.max(contact + Math.max(normalTail, retreatTime), feedbackEnd), speed, time => {
       if (hasChargeCue && !reduced && !chargePlayed && time >= chargeAt && time < attack.release) {
@@ -458,6 +476,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         impactTime ??= time;
         apply();
       }
+      if (time >= experienceStart) applyExperience();
+      if (time >= promotionStart) applyPromotion();
       const from = project(effect.from), to = project(effect.to);
       const heading = direction(from, to);
       if (!reduced && ctx) {
@@ -481,7 +501,11 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       moveLabels(labels, viewport, project, to, heading, time, contact, reduced, cell);
     });
   } finally {
-    try { apply(); }
+    try {
+      apply();
+      applyExperience();
+      applyPromotion();
+    }
     finally {
       source?.figure?.classList.remove('battle-bow-draw');
       source?.figure?.style.removeProperty('--battle-attack-figure');
