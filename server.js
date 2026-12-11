@@ -30,7 +30,7 @@ const files = new Set([
   '/src/assets/audio/battle/officer-defeat.wav', '/src/assets/audio/battle/officer-level-up.wav',
   '/src/assets/audio/battle/mystic-arcane-charge.wav',
   '/src/assets/audio/battle/mystic-arcane-launch.wav',
-  '/src/assets/audio/battle/mystic-arcane-impact.wav'
+  '/src/assets/audio/battle/mystic-arcane-impact.wav', '/src/assets/audio/battle/skill-wagang-sprite.wav'
 ]);
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
 

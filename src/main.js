@@ -10,14 +10,15 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261211-game-menu';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261211-skill-wagang-heal';
+import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-treasure-clues';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { treasureRumour } from './game/TreasureClues.js';
-import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-game-menu';
+import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
@@ -1570,7 +1571,7 @@ function battleHeader(battle, city, dialogOpen) {
     <p class="battle-objective">${battleObjective(battle)}</p>
     <dl class="battle-briefing-stats">
       <div><dt>剩余回合</dt><dd>${remaining}<small> / ${limit}</small></dd></div>
-      <div class="${battle.supplies.player <= upkeep ? 'is-low' : ''}"><dt>我军粮草</dt><dd>${fmt(battle.supplies.player)}</dd></div>
+      <div class="${battle.supplies.player <= upkeep ? 'is-low' : ''}"><dt>我军粮草</dt><dd class="battle-player-supplies">${fmt(battle.supplies.player)}</dd></div>
       <div><dt>每回合耗粮</dt><dd>${fmt(upkeep)}</dd></div>
     </dl>
   </header>`;
@@ -1778,10 +1779,9 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   const experience = unit.experience ?? 0;
   const atMaxLevel = unit.level >= MAX_GENERAL_LEVEL;
   const notes = [
-    unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动',
-    unit.status?.stone && '石阵中', unit.status?.confusion && '混乱',
-    unit.status?.bind && '定身', unit.status?.silence && '禁咒', unit.status?.ward && '免受敌军阻拦'
+    unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动'
   ].filter(Boolean);
+  const states = activeBattleStatuses(unit.status);
   return `<section class="battle-unit-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
     <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
     <div class="battle-detail-copy">
@@ -1806,6 +1806,8 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         <div class="battle-detail-stat battle-detail-mp"><span>计谋点</span><strong>${fmt(unit.mp)} / ${fmt(unit.maxMp)}</strong></div>
       </div>
     </div>
+    ${states.length ? `<div class="battle-state-readout" aria-label="持续状态">${states.map(({ key, name }) =>
+      `<span class="battle-state-${key}"><strong>${name}</strong><span>${safe(SKILL_CONDITION_TEXT[key])}</span></span>`).join('')}</div>` : ''}
     <div class="battle-detail-notes">
       <div class="battle-detail-context"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
         ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
@@ -2023,7 +2025,7 @@ function battleScreen() {
     const state = friendly && !actionBlocked(unit) ? (unit.acted ? '已行动' : '可行动') : '';
     const commander = unit && unit.id === `${b.mode === 'attack' ? 'player' : 'enemy'}-0`;
     const details = unit ? [friendly ? '我方' : '敌方', commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, unit.armsType, `${fmt(unit.troops)}兵`, state,
-      battleTerrainNotice(b, unit, stance)?.summary, unit.status?.stone ? '石阵中' : unit.status?.confusion ? '混乱中' : unit.status?.silence ? '禁咒中' : ''].filter(Boolean) : [];
+      battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status)].filter(Boolean) : [];
     const moveHere = moves.has(point);
     const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
       : blocked || (moveHere ? '可移动到此格' : '');
@@ -2037,7 +2039,7 @@ function battleScreen() {
       ui.battleInspectTile?.x === x && ui.battleInspectTile.y === y && 'is-terrain-inspected',
       unit && chosen?.id === unit.id && 'selected', x === b.map.objective.x && y === b.map.objective.y && 'objective'
     ].filter(Boolean).join(' ');
-    const figure = unit ? `${commander ? '<span class="battle-commander-mark" aria-hidden="true">帅</span>' : ''}<span class="battle-unit-logo" data-facing="${unit.facing === 'left' ? 'left' : 'right'}" aria-hidden="true">${battleTileFigure(unit, stance)}</span>
+    const figure = unit ? `${commander ? '<span class="battle-commander-mark" aria-hidden="true">帅</span>' : ''}<span class="battle-unit-logo" data-facing="${unit.facing === 'left' ? 'left' : 'right'}" aria-hidden="true">${battleTileFigure(unit, stance)}<span class="battle-state-layer">${battleStatusMarkup(unit.status)}</span></span>
       ${stance === 'wading' && (chosen?.id === unit.id || previewTarget?.id === unit.id) ? '<i class="battle-wading-marker" aria-hidden="true"></i>' : ''}` : '';
     const label = [info.name, ...details, actionHint].filter(Boolean).join('，');
     return `<button class="${classes}"${unit ? ` style="--battle-row:${y}"` : ''} data-action="tile" data-x="${x}" data-y="${y}" title="${safe([info.name, ...details, actionHint].filter(Boolean).join(' · '))}" aria-label="${safe(label)}">${figure}</button>`;
@@ -2554,6 +2556,9 @@ function applyBattleImpact(impact) {
   if (!targetUnit) return;
   targetUnit.troops = impact.after;
   targetUnit.status = impact.status;
+  const { x, y } = targetUnit;
+  const layer = app.querySelector(`.battle-grid [data-x="${x}"][data-y="${y}"] .battle-state-layer`);
+  if (layer) layer.innerHTML = alive(targetUnit) ? battleStatusMarkup(targetUnit.status) : '';
   updateBattleTroopBar(targetUnit);
 }
 
@@ -2602,7 +2607,7 @@ function showReplayEnemy(unit) {
 function playBattleExchange(effect, quick) {
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
-  const impacts = effect.type === 'cast' ? effect.impacts : [effect];
+  const impacts = effect.impacts ?? [effect];
   let retreatCaption;
   const faceTarget = (from, to) => {
     const unit = occupantAt(ui.battleReplay, from.x, from.y);
@@ -2619,10 +2624,19 @@ function playBattleExchange(effect, quick) {
         ui.battleReplay.weather = effect.weather;
         updateBattleWeather(effect.weather);
       }
+      if (effect.supplies) {
+        const { side, after } = effect.supplies;
+        ui.battleReplay.supplies[side] = after;
+        const counter = app.querySelector(side === 'enemy' ? '.battle-enemy-supplies b' : '.battle-player-supplies');
+        if (counter) counter.textContent = fmt(after);
+      }
       for (const impact of impacts) applyBattleImpact(impact);
       if (effect.skillPoints) {
         const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.skillPoints.unitId);
-        if (unit) unit.mp = effect.skillPoints.value;
+        if (unit) {
+          unit.mp = effect.skillPoints.value;
+          unit.acted = true;
+        }
       }
       refreshBattleUnitDetail();
     },
@@ -2706,8 +2720,8 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
           unit.y = y;
         }
         render();
-      } else if (effect.type === 'hit' || effect.type === 'cast' || effect.type === 'city-recovery') {
-        if (quick && effect.type !== 'city-recovery' && effect.kind !== 'counter') {
+      } else if (['hit', 'cast', 'status', 'city-recovery'].includes(effect.type)) {
+        if (quick && (effect.type === 'cast' || effect.type === 'hit') && effect.kind !== 'counter') {
           showReplayEnemy(occupantAt(ui.battleReplay, effect.from.x, effect.from.y));
         }
         await playBattleExchange(effect, quick || autoBattleEnabled);

@@ -1923,9 +1923,11 @@ export class GameModel {
     if (target) unit.facing = battleFacing(unit, target);
     const affected = skill.area ? [target, ...battle.units.filter(other =>
       other !== target && !skillError(battle, unit, skillId, other))] : [target];
-    const effect = this.battleEffects ? { type: 'cast', skillId,
+    const effect = this.battleEffects ? { type: 'cast', skillId, skillName: skill.name,
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
       impacts: [] } : null;
+    const surrounding = skillId === 'surround' ? surroundAttackers(battle, unit, target) : [];
+    if (effect && surrounding.length) effect.origins = surrounding.map(({ x, y }) => ({ x, y }));
     unit.mp -= skill.cost;
     unit.acted = true;
     const failed = rollSkill(battle) >= skillSuccessChance(unit, target, skillId);
@@ -1949,12 +1951,14 @@ export class GameModel {
       this.battleExperience(unit, 8, effect);
     } else if (skillId === 'recon') {
       const opponent = side === 'player' ? 'enemy' : 'player';
+      if (effect) effect.recon = { side: opponent, amount: battle.supplies[opponent] };
       this.battleLog(`${unit.name}使用谍报，查明对方剩余 ${battle.supplies[opponent]} 粮。`);
       this.battleExperience(unit, 8, effect);
     } else {
       if (skill.supplies) {
         const removed = Math.min(battle.supplies[target.side], skillDamage(battle, unit, target, skillId, skill.supplies));
         battle.supplies[target.side] -= removed;
+        if (effect) effect.supplies = { side: target.side, loss: removed, after: battle.supplies[target.side] };
         this.battleLog(`${unit.name}施展${skill.name}，对方损失 ${removed} 粮。`);
       }
       let experience = 0;
@@ -1965,7 +1969,7 @@ export class GameModel {
         // Ordinary skills replace the recipient's condition. Surround is a chain of attacks.
         if (skillId !== 'surround') recipient.status = skill.condition ? { [skill.condition]: 1 } : {};
         if (skillId === 'surround') {
-          for (const ally of surroundAttackers(battle, unit, recipient)) {
+          for (const ally of surrounding) {
             const damage = attackDamage(battle, ally, recipient);
             experience += strikeExperience(ally.level || 1, recipient.level || 1, Math.min(recipient.troops, damage), damage > recipient.troops);
             recipient.troops = Math.max(0, recipient.troops - damage);
@@ -2117,29 +2121,34 @@ export class GameModel {
     if (!battle.supplies.player) { this.finishBattle('enemy', '我军粮草耗尽'); return; }
     if (!battle.supplies.enemy) { this.finishBattle('player', '敌军粮草耗尽'); return; }
     battle.turn++;
+    const stateChanges = new Map();
     battle.units.forEach(unit => {
       unit.acted = false; unit.moved = false; unit.countered = false; unit.moveDistance = 0; unit.previous = null;
       if (!alive(unit)) return;
       const statuses = unit.status || {};
-      if (!Object.keys(statuses).length) return;
+      const active = Object.keys(statuses);
+      if (!active.length) return;
       const recovered = Math.floor(battleRoll(battle) * 60) < Math.floor(unit.intelligence / 2);
+      const before = unit.troops;
       if (statuses.stone) {
-        const before = unit.troops;
         const loss = Math.floor(before / 8);
         unit.troops -= loss;
         this.battleLog(`${unit.name}受石阵影响损失 ${loss} 兵${recovered ? '，随后脱离石阵' : ''}。`);
         if (recovered) delete statuses.stone;
-        if (loss && this.battleEffects) {
-          const point = { x: unit.x, y: unit.y };
-          this.battleEffects.push({ type: 'cast', skillId: 'stone', from: point, to: point,
-            impacts: [this.battleImpact(unit, before)] });
-        }
       }
       if (statuses.bind && recovered) delete statuses.bind;
       if (statuses.confusion && recovered) delete statuses.confusion;
       if (statuses.ward && !recovered) delete statuses.ward;
       if (statuses.silence && recovered) delete statuses.silence;
+      const cleared = active.filter(status => !statuses[status]);
+      if (this.battleEffects && (unit.troops !== before || cleared.length)) {
+        const point = { x: unit.x, y: unit.y };
+        const pulse = unit.troops !== before ? 'stone' : 'release';
+        if (!stateChanges.has(pulse)) stateChanges.set(pulse, { type: 'status', pulse, from: point, to: point, impacts: [] });
+        stateChanges.get(pulse).impacts.push({ ...this.battleImpact(unit, before), cleared });
+      }
     });
+    if (stateChanges.size) this.battleEffects.push(...stateChanges.values());
     for (const unit of battle.units) {
       if (!alive(unit) || unit.personId === null || tileAt(battle, unit.x, unit.y) !== 'city') continue;
       const before = unit.troops;

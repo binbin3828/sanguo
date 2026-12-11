@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+import { SKILLS, alive, canAct, reachableTiles, skillDamage, skillError } from '../src/game/BattleCore.js';
+import { GameModel } from '../src/game/GameModel.js';
+import { SKILL_CUES, battleSkillCue } from '../src/game/BattleSkillVfx.js';
+import { skillAudioCues, skillAudioSampleRate } from '../src/game/BattleSkillAudio.js';
+import { battleStatusMarkup, battleStatusNames } from '../src/game/BattleStatusArt.js';
+import { skillFixture } from './battle-skill-fixtures.mjs';
+
+function gameFor(battle) {
+  const game = Object.create(GameModel.prototype);
+  game.state = { battle, cities: [], messages: [] };
+  game.beginBattleEffects();
+  return game;
+}
+
+test('44 个计谋各有独立演出和起落节奏', () => {
+  assert.deepEqual(Object.keys(SKILL_CUES).sort(), Object.keys(SKILLS).sort());
+  assert.equal(new Set(Object.values(SKILL_CUES).map(cue => cue.scene)).size, 44);
+  assert.ok(Object.values(SKILL_CUES).every(cue => cue.windup >= 300 && cue.windup + cue.tail <= 1600));
+});
+
+test('44 个计谋的起手和命中均来自瓦岗山试听页，素材区域有效', () => {
+  const wav = readFileSync(new URL('../src/assets/audio/battle/skill-wagang-sprite.wav', import.meta.url));
+  const originals = readdirSync(new URL('../docs/assets/wagang-audio/', import.meta.url));
+  assert.equal(wav.readUInt32LE(24), skillAudioSampleRate);
+  for (const id of Object.keys(SKILLS)) {
+    const [releaseTime, windup, impact] = skillAudioCues[id];
+    assert.ok(releaseTime > 0 && releaseTime < .5, id);
+    assert.ok(windup && impact, id);
+  }
+  for (const [id, [, windup, impact]] of Object.entries(skillAudioCues)) {
+    for (const [offset, length, original] of [windup, impact].filter(Boolean)) {
+      const start = 44 + offset * 2;
+      const end = start + length * 2;
+      assert.ok(start >= 44 && end <= wav.length && length > 0, id);
+      assert.ok(wav.subarray(start, end).some(value => value !== 0), id);
+      assert.ok(originals.some(file => file.endsWith('-' + original + '.wav')), original);
+    }
+  }
+  for (const [id, expected] of Object.entries({ seal:'se-m-21', rumor:'se-m-22',
+    tsunami:'se-m-03', remedy:'se-m-25', reinforcements:'se-m-26', fireArrows:'se19', failed:'se-m-31' })) {
+    assert.equal(skillAudioCues[id][2][2], expected);
+  }
+});
+
+for (const [id, skill] of Object.entries(SKILLS)) {
+  test(`${skill.name} · 我军及敌军的结算、表现事件和失败分支`, () => {
+    for (const side of ['player','enemy']) {
+      for (const roll of [0, .999999]) {
+        const { battle, source, targets } = skillFixture(id, side);
+        const game = gameFor(battle);
+        const target = targets[0] ?? null;
+        const before = structuredClone(battle);
+        const preview = target && game.battleStrikePreview(source, target, id);
+        const failed = roll >= (preview?.success ?? skill.chance);
+        assert.equal(skillError(battle, source, id, target), null);
+        game.battleSkillForSide(source.id, id, target?.id, side, () => roll);
+        const [effect] = game.takeBattleEffects();
+        assert.equal(effect.type, 'cast');
+        assert.equal(effect.skillId, id);
+        assert.ok(battleSkillCue(effect));
+        assert.equal(source.mp, 100 - skill.cost);
+        assert.equal(effect.skillPoints.value, source.mp);
+        assert.equal(source.acted, true);
+        assert.equal(Boolean(effect.failed), failed);
+        if (failed) {
+          assert.deepEqual(effect.impacts, []);
+          assert.deepEqual(battle.supplies, before.supplies);
+          assert.equal(battle.weather, before.weather);
+          for (const receiver of targets) {
+            const saved = before.units.find(unit => unit.id === receiver.id);
+            assert.deepEqual(receiver.status, saved.status);
+            assert.equal(receiver.troops, saved.troops);
+          }
+          continue;
+        }
+        if (id === 'recon') assert.equal(effect.recon.amount, 5000);
+        if (id === 'change') assert.equal(effect.weather, battle.weather);
+        if (id === 'surround') assert.ok(effect.origins.length >= 1);
+        if (skill.supplies) assert.equal(before.supplies[target.side] - battle.supplies[target.side], effect.supplies.loss);
+        if (target) assert.equal(effect.impacts.length, 1 + preview.additionalTargets);
+        for (const impact of effect.impacts) {
+          const receiver = battle.units.find(unit => unit.id === impact.targetId);
+          const saved = before.units.find(unit => unit.id === receiver.id);
+          assert.equal(receiver.troops, impact.after);
+          assert.equal(saved.troops - receiver.troops, impact.loss);
+          assert.deepEqual(receiver.status, impact.status);
+          if (receiver === target) assert.equal(impact.loss, preview.losses - preview.healing);
+          if (skill.condition) assert.equal(receiver.status[skill.condition], 1);
+          if (skill.condition === 'rout') assert.equal(alive(receiver), false);
+        }
+      }
+    }
+  });
+}
+
+for (const [status, skillId] of Object.entries({ silence: 'seal', bind: 'bind', confusion: 'rumor', ward: 'ward', stone: 'stone' })) {
+  test(`${status} · 生效、跨回合、读档、解除的标记和恢复事件`, () => {
+    const { battle, source, targets } = skillFixture(skillId);
+    const target = targets[0];
+    const game = gameFor(battle);
+    game.battleSkill(source.id, skillId, target.id);
+    if (!target.status[status]) assert.fail('Status must be applied by the real skill');
+    assert.match(battleStatusMarkup(target.status), new RegExp('data-battle-state="' + status));
+    const expectedRestriction = { bind: canAct(target), silence: canAct(target), confusion: !canAct(target), stone: !canAct(target), ward: canAct(target) };
+    assert.equal(expectedRestriction[status], true);
+    if (status === 'bind') assert.deepEqual(reachableTiles(battle, target), []);
+    if (status === 'silence') {
+      target.specialty = '奇门';
+      assert.equal(skillError(battle, target, 'ward'), '武将被禁咒');
+    }
+    game.takeBattleEffects();
+    battle.units.forEach(u => { if (u.side === 'enemy') u.acted = true; });
+    target.intelligence = status === 'ward' ? 120 : 0;
+    game.beginBattleEffects();
+    game.endBattleTurn();
+    assert.equal(target.status[status], 1);
+    const roundEffects = game.takeBattleEffects();
+    if (status === 'stone') assert.equal(roundEffects.find(effect => effect.pulse === 'stone').impacts[0].loss, Math.floor(2750 / 8));
+    const reopened = GameModel.restore({ version: 8, cities: [], battle: game.battle, goods: [], messages: [] });
+    const after = reopened.battle.units.find(u => u.id === target.id);
+    assert.equal(battleStatusNames(after.status).length, 1);
+    after.intelligence = status === 'ward' ? 0 : 120;
+    reopened.battle.units.forEach(u => { if (u.side === 'enemy') u.acted = true; });
+    reopened.beginBattleEffects();
+    reopened.endBattleTurn();
+    const release = reopened.takeBattleEffects().flatMap(effect => effect.impacts ?? []).find(impact => impact.targetId === target.id);
+    assert.ok(release.cleared.includes(status));
+    assert.equal(battleStatusMarkup(after.status), '');
+  });
+}

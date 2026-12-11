@@ -1,4 +1,4 @@
-import { playButtonSound } from './InterfaceAudio.js?v=20261211-game-menu';
+import { playButtonSound } from './InterfaceAudio.js?v=20261211-skill-wagang-heal';
 import { chooseDialogue, DISASTER_DIALOGUE, OFFICER_DIALOGUE } from './OfficerDialogue.js';
 
 const valley = 'scenarios/225.webp';

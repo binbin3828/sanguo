@@ -1,24 +1,13 @@
-import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261211-game-menu';
+import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playBattleSkillSound, battleSkillSoundRatio, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261211-skill-wagang-heal';
 import { attackChoreography, attackPose, eliteAttackFigure, paintAttackFrames, prepareBattleAttackFrames } from './BattleAttackVfx.js?v=20261210-elite-white-blade';
+
+import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
+import { battleStatusNames } from './BattleStatusArt.js';
 
 export { prepareBattleAttackFrames };
 
 // Paint short-lived effects over the viewport. The model commits the result;
 // the replay applies it at contact so the bar and the number agree.
-const casts = {
-  charge: ['charge', 300], volley: ['volley', 350], arrows: ['arrows', 455],
-  fire: ['fire', 360], rock: ['rock', 390], stone: ['rock', 390], flood: ['water', 415],
-  bind: ['bind', 295], reinforce: ['help', 300], ward: ['ward', 320], change: ['weather', 360]
-};
-const skillShapes = {
-  trample: 'charge', assault: 'charge', ambush: 'charge', logs: 'rock', struggle: 'charge',
-  fireArrows: 'fire', ram: 'water', seal: 'bind', rumor: 'bind', blaze: 'fire', tsunami: 'water',
-  trap: 'rock', surround: 'charge', torrent: 'water', reinforcements: 'help',
-  onslaught: 'charge', deathmatch: 'charge', barrage: 'arrows', fireShip: 'fire',
-  thunder: 'ward', tyranny: 'charge', breakFormation: 'charge',
-  remedy: 'help', duel: 'charge', wildfire: 'fire', sweep: 'arrows', deception: 'bind',
-  breakEnemy: 'charge', rout: 'charge', focus: 'bind', harmony: 'help', prayer: 'help'
-};
 const impactLabelDuration = 540;
 const experienceDuration = 700;
 const feedbackPause = 160;
@@ -117,147 +106,47 @@ function arrow(ctx, start, end, progress, lift, cell) {
     tip, [tip[0] - length * (d.x + .45 * d.y), tip[1] - length * (d.y - .45 * d.x)]], '#ffecbe', 1.2);
 }
 
-function flames(ctx, {x, y}, progress, cell) {
-  const opacity = Math.sin(progress * Math.PI);
-  oval(ctx, x, y, cell * .47, cell * .18, '#e3894d', opacity * .42);
-  for (let i = 0; i < 5; i++) {
-    const px = x + (seed(i + 63) - .5) * cell * .54;
-    const h = cell * (.17 + Math.abs(seed(i + 75)) * .35) * (1 - .35 * progress);
-    ctx.save();
-    ctx.globalAlpha = opacity * .78;
-    ctx.fillStyle = i % 2 ? '#cf582f' : '#ef9c51';
-    ctx.beginPath();
-    ctx.moveTo(px - 3, y);
-    ctx.bezierCurveTo(px - 5, y - h * .35, px + 4, y - h * .64, px + 1, y - h);
-    ctx.bezierCurveTo(px + 9, y - h * .65, px + 7, y - 3, px + 5, y);
-    ctx.fill();
-    ctx.restore();
-  }
-  scatter(ctx, x, y - cell * .24, progress, 8, '#ffc480', cell);
-}
-
-function fallingRock(ctx, {x, y}, progress, cell) {
-  const size = cell * .19;
-  oval(ctx, x, y, size * (1 + progress * .38), size * .47, '#332922', .17 + progress * .24);
-  ctx.save();
-  ctx.translate(x + cell * .18 * (1 - progress), y - cell * 1.9 * (1 - progress ** 2));
-  ctx.rotate(-.8 * (1 - progress));
-  ctx.fillStyle = '#79614a';
-  ctx.strokeStyle = '#554338';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(-size, -size * .15);
-  ctx.lineTo(-size * .42, -size * .84);
-  ctx.lineTo(size * .66, -size * .62);
-  ctx.lineTo(size, size * .20);
-  ctx.lineTo(size * .23, size * .66);
-  ctx.lineTo(-size * .72, size * .58);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
-
-function water(ctx, {x, y}, d, progress, cell) {
-  ctx.save();
-  ctx.translate(x,y);
-  ctx.rotate(Math.atan2(d.y,d.x));
-  const alpha = Math.sin(progress * Math.PI);
-  const sweep = (progress - .36) * cell * 1.34;
-  for (let i = 0; i < 3; i++) {
-    ctx.globalAlpha = alpha * (1 - i * .18);
-    ctx.strokeStyle = ['#96d4d1', '#e3ecd3', '#537c83'][i];
-    ctx.lineWidth = 2.8 - i * .43;
-    ctx.lineCap = 'round';
-    const px = sweep + i * 4 - cell * .48, py = i * 4 - 4;
-    ctx.beginPath();
-    ctx.moveTo(px, py + 3);
-    ctx.bezierCurveTo(px + 8, py - 7, px + 15, py + 8, px + cell * .78, py - 1);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function seal(ctx, point, shape, progress, cell) {
-  const opacity = Math.sin(progress * Math.PI) * .9;
-  const color = shape === 'bind' ? '#efcf9d' : shape === 'ward' ? '#deebd6' : '#b9ecd5';
-  const radius = cell * (shape === 'bind' ? .55 - progress * .17 : .35 + progress * .22);
-  oval(ctx, point.x, point.y, radius, cell * .18, color, opacity, true);
-  oval(ctx, point.x, point.y, radius * .77, cell * .12, color, opacity * .6, true);
-  for (let i = 0; i < 5; i++) {
-    const px = point.x + (seed(i + 14) - .5) * radius, py = point.y - easeOut(progress) * cell * .7;
-    if (shape !== 'bind') stroke(ctx, [[px,py + 3],[px + 1,py - 2]], color, 1.4, opacity);
-  }
-}
-
-function paintCue(ctx, shape, source, target, affected, time, contact, cell, span) {
-  const d = direction(source, target);
+function paintBasicCue(ctx, shape, source, target, time, contact, cell) {
+  const directionToTarget = direction(source, target);
   const after = phase(time, contact, contact + 325);
-  const incoming = phase(time, contact - 200, contact + 395);
-  if (shape === 'ranged' || shape === 'volley') {
-    const count = shape === 'volley' ? 3 : 1;
-    for (let i = 0; i < count; i++) {
-      const offset = (i - (count - 1) / 2) * cell * .17;
-      arrow(ctx, { x: source.x, y: source.y - cell * .66 + offset },
-        { x: target.x, y: target.y - cell * .48 + offset },
-        phase(time, 100 + i * 25, contact - (count - 1 - i) * 26), cell * .38, cell);
-    }
+  if (shape === 'ranged') {
+    arrow(ctx, { x: source.x, y: source.y - cell * .66 }, { x: target.x, y: target.y - cell * .48 },
+      phase(time, 100, contact), cell * .38, cell);
   }
-  if (shape === 'arrows') {
-    const landing = affected.length ? affected : [target];
-    for (const [j, point] of landing.entries()) {
-      const highlight = wave(time, contact - 200, contact - 65, contact + 20);
-      oval(ctx, point.x, point.y, cell * .39, cell * .15, '#edc98d', highlight * .85, true);
-      for (let i = 0; i < (j === 0 ? 6 : 3); i++) {
-        const offset = (seed(i + j * 7 + 31) - .5) * cell * .56;
-        arrow(ctx, { x: point.x - cell * .96 + offset, y: point.y - cell * 2.5 },
-          { x: point.x + offset, y: point.y - cell * .25 },
-          phase(time, contact - 205 + i * 16, contact - 65 + i * 13), 0, cell);
-      }
-    }
-  }
-  if (shape === 'rock' && time >= contact - 220 && time < contact)
-    fallingRock(ctx, target, phase(time, contact - 220, contact), cell);
-  if (shape === 'water' && incoming > 0 && incoming < 1) water(ctx, target, d, incoming, cell);
-  if (['bind', 'help', 'ward'].includes(shape) && incoming > 0 && incoming < 1)
-    seal(ctx, target, shape, incoming, cell);
-  if (shape === 'fire') {
-    const flame = phase(time, contact - 25, contact + 445);
-    if (flame > 0 && flame < 1) flames(ctx, target, flame, cell);
-  }
-  if (shape === 'weather') {
-    const opacity = wave(time, 60, contact, contact + 350);
-    const x = mix(source.x - span.width * .28, source.x + span.width * .22, phase(time, 65, contact + 290));
-    oval(ctx, x, source.y - cell * 1.4, Math.max(10, span.width * .28), cell * .68, '#516869', opacity * .15);
-    if (incoming > 0 && incoming < 1) seal(ctx, source, 'ward', incoming, cell);
-  }
-  if (shape === 'charge' && time > 95 && time < contact + 65) {
-    const rush = phase(time, 100, contact + 65);
-    scatter(ctx, mix(source.x, target.x, rush * .73), mix(source.y, target.y, rush * .73), rush, 9, '#d9b582', cell);
-  }
-  if (after > 0 && after < 1) {
-    if (shape === 'melee' || shape === 'charge') blade(ctx, target, d, after, cell);
-    else if (!['weather','bind','help','ward','fire'].includes(shape)) {
-      for (const point of affected)
-        scatter(ctx, point.x, point.y - cell * .20, after, shape === 'rock' ? 11 : 5,
-          shape === 'water' ? '#acdcd4' : '#ebcd93', cell);
-    }
+  if (shape === 'melee' && after > 0 && after < 1) blade(ctx, target, directionToTarget, after, cell);
+  if (shape === 'help') {
+    const lift = phase(time, contact, contact + 390);
+    const opacity = Math.sin(Math.PI * lift);
+    oval(ctx, target.x, target.y, cell * (.35 + lift * .23), cell * .18, '#deebd6', opacity, true);
+    scatter(ctx, target.x, target.y - lift * cell * .64, lift, 10, '#deebd6', cell);
   }
 }
 
-function labelText(effect, entry) {
-  if (effect.failed) return { text: '施计失败', tone: 'condition' };
-  if (effect.type === 'city-recovery') return { text: '+' + (-entry.loss).toLocaleString('zh-CN') + '兵', tone: 'gain', centered: true };
-  if (entry?.loss) {
-    const sign = entry.loss < 0 ? '+' : '−';
-    const tone = entry.loss < 0 ? 'gain' : entry.side === 'player' ? 'own-loss' : 'opposing-loss';
-    return { text: sign + Math.abs(entry.loss).toLocaleString('zh-CN') + ' 兵', tone };
+function feedbackLabels(effect, entries, frame) {
+  const label = (text, point, tone = 'condition') => labelElement(frame, { text, tone, centered: true }, point);
+  if (effect.failed) return [label('施计失败', effect.from)];
+  const labels = [];
+  for (const entry of entries) {
+    if (entry.loss) {
+      const sign = entry.loss < 0 ? '+' : '−';
+      const tone = entry.loss < 0 ? 'gain' : entry.side === 'player' ? 'own-loss' : 'opposing-loss';
+      labels.push(label(sign + Math.abs(entry.loss).toLocaleString('zh-CN') + ' 兵', entry.to, tone));
+    }
+    const conditions = effect.type === 'cast' ? battleStatusNames(entry.status) : [];
+    if (entry.cleared?.length) {
+      const keys = Object.fromEntries(entry.cleared.map(status => [status, true]));
+      conditions.push(battleStatusNames(keys).join('、') + '解除');
+    }
+    for (const condition of conditions) labels.push(label(condition, entry.to));
+    if (effect.type === 'cast' && !entry.loss && !conditions.length) labels.push(label('兵力未变', entry.to));
   }
-  const text = entry?.status?.stone ? '石阵' : entry?.status?.bind ? '定身' :
-    entry?.status?.confusion ? '混乱' : entry?.status?.silence ? '禁咒' : entry?.status?.ward ? '奇门' :
-    effect.weather ? '天气 · ' + effect.weather : null;
-  if (text) return { text, tone: 'condition' };
-  return null;
+  if (effect.supplies) labels.push(label('−' + effect.supplies.loss.toLocaleString('zh-CN') + ' 粮', effect.to, 'supply'));
+  if (effect.weather) labels.push(label('天气 · ' + effect.weather, effect.from));
+  if (effect.recon) {
+    const side = effect.recon.side === 'enemy' ? '敌粮' : '我军粮草';
+    labels.push(label(side + ' · ' + effect.recon.amount.toLocaleString('zh-CN'), effect.from, 'supply'));
+  }
+  return labels;
 }
 
 function labelElement(frame, label, point) {
@@ -270,6 +159,18 @@ function labelElement(frame, label, point) {
   return { ...label, element, point, halfWidth: width / 2 + 4, halfHeight: height / 2 + 2 };
 }
 
+function showSkillTitle(frame, effect, cue) {
+  if (!effect.skillName || !cue) return null;
+  const title = document.createElement('span');
+  title.className = 'battle-skill-title';
+  title.setAttribute('aria-hidden', 'true');
+  title.style.setProperty('--skill-bright', cue.palette[0]);
+  title.style.setProperty('--skill-edge', cue.palette[1]);
+  title.textContent = effect.skillName;
+  frame.append(title);
+  return title;
+}
+
 function moveLabels(labels, viewport, project, target, heading, time, contact, reduced, cell) {
   const taken = [];
   for (const {element, point, tone, centered, start = contact, duration = impactLabelDuration, halfWidth: w, halfHeight: h} of labels) {
@@ -278,6 +179,10 @@ function moveLabels(labels, viewport, project, target, heading, time, contact, r
     if (time < start || progress >= 1) { element.style.opacity = '0'; continue; }
     element.style.opacity = String(reduced ? 1 : clamp(Math.min(progress * 11, (1 - progress) * 5)));
     const p = project(point);
+    if (p.x < -cell / 2 || p.x > viewport.clientWidth + cell / 2 || p.y < -cell || p.y > viewport.clientHeight + cell) {
+      element.style.opacity = '0';
+      continue;
+    }
     const offsetX = centered ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
     const x = clamp(p.x + offsetX, w, Math.max(w, viewport.clientWidth - w));
     const base = p.y - cell * 1.18 - (reduced ? 0 : easeOut(progress) * (promotion ? 19 : 14));
@@ -377,7 +282,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   });
   const retreats = entries.filter(entry => entry.retreatLine);
   const sourceTile = tileAt(effect.from);
-  const source = retreats.some(entry => entry.tile === sourceTile) ? null : locate(sourceTile);
+  const source = effect.type === 'status' || retreats.some(entry => entry.tile === sourceTile) ? null : locate(sourceTile);
   const project = point => ({
     x: (point.x + .5) * cell - viewport.scrollLeft,
     y: (point.y + .78) * cell - viewport.scrollTop
@@ -389,12 +294,14 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const attack = attackChoreography(effect, onWater);
   const attackFigure = attack?.shape === 'halberd' && eliteAttackFigure(source?.figure?.dataset.figureSheet);
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];
-  const timing = cityRecovery ? ['help', 0] : casts[effect.skillId] || (skillShapes[effect.skillId] ? [skillShapes[effect.skillId], 360] : normal);
-  const [shape, defaultContact] = timing;
+  const cue = battleSkillCue(effect);
+  const audioId = effect.type === 'status' ? effect.pulse === 'stone' ? 'stoneTick' : 'statusRelease' : effect.skillId;
+  const impactAudioId = audioId === 'change' && effect.weather ? 'weather-' + effect.weather : audioId;
+  const [shape, defaultContact] = cue ? [cue.sound === 'hoof' ? 'charge' : 'cast', cue.windup] : cityRecovery ? ['help', 0] : normal;
   const contact = reduced ? 0 : attack?.contact ?? defaultContact;
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
-  const speed = quick ? (promotion ? .78 : .56) : 1;
+  const speed = quick ? (promotion ? .78 : cue ? .49 : .56) : 1;
   let nextRetreatStart = contact + impactLabelDuration + feedbackPause / speed;
   const departures = retreats.map(entry => {
     const start = nextRetreatStart;
@@ -404,19 +311,14 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     nextRetreatStart = end + feedbackPause / speed;
     return { entry, start, fadeStart, end, soundPlayed: false };
   });
-  const experienceStart = nextRetreatStart;
-  const experienceEnd = experience ? experienceStart + Math.max(experienceDuration, 470 / speed) : experienceStart;
+  const experienceStart = cue && !departures.length ? contact + 260 : nextRetreatStart;
+  const experienceEnd = experience ? experienceStart + (cue && !departures.length ? 540 : Math.max(experienceDuration, 470 / speed)) : experienceStart;
   const promotionStart = experienceEnd + feedbackPause / speed;
   const promotionTime = promotionDuration / speed;
-  focusIfNeeded(viewport, [effect.from, effect.to], cell);
-  const labels = entries.map(entry => {
-    const label = labelText(effect, entry);
-    return label ? labelElement(frame, label, entry.to) : null;
-  }).filter(Boolean);
-  if (!entries.length) {
-    const label = labelText(effect);
-    if (label) labels.push(labelElement(frame, label, effect.from));
-  }
+  const focus = [effect.from, ...entries.map(entry => entry.to), effect.to];
+  focusIfNeeded(viewport, focus, cell);
+  const labels = feedbackLabels(effect, entries, frame);
+  const skillTitle = showSkillTitle(frame, effect, cue);
   if (experience) labels.unshift(labelElement(frame, {
     text: '获得经验：' + experience.toLocaleString('zh-CN'), tone: 'experience', centered: true,
     start: experienceStart, duration: experienceEnd - experienceStart
@@ -441,6 +343,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   let promotionApplied = false;
   let releasePlayed = false;
   let chargePlayed = false;
+  let skillReleasePlayed = false;
   let speaking = null;
   let departureIndex = 0;
   const chargeAt = attack?.shape === 'mystic' ? 13 : 10;
@@ -454,11 +357,13 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const apply = () => {
     if (applied) return;
     applied = true;
+    if (skillTitle) skillTitle.dataset.resolved = effect.failed ? 'faded' : 'contact';
     if (attack) {
       playBattleImpactSound(attack.shape, {
         armsType: effect.armsType, lethal: effect.loss > 0 && effect.after === 0, reduced, shortBlade: attack.shortBlade
       });
-    } else if (effect.type === 'hit') playBattleAttackSound(effect.armsType);
+    } else if (cue) playBattleSkillSound(impactAudioId, 'impact', speed, effect.failed);
+    else if (effect.type === 'hit') playBattleAttackSound(effect.armsType);
     for (const entry of entries)
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
@@ -475,7 +380,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     return true;
   };
   try {
-    const normalTail = reduced ? 560 : Math.max(attack?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : 550);
+    const normalTail = reduced ? 560 : Math.max(attack?.tail ?? cue?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : impactLabelDuration);
     const feedbackEnd = promotion ? promotionStart + promotionTime + feedbackPause / speed
       : experience ? experienceEnd : departures.length ? nextRetreatStart : contact;
     await runTimeline(Math.max(contact + normalTail, feedbackEnd), speed, time => {
@@ -484,6 +389,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         playBattleChargeSound(attack.shape, (attack.release - time) * speed);
       }
       if (attack && !reduced && time >= attack.release) playRelease();
+      if (cue && !reduced && !skillReleasePlayed && time >= contact * battleSkillSoundRatio(audioId)) {
+        skillReleasePlayed = true;
+        playBattleSkillSound(audioId, 'release', speed);
+      }
       if (time >= contact) apply();
       if (time >= experienceStart) {
         if (!experienceApplied && experience && departures.length) focusIfNeeded(viewport, [effect.from], cell);
@@ -502,7 +411,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         } else if (attackFigure) {
           source.figure.style.removeProperty('--battle-attack-figure');
         }
-        if (!painted && !effect.failed) paintCue(ctx, shape, from, to, entries.map(entry => project(entry.to)), time, contact, cell, span);
+        if (cue) {
+          paintSkillCue(ctx, cue, from, to, entries.map(entry => project(entry.to)), cell, time, contact,
+            cue.tail, effect.failed, effect.origins?.map(project), effect.weather);
+        } else if (!painted) paintBasicCue(ctx, shape, from, to, time, contact, cell);
         source?.figure?.classList.toggle('battle-bow-draw', painted && attack.shape === 'bow' && time < attack.release + 160);
         if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project, pose);
         if (promotion) paintPromotion(ctx, from, time, promotionStart, cell);
@@ -553,6 +465,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         }
       }
       for (const {element} of labels) element.remove();
+      skillTitle?.remove();
       canvas.remove();
     }
   }

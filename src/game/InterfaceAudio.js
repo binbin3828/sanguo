@@ -1,3 +1,5 @@
+import { skillAudioCues, skillAudioSampleRate } from './BattleSkillAudio.js?v=20261211-skill-wagang-heal';
+
 // A few damped resonances and a soft noise transient give each click a wooden attack.
 const sampleRate = 22050;
 const cues = {
@@ -29,7 +31,8 @@ const battleCues = {
     { at: 0, tone: 125, level: .30, decay: 27 },
     { at: .013, tone: 485, level: .15, decay: 24 },
     { at: .069, tone: 706, level: .12, decay: 25 }
-  ] }
+  ] },
+
 };
 
 const confirmations = new Set([
@@ -56,12 +59,14 @@ const eliteCues = {
   charge: { clip: 'elite-halberd-charge', gain: .47, duration: 416 },
   release: { clip: 'elite-halberd-release', gain: .59 }
 };
+const skillAudioSprite = 'skill-wagang-sprite';
 const wavBattleClips = new Set([
+  skillAudioSprite,
   'weapon-impact', 'heavy-impact', 'officer-defeat', 'officer-level-up',
   ...Object.values(mysticArcane).map(cue => cue.clip),
   ...Object.values(eliteCues).map(cue => cue.clip), ...Object.values(weaponAttacks).map(cue => cue.release)
 ]);
-const battleClips = new Set(['march', 'bolt-pass', ...wavBattleClips, ...Object.values(battleAttackClips)]);
+const battleClips = new Set([skillAudioSprite, 'march', 'bolt-pass', ...wavBattleClips, ...Object.values(battleAttackClips)]);
 const soundPreferenceKey = 'sanguo-baye-sound-effects';
 let soundEnabled = true;
 try { soundEnabled = globalThis.localStorage?.getItem(soundPreferenceKey) !== 'off'; }
@@ -77,6 +82,7 @@ export const soundEffectsEnabled = () => soundEnabled;
 export function setSoundEffectsEnabled(enabled) {
   soundEnabled = enabled;
   if (output) output.gain.value = enabled ? 1 : 0;
+  if (enabled && globalThis.document?.body.classList.contains('battling')) void prepareBattleSkillAudio();
   try { globalThis.localStorage?.setItem(soundPreferenceKey, enabled ? 'on' : 'off'); }
   catch { /* Keep the setting for this session if it cannot be saved. */ }
 }
@@ -96,6 +102,7 @@ function loadBattleSample(audio, clip) {
   if (!sampleBuffers.has(clip)) {
     const extension = wavBattleClips.has(clip) ? 'wav' : 'mp3';
     const url = new URL(`../assets/audio/battle/${clip}.${extension}`, import.meta.url);
+    if (clip === skillAudioSprite) url.searchParams.set('v', '20261211-skill-wagang-heal');
     const pending = fetch(url).then(response => {
       if (!response.ok) throw new Error(`音效载入失败 (${response.status})`);
       return response.arrayBuffer();
@@ -118,7 +125,16 @@ export function prepareBattleSounds() {
   }
 }
 
-function playBattleSample(clip, volume, offset = 0, speed = 1, fallback) {
+export function prepareBattleSkillAudio() {
+  try {
+    const audio = soundEnabled && audioContext();
+    return audio ? loadBattleSample(audio, skillAudioSprite) : Promise.resolve(null);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+function playBattleSample(clip, volume, offset = 0, speed = 1, fallback, duration) {
   if (!soundEnabled || !clip || document.hidden) return;
   const requestedAt = performance.now();
   try {
@@ -139,7 +155,8 @@ function playBattleSample(clip, volume, offset = 0, speed = 1, fallback) {
       source.connect(gain);
       gain.connect(output);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
-      source.start(0, offset);
+      if (duration == null) source.start(0, offset);
+      else source.start(0, offset, duration);
     }).catch(() => {});
   } catch {
     // Audio availability should never prevent an action from running.
@@ -221,6 +238,20 @@ function playSynthesizedBattleCue(cue) {
 
 export function playBattleMarchSound() {
   playBattleSample('march', .42);
+}
+
+export function battleSkillSoundRatio(id) {
+  return skillAudioCues[id]?.[0] ?? .24;
+}
+
+export function playBattleSkillSound(id, stage, speed = 1, failed = false) {
+  const cue = skillAudioCues[failed ? 'failed' : id]?.[stage === 'release' ? 1 : 2];
+  if (!cue) return;
+  const [startFrame, frameCount] = cue;
+  const offset = startFrame / skillAudioSampleRate;
+  const length = frameCount / skillAudioSampleRate;
+  const duration = speed < .7 ? Math.min(length, .48) : length;
+  playBattleSample(skillAudioSprite, .86, offset, 1, null, duration);
 }
 
 export function playOfficerDefeatSound() {

@@ -26,3 +26,5 @@
 | officer-level-up.wav | se11.wav | 武将升级，经验提示结束后随升级动画播放 |
 
 `mystic-arcane-charge.wav`、`mystic-arcane-launch.wav` 和 `mystic-arcane-impact.wav` 是为玄兵法球制作的合成音效。
+
+`skill-wagang-sprite.wav` 选自仓库 `docs/assets/wagang-audio/` 的《瓦岗山异闻录》Godot Build 39 原始 WAV。打包脚本 `scripts/build-battle-skill-audio.mjs` 记录每个技能的起手、命中和原文件编号。打包处理包括转单声道、前导静音裁剪、音量调整和切口淡出。版权归原权利人。
