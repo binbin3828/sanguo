@@ -1,4 +1,4 @@
-import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, movementBudget } from './BattleCore.js?v=20261204-troop-only';
+import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { GameModel } from './GameModel.js?v=20261204-month-battle-report';
 
@@ -98,7 +98,7 @@ function protectCommander(battle, players, enemies, ordinary) {
   const movementFields = new Map();
   const remaining = plan => {
     const position = plan.type === 'move' && plan.unitId === commander.id ? plan : commander;
-    if (!commander.status?.stone && !enemies.some(enemy => distance(enemy, position) < movementBudget(enemy) + MAX_STRIKE_DISTANCE)) {
+    if (!commander.status?.stone && !enemies.some(enemy => distance(enemy, position) < battleMovementBudget(battle, enemy) + MAX_STRIKE_DISTANCE)) {
       return commander.troops;
     }
     return GameModel.previewCommanderTroops(battle, plan, movementFields);

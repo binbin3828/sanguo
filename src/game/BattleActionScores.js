@@ -1,7 +1,7 @@
-import { attackDamage, counterattackChance, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { attackDamage, normalAttackDamage, counterattackChance, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 export function attackScore(battle, unit, target) {
-  const damage = Math.min(target.troops, attackDamage(battle, unit, target));
+  const damage = Math.min(target.troops, normalAttackDamage(battle, unit, target));
   const counterChance = counterattackChance(battle, target, unit);
   const counterLoss = counterChance ? attackDamage(battle, target, unit, .25) * counterChance : 0;
   const core = battle.map.objective;

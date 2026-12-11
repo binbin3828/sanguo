@@ -1,4 +1,4 @@
-import { alive, attackDamage, attackError, canAct, distance, movementBudget, reachableTiles, tileAt } from './BattleCore.js?v=20261204-battle-facing';
+import { alive, attackDamage, normalAttackDamage, attackError, canAct, distance, battleMovementBudget, reachableTiles, tileAt } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel } from './GameModel.js?v=20261204-advanced-auto';
 import { advancedCommanderAtRisk, planAdvancedAutoBattleAction } from './AdvancedAutoBattle.js?v=20261204-coordinated-attacks';
 
@@ -23,11 +23,11 @@ function modelFor(battle, seed) {
 }
 
 function firingPositions(battle, shooter, target) {
-  if (distance(shooter, target) > movementBudget(shooter) + 4) return [];
+  if (distance(shooter, target) > battleMovementBudget(battle, shooter) + 4) return [];
   return [shooter, ...reachableTiles(battle, shooter)].flatMap(spot => {
-    const origin = { ...shooter, x: spot.x, y: spot.y };
+    const origin = spot === shooter ? shooter : { ...shooter, x: spot.x, y: spot.y, moved: true };
     if (attackError(battle, origin, target)) return [];
-    return [{ shooter, spot, damage: attackDamage(battle, origin, target) }];
+    return [{ shooter, spot, origin, damage: attackDamage(battle, origin, target) }];
   }).sort((a, b) => b.damage - a.damage || (a.spot.cost || 0) - (b.spot.cost || 0));
 }
 
@@ -43,8 +43,8 @@ function focusPlan(battle, target) {
     const shot = options.find(option => !reserved.has(key(option.spot)));
     if (!shot) continue;
     reserved.add(key(shot.spot));
+    damage += shots.length ? shot.damage : normalAttackDamage(battle, shot.origin, target);
     shots.push(shot);
-    damage += shot.damage;
     if (damage >= target.troops) break;
   }
   return damage >= target.troops ? shots : null;
@@ -108,10 +108,11 @@ function findRetreat(battle) {
   const enemies = enemiesOf(battle);
   if (allies.length < 3 || enemies.length < 3 || allies.some(unit => unit.acted || unit.moved)) return null;
   const prey = enemies.filter(unit => tileAt(battle, unit.x, unit.y) !== 'city')
-    .sort((a, b) => movementBudget(b) - movementBudget(a) || closestDistance(a, allies) - closestDistance(b, allies))[0];
+    .sort((a, b) => battleMovementBudget(battle, b) - battleMovementBudget(battle, a) || closestDistance(a, allies) - closestDistance(b, allies))[0];
   if (!prey || closestDistance(prey, allies) > 7 || closestDistance(prey, allies) < 3) return null;
   const escorts = enemyEscorts(battle, prey.id);
-  if (escorts.filter(unit => movementBudget(unit) < movementBudget(prey)).length <= escorts.length / 2) return null;
+  const preyBudget = battleMovementBudget(battle, prey);
+  if (escorts.filter(unit => battleMovementBudget(battle, unit) < preyBudget).length <= escorts.length / 2) return null;
   if (battle.mode === 'attack' && allies.some(unit => reachableTiles(battle, unit).some(cell => key(cell) === key(battle.map.objective)))) return null;
   const hold = pocket(battle, enemyResponse(battle, null, null, 23, false), prey);
   if (hold && !hold.responders && hold.loss <= 130) return null;

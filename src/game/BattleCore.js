@@ -115,10 +115,16 @@ export function movementBudget(unit, speed = unit.speed || 0) {
   return Math.min(8, ARMY_MOVES[armyIndex(unit)] + speed);
 }
 
+export function battleMovementBudget(battle, unit) {
+  const base = movementBudget(unit);
+  if (!unit.equipmentNames?.includes('走舸')) return base;
+  return riverStance(unit, tileAt(battle, unit.x, unit.y)) === 'aboard' ? base + 2 : base;
+}
+
 export function reachableTiles(battle, unit) {
   if (!canAct(unit) || unit.moved || unit.status?.bind) return [];
   // The reference only admits steps that leave positive movement power.
-  const budget = movementBudget(unit) - 1;
+  const budget = battleMovementBudget(battle, unit) - 1;
   const allies = new Set();
   const enemies = new Set();
   const controlled = new Set();
@@ -195,6 +201,8 @@ function standardAttackMasks(unit, tile) {
 export function attackRangeContains(battle, unit, target) {
   if (!unit || !target) return false;
   if (unit.armsType !== '弓兵' && wallBlocks(battle, unit, target)) return false;
+  if (unit.armsType === '弓兵' && !unit.moved && unit.equipmentNames?.includes('诸葛连弩') &&
+    (unit.x === target.x || unit.y === target.y) && distance(unit, target) === 3) return true;
   const rule = battleRangeRule(battle);
   if (rule === 'classic') return maskContains(CLASSIC_ATTACK_ROWS[unit.armsType] || CLASSIC_ATTACK_ROWS.步兵, unit, target);
   if (rule === 'modern') return modernAttackRange(battle, unit, target);
@@ -347,6 +355,15 @@ export function attackDamage(battle, source, target, multiplier = 1) {
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;
   return Math.max(1, Math.round(damage * multiplier));
+}
+
+export function heartMirrorReady(unit) {
+  return !unit.heartMirrorUsed && unit.equipmentNames?.includes('护心镜');
+}
+
+export function normalAttackDamage(battle, source, target, multiplier = 1) {
+  const damage = attackDamage(battle, source, target, multiplier);
+  return heartMirrorReady(target) ? Math.ceil(damage * 2 / 3) : damage;
 }
 
 export function counterattackChance(battle, defender, attacker) {

@@ -1,6 +1,6 @@
 import {
-  alive, canAct, actionBlocked, attackDamage, attackError, battleTerrainEffects,
-  battleTroopCapacity, counterattackChance, distance, distanceField, movementBudget,
+  alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
+  battleTroopCapacity, counterattackChance, distance, distanceField, battleMovementBudget,
   reachableTiles, SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
@@ -26,7 +26,7 @@ function prepareThreats(battle, enemies) {
     const ready = { ...enemy, moved: false, acted: false };
     const canMarch = !ready.status?.bind && tileAt(battle, ready.x, ready.y) !== 'city';
     // A manned city holds position in the current enemy controller.
-    const origins = canMarch ? [ready, ...reachableTiles(battle, ready).map(p => ({ ...ready, x: p.x, y: p.y }))] : [ready];
+    const origins = canMarch ? [ready, ...reachableTiles(battle, ready).map(p => ({ ...ready, x: p.x, y: p.y, moved: true }))] : [ready];
     const skills = battle.rangeRule === 'modern' || ready.status?.silence ? [] : learnedSkills(ready).filter(skill => skill.target === 'enemy');
     return { enemy: ready, origins, skills };
   });
@@ -51,7 +51,7 @@ function measureThreat(battle, threats, target, considerSkills = false) {
   const attacks = [];
   let lethalSkill = 0;
   for (const { enemy, origins, skills } of threats) {
-    if (distance(enemy, target) > movementBudget(enemy) + (considerSkills && skills.length ? maxSkillDistance : maxAttackDistance)) continue;
+    if (distance(enemy, target) > battleMovementBudget(battle, enemy) + (considerSkills && skills.length ? maxSkillDistance : maxAttackDistance)) continue;
     const options = [];
     for (const origin of origins) {
       const range = distance(origin, target);
@@ -93,7 +93,7 @@ export function advancedCommanderAtRisk(battle) {
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   const threats = prepareThreats(battle, enemies);
   if (commanderDanger(battle, commander, threats).critical) return true;
-  if (!enemies.some(enemy => distance(enemy, commander) <= movementBudget(enemy) + maxSkillDistance)) return false;
+  if (!enemies.some(enemy => distance(enemy, commander) <= battleMovementBudget(battle, enemy) + maxSkillDistance)) return false;
   // Check attacks in order as an early loss can open a firing line or break a screen.
   if (!GameModel.commanderSurvivesEnemyTurn(battle, 0, { skipSkills: true })) return true;
   // Probe independent RNG streams rather than predicting the actual hidden sequence.
@@ -125,11 +125,12 @@ function prepareAttackCoverage(battle, formations, enemies, protectedUnit) {
   const byTarget = new Map(enemies.map(enemy => [enemy.id, []]));
   for (const { unit, moves } of formations) {
     if (unit.id === protectedUnit?.id) continue;
-    const nearby = enemies.filter(enemy => distance(unit, enemy) <= (unit.moved ? 0 : movementBudget(unit) - 1) + maxAttackDistance);
+    const strikeDistance = (unit.moved ? 0 : battleMovementBudget(battle, unit) - 1) + maxAttackDistance;
+    const nearby = enemies.filter(enemy => distance(unit, enemy) <= strikeDistance);
     if (!nearby.length) continue;
     const shots = new Map(nearby.map(enemy => [enemy.id, []]));
     for (const spot of [unit, ...moves]) {
-      const origin = spot === unit ? unit : { ...unit, x: spot.x, y: spot.y };
+      const origin = spot === unit ? unit : { ...unit, x: spot.x, y: spot.y, moved: true };
       const board = spot !== unit && battle.rangeRule === 'modern'
         ? project(battle, new Map([[unit.id, origin]])) : battle;
       for (const enemy of nearby) {
@@ -197,8 +198,8 @@ function damageValue(battle, enemy, lost) {
 }
 
 function attackOption(battle, unit, enemy) {
-  const damage = Math.min(enemy.troops, attackDamage(battle, unit, enemy));
-  const defender = { ...enemy, troops: enemy.troops - damage };
+  const damage = Math.min(enemy.troops, normalAttackDamage(battle, unit, enemy));
+  const defender = { ...enemy, troops: enemy.troops - damage, heartMirrorUsed: true };
   const chance = counterattackChance(battle, defender, unit);
   const counter = chance ? Math.min(unit.troops, attackDamage(battle, defender, unit, .25)) : 0;
   const changes = new Map([[defender.id, defender]]);

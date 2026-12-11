@@ -1235,12 +1235,7 @@ function commandDialog(game) {
       const assigned = game.orderFor(general.id);
       const equipment = general.equipment.map(item => {
         const good = game.good(item.name);
-        const effects = [
-          good?.force ? `武力 +${good.force}` : '',
-          good?.intelligence ? `智力 +${good.intelligence}` : '',
-          good?.speed ? `移动力 +${good.speed}` : '',
-          Object.hasOwn(EQUIPMENT_ATTACK_MASKS, item.name) ? '改变普攻范围' : ''
-        ].filter(Boolean).join(' · ');
+        const effects = equipmentEffects(game, item.name).join(' · ');
         return `<section class="general-equipment"><div><strong>${safe(item.name)}</strong><small>${safe(good?.type || '装备')}</small></div><b>效果：${safe(effects || '暂无数值加成')}</b></section>`;
       }).join('');
       body = `<div class="general-profile"><div class="general-profile-head campaign-chapter">${generalPortrait(general, general.owner === game.player ? 'player' : 'enemy')}<div><h3>${safe(general.name)}</h3><p>${safe(general.owner)} · ${safe(general.armsType)} · LV.${general.level || 1}</p></div></div><section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section><div class="general-experience"><div><strong>战场经验</strong><span>${general.level >= MAX_GENERAL_LEVEL ? '等级已满' : `${general.experience || 0} / 100`}</span></div><progress max="100" value="${general.level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress><small>战斗造成损兵可获得经验。己方在职武将每月另获 ${MONTHLY_GENERAL_EXPERIENCE} 经验，达到 100 升一级，最高 ${MAX_GENERAL_LEVEL} 级。</small></div><div class="general-attributes"><div><small>武力</small><strong>${game.force(general)}</strong><span>基础 ${general.force}${forceBonus ? ` + 装备 ${forceBonus}` : ''}</span></div><div><small>智力</small><strong>${game.intelligence(general)}</strong><span>基础 ${general.intelligence}${intelligenceBonus ? ` + 装备 ${intelligenceBonus}` : ''}</span></div><div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `本月已执行${safe(ORDER_RULES[assigned.type]?.label || assigned.type)}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div><div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div></div><div class="general-movement">战场移动力 ${movementBudget(general, speedBonus)}${speedBonus ? ` · 坐骑加成 +${speedBonus}` : ''}</div><div class="command-detail-title">装备 ${general.equipment.length} / 2</div>${equipment || '<p class="command-empty">尚未装备道具。</p>'}${friendly ? btn('分配兵力', 'general-distribute', 'primary', game.onExpedition(general.id) ? '已出征' : false) : ''}</div>`;
@@ -1715,6 +1710,7 @@ function battleTerrainDialog(battle, { x, y }) {
 
 function equipmentEffects(game, name) {
   const good = game.good(name);
+  if (good?.description && ['孟德新书', '护心镜', '诸葛连弩', '白羽扇', '青囊书', '走舸'].includes(name)) return [good.description];
   return [
     good?.force ? `武力 +${good.force}` : '',
     good?.intelligence ? `智力 +${good.intelligence}` : '',

@@ -1,6 +1,6 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
+import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, normalAttackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { treasureRumour } from './TreasureClues.js';
 
@@ -11,7 +11,11 @@ const hasTreasureLead = (item, owner) => item.treasureLeads && Object.hasOwn(ite
 const COUNTER_DAMAGE_MULTIPLIER = .25;
 const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
 const SEARCH_SPECIAL_DIALOGUE_CHANCE = .25;
-const canCarryWeapon = (name, armsType) => name !== '骠骑玄铁枪' || armsType === '骑兵' || armsType === '极兵';
+function weaponRestriction(name, armsType) {
+  if (name === '骠骑玄铁枪' && armsType !== '骑兵' && armsType !== '极兵') return '需要骑兵或极兵';
+  if (name === '诸葛连弩' && armsType !== '弓兵') return '需要弓兵';
+  return '';
+}
 
 function battlePreview(battle, seed) {
   const preview = Object.create(GameModel.prototype);
@@ -266,8 +270,10 @@ export class GameModel {
     if (good.type !== '使用' && general.equipment.length >= 2) return '这名武将已装备两件道具';
     if (good.name === '铁骑兵符' && this.force(general) < 90) return '需要武力至少 90';
     if (good.name === '太玄兵符' && this.intelligence(general) < 90) return '需要智力至少 90';
-    if (!canCarryWeapon(good.name, general.armsType)) return '需要骑兵或极兵';
-    return '';
+    if (good.armyType && good.armyType !== '弓兵' && general.equipment.some(item => item.name === '诸葛连弩')) {
+      return '请先卸下诸葛连弩';
+    }
+    return weaponRestriction(good.name, general.armsType);
   }
 
   itemTargets(city, action) {
@@ -1292,9 +1298,13 @@ export class GameModel {
       }
       city.acted = false;
       for (const general of city.generals) {
-        general.stamina = Math.min(100, general.stamina + 4);
-        if (general.owner !== this.player || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
-        general.experience = (general.experience ?? 0) + MONTHLY_GENERAL_EXPERIENCE;
+        const staminaRecovery = general.equipment.some(item => item.name === '青囊书') ? 8 : 4;
+        general.stamina = Math.min(100, general.stamina + staminaRecovery);
+        if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
+        const monthlyExperience = (general.owner === this.player ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+          (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
+        if (!monthlyExperience) continue;
+        general.experience = (general.experience ?? 0) + monthlyExperience;
         if (general.experience < GENERAL_LEVEL_EXPERIENCE) continue;
         general.level++;
         general.experience = 0;
@@ -1336,19 +1346,20 @@ export class GameModel {
   aiGrantScore(general, good) {
     if (this.itemUseError(general, good)) return null;
     if (general.equipment.some(item => item.name === good.name)) return null;
+    if (good.name === '走舸' && general.armsType !== '水兵' && general.armsType !== '水军') return null;
     if (good.speed) return this.itemBonus(general, 'speed') ? null : general.troops;
 
     const force = this.force(general), intelligence = this.intelligence(general);
     if (good.armyType) {
       // Keep specialist branches and honour the equipped lance's cavalry requirement.
       if (!['步兵', '弓兵', '骑兵'].includes(general.armsType) || general.armsType === good.armyType) return null;
-      if (general.equipment.some(item => !canCarryWeapon(item.name, good.armyType))) return null;
+      if (general.equipment.some(item => weaponRestriction(item.name, good.armyType))) return null;
       if (good.armyType === '玄兵') return intelligence;
       if (good.armyType === '极兵') return force;
       return force + intelligence;
     }
     if (good.force || good.intelligence) return force * (good.force || 0) + intelligence * (good.intelligence || 0);
-    return force; // Range-changing weapons such as 火药弹 have no stat bonus.
+    return force;
   }
 
   awardAICityItem(city) {
@@ -1821,7 +1832,7 @@ export class GameModel {
       if (skillError(battle, attacker, skillId, target) || SKILLS[skillId].target === 'none') return null;
     } else if (attackError(battle, attacker, target)) return null;
 
-    const damage = skillId ? skillDamage(battle, attacker, target, skillId) : attackDamage(battle, attacker, target);
+    const damage = skillId ? skillDamage(battle, attacker, target, skillId) : normalAttackDamage(battle, attacker, target);
     const skill = SKILLS[skillId];
     const healing = skill?.target === 'ally' && damage ? Math.min(battleTroopCapacity(target) - target.troops, damage) : 0;
     const losses = skill?.target === 'ally' ? 0 : Math.min(target.troops, damage);
@@ -1847,14 +1858,16 @@ export class GameModel {
   battleAttack(unit, target, multiplier = 1) {
     const error = attackError(this.battle, unit, target);
     if (error) throw new Error(error);
-    const damage = attackDamage(this.battle, unit, target, multiplier);
+    const damage = normalAttackDamage(this.battle, unit, target, multiplier);
+    const protectedByMirror = heartMirrorReady(target);
+    if (protectedByMirror) target.heartMirrorUsed = true;
     const before = target.troops;
     target.troops = Math.max(0, target.troops - damage);
     const effect = this.recordBattleHit(unit, target, before);
     this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, before - target.troops, damage > before), effect);
     unit.acted = true;
     const counter = this.battleCounterattack(target, unit);
-    this.battleLog(`${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${counter ? `；${unit.name}损失 ${counter} 兵` : ''}。`);
+    this.battleLog(`${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${protectedByMirror ? '（护心镜减伤）' : ''}${counter ? `；${unit.name}损失 ${counter} 兵` : ''}。`);
     this.finishBattleIfNeeded();
   }
 
@@ -1889,9 +1902,13 @@ export class GameModel {
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
       impacts: [] } : null;
     unit.mp -= skill.cost;
-    if (effect) effect.skillPoints = { unitId: unit.id, value: unit.mp };
     unit.acted = true;
-    if (rollSkill(battle) >= skillSuccessChance(unit, target, skillId)) {
+    const failed = rollSkill(battle) >= skillSuccessChance(unit, target, skillId);
+    // A completed cast uses this unit's only action for the turn.
+    const refund = !failed && unit.equipmentNames?.includes('白羽扇') ? Math.min(2, skill.cost) : 0;
+    unit.mp += refund;
+    if (effect) effect.skillPoints = { unitId: unit.id, value: unit.mp };
+    if (failed) {
       this.battleLog(`${unit.name}施展${skill.name}失败，消耗 ${skill.cost} 计谋点。`);
       if (effect) {
         effect.failed = true;
@@ -1899,6 +1916,7 @@ export class GameModel {
       }
       return;
     }
+    if (refund) this.battleLog(`${unit.name}的白羽扇返还 ${refund} 点计谋点。`);
     if (skillId === 'change') {
       battle.weather = nextWeather(battle);
       if (effect) effect.weather = battle.weather;
@@ -1956,7 +1974,7 @@ export class GameModel {
     const commander = battle.mode === 'attack' && attackable.find(player => player.id === 'player-0');
     if (commander) return { unit: commander, score: Infinity };
     return attackable.reduce((best, unit) => {
-      const score = attackDamage(battle, enemy, unit);
+      const score = normalAttackDamage(battle, enemy, unit);
       return !best || score > best.score ? { unit, score } : best;
     }, null);
   }
@@ -1972,7 +1990,7 @@ export class GameModel {
     const choices = reachableTiles(battle, enemy);
     const march = battle.mode === 'defend' && choices.find(point => point.x === objective.x && point.y === objective.y);
     const best = march || [enemy, ...choices].map(point => ({
-      point, damage: this.enemyAttackTarget(battle, { ...enemy, x: point.x, y: point.y }, players)?.score || 0,
+      point, damage: this.enemyAttackTarget(battle, point === enemy ? enemy : { ...enemy, x: point.x, y: point.y, moved: true }, players)?.score || 0,
       pathLength: field.get(`${point.x},${point.y}`) ?? Infinity
     })).sort((a, b) => {
       if (b.damage !== a.damage) return b.damage - a.damage;
