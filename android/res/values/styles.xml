@@ -1,5 +1,6 @@
 <resources>
     <color name="game_background">#101D1C</color>
+    <color name="launcher_background">#2B0805</color>
     <style name="GameTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/game_background</item>
         <item name="android:statusBarColor">@color/game_background</item>

@@ -24,8 +24,6 @@ cp "$root/src/main.js" "$stage/assets/www/src/"
 cp "$root/src/game/"*.js "$stage/assets/www/src/game/"
 cp -R "$root/src/assets" "$stage/assets/www/src/"
 cp -R "$root/android/res/." "$stage/res/"
-mkdir -p "$stage/res/drawable-nodpi"
-cp "$root/src/assets/images/campaign-title-wordmark.webp" "$stage/res/drawable-nodpi/launcher_wordmark.webp"
 
 "$tools/aapt2" compile --dir "$stage/res" -o "$stage/resources.zip"
 "$tools/aapt2" link -I "$platform" --manifest "$root/android/AndroidManifest.xml" \
