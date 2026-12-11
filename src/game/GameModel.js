@@ -11,10 +11,20 @@ const hasTreasureLead = (item, owner) => item.treasureLeads && Object.hasOwn(ite
 const COUNTER_DAMAGE_MULTIPLIER = .25;
 const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
 const SEARCH_SPECIAL_DIALOGUE_CHANCE = .25;
+const isArcherWeapon = name => name === '诸葛连弩' || name === '火药弹';
+
 function weaponRestriction(name, armsType) {
   if (name === '骠骑玄铁枪' && armsType !== '骑兵' && armsType !== '极兵') return '需要骑兵或极兵';
-  if (name === '诸葛连弩' && armsType !== '弓兵') return '需要弓兵';
+  if (isArcherWeapon(name) && armsType !== '弓兵') return '需要弓兵';
   return '';
+}
+
+function returnFireBombs(general, city) {
+  if (general.armsType === '弓兵' || !city || !Array.isArray(general.equipment)) return;
+  const returned = general.equipment.filter(item => item.name === '火药弹');
+  if (!returned.length) return;
+  general.equipment = general.equipment.filter(item => item.name !== '火药弹');
+  city.items.push(...returned.map(item => ({ ...item, found: true })));
 }
 
 function battlePreview(battle, seed) {
@@ -213,6 +223,9 @@ export class GameModel {
       }
       game.state.itemSystemInitialized = true;
     }
+    const fireBomb = game.good('火药弹');
+    const fireBombDefinition = catalog?.goods?.find(good => good.name === '火药弹');
+    if (fireBomb && fireBombDefinition) fireBomb.description = fireBombDefinition.description;
     if (game.state.battle && !game.state.battle.map) game.state.battle = null;
     if (game.state.battle && (game.state.battle.version !== 2 ||
       !Array.isArray(game.state.battle.units) || !Array.isArray(game.state.battle.map.tiles) ||
@@ -230,6 +243,13 @@ export class GameModel {
         delete unit.hp;
         delete unit.maxHp;
         delete unit.stamina;
+        const general = officers.get(unit.personId);
+        unit.equipmentNames ??= general?.equipment.map(item => item.name);
+        if (unit.armsType !== '弓兵' && unit.equipmentNames?.includes('火药弹')) {
+          const allowed = unit.equipmentNames.filter(name => name !== '火药弹');
+          unit.force -= (unit.equipmentNames.length - allowed.length) * (fireBomb?.force ?? 0);
+          unit.equipmentNames = allowed;
+        }
         if (unit.personId != null) {
           const maxMp = battleMaxMp(unit);
           // Keep the amount spent in battle when restoring a save with a stamina-based cap.
@@ -237,10 +257,8 @@ export class GameModel {
           unit.mp = clamp(maxMp - spent, 0, maxMp);
           unit.maxMp = maxMp;
         }
-        const general = officers.get(unit.personId);
         unit.experience ??= general?.experience ?? 0;
         if (general?.specialty) unit.specialty ||= general.specialty;
-        unit.equipmentNames ??= general?.equipment.map(item => item.name);
         if (legacyGeneralNames.has(unit.name)) unit.name = legacyGeneralNames.get(unit.name);
         if (unit.armsType === '水兵') unit.armsType = '水军';
       }
@@ -248,6 +266,12 @@ export class GameModel {
       if (battle.turn === 1 && battle.units.every(unit => !unit.facing && !unit.moved && !unit.acted)) {
         faceStartingFormations(battle);
       }
+    }
+    for (const city of game.cities) {
+      for (const general of city.generals) returnFireBombs(general, city);
+    }
+    for (const order of game.orders) {
+      if (order.traveler && !order.resolved) returnFireBombs(order.traveler, game.city(order.cityId));
     }
     game.state.version = 8;
     return game;
@@ -270,8 +294,9 @@ export class GameModel {
     if (good.type !== '使用' && general.equipment.length >= 2) return '这名武将已装备两件道具';
     if (good.name === '铁骑兵符' && this.force(general) < 90) return '需要武力至少 90';
     if (good.name === '太玄兵符' && this.intelligence(general) < 90) return '需要智力至少 90';
-    if (good.armyType && good.armyType !== '弓兵' && general.equipment.some(item => item.name === '诸葛连弩')) {
-      return '请先卸下诸葛连弩';
+    if (good.armyType && good.armyType !== '弓兵') {
+      const equipped = general.equipment.find(item => isArcherWeapon(item.name));
+      if (equipped) return `请先卸下${equipped.name}`;
     }
     return weaponRestriction(good.name, general.armsType);
   }

@@ -11,6 +11,7 @@ const token = { name: '水战兵符', armyType: '水兵', type: '使用' };
 const fan = { name: '白羽扇', intelligence: 2, type: '装备' };
 const medicalBook = { name: '青囊书', type: '装备' };
 const boat = { name: '走舸', type: '装备' };
+const fireBomb = { name: '火药弹', force: 3, type: '装备' };
 
 function officer(id, owner, fields = {}) {
   return { id, name: id, owner, status: 'active', armsType: '步兵', equipment: [],
@@ -95,6 +96,47 @@ test('诸葛连弩限弓兵，撤回移动后恢复正向三格普攻', () => {
   assert.deepEqual(rangeCells(game.battle, player), rangeCells(game.battle, { ...player, equipmentNames: [] }));
   game.battleUndoMove(player.id);
   assert.ok(game.battleStrikePreview(player, enemy));
+});
+
+test('火药弹仅能赏赐给弓兵，保留武力加成和环形射程', () => {
+  const foot = officer('步将', '蜀', { loyalty: 75 });
+  const archer = officer('弓将', '蜀', { armsType: '弓兵', loyalty: 75 });
+  const game = gameWithBattle(unit('player', 3, 3), unit('enemy', 6, 3));
+  game.state.goods = [fireBomb, token];
+  const home = { owner: '蜀', items: [{ id: 'bomb', name: fireBomb.name, found: true }] };
+  assert.throws(() => game.grantCityItem(home, foot, 'bomb'), /需要弓兵/);
+  assert.equal(game.aiGrantScore(foot, fireBomb), null);
+  assert.ok(game.aiGrantScore(archer, fireBomb) > 0);
+  game.grantCityItem(home, archer, 'bomb');
+  assert.equal(game.itemUseError(archer, token), '请先卸下火药弹');
+  const [archerUnit] = game.battleUnits([archer], 'player', [{ x: 3, y: 3 }], '蜀');
+  assert.equal(archerUnit.force, archer.force + 3);
+  const targets = rangeCells(game.battle, archerUnit);
+  assert.equal(targets.length, 24);
+  assert.ok(targets.some(tile => tile.x === 6 && tile.y === 3));
+  assert.ok(targets.every(tile => Math.max(Math.abs(tile.x - 3), Math.abs(tile.y - 3)) > 1));
+});
+
+test('旧档的非弓兵火药弹退回道具库，战斗中的加成也移除', () => {
+  const rider = officer('骑将', '蜀', { armsType: '骑兵', equipment: [{ id: 'rider-bomb', name: fireBomb.name }] });
+  const traveler = officer('行将', '蜀', { equipment: [{ id: 'travel-bomb', name: fireBomb.name }] });
+  const archer = officer('弓将', '蜀', { armsType: '弓兵', equipment: [{ id: 'archer-bomb', name: fireBomb.name }] });
+  const player = unit('player', 1, 1, { personId: rider.id, armsType: '骑兵', force: 73, equipmentNames: [fireBomb.name] });
+  const game = gameWithBattle(player, unit('enemy', 5, 5));
+  game.state.cities = [city(0, '蜀', [rider, archer])];
+  game.state.goods = [fireBomb];
+  game.state.orders = [{ type: 'move', cityId: 0, traveler }];
+  const restored = GameModel.restore(game.state);
+  const [restoredRider, restoredArcher] = restored.city(0).generals;
+  assert.deepEqual(restoredRider.equipment, []);
+  assert.equal(restoredArcher.equipment[0].name, fireBomb.name);
+  assert.deepEqual(restored.orders[0].traveler.equipment, []);
+  assert.deepEqual(restored.city(0).items.map(item => [item.id, item.found]), [['rider-bomb', true], ['travel-bomb', true]]);
+  assert.equal(restored.battle.units[0].force, 70);
+  assert.deepEqual(restored.battle.units[0].equipmentNames, []);
+  const reopened = GameModel.restore(restored.state);
+  assert.equal(reopened.city(0).items.length, 2);
+  assert.equal(reopened.battle.units[0].force, 70);
 });
 
 test('白羽扇在成功施计后返还计谋点，失败时照常消耗', () => {

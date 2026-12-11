@@ -4360,6 +4360,22 @@ button.officer-roster-row:active { background:#60432e }
 .officer-roster-arrow { font-size:22px; line-height:1 }
 .officer-roster-reason-text { display:none }
 .officer-roster-reason-mark { color:#ffb18e; font-size:13px; font-weight:700 }
+.officer-roster-row[data-action="review-give-item"]:disabled {
+  grid-template-rows:24px 19px auto;
+}
+.officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-action {
+  grid-area:3 / 2 / 4 / -1;
+  justify-items:start;
+}
+.officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-reason-text {
+  display:block;
+  color:#ffb18e;
+  font-size:12px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+}
+.officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-reason-mark { display:none }
 .officer-roster-row[aria-pressed] .officer-roster-reason-mark {
   width:13px; height:13px; border:1px solid currentColor; border-radius:3px;
   background:#32241b; font-size:10px; line-height:11px; text-align:center;

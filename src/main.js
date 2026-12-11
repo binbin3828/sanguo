@@ -1710,7 +1710,7 @@ function battleTerrainDialog(battle, { x, y }) {
 
 function equipmentEffects(game, name) {
   const good = game.good(name);
-  if (good?.description && ['孟德新书', '护心镜', '诸葛连弩', '白羽扇', '青囊书', '走舸'].includes(name)) return [good.description];
+  if (good?.description && ['孟德新书', '护心镜', '诸葛连弩', '白羽扇', '青囊书', '走舸', '火药弹'].includes(name)) return [good.description];
   return [
     good?.force ? `武力 +${good.force}` : '',
     good?.intelligence ? `智力 +${good.intelligence}` : '',
