@@ -14,6 +14,7 @@ const maxSkillDistance = 8; // Both coordinates of the 9×9 skill mask can be of
 const maxAttackDistance = 4;
 const commanderId = 'player-0';
 const enemyCommanderId = 'enemy-0';
+const isolatedGarrisonRiskScale = .35;
 
 function learnedSkills(unit) {
   return [...skillLearningPath(unit)]
@@ -277,14 +278,15 @@ function closest(unit, units) {
 }
 
 function positionValue(battle, origin, unit, context) {
-  const { players, enemies, field, urgency } = context;
+  const { players, enemies, field, urgency, pressingGarrison } = context;
   const terrain = battleTerrainEffects(battle, unit);
   const core = battle.map.objective;
-  const retreatingCommander = battle.mode === 'attack' && unit.id === commanderId && players.length > 1;
+  const retreatingCommander = battle.mode === 'attack' && unit.id === commanderId && players.length > 1 && !pressingGarrison;
   const costBefore = field.get(positionKey(origin));
   const costAfter = field.get(positionKey(unit));
+  const troopFraction = Math.min(1, unit.troops / (unit.initialTroops || unit.troops));
   let score = (costBefore != null && costAfter != null ? costBefore - costAfter : 0)
-    * (retreatingCommander ? 9 : 20 * urgency);
+    * (retreatingCommander ? 9 : (pressingGarrison ? 36 + 32 * troopFraction : 20) * urgency);
   if (battle.mode === 'defend') {
     const garrison = players.find(ally => samePosition(ally, core));
     if (!garrison || garrison.id === unit.id) {
@@ -306,13 +308,15 @@ function positionValue(battle, origin, unit, context) {
   return score;
 }
 
-function unitDanger(unit, threat, battle) {
+function unitDanger(unit, threat, battle, pressingGarrison) {
   if (unit.id === commanderId && battle.mode === 'attack') return 0;
-  return Math.min(unit.troops, threat) * .7 + (threat >= unit.troops ? 160 + unit.troops * .22 : 0);
+  if (threat >= unit.troops) return unit.troops * .92 + 160;
+  // Several attackers can sustain pressure while an isolated garrison can only answer once per turn.
+  return threat * (pressingGarrison ? .10 : .7);
 }
 
 function evaluate(battle, candidate, context) {
-  const { enemies, protectedUnit, baseline, baselineCore } = context;
+  const { enemies, protectedUnit, baseline, baselineCore, pressingGarrison } = context;
   const afterMove = candidate.board;
   const option = candidate.follow;
   const afterAction = option ? project(afterMove, option.changes) : afterMove;
@@ -320,7 +324,7 @@ function evaluate(battle, candidate, context) {
   const threats = prepareThreats(afterAction, afterAction.units.filter(unit => unit.side === 'enemy'));
   if (protectedUnit?.id === projectedUnit.id && !alive(projectedUnit)) return -Infinity;
   if (option?.victory && option.chance === 1) return candidate.plan.type === 'move' ? 11000 : 12000;
-  const risk = unitDanger(projectedUnit, measureThreat(afterAction, threats, projectedUnit).expected, battle);
+  const risk = unitDanger(projectedUnit, measureThreat(afterAction, threats, projectedUnit).expected, battle, pressingGarrison);
   let score = candidate.score - risk + candidate.actingRisk * .6;
   if (protectedUnit) {
     const lead = afterAction.units.find(unit => unit.id === protectedUnit.id);
@@ -328,7 +332,8 @@ function evaluate(battle, candidate, context) {
     const failure = option && option.chance < 1 ? commanderDanger(afterMove,
       afterMove.units.find(unit => unit.id === protectedUnit.id), prepareThreats(afterMove, enemies)) : danger;
     if (!baseline.critical && (danger.critical || failure.critical)) return -Infinity;
-    score += baseline.penalty - danger.penalty * (option?.chance ?? 1) - failure.penalty * (1 - (option?.chance ?? 1));
+    const threatChange = baseline.penalty - danger.penalty * (option?.chance ?? 1) - failure.penalty * (1 - (option?.chance ?? 1));
+    score += threatChange * (pressingGarrison && !danger.critical && !failure.critical ? isolatedGarrisonRiskScale : 1);
   }
   if (battle.mode === 'defend') {
     const danger = coreDanger(afterAction, threats);
@@ -364,7 +369,9 @@ export function planAdvancedAutoBattleAction(battle) {
   const threats = prepareThreats(battle, enemies);
   const baseline = protectedUnit ? commanderDanger(battle, protectedUnit, threats) : null;
   const baselineCore = battle.mode === 'defend' ? coreDanger(battle, threats) : 0;
-  const context = { players, enemies, threats, protectedUnit, baseline, baselineCore };
+  const garrison = enemies.length === 1 && samePosition(enemies[0], core) ? enemies[0] : null;
+  const pressingGarrison = battle.mode === 'attack' && Boolean(garrison) && players.length >= 3;
+  const context = { players, enemies, threats, protectedUnit, baseline, baselineCore, pressingGarrison };
   const defenseFocus = battle.mode === 'defend' ? closest(core, enemies) : null;
   const ration = battleFoodConsumption(players.reduce((total, unit) => total + unit.troops, 0));
   const daysOfFood = ration ? (battle.supplies?.player ?? Infinity) / ration : Infinity;
@@ -381,14 +388,16 @@ export function planAdvancedAutoBattleAction(battle) {
     if (capture) return { type: 'move', unitId: unit.id, ...capture };
     const skills = learnedSkills(unit);
     const currentExposure = measureThreat(battle, threats, unit);
-    const actingRisk = unitDanger(unit, currentExposure.expected, battle);
+    const actingRisk = unitDanger(unit, currentExposure.expected, battle, pressingGarrison);
     const holding = { type: 'wait', unitId: unit.id };
     if (!wait || (wait.unitId === protectedUnit?.id && unit.id !== protectedUnit.id)) wait = holding;
     if (!fields.has(unit.armsType)) fields.set(unit.armsType, distanceField(battle, unit, goal));
     const local = { ...context, field: fields.get(unit.armsType), urgency };
     const direct = tacticalOptions(battle, unit, players, enemies, skills, threats);
     for (const option of direct) {
-      const score = option.score + focusFireBonus(battle, unit, option, enemies, coverage, currentExposure, protectedUnit);
+      // Keep firing from an established position to overcome the garrison's daily recovery.
+      const holdRange = pressingGarrison && option.targetId === garrison.id ? 30 : 0;
+      const score = option.score + holdRange + focusFireBonus(battle, unit, option, enemies, coverage, currentExposure, protectedUnit);
       candidates.push({ board: battle, plan: option, follow: option, score, actingRisk, rank: score });
     }
 
@@ -401,7 +410,9 @@ export function planAdvancedAutoBattleAction(battle) {
       const allies = players.map(other => other.id === moved.id ? moved : other);
       const position = positionValue(board, unit, moved, local) - move.cost * 2.2;
       const exposure = measureThreat(board, threats, moved, unit.id === protectedUnit?.id);
-      const cost = unit.id === protectedUnit?.id ? exposure.expected * 1.4 : unitDanger(moved, exposure.expected, battle);
+      const cost = unit.id === protectedUnit?.id
+        ? exposure.expected * 1.4 * (pressingGarrison ? isolatedGarrisonRiskScale : 1)
+        : unitDanger(moved, exposure.expected, battle, pressingGarrison);
       const plan = { type: 'move', unitId: unit.id, ...move };
       const advance = { board, plan, score: position, actingRisk, rank: position - cost + actingRisk * .6 };
       advances.push(advance);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { planAdvancedAutoBattleAction } from '../src/game/AdvancedAutoBattle.js';
 import { planAutoBattleAction } from '../src/game/AutoBattle.js';
 import { attackError, skillError } from '../src/game/BattleCore.js';
 import { GameModel } from '../src/game/GameModel.js';
@@ -61,6 +62,18 @@ assert.equal(GameModel.previewCommanderTroops(skillThreat.battle, wait), 0);
 const sidestep = planAutoBattleAction(skillThreat.battle);
 assert.equal(sidestep.type, 'move');
 assert.equal(GameModel.previewCommanderTroops(skillThreat.battle, sidestep), wounded.troops);
+
+// A lone garrison still warrants retreat when its next cast can kill the attacking commander.
+const siegeCommander = unit('player', 0, 20, 4, { troops: 240, armsType: '弓兵' });
+const siegeGuard = unit('player', 1, 17, 3, { acted: true });
+const siegeSupport = unit('player', 2, 18, 5, { acted: true });
+const garrison = unit('enemy', 0, 22, 4, { specialty: '冲锋', mp: 20 });
+const siege = gameWith([siegeCommander, siegeGuard, siegeSupport, garrison]);
+siege.battle.map.tiles[garrison.y][garrison.x] = 'city';
+assert.equal(GameModel.previewCommanderTroops(siege.battle, wait), 0);
+const siegePlan = planAdvancedAutoBattleAction(siege.battle);
+assert.equal(siegePlan.unitId, siegeCommander.id);
+assert.ok(GameModel.previewCommanderTroops(siege.battle, siegePlan) > 0);
 
 // A safe opening should still be used, even with another general available.
 const healthy = unit('player', 0, 6, 4, { troops: 1600 });
