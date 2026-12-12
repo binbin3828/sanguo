@@ -3639,18 +3639,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   opacity:.85; pointer-events:none;
 }
 @media (prefers-reduced-motion:no-preference) {
-  .play-map .map-city {
-    --world-flag-period:3.2s;
-    --world-flag-delay:-.6s;
-  }
-  .play-map .map-city:nth-of-type(3n + 1) {
-    --world-flag-period:3.7s;
-    --world-flag-delay:-2.1s;
-  }
-  .play-map .map-city:nth-of-type(3n + 2) {
-    --world-flag-period:4.3s;
-    --world-flag-delay:-3.4s;
-  }
   .play-map .map-city:not(.move-unavailable) .city-flag {
     transform-origin:left center;
     animation:world-flag-wave var(--world-flag-period) ease-in-out var(--world-flag-delay) infinite;

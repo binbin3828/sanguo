@@ -225,6 +225,7 @@ function mapOrder(game) {
 
 function map(game, selected, order) {
   const positions = WORLD_MAP_POSITIONS;
+  const flagTime = performance.now();
   const targets = new Set(order?.targets.map(city => city.id));
   const { width, height } = WORLD_MAP_SIZE;
   const recent = new Set(game.worldHistory[0]?.events.filter(event => event.type === 'capture').map(event => event.cityId) || []);
@@ -254,12 +255,15 @@ function map(game, selected, order) {
     const isTarget = targets.has(c.id);
     const visible = !order || c.id === order.source.id || isTarget;
     const style = `left:${x / width * 100}%;top:${y / height * 100}%`;
+    const flagPeriod = 3100 + (c.id * 17 % 41) * 30;
+    const flagPhase = flagPeriod * ((c.id * 29 + 11) % 67) / 67;
+    const flagDelay = -Math.floor((flagTime + flagPhase) % flagPeriod);
     const placement = (!order && MAP_CITY_LABEL_PLACEMENT[c.name]) || (y > 250 ? 'above' : '');
     const labelClass = `${kind} ${placement} ${x > 315 ? 'edge-right' : ''} ${x < 45 ? 'edge-left' : ''}`;
     const selectedClass = selected.id === c.id ? 'selected' : '';
     const targetClass = order ? isTarget ? 'move-target' : c.id === order.source.id ? 'move-source' : 'move-unavailable' : '';
     const description = isTarget ? MAP_ORDERS[order.type].targetLabel : safe(c.owner || '无主城');
-    return `<button class="map-city ${kind} ${selectedClass} ${recent.has(c.id) ? 'recent' : ''} ${targetClass}" data-action="city" data-id="${c.id}" style="${style}" aria-label="${safe(c.name)}，${description}" ${order ? '' : `aria-pressed="${selected.id === c.id}"`} ${order && !isTarget ? 'disabled' : ''}>${cityMarker(kind, flags.get(c.owner))}</button>${visible ? `<span class="map-city-label ${labelClass} ${selectedClass} ${isTarget ? 'move-target' : ''}" style="${style}" aria-hidden="true">${safe(c.name)}</span>` : ''}`;
+    return `<button class="map-city ${kind} ${selectedClass} ${recent.has(c.id) ? 'recent' : ''} ${targetClass}" data-action="city" data-id="${c.id}" style="${style};--world-flag-period:${flagPeriod}ms;--world-flag-delay:${flagDelay}ms" aria-label="${safe(c.name)}，${description}" ${order ? '' : `aria-pressed="${selected.id === c.id}"`} ${order && !isTarget ? 'disabled' : ''}>${cityMarker(kind, flags.get(c.owner))}</button>${visible ? `<span class="map-city-label ${labelClass} ${selectedClass} ${isTarget ? 'move-target' : ''}" style="${style}" aria-hidden="true">${safe(c.name)}</span>` : ''}`;
   }).join('');
   return `<div class="map-outer"><div class="map-surface${order ? ' choosing-move-target' : ''}" data-action="map-pick" role="group" aria-label="天下地图${order ? '，选择目标城池' : ''}">
     <svg class="world-map-art" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
