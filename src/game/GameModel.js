@@ -4,6 +4,7 @@ import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canA
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { treasureRumour } from './TreasureClues.js';
 import { compareOfficerCombat } from './OfficerRosterOrder.js';
+import { BANQUET_COST, BANQUET_STAMINA, DOMESTIC_ROUTINE_ORDERS, planDomesticDelegation } from './DomesticDelegation.js?v=20261212-delegation-rest';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -190,6 +191,10 @@ export class GameModel {
       if (legacyGeneralNames.has(order.traveler?.name)) order.traveler.name = legacyGeneralNames.get(order.traveler.name);
     }
     game.cities.forEach(city => {
+      if (typeof city.domesticDelegation?.enabled === 'boolean') {
+        const { enabled, nextDevelopment } = city.domesticDelegation;
+        city.domesticDelegation = { enabled, nextDevelopment: DOMESTIC_ROUTINE_ORDERS.includes(nextDevelopment) ? nextDevelopment : 'farm' };
+      }
       city.items ||= [];
       // Previous saves only recorded the player's progress, even in a lost city.
       for (const item of city.items) {
@@ -294,7 +299,10 @@ export class GameModel {
   force(general) { return general.force + this.itemBonus(general, 'force'); }
   intelligence(general) { return general.intelligence + this.itemBonus(general, 'intelligence'); }
   maxTroops(general) { return general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
-  developmentGain(general) { const iq = this.intelligence(general); return Math.floor(iq / 10) * (2 + Math.floor(Math.random() * 4)) + Math.floor(iq / 2); }
+  developmentGain(general, multiplier = 2 + roll(4)) {
+    const iq = this.intelligence(general);
+    return Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
+  }
   itemUseError(general, good) {
     if (!good) return '道具配置缺失';
     const restriction = equipmentRestriction(good.name, general.armsType);
@@ -315,6 +323,10 @@ export class GameModel {
       (action === 'confiscate' && person.status === 'captive'));
   }
 
+  loyaltyAfterItemGrant(city, general) {
+    return general.name === city.owner ? general.loyalty : clamp(general.loyalty + 8, 0, 100);
+  }
+
   grantCityItem(city, general, itemId) {
     const index = city.items.findIndex(item => item.id === itemId && item.found);
     if (index < 0) throw new Error('本城没有这件可赏赐的道具');
@@ -329,7 +341,7 @@ export class GameModel {
       general.equipment.push({ id: item.id, name: item.name });
     }
     city.items.splice(index, 1);
-    if (general.name !== city.owner) general.loyalty = clamp(general.loyalty + 8, 0, 100);
+    general.loyalty = this.loyaltyAfterItemGrant(city, general);
     return { item, good };
   }
 
@@ -598,16 +610,16 @@ export class GameModel {
     const general = city?.generals.find(person => person.id === personId);
     const reason = this.treatTargetReason(city, general);
     if (reason) throw new Error(reason);
-    if (city.money < 100) throw new Error('宴请需要 100 金');
+    if (city.money < BANQUET_COST) throw new Error(`宴请需要 ${BANQUET_COST} 金`);
     const before = general.stamina, loyaltyBefore = general.loyalty;
-    city.money -= 100;
-    general.stamina = Math.min(100, general.stamina + 50);
+    city.money -= BANQUET_COST;
+    general.stamina = Math.min(100, general.stamina + BANQUET_STAMINA);
     if (general.name !== this.player) general.loyalty = Math.min(100, general.loyalty + 1);
     this.log(`${city.name}宴请${general.name}，体力 ${before} → ${general.stamina}。`);
-    return this.report({ type: '宴请', cityId: city.id, personId, personName: general.name }, `体力 ${before} → ${general.stamina}，忠诚 ${loyaltyBefore} → ${general.loyalty}；支出 100 金。`,
+    return this.report({ type: '宴请', cityId: city.id, personId, personName: general.name }, `体力 ${before} → ${general.stamina}，忠诚 ${loyaltyBefore} → ${general.loyalty}；支出 ${BANQUET_COST} 金。`,
       { status: 'success',
         dialogue: general.name === this.player ? '' : this.officerDialogue(general.stamina > before ? 'banquetRested' : 'banquet', general),
-        metrics: [change('体力', before, general.stamina), change('忠诚', loyaltyBefore, general.loyalty), metric('支出', 100, '金')] });
+        metrics: [change('体力', before, general.stamina), change('忠诚', loyaltyBefore, general.loyalty), metric('支出', BANQUET_COST, '金')] });
   }
   disposalTargets(cityId, action) {
     const city = this.city(cityId);
@@ -1306,13 +1318,47 @@ export class GameModel {
     return this.seasonalHarvest(city) - this.garrisonFoodConsumption(city);
   }
 
+  domesticDelegationEnabled(cityId) {
+    return this.city(cityId)?.domesticDelegation?.enabled === true;
+  }
+
+  setDomesticDelegation(cityId, enabled) {
+    const city = this.city(cityId);
+    if (!city || city.owner !== this.player || this.battle || this.state.pendingMonth || this.state.winner) {
+      throw new Error('当前无法设置政令托管');
+    }
+    if (typeof enabled !== 'boolean') throw new Error('请选择开启或关闭托管');
+    city.domesticDelegation = { enabled, nextDevelopment: city.domesticDelegation?.nextDevelopment ?? 'farm' };
+  }
+
+  domesticDelegationPlans() {
+    return this.ownedCities().filter(city => city.domesticDelegation?.enabled)
+      .map(city => planDomesticDelegation(this, city, ORDER_RULES));
+  }
+
+  applyDomesticDelegation() {
+    const reports = [];
+    for (const plan of this.domesticDelegationPlans()) {
+      for (const { type, personId } of plan.orders) {
+        if (type === 'banquet') reports.push(this.treatGeneral(plan.cityId, personId));
+        else {
+          const order = this.action(plan.cityId, type, personId);
+          if (order.resolved) reports.push(this.reports[0]);
+        }
+      }
+      this.city(plan.cityId).domesticDelegation.nextDevelopment = plan.nextDevelopment;
+    }
+    return reports;
+  }
+
   endMonth() {
     if (this.battle || this.state.succession || this.state.pendingMonth || this.state.pendingSieges?.length || this.state.winner) throw new Error('当前无法结束月份');
     const year = this.state.year, month = this.state.month;
     const before = this.worldSnapshot();
     const events = [];
+    const reports = this.applyDomesticDelegation();
     this.runAI(events);
-    this.state.pendingMonth = { year, month, events, before: [...before], reports: [] };
+    this.state.pendingMonth = { year, month, events, before: [...before], reports };
     return this.finishPendingMonth();
   }
 
