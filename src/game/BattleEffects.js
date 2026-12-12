@@ -3,6 +3,7 @@ import { attackChoreography, attackPose, eliteAttackFigure, paintAttackFrames, p
 
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
 import { battleStatusNames } from './BattleStatusArt.js';
+import { decorateImpact } from '../jade/battle/impact.js';
 
 export { prepareBattleAttackFrames };
 
@@ -33,6 +34,7 @@ function direction(a, b) {
 }
 
 function focusIfNeeded(viewport, points, cell) {
+  if (viewport.jadeLayer) return viewport.jadeLayer.cameraForCue.focus(points);
   for (const [axis, prop, size] of [['x', 'scrollLeft', 'clientWidth'], ['y', 'scrollTop', 'clientHeight']]) {
     const coords = points.map(point => (point[axis] + .5) * cell);
     const min = Math.min(...coords);
@@ -277,7 +279,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     return;
   }
   const frame = viewport.parentElement;
-  const cell = grid.querySelector('.tile')?.getBoundingClientRect().width || 32;
+  const camera = viewport.jadeLayer?.cameraForCue;
+  let cell = camera?.cell || grid.querySelector('.tile')?.getBoundingClientRect().width || 32;
   const tileAt = point => grid.querySelector('[data-x="' + point.x + '"][data-y="' + point.y + '"]');
   const locate = tile => ({ logo: tile?.querySelector('.battle-unit-logo'), figure: tile?.querySelector('.battle-figure') });
   const entries = impacts.map(data => {
@@ -287,7 +290,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const retreats = entries.filter(entry => entry.retreatLine);
   const sourceTile = tileAt(effect.from);
   const source = effect.type === 'status' || retreats.some(entry => entry.tile === sourceTile) ? null : locate(sourceTile);
-  const project = point => ({
+  const project = point => camera ? camera.project(point) : ({
     x: (point.x + .5) * cell - viewport.scrollLeft,
     y: (point.y + .78) * cell - viewport.scrollTop
   });
@@ -321,6 +324,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const promotionTime = promotionDuration / speed;
   const focus = [effect.from, ...entries.map(entry => entry.to), effect.to];
   focusIfNeeded(viewport, focus, cell);
+  if (camera) cell = camera.cell;
   const labels = feedbackLabels(effect, entries, frame, speed);
   const skillTitle = showSkillTitle(frame, effect, cue);
   if (experience) labels.unshift(labelElement(frame, {
@@ -337,10 +341,15 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const ctx = canvas.getContext('2d');
   if (!reduced && ctx) frame.append(canvas);
   const span = { width: viewport.clientWidth, height: viewport.clientHeight };
-  const ratio = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(span.width * ratio));
-  canvas.height = Math.max(1, Math.round(span.height * ratio));
-  ctx?.scale(ratio, ratio);
+  const sizeEffects = () => {
+    span.width = viewport.clientWidth;
+    span.height = viewport.clientHeight;
+    const ratio = Math.min(3, window.devicePixelRatio || 1, Math.sqrt(3600000 / Math.max(1, span.width * span.height)));
+    canvas.width = Math.max(1, Math.round(span.width * ratio));
+    canvas.height = Math.max(1, Math.round(span.height * ratio));
+    ctx?.scale(ratio, ratio);
+  };
+  sizeEffects();
 
   let applied = false;
   let experienceApplied = false;
@@ -352,7 +361,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   let departureIndex = 0;
   const chargeAt = attack?.shape === 'mystic' ? 13 : 10;
   const hasChargeCue = attack?.shape === 'mystic' || attack?.shape === 'halberd';
-  const facing = source?.logo?.dataset.facing === 'left' ? -1 : 1;
+  const facing = (camera && Math.sign(project(effect.to).x - project(effect.from).x))
+    || (source?.logo?.dataset.facing === 'left' ? -1 : 1);
   const playRelease = () => {
     if (!attack || releasePlayed) return;
     releasePlayed = true;
@@ -371,6 +381,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     for (const entry of entries)
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
+    camera?.impact();
   };
   const applyExperience = () => {
     if (!experience || experienceApplied) return;
@@ -389,6 +400,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       : experience ? experienceEnd : departures.length ? nextRetreatStart : contact;
     const labelEnd = Math.max(contact, ...labels.map(({ start = contact, duration = impactLabelDuration }) => start + duration));
     await runTimeline(Math.max(contact + normalTail, feedbackEnd, labelEnd), speed, time => {
+      if (span.width !== viewport.clientWidth || span.height !== viewport.clientHeight) {
+        sizeEffects();
+        if (camera) { camera.focus(focus); cell = camera.cell; }
+      }
       if (hasChargeCue && !reduced && !chargePlayed && time >= chargeAt && time < attack.release) {
         chargePlayed = true;
         playBattleChargeSound(attack.shape, (attack.release - time) * speed);
@@ -408,6 +423,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       const heading = direction(from, to);
       if (!reduced && ctx) {
         ctx.clearRect(0, 0, span.width, span.height);
+        if (camera) decorateImpact(ctx, { attack, cue, from, to, hits: entries.map(e => project(e.to)),
+          cell, time, contact, failed: effect.failed });
         const pose = attack && attackPose(attack, time, cell, heading, facing);
         const showEliteWeapon = Boolean(attackFigure && time < attack.weaponEnd);
         const painted = attack && paintAttackFrames(ctx, attack, from, to, heading, pose, time, cell, facing, showEliteWeapon);
@@ -446,6 +463,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         const progress = reduced ? 1 : phase(time, fadeStart, end);
         fadeRetreatingOfficer(entry, progress, direction(from, project(entry.to)), cell, reduced);
       }
+      camera?.pose(true, effect);
       moveLabels(labels, viewport, project, to, heading, time, contact, reduced, cell);
     });
   } finally {
@@ -472,6 +490,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       for (const {element} of labels) element.remove();
       skillTitle?.remove();
       canvas.remove();
+      camera?.pose(false);
     }
   }
 }

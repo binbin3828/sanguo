@@ -1,0 +1,154 @@
+import { battleArt } from '../art.js';
+
+const officerTypes = { 骑兵:0, 步兵:1, 弓兵:2, 水兵:3, 水军:3, 极兵:5, 玄兵:6 };
+
+export const asset = name => new URL('../../assets/jade/battle/' + name, import.meta.url).href;
+
+function slice(PIXI, source, x, y, w, h) {
+  return new PIXI.Texture({ source, frame:new PIXI.Rectangle(x, y, w, h) });
+}
+
+// Each battlefield owns its GPU textures. A long campaign must release the
+// previous map's pages when the next battle starts, including replay sheets.
+export async function battlefieldAtlas(PIXI, units) {
+  const labels = new Map(), people = new Map();
+  const owned = new Set();
+  const from = media => {
+    const texture = PIXI.Texture.from(media, true);
+    owned.add(texture);
+    return texture;
+  };
+  async function imageFor(url) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  }
+  async function page(url) {
+    const {source}=from(await imageFor(url));
+    source.autoGenerateMipmaps=true;
+    return source;
+  }
+
+  // A two-front siege can draw forty distinct officers from many source
+  // sheets. Pack the active cast only, at native resolution. A sheet decoder
+  // releases its source image before loading the next one, and no idle pages
+  // from the rest of the roster are held on the GPU.
+  async function castAtlas(){
+    const pages=new Map(),names=new Set(units.map(u=>u.name));
+    for (const name of names){
+      const rect=battleArt(name);
+      if(!rect)continue;
+      if(!pages.has(rect.url))pages.set(rect.url,[]);
+      pages.get(rect.url).push({...rect,name});
+    }
+    if(!pages.size)return;
+    const boxes=[...pages.values()].flat(), gap=8;
+    const size=Math.min(384,Math.max(...boxes.map(k=>Math.max(k.width,k.height))))+gap*2;
+    const span=Math.min(Math.ceil(Math.sqrt(boxes.length)),Math.floor(2048/size));
+    const sheets=[];
+    boxes.forEach((entry,i)=>{
+      const sheet=Math.floor(i/(span*span));
+      if(!sheets[sheet]){
+        const canvas=document.createElement('canvas');
+        canvas.width=span*size;
+        canvas.height=Math.min(span,Math.ceil((boxes.length-i)/span))*size;
+        sheets[sheet]=canvas;
+      }
+      entry.u=i%span*size+gap;
+      entry.v=Math.floor(i/span)%span*size+gap;
+      entry.sheet=sheet;
+    });
+    const queue=Array.from(pages.entries());
+    async function copyPage(){
+      while(queue.length){
+        const [url,frames]=queue.shift();
+        try{
+          const source=await imageFor(url);
+          for(const f of frames){
+            const ratio=Math.min(1,(size-2*gap)/Math.max(f.width,f.height));
+            f.w=Math.round(f.width*ratio);f.h=Math.round(f.height*ratio);
+            const c=sheets[f.sheet].getContext('2d');
+            c.drawImage(source,f.x,f.y,f.width,f.height,f.u,f.v,f.w,f.h);
+          }
+        }catch(error){ console.warn('武将形象载入失败，使用兵种造型',url,error); }
+      }
+    }
+    await Promise.all([copyPage(),copyPage(),copyPage()]);
+    const sources=sheets.map(canvas=>{
+      const {source}=from(canvas);
+      source.autoGenerateMipmaps=true;
+      return source;
+    });
+    for(const f of boxes)if(f.w&&f.h)people.set(f.name,{
+      texture:slice(PIXI,sources[f.sheet],f.u,f.v,f.w,f.h),armsType:f.armsType
+    });
+  }
+  let terrainPage, unitPage;
+  const dispose = () => {
+    for (const page of owned) page.destroy(true);
+    owned.clear();
+  };
+  try {
+    const pages = await Promise.allSettled([page(asset('terrain.png')),page(asset('units.png')),castAtlas()]);
+    for(const p of pages)if(p.status==='rejected')throw p.reason;
+    [terrainPage,unitPage]=pages.map(p=>p.value);
+  } catch (error) { dispose(); throw error; }
+  const w = terrainPage.width / 4, h = terrainPage.height / 3;
+  const terrain = Array.from({ length:12 }, (_,i) =>
+    slice(PIXI, terrainPage, i % 4 * w, Math.floor(i / 4) * h, w, h));
+  const x = [0,313,634,937,unitPage.width], y = [0,307,622,933,unitPage.height];
+  const troops = Array.from({ length:16 }, (_,i) => {
+    const c = i % 4, r = Math.floor(i / 4);
+    return slice(PIXI, unitPage, x[c], y[r], x[c+1]-x[c], y[r+1]-y[r]);
+  });
+
+  function soldier(unit, aboard) {
+    const slot = aboard ? 4 : officerTypes[unit.armsType] ?? 1;
+    const enemy = unit.side === 'enemy';
+    const named = people.get(unit.name);
+    const unique = named?.texture;
+    const base = troops[(enemy ? 8 : 0) + (slot === 0 && unit.isRuler ? 7 : slot)];
+    return {
+      texture:unique || base,
+      naturalRight:unique ? false : enemy,
+      vessel:aboard&&!!unique,
+      changed:unique && officerTypes[named.armsType] !== undefined && officerTypes[named.armsType] !== officerTypes[unit.armsType],
+      size:aboard&&unique?41:unit.isRuler ? 56 : (slot === 0 || aboard ? 50 : 46)
+    };
+  }
+
+  // Cache rendered CJK labels, avoiding a new GPU allocation on every rerender.
+  const textScale=6;
+  function tag(text, background = '#173b36', fg = '#fff4c9', size = 14) {
+    const key = [text,background,fg,size].join('|');
+    if (!labels.has(key)) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const font = 'bold ' + size + 'px KaiTi, STKaiti, "Microsoft YaHei", serif';
+      ctx.font = font;
+      const width = Math.ceil(ctx.measureText(text).width) + 13, height = size + 7;
+      canvas.width = width * textScale;
+      canvas.height = height * textScale;
+      ctx.scale(textScale,textScale);
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.beginPath();
+      ctx.moveTo(4, 1); ctx.lineTo(width-4, 1); ctx.lineTo(width-1, 4); ctx.lineTo(width-1, height-4);
+      ctx.lineTo(width-4, height-1); ctx.lineTo(4, height-1); ctx.lineTo(1, height-4); ctx.lineTo(1, 4);
+      ctx.closePath();
+      ctx.fillStyle = background; ctx.fill();
+      ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = fg; ctx.fillText(text, width / 2, height / 2 + .5);
+      const texture=from(canvas);
+      texture.source.autoGenerateMipmaps=true;
+      labels.set(key, texture);
+    }
+    const sprite = new PIXI.Sprite(labels.get(key));
+    sprite.anchor.set(.5);
+    sprite.scale.set(1/textScale);
+    return sprite;
+  }
+  return { terrain, soldier, tag, textScale, from, dispose };
+}

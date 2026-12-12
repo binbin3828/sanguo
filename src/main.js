@@ -1,7 +1,10 @@
+import './jade/webview.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
+import { itemPicture, portraitStyle } from './jade/art.js';
+import { mountBattlefield, releaseBattlefield } from './jade/battle/field.js';
 import { campaignArchive, campaignChronicleUnlocked, campaignCollectionTotals, campaignSummary, saveCampaignSummary, unlockCampaignChronicle } from './game/CampaignChronicle.js?v=20261212-chronicle-unlock';
 import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-chronicle';
-import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
+import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } from './jade/world.js';
 import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
@@ -11,12 +14,13 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261212-recon-label';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=jade1';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
+import { isEdictBook, edictBook, edictDevelopment } from './jade/edicts.js';
+import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience } from './game/MonthAudience.js?v=jade';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { treasureRumour } from './game/TreasureClues.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
@@ -107,12 +111,6 @@ function economyReason(city, draft) {
   if (overflow) return `${overflow[1]}不足`;
   return fields.some(([key]) => draft[key] > 0) ? '' : '未选物资';
 }
-const FACTION_FLAG_COLORS = [
-  '#72b9ef', '#e7bb56', '#aa8ae4', '#6ec495', '#e49fba', '#4fbab7',
-  '#adce75', '#e79a60', '#8295e9', '#c49cd9', '#dedf83', '#78a66a',
-  '#a5ddeb', '#b39270', '#b5bdce', '#729ba0', '#efd0a0', '#9e9dc1'
-];
-const MAP_CITY_LABEL_PLACEMENT = { 西凉: 'upper-left-edge', 襄阳: 'lower-right', 江夏: 'above', 建业: 'left-of-city', 长沙: 'lower-right', 柴桑: 'above' };
 const ARMY_LOGOS = { 骑兵: 'cavalry', 步兵: 'infantry', 弓兵: 'archer', 水军: 'navy', 水兵: 'navy', 极兵: 'elite', 玄兵: 'mystic' };
 function armyLabel(armsType) {
   const logo = ARMY_LOGOS[armsType];
@@ -120,7 +118,6 @@ function armyLabel(armsType) {
     : '<span class="army-mark" aria-hidden="true"></span>';
   return `<span class="army-label" title="${safe(armsType)}">${mark}<span class="officer-roster-arm-name">${safe(armsType)}</span></span>`;
 }
-const rulerPortrait = name => `./src/assets/images/rulers/${encodeURIComponent(name)}.webp`;
 const terrainImageCache = new Map();
 
 function campaignPrimaryButton(label, action, { className = '', subtitle = '', slot, disabled = false, arrow = false } = {}) {
@@ -135,63 +132,70 @@ function menu() {
   if (slots.some(item => item.save?.state.winner === 'victory')) unlockCampaignChronicle();
   const latest = slots.filter(item => item.save).sort((a, b) => (b.save.savedAt || 0) - (a.save.savedAt || 0))[0];
   const state = latest?.save.state;
-  const mainAction = latest
-    ? campaignPrimaryButton('继续战局', 'load-slot', { slot: latest.slot, subtitle: `${state.player} · ${state.year} 年 ${state.month} 月` })
-    : campaignPrimaryButton('开始游戏', 'new');
-  const secondaryActions = latest || slots.some(item => item.error)
-    ? `<div class="campaign-entry-secondary">${latest ? btn('新开战局', 'new', 'campaign-secondary') : ''}${btn('存档管理', 'open-saves', 'campaign-secondary')}</div>`
-    : '';
-  return `<main class="entry campaign-title">
-    <header class="campaign-title-cover">
-      <div class="campaign-cover-art" aria-hidden="true"><img src="./src/assets/images/campaign-home.webp" alt="" fetchpriority="high"></div>
-      <div class="campaign-title-copy">
-        <h1><img src="./src/assets/images/campaign-title-wordmark.webp" width="1280" height="359" alt="三国霸业"></h1>
-        <p>策略复兴版</p>
-      </div>
+  const extra = latest || slots.some(item => item.error);
+  return `<main class="jade-welcome"${ui.saveMenu ? ' inert' : ''}>
+    <div class="jade-cover" aria-hidden="true"></div>
+    <header class="jade-wordmark">
+      <h1><img src="./src/assets/images/campaign-title-wordmark.webp" width="1280" height="359" alt="三国霸业"></h1>
+      <p>策略复兴版</p>
     </header>
-    <div class="campaign-entry-actions">${mainAction}${secondaryActions}${campaignChronicleUnlocked() ? btn('霸业纪事', 'open-chronicle-archive', 'chronicle-home-link') : ''}</div>
+    <nav class="jade-entry" aria-label="游戏首页">
+      ${latest ? `<button class="jade-key is-main" data-action="load-slot" data-slot="${latest.slot}">继续战局<small>${safe(state.player)} · ${state.year} 年 ${state.month} 月</small></button>` :
+        '<button class="jade-key is-main" data-action="new">开始游戏</button>'}
+      ${extra ? `<div class="jade-entry-options">${latest ? '<button class="jade-key" data-action="new">新开战局</button>' : ''}<button class="jade-key" data-action="open-saves">存档管理</button></div>` : ''}
+      ${campaignChronicleUnlocked() ? '<button class="jade-record" data-action="open-chronicle-archive">霸业纪事</button>' : ''}
+    </nav>
   </main>${saveManager()}`;
 }
 
-function openingNavigation(back, step) {
-  return `<div class="selection-top campaign-opening-nav">
-    <button class="campaign-back" data-action="${back}" aria-label="返回"><span aria-hidden="true"></span></button>
-    <span class="campaign-steps" aria-label="开局第 ${step} 步，共两步">
-      <span ${step === 1 ? 'aria-current="step"' : ''}>剧本</span><i aria-hidden="true"></i><span ${step === 2 ? 'aria-current="step"' : ''}>势力</span>
-    </span>
-  </div>`;
-}
-
 function scenarios() {
-  return `<main class="selection scenario-selection campaign-scenarios">${openingNavigation('menu', 1)}
-    <header class="campaign-chapter"><h1>选择剧本</h1><span class="campaign-seal" aria-hidden="true">三国</span></header>
-    <div class="scenario-grid" role="group" aria-label="历史剧本">${ui.catalog.scenarios.map((s, id) => `<button class="scenario-card" data-action="scenario" data-id="${id}" data-year="${safe(s.year)}" aria-pressed="${ui.scenario === id}">
-      <span class="campaign-scenario-copy"><span class="campaign-date">${s.year} 年</span><strong>${NAMES[id] || `剧本 ${id + 1}`}</strong>
-      <small>${s.rulers.length} 方势力 · ${s.cities.length} 座城池</small></span><span class="campaign-pick" aria-hidden="true"></span></button>`).join('')}</div>
-    <footer class="selection-bottom campaign-opening-dock">${campaignPrimaryButton('选择势力', 'rulers')}</footer></main>`;
+  return `<main class="jade-opening jade-tales">
+    <header class="jade-sky"><h1>选择剧本</h1></header>
+    <div class="jade-scroll" role="group" aria-label="历史剧本">${ui.catalog.scenarios.map((s, id) => {
+      const total = s.cities.reduce((n, city) => n + city.generals.filter(g => g.owner).length, 0);
+      return `<button class="jade-tale" data-action="scenario" data-id="${id}" style="--row:${id * 100 / 3}%" aria-pressed="${ui.scenario === id}">
+        <span>公元 <b>${s.year}</b> 年</span><strong>${safe(NAMES[id])}</strong>
+        <small>${s.rulers.length} 方势力 · ${total} 将</small><i aria-hidden="true"></i></button>`;
+    }).join('')}</div>
+    <footer class="jade-entry-options"><button class="jade-key" data-action="menu">返回首页</button><button class="jade-key is-main" data-action="rulers">选择势力</button></footer>
+  </main>`;
 }
 
 function rulers() {
   const s = ui.catalog.scenarios[ui.scenario];
-  return `<main class="selection campaign-rulers">${openingNavigation('scenarios', 2)}
-    <header class="campaign-chapter"><div><h1>选择势力</h1><p>${NAMES[ui.scenario]} · ${s.year} 年</p></div></header>
-    <div class="ruler-grid" role="group" aria-label="可选势力">${s.rulers.map(ruler => {
-      const cities = s.cities.filter(city => city.owner === ruler);
-      return `<button class="ruler-card" data-action="ruler" data-ruler="${safe(ruler)}" aria-pressed="${ui.ruler === ruler}">
-        <img class="campaign-ruler-portrait" src="${rulerPortrait(ruler)}" alt="" loading="lazy" decoding="async">
-        <span class="campaign-ruler-copy"><strong>${safe(ruler)}</strong><small>${cities.length} 城 · ${cities.reduce((n, c) => n + c.generals.filter(g => g.owner === ruler).length, 0)} 将</small><small class="campaign-ruler-cities">${safe(cities.slice(0, 3).map(c => c.name).join('、'))}</small></span>
-        <span class="campaign-pick" aria-hidden="true"></span></button>`;
-    }).join('')}</div>
-    <footer class="selection-bottom campaign-opening-dock">${campaignPrimaryButton('进入游戏', 'start', {
-      disabled: !ui.ruler, subtitle: ui.ruler ? `已选 ${ui.ruler}` : '请先选择势力'
-    })}</footer></main>`;
-}
-
-function cityMarker(kind, factionFlag) {
-  const flag = kind === 'neutral' ? '' : `<span class="city-flagpole"></span><span class="city-flag"${kind === 'hostile' && factionFlag ? ` style="--city-flag:${factionFlag}"` : ''}></span>`;
-  return `<span class="city-marker ${kind}" aria-hidden="true">
-    ${flag}<span class="city-wall"></span><span class="city-door"></span>
-  </span>`;
+  const factions = s.rulers.map(name => {
+    const cities = s.cities.filter(c => c.owner === name);
+    const generals = cities.flatMap(c => c.generals.filter(g => g.owner === name));
+    const court = generals.filter(g => g.name !== name).sort((a,b) => b.force + b.intelligence - a.force - a.intelligence);
+    const sum = prop => cities.reduce((n,c) => n + c[prop], 0);
+    return { name, cities, generals, court, food: sum('food'), troops: sum('troops'), money: sum('money') };
+  });
+  const lord = factions.find(f => f.name === ui.ruler);
+  const section = lord ? `<section class="jade-chosen">
+    <div class="jade-lord-art" aria-hidden="true" style="${portraitStyle(lord.name)}"></div>
+    <h2>${safe(lord.name)}</h2>
+    <p><b>城池</b> ${safe(lord.cities.slice(0,2).map(c=>c.name).join('、'))}${lord.cities.length>2?'等':''}</p>
+    <p><b>麾下</b> ${safe(lord.court.slice(0,3).map(g=>g.name).join('、') || '暂无部将')}${lord.court.length>3?'等':''}</p>
+    <button data-action="opening-detail">查看势力详情 ›</button>
+    </section>
+    <dl class="jade-faction-stats">${[['城池',lord.cities.length],['武将',lord.generals.length],['总兵力',lord.troops],['粮草',lord.food],['金钱',lord.money]]
+      .map(([label,value])=>`<div><dt>${label}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
+    <dialog class="jade-faction-detail">
+      <header><h2>${safe(lord.name)}势力</h2><button data-action="close-opening-detail" aria-label="关闭">×</button></header>
+      <div>${lord.cities.map(c=>`<section><h3>${safe(c.name)}<small>总兵力 ${fmt(c.troops)} · 粮草 ${fmt(c.food)} · 金钱 ${fmt(c.money)}</small></h3>
+        <div>${c.generals.filter(g=>g.owner===lord.name).map(g=>`<span>${generalPortrait(g)}${safe(g.name)}</span>`).join('')}</div></section>`).join('')}</div>
+      <button class="jade-key is-main" data-action="close-opening-detail">返回选择</button>
+    </dialog>` : '<section class="jade-undecided" style="--row:'+ui.scenario*100/3+'%"><h2>择一方诸侯</h2><p>点选主公，查看城池与麾下武将</p></section>';
+  return `<main class="jade-opening jade-lords">
+    <header class="jade-sky"><h1>选择势力</h1><p>${safe(NAMES[ui.scenario])} · <b>${s.year}</b> 年</p></header>
+    ${section}
+    <div class="jade-lord-count"><h2>天下诸侯</h2>共 ${factions.length} 方势力</div>
+    <div class="jade-scroll" role="group" aria-label="可选势力">${factions.map(({name, cities, generals}) =>
+      `<button data-action="ruler" data-ruler="${safe(name)}" aria-pressed="${ui.ruler===name}">
+        <i style="${portraitStyle(name)}"></i><strong>${safe(name)}</strong><small>${cities.length}城 · ${generals.length}将</small></button>`).join('')}
+      <button data-action="random-ruler"><i class="random-lord" aria-hidden="true"></i><strong>随机择主</strong><small>听凭天意</small></button>
+    </div>
+    <footer class="jade-entry-options"><button class="jade-key" data-action="scenarios">上一步</button><button data-action="start" class="jade-key is-main" ${lord?'':'disabled'}>进入游戏</button></footer></main>`;
 }
 
 const MAP_ORDERS = {
@@ -221,68 +225,6 @@ function mapOrder(game) {
       recovery: assignable ? { label: '分配兵力', action: 'battle-prepare-distribution' } : { label: '结束本月', action: 'month' } };
   }
   return source.food < 1 ? { type, source, targets: [], blocked: '粮食不足' } : { type, source, targets };
-}
-
-function map(game, selected, order) {
-  const positions = WORLD_MAP_POSITIONS;
-  const flagTime = performance.now();
-  const targets = new Set(order?.targets.map(city => city.id));
-  const { width, height } = WORLD_MAP_SIZE;
-  const recent = new Set(game.worldHistory[0]?.events.filter(event => event.type === 'capture').map(event => event.cityId) || []);
-  const rulers = ui.catalog.scenarios[game.state.scenarioId].rulers;
-  const factions = [...new Set([...rulers, ...game.cities.map(city => city.owner).filter(Boolean)])];
-  const flags = new Map(factions.map((owner, index) => [
-    owner, FACTION_FLAG_COLORS[index] || `hsl(${30 + (index * 137.508) % 290} 56% 68%)`
-  ]));
-  const canMarch = selected.owner === game.player && game.availableGenerals(selected.id, 'battle').length > 0;
-  const routes = [], highlightedRoutes = [];
-  for (const [index, [a, b]] of EXPEDITION_ROUTES.entries()) {
-    const [x1, y1] = positions[a], [x2, y2] = positions[b];
-    const linked = selected && (a === selected.name || b === selected.name);
-    const destination = a === selected?.name ? game.cities.find(city => city.name === b) : b === selected?.name ? game.cities.find(city => city.name === a) : null;
-    const length = Math.hypot(x2 - x1, y2 - y1);
-    const bend = (index % 2 ? 1 : -1) * Math.min(5, length / 10);
-    const middleX = (x1 + x2) / 2 - (y2 - y1) / length * bend;
-    const middleY = (y1 + y2) / 2 + (x2 - x1) / length * bend;
-    const path = `M${x1} ${y1} Q${middleX.toFixed(2)} ${middleY.toFixed(2)} ${x2} ${y2}`;
-    const canAttack = order?.type === 'battle' ? targets.has(destination?.id) : canMarch && destination?.owner !== game.player;
-    const layer = linked ? highlightedRoutes : routes;
-    layer.push(`<path class="world-route ${linked ? canAttack ? 'attack' : 'linked' : ''}" d="${path}"/>`);
-  }
-  const cities = game.cities.map(c => {
-    const [x, y] = positions[c.name];
-    const kind = c.owner === game.player ? 'friendly' : c.owner ? 'hostile' : 'neutral';
-    const isTarget = targets.has(c.id);
-    const visible = !order || c.id === order.source.id || isTarget;
-    const style = `left:${x / width * 100}%;top:${y / height * 100}%`;
-    const flagPeriod = 3100 + (c.id * 17 % 41) * 30;
-    const flagPhase = flagPeriod * ((c.id * 29 + 11) % 67) / 67;
-    const flagDelay = -Math.floor((flagTime + flagPhase) % flagPeriod);
-    const placement = (!order && MAP_CITY_LABEL_PLACEMENT[c.name]) || (y > 250 ? 'above' : '');
-    const labelClass = `${kind} ${placement} ${x > 315 ? 'edge-right' : ''} ${x < 45 ? 'edge-left' : ''}`;
-    const selectedClass = selected.id === c.id ? 'selected' : '';
-    const targetClass = order ? isTarget ? 'move-target' : c.id === order.source.id ? 'move-source' : 'move-unavailable' : '';
-    const description = isTarget ? MAP_ORDERS[order.type].targetLabel : safe(c.owner || '无主城');
-    return `<button class="map-city ${kind} ${selectedClass} ${recent.has(c.id) ? 'recent' : ''} ${targetClass}" data-action="city" data-id="${c.id}" style="${style};--world-flag-period:${flagPeriod}ms;--world-flag-delay:${flagDelay}ms" aria-label="${safe(c.name)}，${description}" ${order ? '' : `aria-pressed="${selected.id === c.id}"`} ${order && !isTarget ? 'disabled' : ''}>${cityMarker(kind, flags.get(c.owner))}</button>${visible ? `<span class="map-city-label ${labelClass} ${selectedClass} ${isTarget ? 'move-target' : ''}" style="${style}" aria-hidden="true">${safe(c.name)}</span>` : ''}`;
-  }).join('');
-  return `<div class="map-outer"><div class="map-surface${order ? ' choosing-move-target' : ''}" data-action="map-pick" role="group" aria-label="天下地图${order ? '，选择目标城池' : ''}">
-    <svg class="world-map-art" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="world-sea-ink" gradientUnits="userSpaceOnUse" x1="300" y1="0" x2="360" y2="0">
-          <stop stop-color="#b8a376"/>
-          <stop offset=".57" stop-color="#a59b7a"/>
-          <stop offset="1" stop-color="#8a9080"/>
-        </linearGradient>
-        <pattern id="world-sea-ripples" width="22" height="13" patternUnits="userSpaceOnUse">
-          <path d="M2 4q3 1 6 0m3 5q4 1 8 0"/>
-        </pattern>
-      </defs>
-      <path class="world-coast" d="${WORLD_COAST_PATH}"/>
-      <path class="world-sea-grain" d="${WORLD_COAST_PATH}"/>
-      <g class="world-waterways">${WORLD_RIVER_PATHS.map(({ kind, path }) => `<path class="world-river ${kind}" d="${path}"/>`).join('')}</g>
-      <g class="world-routes">${routes.join('')}${highlightedRoutes.join('')}</g>
-    </svg>${cities}<div class="map-compass">北 ↑</div>
-  </div></div>`;
 }
 
 function meter(label, value, max) {
@@ -323,13 +265,13 @@ function officerItemIcon(type) {
 
 function officerItemBadge(item, type) {
   const classes = type === '武器' ? ' is-weapon' : '';
-  return `<span class="officer-roster-item${classes}" title="${type} · ${safe(item.name)}"><span class="officer-roster-item-icon" aria-hidden="true">${officerItemIcon(type)}</span><span class="officer-roster-a11y">${type} ${safe(item.name)}</span><span class="officer-roster-item-name" aria-hidden="true">${safe(item.name)}</span></span>`;
+  return `<span class="officer-roster-item${classes}" title="${type} · ${safe(item.name)}"><span class="officer-roster-item-icon" aria-hidden="true">${itemPicture(item.name) || officerItemIcon(type)}</span><span class="officer-roster-a11y">${type} ${safe(item.name)}</span><span class="officer-roster-item-name" aria-hidden="true">${safe(item.name)}</span></span>`;
 }
 
 const officerStat = (label, short, value) => `<span class="officer-roster-stat" title="${label}"><span aria-hidden="true">${short}</span><span class="officer-roster-a11y">${label} </span><b>${Number.isFinite(value) ? fmt(value) : '—'}</b></span>`;
-const officerRoster = (rows, label, { classes = '', hint = COMBAT_ORDER_HINT, heading = label } = {}) =>
+const officerRoster = (rows, label, { classes = '', hint = COMBAT_ORDER_HINT, heading = label, count = '' } = {}) =>
   rows ? `<div class="officer-roster${classes ? ` ${classes}` : ''}" role="group" aria-label="${safe(label)}">
-    <div class="officer-roster-heading"><strong>${safe(heading)}</strong><span>${safe(hint)}</span></div>${rows}</div>` : '';
+    <div class="officer-roster-heading"><strong>${safe(heading)}${count ? ` <small>${safe(count)}</small>` : ''}</strong><span>${safe(hint)}</span></div>${rows}</div>` : '';
 const captiveOrigin = person => person.status === 'captive' ? `俘虏 · 原属 ${person.formerOwner || '未知'}` : '';
 
 function officerRow(game, person, {
@@ -398,8 +340,11 @@ function orderPeople(game, ranked, pending, hint, group = '可接令', action = 
       reason: available ? '' : reason || '当前不可选', detail: available ? detail || reason : detail
     });
   }).join('');
-  return officerRoster(rows || '<p class="command-empty">本城没有武将。</p>', '选择武将', {
-    heading: `${group} ${availableCount} 人`, hint, classes: 'order-person-list'
+  const showInstructions = pending?.type && pending.type !== 'battle';
+  const count = `${group} ${availableCount} 人`;
+  const list = rows || '<p class="command-empty">本城没有武将。</p>';
+  return officerRoster(showInstructions ? orderInstructions(pending.type) + list : list, '选择武将', {
+    heading: showInstructions ? '选择武将' : count, count: showInstructions ? count : '', hint, classes: 'order-person-list'
   });
 }
 
@@ -411,8 +356,8 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   const joint = game.orders.some(order => order.type === 'battle' && !order.resolved && !order.ai &&
     order.owner === game.player && order.targetId === pending.targetId && order.cityId !== city.id);
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet expedition-sheet" role="dialog" aria-modal="true" aria-labelledby="order-title">
-    <header class="order-dialog-head strategy-order-head"><span class="campaign-seal" aria-hidden="true">令</span>
-      <div><small>${safe(city.name)} → ${safe(destination)}</small><h2 id="order-title">出征 · 选武将</h2></div>
+    <header class="order-dialog-head strategy-order-head">
+      <div><h2 id="order-title">出征</h2><small>${safe(city.name)} → ${safe(destination)}</small></div>
       <button data-action="cancel-order" aria-label="关闭出征面板">×</button>
     </header>
     <div class="strategy-order-scroll">
@@ -429,8 +374,8 @@ function expeditionPicker(game, pending, city, ranked, hint) {
       </div>`).join('')}</div>
       <p class="battle-cargo-preview${cargo.reason ? ' is-invalid' : ''}" data-battle-cargo-preview aria-live="polite">${safe(cargo.preview)}</p></div>
       <div class="expedition-summary"><strong>已选 ${selectedCount} 将</strong><span>${selectedCount ? `带兵 ${fmt(cargo.troops)}` : '先选武将'}</span></div>
-      <div class="strategy-sheet-actions"><button class="strategy-sheet-back" data-action="cancel-order">上一步</button>
-        <button class="campaign-touch primary" data-action="submit-order" ${orderSubmitReason(game, pending) ? 'disabled' : ''}>确认出征</button></div>
+      <div class="strategy-sheet-actions"><button class="button strategy-sheet-back" data-action="cancel-order">上一步</button>
+        <button class="button campaign-touch primary" data-action="submit-order" ${orderSubmitReason(game, pending) ? 'disabled' : ''}>确认出征</button></div>
     </footer>
   </section></div>`;
 }
@@ -450,12 +395,20 @@ const STRATEGY_ORDER_NOTES = {
   induce: '可选多名武将，月末依次劝降。我方城池至少为对方两倍时，对方才可能全境归顺。'
 };
 
+function orderInstructions(type) {
+  const { money, stamina } = ORDER_RULES[type];
+  const cost = money ? `每将 ${money} 金 · ` : '';
+  const effort = type === 'surrender' ? `尝试时消耗 ${stamina} 体力` : stamina ? `${stamina} 体力` : '不消耗体力';
+  return `<div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : '可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
+    ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>`;
+}
+
 function strategyOrderSummary(game, pending) {
   const city = game.city(pending.cityId);
   const count = pending.selectedIds.length;
   const rule = ORDER_RULES[pending.type];
   const names = pending.selectedIds.map(id => city.generals.find(person => person.id === id)?.name).filter(Boolean);
-  let cost = rule.money ? `${count ? '支出 ' + fmt(count * rule.money) : '每将 ' + fmt(rule.money)} 金` : '无需花费金币';
+  let cost = rule.money ? `支出 ${fmt(count * rule.money)} 金` : '无需花费金币';
   let recruit;
   if (pending.type === 'recruit') {
     const amount = pending.recruitAmount;
@@ -475,10 +428,13 @@ function strategyOrderSummary(game, pending) {
   } else if (pending.type === 'transport') {
     cost = `押送 ${fmt(pending.food)} 粮 · ${fmt(pending.money)} 金 · ${fmt(pending.troops)} 兵`;
   }
-  return { count, names, cost, recruit, reason: orderSubmitReason(game, pending) };
+  const balance = rule.money ? city.money - count * rule.money : null;
+  return { count, names, cost, balance, recruit, reason: orderSubmitReason(game, pending) };
 }
 
-const strategyOrderPeople = summary => [summary.names.join('、'), summary.reason].filter(Boolean).join(' · ');
+const strategyOrderPeople = summary => summary.count
+  ? [summary.names.join('、'), summary.balance == null && summary.reason].filter(Boolean).join(' · ')
+  : '请选择武将';
 
 function recruitCapacityContent({ carried, reserve, capacity, current, projected }) {
   const difference = capacity - projected;
@@ -497,7 +453,7 @@ function syncStrategyOrderSummary() {
   const summary = strategyOrderSummary(ui.game, pending);
   dock.querySelector('.strategy-order-amount').textContent = summary.cost;
   dock.querySelector('.strategy-order-people').textContent = strategyOrderPeople(summary);
-  dock.querySelector('.strategy-order-people').classList.toggle('is-blocked', !!summary.reason);
+  dock.querySelector('.strategy-order-people').classList.toggle('is-blocked', !!summary.count && !!summary.reason);
   dock.querySelector('[data-action="submit-order"]').disabled = !!summary.reason;
   if (summary.recruit) {
     dock.querySelector('.recruit-capacity').innerHTML = recruitCapacityContent(summary.recruit);
@@ -540,51 +496,66 @@ function orderPicker(game) {
   const recruitFundsShort = city.money < minRecruitGold;
   const amount = pending.recruitAmount || 0;
   const presets = type === 'recruit' ? [...new Set([100, 500, 1000, maxRecruit].filter(value => value >= 10 && value <= maxRecruit))] : [];
-  return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet" role="dialog" aria-modal="true" aria-labelledby="order-title">
-    <header class="order-dialog-head strategy-order-head"><span class="campaign-seal" aria-hidden="true">令</span>
-      <div><small>${safe(city.name)}${destination ? ` → ${safe(destination)}` : ''}</small><h2 id="order-title">${safe(rule.label)} · 选武将</h2></div>
+  return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet" data-order-type="${safe(type)}" role="dialog" aria-modal="true" aria-labelledby="order-title">
+    <header class="order-dialog-head strategy-order-head">
+      <div><h2 id="order-title">${safe(rule.label)}</h2><small>${safe(city.name)}${destination ? ` → ${safe(destination)}` : ''}</small></div>
       <button data-action="cancel-order" aria-label="关闭选将面板">×</button>
     </header>
     <div class="strategy-order-scroll">
-      <div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 名武将' : '可选多名武将'}</strong><span>${type === 'surrender' ? `尝试才消耗 ${rule.stamina} 体力` : rule.stamina ? `每将消耗 ${rule.stamina} 体力` : '不消耗体力'} · 每将每月 1 令</span>
-        ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>
+      ${edictDevelopment(game, city, pending, summary.reason)}
       ${treasureLeadPanel(game, city, type)}
       ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
         ${recruitFundsShort ? `<small class="recruit-funds-warning">金币不足 · 本城 ${fmt(city.money)} 金，${summary.count ? `已选 ${fmt(summary.count)} 将` : '征兵'}至少需要 ${fmt(minRecruitGold)} 金。</small>`
           : `<small>当前最多 ${fmt(maxRecruit)} 人，每 10 兵花 1 金。</small>`}
         ${presets.length ? `<div>${presets.map(value => `<button data-action="recruit-amount" data-amount="${value}" aria-pressed="${amount === value}" class="${amount === value ? 'selected' : ''}">${value === maxRecruit ? `最多 ${fmt(value)}` : fmt(value)}</button>`).join('')}</div>` : ''}</div>` : ''}
-      ${orderPeople(game, ranked, pending, `可接令优先 · ${hint}`)}
+      ${orderPeople(game, ranked, pending, hint === '按实际智力' ? '按智力从高到低' : hint)}
     </div>
     <footer class="strategy-order-dock">
       <div class="strategy-order-summary" aria-live="polite"><div><strong>已选 ${summary.count} 将</strong><span class="strategy-order-amount">${safe(summary.cost)}</span></div>
-        <p class="strategy-order-people${summary.reason ? ' is-blocked' : ''}">${safe(strategyOrderPeople(summary))}</p>
+        ${summary.balance == null ? '' : summary.balance < 0
+          ? `<span class="edict-balance is-blocked">金币不足，还差 ${fmt(-summary.balance)} 金</span>`
+          : `<span class="edict-balance">剩余 ${fmt(summary.balance)} 金</span>`}
+        <p class="strategy-order-people${summary.count && summary.reason && summary.balance == null ? ' is-blocked' : ''}">${safe(strategyOrderPeople(summary))}</p>
         ${summary.recruit ? `<section class="recruit-capacity" aria-label="本城补兵预估">${recruitCapacityContent(summary.recruit)}</section>` : ''}
       </div>
-      <div class="strategy-sheet-actions"><button class="strategy-sheet-back" data-action="cancel-order">上一步</button>
-        <button class="campaign-touch primary" data-action="submit-order" ${summary.reason ? 'disabled' : ''}>确认${safe(rule.label)}</button></div>
+      <div class="strategy-sheet-actions"><button class="button strategy-sheet-back" data-action="cancel-order">上一步</button>
+        <button class="button campaign-touch primary" data-action="submit-order" ${summary.reason ? 'disabled' : ''}>确认${safe(rule.label)}</button></div>
     </footer>
   </section></div>`;
 }
 
 function scoutReportDialog(game, report, target, intel) {
-  const supplies = [['守军', intel.totalTroops], ['后备兵', intel.troops], ['金钱', intel.money], ['粮草', intel.food]];
-  const development = [['农业', intel.farming], ['商业', intel.commerce], ['人口', intel.population], ['民忠', intel.loyalty], ['防灾', intel.disaster]];
-  const stats = fields => fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${fmt(value)}</dd></div>`).join('');
+  const origin = game.city(report.cityId);
+  const scout = origin?.generals.find(person => person.id === report.personId) || { name: report.personName, armsType: '步兵' };
+  const opening = scout.name === game.player ? '我已探明，' : '主公，';
+  const place = !intel.owner ? `${target.name}眼下无主`
+    : !intel.governor ? `${target.name}归${intel.owner}所辖，太守之位暂缺`
+    : intel.governor === intel.owner ? `${intel.owner}亲自坐镇${target.name}`
+    : `${intel.owner}派${intel.governor}镇守${target.name}`;
+  const count = value => `<b>${fmt(value)}</b>`;
+  const troops = !intel.totalTroops ? '城中未见守军'
+    : intel.troops === intel.totalTroops ? `城中 ${count(intel.totalTroops)} 兵全是后备兵`
+    : `城中共有 ${count(intel.totalTroops)} 兵${intel.troops ? `，其中后备兵 ${count(intel.troops)} 人` : '，并无后备兵'}`;
+  const stocks = intel.food ? `粮草尚有 ${count(intel.food)}` : '粮仓已空';
+  const details = [['金钱', intel.money], ['农业', intel.farming], ['商业', intel.commerce],
+    ['人口', intel.population], ['民忠', intel.loyalty], ['防灾', intel.disaster]];
   const roster = intel.defenders.map(person => officerRow(game, person, { scouted: true })).join('');
-  return `<dialog class="dispatch-report order-dispatch scout-report" aria-labelledby="order-dispatch-title">
-    ${orderDispatchHeader(target.name, `侦察回报 · ${intel.year} 年 ${intel.month} 月`, '探')}
-    <div class="dispatch-report-body" tabindex="0" role="region" aria-label="侦察详情">
-      <p class="scout-report-source">${safe(intel.owner || '无主城')} · ${safe(game.city(report.cityId)?.name || '')}${safe(report.personName)}呈报</p>
-      <dl class="scout-supplies" aria-label="兵力与物资">${stats(supplies)}</dl>
-      <section class="scout-report-section" aria-labelledby="scout-city-heading"><h3 id="scout-city-heading">城政</h3>
-        <dl class="scout-development">${stats(development)}</dl>
-      </section>
-      <section class="scout-report-section" aria-label="驻城武将">
-        <div class="scout-roster-heading"><small>太守 ${safe(intel.governor || '无')}</small></div>
-        ${roster ? officerRoster(roster, '驻城武将', { heading: `驻城武将 ${intel.defenders.length} 人`, hint: '按侦察时名单' }) : '<p class="scout-empty">侦察时无驻将</p>'}
-      </section>
+  return `<dialog class="dispatch-report scout-report" aria-label="${safe(target.name)}侦察回报" aria-describedby="scout-dialogue">
+    <div class="dispatch-report-body" tabindex="0" autofocus role="region" aria-label="侦察详情">
+      <figure class="scout-scene">
+        ${generalPortrait(scout)}
+        <figcaption>${safe(scout.name)}<small>${origin ? safe(origin.name) + ' · ' : ''}${intel.year} 年 ${intel.month} 月</small></figcaption>
+      </figure>
+      <blockquote id="scout-dialogue">「${safe(opening + place)}。${troops}。${stocks}。」</blockquote>
+      <details class="scout-intel">
+        <summary><span>军情明细</span><small>${roster ? `驻将 ${intel.defenders.length} 人` : '侦察时无驻将'}</small></summary>
+        <dl class="scout-ledger" aria-label="城内物资与城政">
+          ${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${fmt(value)}</dd></div>`).join('')}
+        </dl>
+        ${officerRoster(roster, '驻城武将', { hint: '按侦察时名单' })}
+      </details>
     </div>
-    ${orderDispatchFooter('close-report', '返回地图')}
+    <footer class="dispatch-report-footer"><button class="button primary" type="button" data-action="close-report">返回地图</button></footer>
   </dialog>`;
 }
 
@@ -619,7 +590,6 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
       <small>${game.state.year} 年 ${game.state.month} 月 · ${safe(context)}</small>
       <h2 id="battle-dispatch-title" tabindex="-1" autofocus>${safe(headline)}</h2>
       ${summary ? `<p>${safe(summary)}</p>` : ''}
-      <span class="dispatch-report-seal battle-dispatch-seal" aria-hidden="true">${retreated ? '撤' : won ? '捷' : '败'}</span>
     </header>
     <div class="dispatch-report-body battle-dispatch-body">
       ${losses.some(([, count]) => Number.isFinite(count)) ? `<section class="battle-dispatch-section" aria-labelledby="battle-dispatch-losses">
@@ -645,44 +615,12 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
         <dl>${escaped.map(({ name, cityId }) => `<div><dt>${safe(name)}</dt><dd>${safe(game.city(cityId)?.name || '去向不明')}</dd></div>`).join('')}</dl>
       </details>` : ''}
     </div>
-    <footer class="dispatch-report-footer battle-dispatch-footer"><button type="button" data-action="close-report">返回地图 <span aria-hidden="true">→</span></button></footer>
-  </dialog>`;
-}
-
-function recruitReportDialog(game, city, orders) {
-  const recruits = orders.reduce((sum, order) => sum + order.amount, 0);
-  const cost = orders.reduce((sum, order) => sum + order.cost, 0);
-  const canDistribute = city.owner === game.player && game.generals(city.id).some(person => !game.onExpedition(person.id));
-  return `<dialog class="dispatch-report recruit-dispatch" aria-labelledby="recruit-dispatch-title">
-    <header class="dispatch-report-hero">
-      <small>${game.state.year} 年 ${game.state.month} 月 · ${safe(city.name)}</small>
-      <h2 id="recruit-dispatch-title" tabindex="-1" autofocus>征兵回报</h2>
-      <span class="dispatch-report-seal" aria-hidden="true">兵</span>
-    </header>
-    <div class="dispatch-report-body">
-      <dl class="recruit-dispatch-summary" aria-label="本批征兵汇总">
-        <div class="recruit-dispatch-gain"><dt>新增后备兵</dt><dd><strong>+${fmt(recruits)}</strong><small>兵</small></dd></div>
-        <div class="recruit-dispatch-reserve"><dt>现有后备兵</dt><dd>${dispatchAmount(city.troops, '兵')}</dd></div>
-        <div class="recruit-dispatch-cost"><dt>总支出</dt><dd>${dispatchAmount(cost, '金')}</dd></div>
-      </dl>
-      <section class="recruit-dispatch-ledger" aria-labelledby="recruit-dispatch-ledger">
-        <h3 id="recruit-dispatch-ledger">征兵明细</h3>
-        <table aria-labelledby="recruit-dispatch-ledger">
-          <thead><tr><th scope="col">执行武将</th><th scope="col">征得（兵）</th><th scope="col">支出（金）</th></tr></thead>
-          <tbody>${orders.map(order => `<tr><th scope="row">${safe(order.personName)}</th><td>${fmt(order.amount)}</td><td>${fmt(order.cost)}</td></tr>`).join('')}</tbody>
-        </table>
-      </section>
-    </div>
-    <footer class="dispatch-report-footer${canDistribute ? ' recruit-dispatch-actions' : ''}">
-      <button type="button" data-action="close-report">返回地图</button>
-      ${canDistribute ? '<button type="button" data-action="recruit-report-distribute">分配兵力 <span aria-hidden="true">→</span></button>' : ''}
-    </footer>
+    ${orderDispatchFooter('close-report', '返回地图')}
   </dialog>`;
 }
 
 function reportDialog(game) {
   if (!ui.report) return '';
-  if (ui.report.kind === 'surrender') return surrenderReportDialog(game, ui.report);
   if (ui.report.kind === 'battle') {
     const { battle, cityId, retreated } = ui.report;
     if (!retreated && battle?.cityId === cityId && (battle?.mode === 'attack' || battle?.mode === 'defend')) {
@@ -691,22 +629,12 @@ function reportDialog(game) {
     return battleReportDialog(game, ui.report);
   }
   const [report] = ui.report.items;
-  if (ui.report.kind === 'recruit' && report) {
-    const city = game.city(report.cityId);
-    if (city && ui.report.items.every(order => Number.isFinite(order.amount) && Number.isFinite(order.cost))) {
-      return recruitReportDialog(game, city, ui.report.items);
-    }
-  }
   if (report?.type === 'scout' && report.targetId != null) {
     const target = game.city(report.targetId);
     const intel = target && game.cityIntel(target);
     if (intel) return scoutReportDialog(game, report, target, intel);
   }
-  return `<dialog class="dispatch-report order-dispatch" aria-labelledby="order-dispatch-title">
-    ${orderDispatchHeader(ui.report.title, ui.report.period || `${game.state.year} 年 ${game.state.month} 月`, '令')}
-    <div class="dispatch-report-body order-dispatch-body" tabindex="0" role="region" aria-label="政令结果">${orderReportList(game, ui.report.items)}</div>
-    ${orderDispatchFooter('close-report', '知道了')}
-  </dialog>`;
+  return monthAudienceDialog();
 }
 
 function siegeReportDialog(game, { battle, title, won }) {
@@ -715,7 +643,6 @@ function siegeReportDialog(game, { battle, title, won }) {
   const summary = [battle.reason, outcome].filter(Boolean).join('，');
   return `<dialog class="dispatch-report siege-dispatch${won ? '' : ' siege-dispatch-loss'}" aria-labelledby="siege-report-title">
     <header class="siege-report-heading">
-      <div class="siege-report-fortress" aria-hidden="true"></div>
       <p class="siege-report-location">${safe(city?.name || '战场城池')} · 第 ${fmt(battle.round)} 回合</p>
       <h2 id="siege-report-title" tabindex="-1" autofocus>${safe(title)}</h2>
       <p class="siege-report-reason">${safe(summary)}</p>
@@ -759,90 +686,21 @@ function siegeSupplyDetails(game, battle) {
   </details>`;
 }
 
-function surrenderReportDialog(game, { title, items, index }) {
-  const report = items[index];
-  const city = game.city(report.cityId);
-  const officer = city?.generals.find(person => person.id === report.personId);
-  const { status, label, dialogue, reply, metrics, unattempted } = report.resultDetail;
-  const last = index + 1 === items.length;
-  return `<dialog class="dispatch-report surrender-dispatch" aria-labelledby="surrender-report-title" aria-describedby="surrender-report-count">
-    <header class="aud-heading"><h2 id="surrender-report-title" tabindex="-1" autofocus>${safe(title)}</h2>
-      <span class="aud-period" id="surrender-report-count">第 ${index + 1} / ${items.length} 条</span></header>
-    <div class="dispatch-report-body surrender-report-body">
-      <div class="surrender-report-target"><div><small>${safe(city?.name || '')} · 招降对象</small><h3>${safe(reply.name)}</h3></div>
-        <strong class="order-report-status" data-status="${safe(status)}">${safe(label)}</strong></div>
-      <div class="surrender-dialogues">
-        ${orderReportDialogue(game, dialogue, officer, report.personName, '劝降武将')}
-        ${orderReportDialogue(game, reply.line, reply, reply.name, '答话')}
-      </div>
-      <div class="surrender-report-result">${orderReportMetrics(metrics)}
-        ${unattempted ? `<p>另 ${unattempted} 名武将无需劝降，仍可接令。</p>` : ''}</div>
-    </div>
-    ${orderDispatchFooter(last ? 'close-report' : 'next-surrender-report', last ? '完成' : '下一条')}
-  </dialog>`;
-}
-
-const ORDER_OUTCOME_LABELS = new Map([
-  ['success', '已完成'], ['empty', '无所得'], ['failure', '未成功'], ['warning', '有变动'],
-  ['cancelled', '已中止'], ['skipped', '未执行'], ['lead', '得到线索']
-]);
 const reportTypeLabel = type => ORDER_RULES[type]?.label || type || '政令';
 
-function orderDispatchHeader(title, period, symbol) {
-  return `<header class="dispatch-report-hero order-dispatch-hero">
-    <small>${safe(period)}</small>
-    <h2 id="order-dispatch-title" tabindex="-1" autofocus>${safe(title)}</h2>
-    <span class="dispatch-report-seal" aria-hidden="true">${symbol}</span>
-  </header>`;
-}
-
 function orderDispatchFooter(action, label) {
-  return `<footer class="dispatch-report-footer order-dispatch-footer"><button type="button" data-action="${action}">${label} <span aria-hidden="true">→</span></button></footer>`;
+  return `<footer class="dispatch-report-footer order-dispatch-footer"><button class="button primary" type="button" data-action="${action}">${label}</button></footer>`;
 }
 
-function orderReportMetrics(metrics) {
-  if (!Array.isArray(metrics) || !metrics.length) return '';
-  return `<dl class="order-report-metrics">${metrics.map(({ label, value, before, unit }) => {
-    const delta = before == null ? 0 : value - before;
-    return `<div><dt>${safe(label)}</dt><dd data-change="${Math.sign(delta)}">${before == null ? '' :
-      `<span class="order-report-before">${fmt(before)} →</span> `}<strong>${fmt(value)}</strong>${unit ? `<small>${safe(unit)}</small>` : ''}</dd></div>`;
-  }).join('')}</dl>`;
-}
-
-function legacyOrderResult(report) {
-  if (report.type === 'search' && report.result === '寻访未有所获。') return { status: 'empty' };
-  if (report.type === 'search' && report.result?.startsWith('打听到')) return { status: 'lead', summary: report.result };
-  if (report.type === 'raid') return raidReportDetail(report) || { summary: report.result };
-  return { summary: report.result };
-}
-
-function orderReportDialogue(game, line, speaker, name = '', role = '') {
-  return `<div class="order-report-dialogue">${speaker ? generalPortrait(speaker, speaker.owner === game.player ? 'player' : 'enemy') : ''}
-    <div>${name ? `<strong class="order-report-speaker">${safe(name)}</strong>` : ''}${role ? `<small>${safe(role)}</small>` : ''}<blockquote>「${safe(line)}」</blockquote></div></div>`;
-}
-
-function orderReportRow(game, report, { dated = false } = {}) {
-  const { status, label = ORDER_OUTCOME_LABELS.get(status), summary, dialogue, speaker, reply, metrics, impacts, fullText } = report.resultDetail || legacyOrderResult(report);
-  const city = game.city(report.cityId);
-  const context = [dated ? `${report.year} 年 ${report.month} 月 · ${reportTypeLabel(report.type)}` : '', city?.name].filter(Boolean).join(' · ');
-  const spoken = !dated && dialogue;
-  const general = spoken ? speaker || report.traveler || city?.generals.find(person => person.id === report.personId) : null;
-  return `<li class="order-report-row">
-    <div class="order-report-row-head">
-      <div><strong>${safe(report.personName || (report.type === 'battle' ? '出征部队' : '政令'))}</strong>${context ? `<small>${safe(context)}</small>` : ''}</div>
-      ${label ? `<span class="order-report-status" data-status="${ORDER_OUTCOME_LABELS.has(status) ? status : ''}">${safe(label)}</span>` : ''}
-    </div>
-    ${spoken ? orderReportDialogue(game, dialogue, general) : ''}
-    ${!dated && reply ? orderReportDialogue(game, reply.line, reply, reply.name) : ''}
-    ${summary ? `<p>${safe(summary)}</p>` : ''}${orderReportMetrics(metrics)}
-    ${impacts?.length ? `<div class="order-report-impacts" aria-label="城池损失">${orderReportMetrics(impacts)}</div>` : ''}
-    ${fullText ? `<details class="order-report-details"><summary>查看完整军情</summary><p>${safe(report.result)}</p></details>` : ''}
-  </li>`;
-}
-
-function orderReportList(game, reports) {
-  if (!reports.length) return '<p class="order-report-empty">本月没有武将政令回报。</p>';
-  return `<ul class="order-report-rows">${reports.map(report => orderReportRow(game, report)).join('')}</ul>`;
+function reportIndex(game, report, index) {
+  const place = game.city(report.cityId)?.name;
+  const action = report.type === '道具' && report.resultDetail?.label
+    ? report.resultDetail.label.replace(/^已/, '') : reportTypeLabel(report.type);
+  const title = [report.personName, action].filter(Boolean).join(' · ');
+  const date = `${report.year} 年 ${report.month} 月`;
+  return `<li><button data-action="read-order" data-id="${index}">
+    <span>${safe(title)}</span><small>${safe([date,place].filter(Boolean).join('　'))}</small>
+  </button></li>`;
 }
 
 function worldReportDialog(game) {
@@ -932,8 +790,8 @@ function distributionDialog(game) {
   if (!pending) return '';
   const { city, general, max } = distributionCapacity(game, pending);
   return `<div class="command-overlay strategy-distribution-overlay"><section class="command-dialog distribution-dialog strategy-command-sheet" role="dialog" aria-modal="true" aria-labelledby="distribution-title">
-    <header class="command-head"><span class="campaign-seal" aria-hidden="true">兵</span>
-      <div><small>${safe(city.name)} · ${safe(general.name)}</small><h2 id="distribution-title">分配兵力</h2></div>
+    <header class="command-head">
+      <div><h2 id="distribution-title">分配兵力</h2><small>${safe(city.name)} · ${safe(general.name)}</small></div>
       <button data-action="cancel-distribution" aria-label="关闭分兵面板">×</button>
     </header>
     <div class="command-body strategy-distribution-body">
@@ -942,7 +800,7 @@ function distributionDialog(game) {
       <div class="distribution-presets"><button data-action="distribution-amount" data-amount="0">全部归还</button><button data-action="distribution-amount" data-amount="${max}">最多 ${fmt(max)}</button></div>
     </div>
     <footer class="strategy-command-dock"><p class="strategy-distribution-summary" aria-live="polite">${distributionReview(city, general, pending.amount)}</p>
-      <div class="strategy-sheet-actions"><button class="strategy-sheet-back" data-action="cancel-distribution">上一步</button>${btn('确认分配', 'save-distribution', 'primary')}</div>
+      <div class="strategy-sheet-actions"><button class="button strategy-sheet-back" data-action="cancel-distribution">上一步</button>${btn('确认分配', 'save-distribution', 'primary')}</div>
     </footer>
   </section></div>`;
 }
@@ -1003,19 +861,17 @@ function saveManager({ battleOnly = false } = {}) {
 }
 
 function commandSheet(city, title, body, { group, backAction, backLabel, primary = '' }) {
-  const isCategory = ['domestic', 'personnel', 'military', 'diplomacy'].includes(group);
-  const emblem = { domestic: '田', personnel: '將', military: '兵', diplomacy: '盟' }[group] || '令';
   const listKey = group === 'diplomacy-targets' ? group + '-' + ui.diplomacyAction
     : group === 'general' ? `general-${ui.generalId}`
     : group === 'general-skill' ? `general-skill-${ui.generalId}-${ui.generalSkillId}` : group;
-  return `<div class="command-overlay strategy-command-overlay"><section class="command-dialog strategy-command-sheet" role="dialog" aria-modal="true" aria-labelledby="command-title">
-    <header class="command-head"><span class="campaign-seal" aria-hidden="true">${emblem}</span>
-      <div><small>${safe(city.name)} · ${safe(city.owner || '无主')}</small><h2 id="command-title"${group === 'general-skill' ? ' tabindex="-1"' : ''}>${safe(title)}</h2></div>
+  return `<div class="command-overlay strategy-command-overlay"><section class="command-dialog strategy-command-sheet" data-command-group="${safe(group)}" role="dialog" aria-modal="true" aria-labelledby="command-title">
+    <header class="command-head">
+      <div><h2 id="command-title"${group === 'general-skill' ? ' tabindex="-1"' : ''}>${safe(title)}</h2><small>${safe(city.name)} · ${safe(city.owner || '无主')}</small></div>
       <button data-action="close-command" aria-label="关闭面板">×</button>
     </header>
-    <div class="command-body${isCategory ? ' menu-grid' : ''}" data-command-menu="${city.id}-${safe(listKey)}">${body}</div>
+    <div class="command-body" data-command-menu="${city.id}-${safe(listKey)}">${body}</div>
     <footer class="strategy-command-dock"><div class="strategy-sheet-actions${primary ? '' : ' has-single-action'}">
-      <button class="strategy-sheet-back" data-action="${backAction}">${backLabel}</button>${primary}
+      <button class="button strategy-sheet-back" data-action="${backAction}">${backLabel}</button>${primary}
     </div></footer>
   </section></div>`;
 }
@@ -1108,7 +964,7 @@ function giveItemReviewDialog(game, city, person, itemId) {
         <div class="give-item-review-name"><strong>${safe(person.name)}</strong>${armyLabel(person.armsType)}</div>
       </div>
       <div class="give-item-review-row give-item-review-item">
-        <span class="give-item-review-icon" aria-hidden="true">${officerItemIcon(consumed ? '道具' : officerItemType(game, item))}</span>
+        <span class="give-item-review-icon" aria-hidden="true">${itemPicture(item.name) || officerItemIcon(consumed ? '道具' : officerItemType(game, item))}</span>
         <div>
           <div class="give-item-review-name"><strong>${safe(item.name)}</strong><span>${consumed ? '使用后消耗' : '装备'}</span></div>
           ${effects.length ? `<p>${safe(effects.join(' · '))}</p>` : ''}
@@ -1148,7 +1004,7 @@ function personnelReviewDialog(game, city, review) {
     details = `装备归入城库，忠诚 ${person.loyalty} → ${loyalty}。`;
   }
   const body = canConfirm ? `<div class="strategy-personnel-review">
-    <strong>${safe(person.name)}${person.status === 'captive' ? '（俘虏）' : ''}${item ? ` · ${safe(item.name)}` : ''}</strong><p>${safe(details)}</p></div>`
+    <strong>${item ? itemPicture(item.name) : ''}${safe(person.name)}${person.status === 'captive' ? '（俘虏）' : ''}${item ? ` · ${safe(item.name)}` : ''}</strong><p>${safe(details)}</p></div>`
     : '<p class="command-empty">对象已不可用，请返回重选。</p>';
   return commandSheet(city, `确认${label}`, body, {
     group: 'personnel-review', backAction: 'cancel-personnel-review', backLabel: '上一步',
@@ -1216,7 +1072,7 @@ function generalProfile(game, city, general, learning) {
     const type = officerItemType(game, item);
     const effects = equipmentEffects(game, item.name).join(' · ') || game.good(item.name)?.description || '暂无数值加成';
     return `<li class="general-equipment">
-      <span class="general-equipment-art" data-equipment-image="${safe(item.name)}" aria-hidden="true"><span>${officerItemIcon(type)}</span></span>
+      <span class="general-equipment-art" data-equipment-image="${safe(item.name)}" aria-hidden="true">${itemPicture(item.name) || `<span>${officerItemIcon(type)}</span>`}</span>
       <div><strong>${safe(item.name)}</strong><small>${type}</small><p>${safe(effects)}</p></div>
     </li>`;
   }).join('');
@@ -1264,23 +1120,19 @@ function commandDialog(game) {
   if (ui.personnelReview) return personnelReviewDialog(game, city, ui.personnelReview);
   if (DISPOSAL_ACTIONS[group]) return disposalPicker(game, city, group, ui.disposalSelection);
   if (group === 'treat-people') return treatPicker(game, city, ui.disposalSelection);
+  if (isEdictBook(group)) return edictBook(game, city, group, {
+    rules: ORDER_RULES, disposalActions: DISPOSAL_ACTIONS, executorReason, exchangeLimit, knownDiplomacyTargets, safe
+  });
   const friendly = city?.owner === game.player;
-  const title = { domestic: '内政', personnel: '人事', military: '军备', diplomacy: '外交', 'diplomacy-targets': `选择${ORDER_RULES[ui.diplomacyAction]?.label || '外交'}目标`, city: '城池档案', general: '武将详情', 'general-skill': '计谋说明', intel: '军情', captives: '选择招降对象', distribution: '选择分配武将', exchange: '交易', transport: '输送', items: '道具', give: '赏赐道具', 'item-people': '选择受赏武将', confiscate: '没收道具' }[group];
-  const entry = (label, detail, action, id = '', disabled = '') => `<button class="command-entry" data-action="${action}" data-id="${safe(id)}" ${disabled ? 'disabled' : ''}><span><strong>${label}</strong><small>${detail}</small>${reasonText(disabled)}</span>${disabled ? '' : '<b aria-hidden="true">›</b>'}</button>`;
-  const fundsReason = amount => city.money < amount ? '金币不足' : '';
+  const title = { 'diplomacy-targets': `选择${ORDER_RULES[ui.diplomacyAction]?.label || '外交'}目标`, city: '城池档案', general: '武将详情', 'general-skill': '计谋说明', intel: '军情', captives: '选择招降对象', distribution: '选择分配武将', exchange: '交易', transport: '输送', items: '道具', give: '赏赐道具', 'item-people': '选择受赏武将', confiscate: '没收道具' }[group];
+  const entry = (label, detail, action, id = '', disabled = '', art = '') => `<button class="command-entry" data-action="${action}" data-id="${safe(id)}" ${disabled ? 'disabled' : ''}>${art}<span><strong>${label}</strong><small>${detail}</small>${reasonText(disabled)}</span>${disabled ? '' : '<b aria-hidden="true">›</b>'}</button>`;
   const ownReason = friendly ? '' : '非己方城池';
-  const order = (type, detail, blocked = '') => entry(ORDER_RULES[type].label, detail, 'menu-order', type, reasons(ownReason, blocked, fundsReason(ORDER_RULES[type].money), executorReason(game, city, type)));
   const goodDetail = item => {
     const good = game.good(item.name);
     return safe(good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${good.armyType}` : ''].filter(Boolean).join(' · ') || '道具');
   };
-  const scoutEntry = () => entry('侦察', '地图选非己方城池 · 20 金 / 10 体力', 'start-map-order', 'scout', reasons(ownReason, fundsReason(20), executorReason(game, city, 'scout'), !game.cities.some(target => target.id !== city.id && target.owner !== game.player) ? '无侦察目标' : ''));
   let body = '', footerAction = '';
-  if (group === 'domestic') {
-    body = `${order('farm', '提升农业 · 50 金', city.farming >= city.farmingLimit ? '农业已满' : '')}${order('trade', '提升商业 · 50 金', city.commerce >= city.commerceLimit ? '商业已满' : '')}${order('govern', '提升防灾 · 50 金', city.disaster >= 100 && !city.calamity && !city.famine ? '防灾已满' : '')}${order('patrol', '提升民忠与人口 · 50 金', city.loyalty >= 100 && city.population >= city.populationLimit ? '民忠人口已满' : '')}${order('search', '月末寻访人才或资源')}${entry('交易', '买粮 5 金 / 粮 · 卖粮 2 金 / 粮', 'open-economy', 'exchange', reasons(ownReason, executorReason(game, city, 'exchange'), city.money < 5 && exchangeLimit(city, 'sell') < 1 ? '无可交易资源' : ''))}${entry('输送', '将物资送往道路可达的己方城池', 'open-economy', 'transport', reasons(ownReason, executorReason(game, city, 'transport'), !game.transportTargets(city.id).length ? '无可达城池' : '', ![city.food, city.money, city.troops].some(Boolean) ? '无可送物资' : ''))}
-    `;
-  }
-  else if (group === 'exchange') {
+  if (group === 'exchange') {
     const draft = ui.economyDraft;
     const max = exchangeLimit(city, draft.direction);
     const presetMap = new Map([[Math.max(1, Math.floor(max / 4)), '25%'], [Math.max(1, Math.floor(max / 2)), '50%'], [Math.max(1, Math.floor(max * 3 / 4)), '75%'], [max, '全部']]);
@@ -1297,14 +1149,6 @@ function commandDialog(game) {
     body = `<div class="economy-form"><p>从${safe(city.name)}出发，月末判定是否送达。途中可能遭劫，需一名武将，消耗 8 体力。</p><div class="command-detail-title">目的城</div><button class="economy-map-button" data-action="economy-map-target">${draft.targetId == null ? '打开天下地图选择目的城' : `目的城：${safe(game.city(draft.targetId)?.name || '')} · 重新选择`}</button>${[['food', '粮', city.food], ['money', '金', city.money], ['troops', '后备兵', city.troops]].map(([key, label, max]) => `<label><span>${label} · <span data-economy-value="${key}">${fmt(draft[key])}</span> / ${fmt(max)}</span><input data-economy-input="${key}" type="range" min="0" max="${max}" step="1" value="${draft[key]}" aria-label="输送${label}"></label><button class="economy-max" data-action="economy-max" data-id="${key}">全部 ${fmt(max)}</button>`).join('')}<div class="economy-preview">输送 ${fmt(draft.food)} 粮、${fmt(draft.money)} 金、${fmt(draft.troops)} 后备兵</div></div>`;
     footerAction = btn('选押送武将', 'economy-choose-general', 'primary', !targets.some(item => item.city.id === draft.targetId) ? '未选目的城' : economyReason(city, draft));
   }
-  else if (group === 'personnel') {
-    const canTreat = game.generals(city.id).some(person => !game.treatTargetReason(city, person));
-    body = `${entry('招降俘虏', `${city.generals.filter(g => g.status === 'captive').length} 名俘虏 · 可多选武将依次劝降`, 'open-command', 'captives', reasons(ownReason, !city.generals.some(g => g.status === 'captive') ? '无俘虏' : '', executorReason(game, city, 'surrender')))}
-      ${entry('移动武将', '在地图上选目的城，可多选武将 · 月末抵达', 'start-map-order', 'move', reasons(ownReason, !game.transportTargets(city.id).length ? '无可达城池' : '', executorReason(game, city, 'move')))}
-      ${Object.entries(DISPOSAL_ACTIONS).map(([kind, { label, detail, empty }]) => entry(label, detail, 'open-command', kind, reasons(ownReason, game.disposalTargets(city.id, kind).length ? '' : empty))).join('')}
-      ${entry('宴请', '花 100 金恢复 50 体力，并为非君主增加 1 忠诚', 'open-command', 'treat-people', reasons(ownReason, fundsReason(100), canTreat ? '' : '无可宴请武将'))}
-      ${entry('道具 · 赏赐 / 没收', `库中 ${city.items.filter(item => item.found).length} 件 · 武将装备 ${city.generals.reduce((sum, person) => sum + person.equipment.length, 0)} 件`, 'open-command', 'items', ownReason)}`;
-  }
   else if (group === 'items') {
     const equipped = sortGenerals(game, game.itemTargets(city, 'confiscate').filter(person => person.equipment.length));
     const confiscateReason = city.acted ? '本月已行动'
@@ -1312,10 +1156,10 @@ function commandDialog(game) {
     body = `${entry('赏赐道具', `从${safe(city.name)}库中选择道具，再选武将`, 'open-command', 'give', reasons(!city.items.some(item => item.found) ? '无可用道具' : '', !game.itemTargets(city, 'give').length ? '无可受赏武将' : ''))}
       ${entry('没收装备', '收取己方武将或俘虏的装备', 'open-command', 'confiscate', confiscateReason)}
       <div class="command-detail-title">城中道具</div>
-      ${city.items.filter(item => item.found).map(item => `<p class="command-log"><strong>${safe(item.name)}</strong>${goodDetail(item)}</p>`).join('') || '<p class="command-empty">道具库为空，寻访可能发现城中隐藏道具。</p>'}
+      ${city.items.filter(item => item.found).map(item => `<p class="command-log edict-treasure">${itemPicture(item.name)}<span><strong>${safe(item.name)}</strong>${goodDetail(item)}</span></p>`).join('') || '<p class="command-empty">道具库为空，寻访可能发现城中隐藏道具。</p>'}
       ${officerRoster(equipped.map(person => officerRow(game, person)).join(''), '武将装备') || '<p class="command-empty">本城武将没有装备道具。</p>'}`;
   }
-  else if (group === 'give') body = city.items.filter(item => item.found).map(item => entry(safe(item.name), goodDetail(item), 'select-give-item', item.id)).join('') || '<p class="command-empty">无可用道具</p>';
+  else if (group === 'give') body = city.items.filter(item => item.found).map(item => entry(safe(item.name), goodDetail(item), 'select-give-item', item.id, '', itemPicture(item.name))).join('') || '<p class="command-empty">无可用道具</p>';
   else if (group === 'item-people') {
     const item = city.items.find(candidate => candidate.id === ui.pendingItem?.itemId);
     const good = item && game.good(item.name);
@@ -1323,7 +1167,7 @@ function commandDialog(game) {
       .map(person => ({ person, reason: game.itemUseError(person, good) }))
       .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)))
       .map(({ person, reason }) => officerRow(game, person, { action: 'review-give-item', reason })).join('');
-    body = `<p class="command-log">${safe(item?.name || '道具')} · ${item ? goodDetail(item) : ''}<br>装备最多两件，消耗型道具赏赐后立即生效。</p>${officerRoster(rows, '受赏武将', { hint: '可受赏优先 · 按综合分' }) || '<p class="command-empty">无可受赏武将</p>'}`;
+    body = `<p class="command-log edict-treasure">${item ? itemPicture(item.name) : ''}<span>${safe(item?.name || '道具')} · ${item ? goodDetail(item) : ''}<br>装备最多两件，消耗型道具赏赐后立即生效。</span></p>${officerRoster(rows, '受赏武将', { hint: '可受赏优先 · 按综合分' }) || '<p class="command-empty">无可受赏武将</p>'}`;
   }
   else if (group === 'confiscate') {
     const choices = sortGenerals(game, game.itemTargets(city, 'confiscate'))
@@ -1337,17 +1181,6 @@ function commandDialog(game) {
       }));
     }).join('');
     body = officerRoster(rows, '选择要没收的装备', { hint: '可没收优先 · 按综合分' }) || '<p class="command-empty">无可没收装备</p>';
-  }
-  else if (group === 'military') {
-    const enemyNeighbors = expeditionTargets(game, city);
-    const ready = game.availableGenerals(city.id, 'battle').length;
-    const battleHint = !enemyNeighbors.length ? '无相邻的敌方或无主城池' : ready ? `地图选城 · ${enemyNeighbors.length} 个相邻目标 · ${ready} 名武将可出征` : city.acted ? '本月已行动' : city.troops > 0 && game.generals(city.id).some(general => !game.orderFor(general.id) && !general.troops) ? '尚未带兵' : '无可出征武将';
-    body = `${scoutEntry()}${order('recruit', '征兵进入城池后备兵', reasons(fundsReason(1), city.loyalty < 1 ? '民忠不足' : ''))}${entry('分配兵力', `后备兵 ${fmt(city.troops)}`, 'open-command', 'distribution', reasons(ownReason, !city.generals.some(g => g.owner === game.player && g.status === 'active') ? '无可用武将' : ''))}${order('raid', '可选多名武将 · 月末逐将得金粮，城政逐次减半')}${entry('出征', battleHint, 'start-map-order', 'battle', ownReason)}`;
-  }
-  else if (group === 'diplomacy') {
-    const diplomacyAction = (type, detail) => entry(ORDER_RULES[type].label, `${detail} · ${ORDER_RULES[type].money} 金 / ${ORDER_RULES[type].stamina} 体力`, 'diplomacy-action', type, reasons(ownReason, fundsReason(ORDER_RULES[type].money), executorReason(game, city, type),
-      !knownDiplomacyTargets(game, type).length ? type === 'induce' ? '无可劝降势力' : '暂无本月目标情报，先侦察敌城' : ''));
-    body = `${scoutEntry()}${diplomacyAction('alienate', '成功使敌将忠诚下降 4 点')}${diplomacyAction('canvass', '成功后招揽敌将加入我方')}${diplomacyAction('counterespionage', '成功策反敌方太守，使其在该城自立')}${diplomacyAction('induce', '我方城池至少是对方两倍时，可劝降其全境')}`;
   }
   else if (group === 'diplomacy-targets') {
     const type = ui.diplomacyAction;
@@ -1389,8 +1222,9 @@ function commandDialog(game) {
     }
   }
   else if (group === 'intel') body = `<div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
-    <div class="command-detail-title">月末回报</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `${world.reports?.length || 0} 件武将回报 · ${monthWorldEvents(world).length} 件天下纪事 · ${monthDisasters(world).length} 件城池灾情`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
-    <div class="command-detail-title">最新武将回报</div>${game.reports.length ? `<ul class="order-report-rows order-report-history">${game.reports.slice(0, 12).map(report => orderReportRow(game, report, { dated: true })).join('')}</ul>` : '<p class="command-empty">暂无回报</p>'}
+    <div class="command-detail-title">月末纪事</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `政令 ${world.reports?.length || 0} · 天下 ${monthWorldEvents(world).length} · 灾情 ${monthDisasters(world).length}`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
+    <div class="command-detail-title">政令留档</div>${game.reports.length ? `<ul class="story-archive">${game.reports.slice(0, 12).map((report,index) => reportIndex(game,report,index)).join('')}</ul>` : '<p class="command-empty">暂无记录</p>'}
+
     <div class="command-detail-title">近期军情</div>${game.state.messages.map(m => `<p class="command-log">${safe(m)}</p>`).join('')}`;
   else if (group === 'captives') {
     const officers = game.availableGenerals(city.id, 'surrender');
@@ -1427,17 +1261,32 @@ function commandDialog(game) {
 
 const enemyCities = (game, city) => game.expeditionTargets(city).filter(other => other.owner);
 
-function mapToolbar(order) {
-  const actions = order
-    ? `${order.type === 'battle' ? '' : '<button data-action="open-map-panel" data-id="destinations" aria-haspopup="dialog">目标列表</button>'}<button data-action="cancel-map-order">取消</button>`
-    : '<span class="world-map-tip">点城池查看</span>';
-  const title = order?.type === 'battle' ? '出征选城' : '天下地图';
-  const count = order?.type === 'battle' ? `<small>${order.targets.length} 城可选</small>` : '';
-  const legend = order ? '' : `<ul class="world-city-legend" role="list" aria-label="城池图例">
-    ${[['friendly', '我方'], ['hostile', '敌方'], ['neutral', '无主']].map(([kind, label]) => `<li>${cityMarker(kind)}<span>${label}</span></li>`).join('')}
-  </ul>`;
-  return `<div class="play-map-head"><div class="world-map-title"><strong>${title}</strong>${count}</div>${legend}<div class="world-map-tools">${actions}</div></div>`;
+function mapCityRows(game, cities, choosingTarget) {
+  return cities.map(item => {
+    const intel = game.cityIntel(item);
+    const detail = item.owner === game.player ? `${fmt(game.totalTroops(item))} 兵`
+      : intel ? `${fmt(intel.totalTroops)} 兵（${intel.year} 年 ${intel.month} 月情报）` : '兵力未知';
+    const content = `<span><strong>${safe(item.name)}</strong><small>${safe(item.owner || '无主')} · ${safe(detail)}</small></span>`;
+    return choosingTarget ? `<button class="world-map-row" data-action="map-order-target" data-id="${item.id}">${content}<span aria-hidden="true">›</span></button>`
+      : `<div class="world-map-row">${content}</div>`;
+  }).join('') || '<p>目前没有符合条件的城池。</p>';
 }
+
+function mapToolbar(game, order) {
+  if (!order) return '';
+  const title = { battle: '出征选城', move: '移动武将', transport: '运输物资', scout: '侦察城池' }[order.type];
+  return `<div class="jw-map-orders"><div class="play-map-head">
+    <div class="world-map-title"><strong>${title}</strong><small>${order.targets.length} 城可选</small></div>
+    <div class="world-map-tools">
+      ${order.targets.length ? '<button data-action="open-map-panel" data-id="destinations" aria-haspopup="dialog">目标列表</button>' : ''}
+      <button data-action="cancel-map-order">取消</button>
+    </div></div>
+    <section class="jw-order-choices" aria-label="选择目标城池">
+      <h2>${safe(order.source.name)}<small>出发</small></h2>
+      ${mapCityRows(game, order.targets, true)}
+    </section></div>`;
+}
+
 
 function cityDelegationControl(game, city) {
   const enabled = game.domesticDelegationEnabled(city.id);
@@ -1489,12 +1338,11 @@ function showCityDelegationStrategy(open, restoreFocus = false) {
 
 function mapCityDock(game, city) {
   const friendly = city.owner === game.player;
-  const disasters = friendly ? [CALAMITY_NAMES[city.calamity], city.famine && '饥荒'].filter(Boolean) : [];
+  const disasters = friendly ? [cityUnderSiege(game, city) && '被围攻', CALAMITY_NAMES[city.calamity], city.famine && '饥荒'].filter(Boolean) : [];
   const intel = friendly ? null : game.cityIntel(city);
   const troops = friendly ? game.totalTroops(city) : intel?.totalTroops;
   const governor = friendly ? game.generals(city.id).find(person => person.name === city.governor) : null;
-  const affiliation = friendly ? `我方城池 · 太守 ${governor?.name || '暂无'}`
-    : `${city.owner || '无主城'}${troops != null ? ` · ${fmt(troops)} 兵` : ''}`;
+  const affiliation = friendly ? `太守 ${governor?.name || '暂无'}` : city.owner || '无主城';
   const forecast = friendly ? city.food + game.monthlyFoodBalance(city) : 0;
   const foodWarning = forecast < 0 ? '预计缺粮' : forecast === 0 ? '预计耗尽' : city.food === 0 ? '当前无粮' : '';
   const enemyCount = friendly ? enemyCities(game, city).length : 0;
@@ -1504,19 +1352,27 @@ function mapCityDock(game, city) {
     <button type="button" class="${enemyCount ? 'has-enemies' : ''}" data-action="open-map-panel" data-id="enemies" aria-haspopup="dialog">相邻敌城 <b>${enemyCount}</b></button>
     ${cityDelegationControl(game, city)}
     ${foodWarning ? `<span class="world-city-food-warning">${foodWarning}</span>` : ''}
-  </div>` : `<div class="world-city-hints world-city-neighbors"><button data-action="open-map-panel" data-id="neighbors" aria-haspopup="dialog">相邻城池 <b>${game.adjacent(city).length}</b> ›</button><button data-action="scout-selected-city" ${scoutingSource(game, city) ? '' : 'disabled'}>${intel ? '重新侦察' : '侦察此城'}</button></div>`;
-  const resources = friendly ? `<div class="world-city-stats" role="group" aria-label="城池资源">
-    <div class="world-city-stat"><span>总兵力</span><b>${fmt(troops)}</b></div>
-    <div class="world-city-stat"><span>后备兵</span><b>${fmt(city.troops)}</b></div>
-    <button type="button" class="world-city-stat${foodWarning ? ' is-urgent' : ''}" data-action="open-map-panel" data-id="food" aria-haspopup="dialog"><span>粮草</span><b>${fmt(city.food)}</b></button>
-    <div class="world-city-stat"><span>金钱</span><b>${fmt(city.money)}</b></div>
-  </div>` : `<p class="world-city-resources">${intel ? `<span>金 <b>${fmt(intel.money)}</b></span><span>粮 <b>${fmt(intel.food)}</b></span><span>${intel.year} 年 ${intel.month} 月情报${game.currentCityIntel(city) ? '' : '（已过月）'}</span>`
-    : '<span>兵力与物资未知</span>'}</p>`;
+  </div>` : `<p class="world-city-foreign">${intel ? `${intel.year} 年 ${intel.month} 月情报${game.currentCityIntel(city) ? '' : '（已过月）'}` : '兵力与物资未知，侦察后可查看'}</p>
+    <div class="world-city-hints world-city-neighbors"><button data-action="open-map-panel" data-id="neighbors" aria-haspopup="dialog">相邻城池 <b>${game.adjacent(city).length}</b> ›</button><button data-action="scout-selected-city" ${scoutingSource(game, city) ? '' : 'disabled'}>${intel ? '重新侦察' : '侦察此城'}</button></div>`;
+  const stock = friendly ? city : intel;
+  const amount = value => {
+    if (value == null) return '<b class="jw-hidden" aria-label="未知">—</b>';
+    const text = fmt(value);
+    const digits = text.length - (text.match(/,/g)?.length || 0) * .5;
+    return `<b class="${text.length > 8 ? 'jw-huge' : 'jw-number'}" style="--jw-digits:${digits}">${text}</b>`;
+  };
+  const resources = `<div class="world-city-stats" role="group" aria-label="城池资源">
+    <div class="world-city-stat"><span>总兵力</span>${amount(troops)}</div>
+    <div class="world-city-stat"><span>后备兵</span>${amount(stock?.troops)}</div>
+    ${friendly ? `<button type="button" class="world-city-stat${foodWarning ? ' is-urgent' : ''}" data-action="open-map-panel" data-id="food" aria-haspopup="dialog"><span>粮草</span>${amount(city.food)}</button>`
+      : `<div class="world-city-stat"><span>粮草</span>${amount(intel?.food)}</div>`}
+    <div class="world-city-stat"><span>金钱</span>${amount(stock?.money)}</div>
+  </div>`;
   const commands = [['domestic', '内政'], ['personnel', '人事'], ['military', '军备'], ['diplomacy', '外交']];
   return `<section class="play-city-dock" aria-label="当前城池与政令">
+    ${worldLegend(game)}
     <div class="play-city-card${friendly ? ' is-owned' : ''}">
       <button class="play-city-main" data-action="open-command" data-id="city" aria-haspopup="dialog">
-        ${friendly ? '' : '<span class="campaign-seal is-foreign" aria-hidden="true">城</span>'}
         <span class="world-city-identity">
           <strong>${safe(city.name)}</strong><small>${safe(affiliation)}</small>
           ${disasters.length ? `<span class="world-city-disasters">${disasters.map(label => `<span>${safe(label)}</span>`).join('')}</span>` : ''}
@@ -1527,7 +1383,6 @@ function mapCityDock(game, city) {
       ${hints}
       ${friendly ? `<div class="play-command-grid" role="group" aria-label="城池指令">${commands.map(([id, label]) => `<button type="button" data-action="open-command" data-id="${id}" aria-haspopup="dialog">${label}</button>`).join('')}</div>` : ''}
     </div>
-    ${friendly ? '' : '<p class="world-city-foreign">点地图上的己方城池可下令</p>'}
   </section>`;
 }
 
@@ -1535,11 +1390,6 @@ function mapPanel(game, city, order) {
   const panel = ui.mapPanel;
   if (!panel) return '';
   const titles = { destinations: '选择目标城池', food: '粮草收支', enemies: '相邻敌城', neighbors: '相邻城池', ready: '待命武将' };
-  const row = (name, detail, action, id) => {
-    const content = `<span><strong>${safe(name)}</strong><small>${safe(detail)}</small></span>`;
-    return action ? `<button class="world-map-row" data-action="${action}" data-id="${safe(id)}">${content}<span aria-hidden="true">›</span></button>`
-      : `<div class="world-map-row">${content}</div>`;
-  };
   let summary = '', body = '';
   if (panel === 'food') {
     const harvest = game.seasonalHarvest(city), upkeep = game.garrisonFoodConsumption(city);
@@ -1565,12 +1415,7 @@ function mapPanel(game, city, order) {
     const cities = lists[panel]();
     const choosingTarget = panel === 'destinations' && order;
     summary = choosingTarget ? `从${order.source.name}出发 · ${cities.length} 个可选目标` : `${city.name} · ${cities.length} 城`;
-    body = cities.map(item => {
-      const intel = game.cityIntel(item);
-      const detail = item.owner === game.player ? `${fmt(game.totalTroops(item))} 兵`
-        : intel ? `${fmt(intel.totalTroops)} 兵（${intel.year} 年 ${intel.month} 月情报）` : '兵力未知';
-      return row(item.name, `${item.owner || '无主'} · ${detail}`, choosingTarget ? 'map-order-target' : null, item.id);
-    }).join('') || '<p>目前没有符合条件的城池。</p>';
+    body = mapCityRows(game, cities, choosingTarget);
   }
   return `<dialog class="world-map-dialog" data-panel="${panel}" aria-labelledby="world-panel-title"><header><div><h2 id="world-panel-title">${titles[panel]}</h2><p>${safe(summary)}</p></div><button data-action="close-map-panel" aria-label="关闭面板" autofocus>×</button></header><div class="world-panel-content">${body}</div></dialog>`;
 }
@@ -1584,10 +1429,8 @@ function campaignEnding(game) {
   const { year, month } = Number.isInteger(endedAt?.year) && Number.isInteger(endedAt?.month) && endedAt.month >= 1 && endedAt.month <= 12
     ? endedAt : game.state;
   const ruler = safe(game.player);
-  const knownRuler = ui.catalog.scenarios.some(scenario => scenario.rulers.includes(game.player));
-  const successor = knownRuler ? null : game.cities.flatMap(city => city.generals).find(person => person.name === game.player);
-  const portrait = knownRuler ? `<img src="${rulerPortrait(game.player)}" alt="">`
-    : successor ? generalPortrait(successor) : `<span aria-hidden="true">${safe(game.player.slice(0, 1))}</span>`;
+  const portrait = portraitStyle(game.player) ? generalPortrait({ name:game.player })
+    : `<span aria-hidden="true">${safe(game.player.slice(0, 1))}</span>`;
   return `<main class="campaign-ending" data-outcome="defeat" aria-labelledby="campaign-ending-title">
     <header class="campaign-ending-scene">
       <img src="./src/assets/images/campaign-shanchuan.webp" alt="">
@@ -1628,7 +1471,7 @@ function chronicleTreasures({ acquiredTreasures, totals }, names) {
     <div class="chronicle-collection-heading"><h2 id="chronicle-treasures">${title}</h2><span>${fmt(names.length)} 个</span></div>
     ${names.length ? `<ul class="chronicle-list chronicle-collection">${names.map(name => {
       const good = ui.catalog.goods.find(item => item.name === name);
-      return `<li><span class="chronicle-treasure-art" aria-hidden="true">${officerItemIcon(itemIconType(good))}</span><strong>${safe(name)}</strong></li>`;
+      return `<li><span class="chronicle-treasure-art" aria-hidden="true">${itemPicture(name) || officerItemIcon(itemIconType(good))}</span><strong>${safe(name)}</strong></li>`;
     }).join('')}</ul>` : '<p class="chronicle-empty">这里还没有宝物记录。</p>'}
   </section>`;
 }
@@ -1716,7 +1559,7 @@ function victoryChronicle(summary, archived = false) {
   const saved = !!savedRecord && savedRecord.acquiredTreasures !== undefined && (totals || savedRecord.unexploredTreasures !== undefined);
   return `<main class="campaign-ending victory-chronicle" data-outcome="victory" aria-labelledby="campaign-ending-title">
     <header class="campaign-ending-scene">
-      <img src="./src/assets/images/campaign-home.webp" alt="">
+      <img src="./src/assets/jade/victory.webp" alt="">
       <div class="campaign-ending-context"><span>${safe(NAMES[summary.scenarioId])} · ${safe(summary.player)}</span><time>${safe(chronicleDate(endedAt))}</time></div>
       <div class="campaign-ending-outcome">
         <h1 id="campaign-ending-title" tabindex="-1">一统天下</h1>
@@ -1845,16 +1688,19 @@ function gameScreen() {
   const city = g.city(ui.cityId) || g.ownedCities()[0] || g.cities[0];
   ui.cityId = city.id;
   const order = mapOrder(g);
-  return `<div class="game-shell play-shell"><header class="game-header play-header">
-    <div class="brand"><span class="play-ruler-avatar"><img src="${rulerPortrait(g.player)}" alt=""></span>
-      <div><strong>${safe(g.player)}的霸业</strong><small>${NAMES[s.scenarioId]} · ${s.year} 年 ${s.month} 月</small></div>
-    </div>${playMenu()}
+  const map = worldMap(g, order?.source || city, order, ui.catalog.scenarios[s.scenarioId].rulers,
+    order && MAP_ORDERS[order.type].targetLabel, safe);
+  return `<div class="game-shell play-shell jade-campaign${order ? ' is-choosing' : ''}"><header class="game-header play-header">
+    <div class="brand"><span class="play-ruler-avatar">${generalPortrait({ name: g.player })}</span>
+      <div><strong style="--jw-heading-chars:${g.player.length + 3}">${safe(g.player)}的霸业</strong>
+        <small>${NAMES[s.scenarioId]} · ${s.year} 年 ${s.month} 月</small></div>
+    </div><div class="jw-menu">${playMenu()}${worldScaleButton()}</div>
     </header>
-    <main class="play-stage">${mapToolbar(order)}<div class="play-map">${map(g, order?.source || city, order)}</div>
+    <main class="play-stage">${mapToolbar(g, order)}<div class="play-map">${map}</div>
       ${order ? `<div class="world-target-hint"><p>${order.blocked ? '出发城 ' : '从 '}<b>${safe(order.source.name)}</b>${order.blocked ? ' · ' : ' '}${safe(order.blocked || MAP_ORDERS[order.type].hint)}</p>
         ${order.recovery ? btn(order.recovery.label, order.recovery.action, 'quiet') : ''}</div>` : mapCityDock(g, city)}
     </main>${!order && city.owner === g.player ? cityDelegationStrategy() : ''}${order ? '' : `<footer class="play-footer" aria-label="战略操作">
-      <button class="strategy-footer-key" data-action="open-command" data-id="intel" aria-haspopup="dialog">军情${g.reports.length ? ` <b>${g.reports.length}</b>` : ''}</button>
+      <button class="strategy-footer-key" data-action="open-command" data-id="intel" aria-haspopup="dialog"><span class="jw-banner" aria-hidden="true"></span>军情${g.reports.length ? ` <b>${g.reports.length}</b>` : ''}</button>
       ${campaignPrimaryButton('结束本月', 'month', { className: 'play-end-month', arrow: true })}
     </footer>`}
     ${ui.worldReportFromHistory && ui.worldReport ? '' : commandDialog(g)}${orderPicker(g)}${distributionDialog(g)}${reportDialog(g)}${successionDialog(g)}${worldReportDialog(g)}${saveManager()}${mapPanel(g, city, order)}
@@ -1944,7 +1790,8 @@ function battleHeader(battle, city, dialogOpen) {
   const defending = battle.mode === 'defend';
   const busy = ui.battleAnimating || autoBattleEnabled;
   return `<header class="battle-header battle-briefing" ${dialogOpen ? 'inert' : ''}>
-    <div class="battle-briefing-title"><span class="campaign-seal" aria-hidden="true">戰</span><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>
+    <div class="battle-briefing-title"><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>
+      ${battleWeatherControl(battle.weather)}
       ${ui.battleMoreOpen ? '<div class="battle-more-backdrop" data-action="battle-more-close" aria-hidden="true"></div>' : ''}
       <div class="battle-more">
         <button class="button quiet" type="button" data-action="battle-more" aria-expanded="${ui.battleMoreOpen}" aria-controls="battle-more-menu" ${busy ? 'disabled' : ''}>更多<i aria-hidden="true"></i></button>
@@ -1999,6 +1846,8 @@ function battleFigure(arms, side = 'player', stance = '', name) {
 }
 
 function generalPortrait(general, side = 'player') {
+  const art = portraitStyle(general.name);
+  if (art) return `<span class="general-arm-frame jade-portrait" aria-hidden="true" style="${art}"></span>`;
   return `<span class="general-arm-frame" aria-hidden="true">${battleFigure(general.armsType, side, '', general.name)}</span>`;
 }
 
@@ -2116,7 +1965,7 @@ function battleEquipment(game, unit, disabled) {
     <div class="battle-equipment-summary">${trigger(`装备 ${equipment.length}`, 'all')}</div>
     <section class="battle-detail-panel" id="battle-equipment-panel" aria-labelledby="battle-equipment-title" hidden>
       <header><h3 id="battle-equipment-title">已装备道具</h3><button type="button" data-action="battle-equipment-close" aria-label="关闭装备详情">×</button></header>
-      <dl>${equipment.map((name, index) => `<div data-equipment-effect="${index}"><dt>${safe(name)}</dt><dd>${safe(equipmentEffects(game, name).join(' · ') || game.good(name)?.description || '暂无数值加成')}</dd></div>`).join('')}</dl>
+      <dl>${equipment.map((name, index) => `<div data-equipment-effect="${index}"><dt>${itemPicture(name)}${safe(name)}</dt><dd>${safe(equipmentEffects(game, name).join(' · ') || game.good(name)?.description || '暂无数值加成')}</dd></div>`).join('')}</dl>
     </section>
   </div>`;
 }
@@ -2169,7 +2018,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   ].filter(Boolean);
   const states = activeBattleStatuses(unit.status);
   return `<section class="battle-unit-detail battle-combatant-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
-    <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
+    <span class="battle-detail-portrait" aria-hidden="true">${generalPortrait(unit, unit.side)}</span>
     <div class="battle-detail-head">
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
@@ -2385,7 +2234,7 @@ function defenseDeployment(game, battle) {
     general, available: true, reason: selectedIds[0] === general.id ? '首位入阵' : ''
   }));
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet expedition-sheet" role="dialog" aria-modal="true" aria-labelledby="defense-title">
-    <header class="order-dialog-head strategy-order-head"><span class="campaign-seal" aria-hidden="true">守</span>
+    <header class="order-dialog-head strategy-order-head">
       <div><small>${safe(battle.attackerOwner)}来攻 · ${battle.units.length} 将</small><h2 id="defense-title">选择${safe(city.name)}守将</h2></div>
     </header>
     <div class="strategy-order-scroll">
@@ -2395,7 +2244,7 @@ function defenseDeployment(game, battle) {
     <footer class="strategy-order-dock">
       <div class="expedition-summary"><strong>已选 ${selectedIds.length} 将</strong><span>城中军粮 ${fmt(battle.supplies.player)}</span></div>
       <div class="strategy-sheet-actions">${btn('保存战局', 'save', 'quiet')}
-        <button class="campaign-touch primary" data-action="deploy-defenders" ${selectedIds.length ? '' : 'disabled'}>确认守城</button></div>
+        <button class="button campaign-touch primary" data-action="deploy-defenders" ${selectedIds.length ? '' : 'disabled'}>确认守城</button></div>
     </footer>
   </section></div>${saveManager()}`;
 }
@@ -2424,7 +2273,7 @@ function battleScreen() {
   if (!b) { ui.screen = 'game'; return gameScreen(); }
   if (b.deployment) return defenseDeployment(g, b);
   const to = g.city(b.toId);
-  const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen || ui.battleSkillInfoId;
+  const dialogOpen = ui.battleOverviewOpen || ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen || ui.battleSkillInfoId;
   if (!ui.unitId && !ui.battleReplay && !ui.battleAnimating && !autoBattleEnabled) {
     const selected = b.units.find(unit => unit.side === 'player' && canAct(unit));
     ui.unitId = selected?.id || null;
@@ -2514,7 +2363,8 @@ function battleScreen() {
     <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
       <div class="battle-main">
         <div class="battle-map-toolbar">
-          ${battleWeatherControl(b.weather)}<span class="battle-enemy-supplies" role="status">${enemySupplyDisplay(b.enemySupplyIntel)}</span>
+          <span class="jade-turn" data-side="${ui.battleReplay && !ui.unitId || autoEnemyTurnPending ? 'enemy' : 'player'}">${ui.battleReplay && !ui.unitId || autoEnemyTurnPending ? '敌军' : '我军'}回合</span>
+          <span class="battle-enemy-supplies" role="status">${enemySupplyDisplay(b.enemySupplyIntel)}</span>
           <button data-action="battle-overview" aria-label="查看全图" ${ui.battleAnimating || autoBattleEnabled ? 'disabled' : ''}>全图</button>
           <button data-action="battle-focus-player" aria-label="${b.attackSourceIds?.length > 1 ? '切换我军路线' : '定位我军'}" ${ui.battleAnimating ? 'disabled' : ''}>${b.attackSourceIds?.length > 1 ? '换路' : '我军'}</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
@@ -2572,7 +2422,7 @@ function updateBattleWeather(weather) {
   badge.querySelector('b').textContent = weather;
   control.querySelector('.battle-weather-hint').textContent = battleWeatherHint(weather);
   app.querySelector('.battle-weather-effects').dataset.weather = weather;
-  drawBattleWeatherEdges(app);
+  if (!app.querySelector('.jade-viewport')) drawBattleWeatherEdges(app);
   drawBattleWeatherIcons(app);
   void drawBattleTerrain().catch(error => console.warn('战场天气刷新失败', error));
 }
@@ -2587,8 +2437,9 @@ function battlePanels(game, battle) {
     const landmarks = routes ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
       `<button data-action="battle-route-focus" data-x="${x}" data-y="${y}">${safe(name)} ›</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
-      <h2>${routes ? safe(battle.map.cityName) + ' · ' : ''}全图态势 · ${battle.map.width}×${battle.map.height}</h2><p>点地图上的位置，返回战术视角。</p>
-      <canvas class="battle-overview-map" width="320" height="320" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend(battle.map)}${btn('返回战场', 'battle-overview-close', 'primary')}
+      <h2>${safe(battle.map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2><p>${battle.map.width}×${battle.map.height} 格　点选地图定位战场</p>
+      <div class="jade-map-key"><span>我军</span><span>敌军</span><span>当前视野</span></div>
+      <canvas class="battle-overview-map" width="640" height="640" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend(battle.map)}${btn('返回战场', 'battle-overview-close', 'primary')}
     </div></div>`);
   }
   if (ui.battleLogOpen) {
@@ -2689,6 +2540,8 @@ async function drawClassicBattleTerrain(canvas, map) {
 }
 
 async function drawBattleTerrain() {
+  const scene = app.querySelector('.battle-viewport')?.jadeLayer;
+  if (scene) return scene.refreshWeather();
   const canvas = app.querySelector('.battle-terrain-canvas');
   const battle = ui.battleReplay || ui.game?.battle;
   if (!canvas || !battle?.map) return;
@@ -2701,6 +2554,7 @@ async function drawBattleTerrain() {
 
 function drawBattleOverview() {
   const viewport = app.querySelector('.battle-viewport');
+  if (viewport?.jadeLayer) return viewport.jadeLayer.minimap();
   const battle = ui.battleReplay || ui.game?.battle;
   if (!viewport || !battle) return;
   const colors = battleOverviewColors(battle.map);
@@ -2740,7 +2594,7 @@ function render() {
   releaseMonthAudience = null;
   if (!ui.catalog) return;
   const wasEnding = !!app.querySelector('.campaign-ending');
-  const openingList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
+  const openingList = app.querySelector('.jade-opening .jade-scroll');
   const openingScroll = openingList?.scrollTop || 0;
   const focusedOpeningCard = openingList ? Array.from(openingList.children).indexOf(document.activeElement) : -1;
   const previousMapPanel = app.querySelector('.world-map-dialog')?.dataset.panel;
@@ -2757,13 +2611,14 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen, chronicle: chronicleArchiveScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
+  mountWorld(app, ui.game);
   const skillList = app.querySelector('.battle-skill-list');
   if (skillList) skillList.scrollTop = skillScroll;
   if (weatherHintOpen) app.querySelector('.battle-weather-control')?.setAttribute('open', '');
   fitBattleEquipment();
-  drawBattleWeatherEdges(app);
+  if (ui.screen !== 'battle') drawBattleWeatherEdges(app);
   if (!wasEnding || ui.screen === 'chronicle') app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
-  const nextOpeningList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
+  const nextOpeningList = app.querySelector('.jade-opening .jade-scroll');
   if (nextOpeningList && ui.screen === renderedScreen) {
     nextOpeningList.scrollTop = openingScroll;
     nextOpeningList.children[focusedOpeningCard]?.focus({ preventScroll: true });
@@ -2784,11 +2639,18 @@ function render() {
   const dispatchReport = app.querySelector('.dispatch-report');
   if (dispatchReport) {
     if (dispatchReport.classList.contains('month-dispatch')) {
+      const immediate = !!ui.report;
       releaseMonthAudience = mountMonthAudience(dispatchReport, {
-        world: ui.worldReport, game: ui.game, catalog: ui.catalog,
+        world: ui.report || ui.worldReport, immediate, game: ui.game, catalog: ui.catalog,
         orderLabel: reportTypeLabel, renderPortrait: generalPortrait,
-        history: ui.worldReportFromHistory, resume: previousAudience,
-        onClose: () => { closeWorldReport(); render(); }
+        history: !immediate && ui.worldReportFromHistory, resume: previousAudience,
+        onClose: () => {
+          if (immediate) {
+            ui.report = null;
+            if (continueAfterReports()) return void revealBattle(render());
+          } else closeWorldReport();
+          render();
+        }
       });
     }
     else dispatchReport.addEventListener('cancel', event => {
@@ -2809,6 +2671,7 @@ function render() {
   let terrain;
   const viewport = app.querySelector('.battle-viewport');
   if (viewport) {
+    const focus = ui.battleFocus;
     prepareBattleSounds();
     void prepareBattleAttackFrames();
     drawBattleWeatherIcons(app);
@@ -2831,9 +2694,12 @@ function render() {
       const { x, y } = focusedTile.dataset;
       viewport.querySelector(`.tile[data-x="${x}"][data-y="${y}"]`)?.focus({ preventScroll: true });
     }
-    terrain = drawBattleTerrain().catch(error => console.warn('战场地形载入失败', error));
+    terrain = mountBattlefield({ viewport, battle: ui.battleReplay || ui.game.battle, focus,
+      month: ui.game.state.month, busy: ui.battleAnimating || autoBattleEnabled,
+      drawLegend: drawTerrainLegend, fallback: () => { drawBattleWeatherEdges(app); return drawBattleTerrain(); }
+    }).catch(error => console.warn('战场地形载入失败', error));
     drawBattleOverview();
-  }
+  } else releaseBattlefield();
   const newOrderList = app.querySelector('.strategy-order-scroll, .order-person-list');
   if (newOrderList) newOrderList.scrollTop = orderScrollY;
   const commandBody = app.querySelector('[data-command-menu]');
@@ -2921,6 +2787,7 @@ async function animateBattleMarch(path, stepDuration = 165) {
   const start = path[0];
   const source = grid?.querySelector(`[data-x="${start.x}"][data-y="${start.y}"]`);
   const unit = battle && occupantAt(battle, start.x, start.y);
+  if (unit && viewport?.jadeLayer) return viewport.jadeLayer.march(unit, path, stepDuration);
   if (!source || !viewport || !source.animate || !unit) return;
   const cell = source.getBoundingClientRect().width;
   const sprite = source.cloneNode(true);
@@ -3418,6 +3285,12 @@ app.addEventListener('click', event => {
     else if (a === 'scenario' && ui.scenario !== Number(t.dataset.id)) { ui.scenario = Number(t.dataset.id); ui.ruler = null; }
     else if (a === 'rulers') ui.screen = 'rulers';
     else if (a === 'ruler') ui.ruler = t.dataset.ruler;
+    else if (a === 'random-ruler') {
+      const names = ui.catalog.scenarios[ui.scenario].rulers;
+      ui.ruler = names[Math.floor(Math.random() * names.length)];
+    }
+    else if (a === 'opening-detail') { app.querySelector('.jade-faction-detail')?.showModal(); return; }
+    else if (a === 'close-opening-detail') { app.querySelector('.jade-faction-detail')?.close(); return; }
     else if (a === 'start') { ui.game = new GameModel(ui.catalog, ui.scenario, ui.ruler); ui.cityId = ui.game.ownedCities()[0]?.id ?? 0; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; ui.screen = 'game'; }
     else if (a === 'open-saves' || a === 'save') {
       if (ui.battleMoreOpen || t.closest('.play-menu')) nextFocus = '.save-heading button';
@@ -3552,7 +3425,7 @@ app.addEventListener('click', event => {
       const city = ui.game.city(ui.cityId), people = ui.disposalSelection.map(id => city.generals.find(person => person.id === id));
       if (!people.length || city.money < people.length * 100 || people.some(person => ui.game.treatTargetReason(city, person))) throw new Error('金钱不足或武将已不可宴请');
       const items = people.map(person => ui.game.treatGeneral(city.id, person.id));
-      ui.commandMenu = null; ui.personnelReview = null; ui.disposalSelection = []; ui.report = { title: `宴请回报 · ${items.length} 人`, items };
+      ui.commandMenu = null; ui.personnelReview = null; ui.disposalSelection = []; ui.report = { items };
     }
     else if (a === 'review-treat') ui.personnelReview = { kind: 'treat', personId: t.dataset.id };
     else if (a === 'review-give-item') ui.personnelReview = { kind: 'give', personId: t.dataset.id, itemId: ui.pendingItem.itemId };
@@ -3588,8 +3461,7 @@ app.addEventListener('click', event => {
       ui.personnelReview = null;
       ui.pendingItem = null;
       ui.disposalSelection = [];
-      const title = disposal ? `${disposal.label}回报 · ${items.length} 人` : `${PERSONNEL_ACTION_NAMES[kind]}回报`;
-      ui.report = { title, items };
+      ui.report = { items };
     }
     else if (a === 'open-economy') {
       const type = t.dataset.id;
@@ -3692,21 +3564,19 @@ app.addEventListener('click', event => {
             const officer = order.traveler || city.generals.find(person => person.id === order.personId);
             const dialogue = chooseDialogue(acknowledgements, (officer?.character || 0) + ui.game.state.month, recent);
             recent.unshift(dialogue);
-            return { ...order, resultDetail: { dialogue } };
+            return { ...order, pending: true, resultDetail: { dialogue } };
           });
-          ui.report = { title: `${ORDER_RULES[pending.type].label} · 领命`, items };
+          ui.report = { kind: pending.type, items };
         }
-        else if (['alienate', 'canvass', 'counterespionage', 'induce'].includes(pending.type)) ui.toast = `已安排 ${orders.length} 名武将执行${ORDER_RULES[pending.type].label}，月末依次结算。`;
-        else if (pending.type === 'surrender') ui.report = { kind: 'surrender', title: '招降回报', items: orders, index: 0 };
-        else ui.report = { kind: pending.type, title: `${ORDER_RULES[pending.type].label}回报`, items: orders };
+        else if (['alienate', 'canvass', 'counterespionage', 'induce'].includes(pending.type)) {
+          ui.report = { kind: pending.type, items: orders.map(order => ({ ...order, pending: true })) };
+        }
+        else ui.report = { kind: pending.type, items: orders };
       }
       ui.pendingOrder = null;
       if (ui.mapOrderDraft?.type === pending.type) endMapOrder();
       if (pending.returnMenu === 'diplomacy-targets') ui.diplomacyAction = null;
       ui.economyDraft = null;
-    }
-    else if (a === 'next-surrender-report' && ui.report?.kind === 'surrender' && ui.report.index + 1 < ui.report.items.length) {
-      ui.report.index += 1;
     }
     else if (a === 'recruit-report-distribute' && ui.report?.kind === 'recruit') {
       ui.cityId = ui.report.items[0].cityId;
@@ -3722,6 +3592,13 @@ app.addEventListener('click', event => {
       ui.game.chooseSuccessor(t.dataset.id);
       ui.cityId = ui.game.ownedCities()[0]?.id ?? 0;
       if (continueAfterReports()) return void revealBattle(render());
+    }
+    else if (a === 'read-order') {
+      const report = ui.game.reports[Number(t.dataset.id)];
+      if (report) {
+        ui.worldReport = { year:report.year, month:report.month, reports:[report], transcript:report.result };
+        ui.worldReportFromHistory = true;
+      }
     }
     else if (a === 'open-world-report') { ui.worldReport = ui.game.worldHistory[Number(t.dataset.id)] || null; ui.worldReportFromHistory = !!ui.worldReport; }
     else if (a === 'close-world-report') closeWorldReport();
@@ -3944,7 +3821,8 @@ window.addEventListener('keydown', event => {
     event.preventDefault();
     return;
   }
-  const close = app.querySelector('[data-action="battle-terrain-close"], [data-action="battle-more-close"]');
+  const close = app.querySelector('[data-action="battle-terrain-close"], [data-action="battle-more-close"], [data-action="battle-overview-close"], [data-action="battle-log-close"], [data-action="cancel-retreat"]')
+    || (!ui.saveMenu && app.querySelector('[data-action="battle-skill-close"], [data-action="battle-preview-cancel"]'));
   if (close) {
     event.preventDefault();
     close.click();

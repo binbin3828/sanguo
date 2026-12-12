@@ -1,0 +1,309 @@
+import { WORLD_MAP_POSITIONS, EXPEDITION_ROUTES } from '../game/MapData.js';
+import { attachAtmosphere } from './worldMist.js';
+
+// The ink wash is an atlas. Its text-free 853 × 1050 centre corresponds to
+// the strategy board. Nudges space crests and seals without changing roads.
+const width = 853, height = 1050;
+const offsets = {
+  寿春: [-15, 6], 晋阳: [-6, -22], 河内: [-26, 9], 长安: [1, -2], 汉中: [-6, -9],
+  梓潼: [-2, -1], 棉竹: [4, -10], 襄阳: [-6, -18], 庐江: [7, -12], 江夏: [0, -13],
+  武陵: [-3, 0], 建业: [-1, -10], 吴: [0, -8], 北平: [-7, 2], 襄平: [-1, 25],
+  长沙: [1, 6], 平原: [-4, 2], 南皮: [4, 0], 下邳: [0, 3], 小沛: [-3, 2],
+  桂阳: [4, -5], 许昌: [0, 8], 洛阳: [-3, 1], 云南: [24, -10], 零陵: [-1, -3], 豫章: [0, -3]
+};
+const points = Object.fromEntries(Object.entries(WORLD_MAP_POSITIONS).map(([name, [x, y]]) => {
+  const [dx, dy] = offsets[name] || [0, 0];
+  return [name, [Math.round(x * 2.266 + 14 + dx), Math.round(y * 3.48 - 18 + dy)]];
+}));
+const curves = { 许昌建业: -31, 晋阳长安: -51, 洛阳寿春: 32, 梓潼成都: 24 };
+const roads = EXPEDITION_ROUTES.map(([a, b], i) => {
+  const [x, y] = points[a], [u, v] = points[b], d = Math.hypot(x - u, y - v);
+  const bend = curves[a + b] ?? (i % 2 ? -1 : 1) * Math.min(12, d * .08);
+  const cx = Math.round((x + u) / 2 - (v - y) / d * bend);
+  const cy = Math.round((y + v) / 2 + (u - x) / d * bend);
+  return { a, b, cx, cy, length: d, path: `M${x} ${y}Q${cx} ${cy} ${u} ${v}` };
+});
+const factionColors = {
+  马腾: '#1081ac', 曹操: '#234580', 公孙康: '#765490', 张鲁: '#3a7540', 刘璋: '#954970',
+  刘备: '#8f5d24', 孙权: '#007c6c', 金旋: '#996520', 韩玄: '#6f3f94', 刘度: '#8b5638',
+  赵范: '#7a6924', 袁绍: '#362d93', 袁术: '#805127', 吕布: '#9a315a', 董卓: '#4f2e69'
+};
+const seal = owner => /^(公孙|诸葛|司马|夏侯)/.test(owner) ? owner.slice(0, 2) : owner.charAt(0);
+
+const art = `<defs>
+<linearGradient id="jw-facade" x2=".1" y2="1"><stop stop-color="#ffe3a8"/><stop offset=".55" stop-color="#e1c290"/><stop offset="1" stop-color="#907453"/></linearGradient>
+<linearGradient id="jw-tiles" x2="0" y2="1"><stop stop-color="#162b32"/><stop offset=".7" stop-color="#43656b"/><stop offset=".8" stop-color="#14282b"/><stop offset="1" stop-color="#071f2a"/></linearGradient>
+<linearGradient id="jw-fold"><stop stop-color="#130d0b" stop-opacity=".36"/><stop offset=".37" stop-color="#fffcda" stop-opacity=".15"/><stop offset=".73" stop-color="#150500" stop-opacity=".24"/><stop offset="1" stop-color="#181305" stop-opacity=".06"/></linearGradient>
+<radialGradient id="jw-ground"><stop stop-color="#242713" stop-opacity=".78"/><stop offset="1" stop-color="#34260e" stop-opacity="0"/></radialGradient>
+<g id="jw-roof">
+<path d="M-13 -10 Q-12 -8 -6 -8 H7 Q13 -8 13 -10 Q11 -7 18 -4 Q23 -2 26 -5 Q24 1 18 1 H-17 Q-25 0 -26 -5 Q-18 0 -13 -10" fill="url(#jw-tiles)" stroke="#191f1b" stroke-width="1.25"/>
+<path d="M-26 -5Q-24 -1 -16 -1H16 Q23 -1 26 -5M-14 -10Q-11 -8 -7 -8H7Q12 -8 14 -10" fill="none" stroke="#e0b26a" stroke-width="1.3"/>
+<path d="M-11 -7L-16 -2M-7 -7L-10 -2M-4 -7L-5 -2M0 -7V-2M4 -7L5 -2M7 -7L10 -2M11 -7L16 -2" stroke="#c0d7c3" stroke-width=".85" opacity=".6"/>
+</g>
+<g id="jw-tower">
+<path d="M-17 0H17V9H-17Z" fill="#964320" stroke="#352b1f"/>
+<path d="M-14 1H14V7H-14Z" fill="#211915"/>
+<path d="M-14 1V8M-8 1V8M0 1V8M8 1V8M14 1V8 M-18 7H18" stroke="#e4af62" stroke-width="1.35"/>
+<use href="#jw-roof"/>
+</g>
+<g id="jw-fort">
+<ellipse cy="11" rx="42" ry="9" fill="url(#jw-ground)"/>
+<path d="M-31 8L-26 -5L-14 -10H16L29 -3L32 10Z" fill="#413523" stroke="#eed6a8" stroke-width="2"/>
+<use href="#jw-tower" transform="translate(-22 -3) scale(.48)"/>
+<use href="#jw-tower" transform="translate(22 -3) scale(.48)"/>
+<use href="#jw-tower" transform="translate(0 -14) scale(.69)"/>
+<use href="#jw-tower" transform="translate(0 -7) scale(.93)"/>
+<path d="M-31 10L-30 -1L-9 1L-9 0L9 0L9 1L30 -1L31 10L10 12H-10Z" fill="url(#jw-facade)" stroke="#37281a" stroke-width="1.4"/>
+<path d="M-30 2L-10 4M30 2L10 4" stroke="#251f1a" stroke-dasharray="2.5 2" stroke-width="2.7"/>
+<path d="M-31 9L-10 11M31 9L10 11M-30 5L-10 7M30 5L10 7" stroke="#6a5034" opacity=".8" stroke-width="1"/>
+<path d="M-11 12L-10 0H10L11 12H5V7A5 5 0 0 0 -5 7V12Z" fill="#ffe0a6" stroke="#594935" stroke-width="1.4"/>
+<path d="M-4 12V7A4 4 0 0 1 4 7V12Z" fill="#201b16"/>
+<path d="M-12 -1H12M-31 -2L-10 0M31 -2L10 0" stroke="#191e1b" stroke-width="2"/>
+</g>
+<path id="jw-cloth" d="M0 0 C13 -6 18 7 31 1 L25 8 L31 14 C19 21 11 7 0 14Z"/>
+<path id="jw-patch" d="M-37 -8L-33 -11L-35 -12L-23 -13L-29 -14L-7 -14L3 -15L30 -14L25 -13L36 -11L33 -10L38 -8L35 -4L39 -3L36 2L40 6L34 6L37 10L28 11L31 12L13 13L24 14L1 14L-18 15L-32 13L-25 12L-38 11L-36 7L-40 8L-35 3L-39 2L-36 -3L-40 -2L-35 -7Z"/>
+</defs>`;
+
+const selectBrush = `<g class="jw-selection" transform="translate(0 -1) rotate(-6)" fill="none">
+  <ellipse rx="53" ry="32" stroke="#fff2c7" stroke-width="6"/>
+  <ellipse rx="52" ry="31" stroke="#bb2b12" stroke-width="4" stroke-dasharray="51 2 3 1 67 4 30 8 7 1 50 2 13 1"/>
+  <ellipse rx="56" ry="34" stroke="#d5491e" stroke-width="1.6" stroke-dasharray="68 18 8 24"/></g>`;
+
+const alertIcon = `<g transform="translate(-26 -24)">
+  <path d="M-3 -11Q0 -16 3 -11L14 9Q16 13 10 13H-10Q-16 13 -14 9Z" fill="#aa2714" stroke="#fff2b4" stroke-width="2.4"/>
+  <path d="M0 -4V3" stroke="#fffdea" stroke-width="3.2" stroke-linecap="round"/><circle r="1.7" cy="8" fill="#fffdea"/>
+</g>`;
+
+export function cityUnderSiege(game, city) {
+  if (city.owner !== game.player) return false;
+  if (game.battle?.mode === 'defend' && game.battle.toId === city.id && !game.battle.winner) return true;
+  return game.state.pendingSieges?.some(siege => siege.targetId === city.id &&
+    siege.owner !== game.player && game.city(siege.sourceId)?.owner === siege.owner);
+}
+
+function cityFlag(c, color, active, escape, now) {
+  if (!c.owner) return '';
+  const period = 3100 + (c.id * 17 % 41) * 30;
+  const phase = (c.id * 29 + 11) % 67 / 67;
+  const delay = -Math.floor((now + period * phase) % period);
+  const name = seal(c.owner);
+  return `<g transform="translate(-6 -45) scale(${active ? 1.48 : 1})">
+    <path d="M0 -2V26" stroke="#1e140d" stroke-width="3"/><path d="M0 -2V26" stroke="#e5ae58" stroke-width="1.3"/>
+    <circle r="2.3" cy="-3" fill="#ffe3a1" stroke="#74410d"/>
+    <g class="jw-pennon" style="--period:${period}ms;--delay:${delay}ms">
+      <use href="#jw-cloth" fill="${color}" stroke="#fff1be" stroke-width="1.4"/>
+      <use href="#jw-cloth" fill="url(#jw-fold)"/>
+      ${active ? `<text x="12" y="11" text-anchor="middle" fill="#fffbe7" font-size="${name.length === 1 ? 12 : 10}">${escape(name)}</text>` : ''}
+    </g></g>`;
+}
+
+function brushRoads(game, selected, order, targets) {
+  const normal = [], linked = [], attack = [];
+  const canMarch = selected.owner === game.player && game.availableGenerals(selected.id, 'battle').length > 0;
+  for (const { a, b, path } of roads) {
+    if (selected.name !== a && selected.name !== b) {
+      normal.push(path);
+      continue;
+    }
+    const dest = game.cities.find(c => c.name === (a === selected.name ? b : a));
+    const canAttack = order?.type === 'battle' ? targets.has(dest?.id) : canMarch && dest?.owner !== game.player;
+    (canAttack ? attack : linked).push(path);
+  }
+  const draw = (list, cls) => !list.length ? '' : `<g class="jw-road ${cls}">
+    <path class="rim" d="${list.join(' ')}"/><path d="${list.join(' ')}"/></g>`;
+  return `<svg class="world-map-art" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+    ${art}${draw(normal, '')}${draw(linked, 'linked')}${draw(attack, 'attack')}
+  </svg>`;
+}
+
+export function worldMap(game, selected, order, rulers, targetLabel, escape) {
+  const targets = new Set(order?.targets.map(c => c.id));
+  const recent = new Set(game.worldHistory[0]?.events.filter(e => e.type === 'capture').map(e => e.cityId));
+  const factions = [...new Set([...rulers, ...game.cities.map(c => c.owner).filter(Boolean)])];
+  const flags = new Map(factions.map((owner, i) => [
+    owner, owner === game.player ? '#ce240b' : factionColors[owner] || `hsl(${35 + i * 137.508 % 270} 55% 36%)`
+  ]));
+  const now = performance.now();
+  const nodes = game.cities.map(c => {
+    const [x, y] = points[c.name];
+    const neutral = !c.owner, friendly = c.owner === game.player;
+    const own = friendly ? 'friendly' : neutral ? 'neutral' : 'hostile';
+    const active = selected.id === c.id, available = targets.has(c.id);
+    const warning = cityUnderSiege(game, c) ? '被围攻' : friendly && (c.calamity || c.famine) ? '有灾情' : '';
+    const role = !order ? '' : available ? 'move-target' : active ? 'move-source' : 'move-unavailable';
+    const ink = available ? '#006557' : friendly && active ? '#b6250e' : neutral ? '#694f2b' : friendly ? '#922b18' : '#123535';
+    const desc = available ? targetLabel : c.owner || '无主城';
+    const scale = active ? 1.19 : available ? 1.06 : 1;
+    const flag = cityFlag(c, flags.get(c.owner), active, escape, now);
+    return `<button type="button" class="map-city ${own} ${active ? 'selected' : ''} ${recent.has(c.id) ? 'recent' : ''} ${role}"
+      data-action="city" data-id="${c.id}" data-city="${escape(c.name)}" style="left:${x / width * 100}%;top:${y / height * 100}%"
+      aria-label="${escape(c.name)}，${escape(desc)}${warning ? '，' + warning : ''}"
+      ${order ? (!available ? 'disabled' : '') : `aria-pressed="${active}"`}>
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        ${active ? selectBrush : available ? '<ellipse class="jw-target" rx="47" ry="30"/>' : ''}
+        <g transform="scale(${active ? 1.21 : neutral ? .82 : .91})">${flag}<use href="#jw-fort"/></g>
+        ${warning ? alertIcon : ''}
+        <g transform="translate(0 ${active ? 32 : 27}) scale(${scale})">
+          <use class="jw-plaque" href="#jw-patch" transform="scale(${c.name.length === 1 ? .65 : 1} 1.12)" fill="${ink}" />
+          <text class="jw-name" y="9" text-anchor="middle" font-size="28">${escape(c.name)}</text></g>
+      </svg></button>`;
+  }).join('');
+  return `<div class="jade-map-window"><div class="map-surface jade-atlas${order ? ' choosing-move-target' : ''}${targets.size > 6 ? ' many-targets' : ''}"
+    data-action="map-pick" role="group" aria-label="天下地图，${game.cities.length}座城池${order ? '，选择目标城池' : ''}">
+    <div class="jw-sky" aria-hidden="true"></div>
+    ${brushRoads(game, selected, order, targets)}${nodes}
+  </div></div>`;
+}
+
+export function worldScaleButton() {
+  return `<button type="button" class="jw-scale" aria-pressed="false">
+    <svg viewBox="0 0 50 26" width="25" height="17" aria-hidden="true">
+      <path fill="currentColor" d="M0 24 12 5q2-4 5 0l5 7 6-10q2-3 4 0l7 9 3-4 8 16-9-7 4 7-11-9-4-8-7 10-5-5 4 9-9-10z"/>
+      <path d="m8 24 5-10 6 10-6-6zm7 0-2-4v4zm9 0 6-13 10 13-10-8z" fill="currentColor"/>
+    </svg><span>局部</span></button>`;
+}
+
+export function worldLegend(game) {
+  const ours = game.ownedCities().length;
+  const neutral = game.cities.filter(c => !c.owner).length;
+  const hostile = game.cities.length - ours - neutral;
+  const entry = (key, title, count) =>
+    `<div><span class="${key}">${title}</span><b>${count}</b></div>`;
+  return `<section class="jw-guide" aria-label="天下形势">
+    <h2>天下形势</h2>
+    <div>${entry('ours','我方',ours)}${entry('hostile','敌方',hostile)}${entry('neutral','无主',neutral)}</div>
+  </section>`;
+}
+
+// Pan and zoom the complete sheet as one object, including the city buttons.
+// Keeping the buttons in the DOM preserves keyboard selection and touch targets.
+let currentGame = null;
+let currentCity = null;
+let focus = null;
+let unmount = null;
+
+export function mountWorld(root, game) {
+  unmount?.();
+  unmount = null;
+  const layer = root.querySelector('.jade-atlas');
+  const view = layer?.parentElement;
+  const toggle = root.querySelector('.jw-scale');
+  if (!view || game !== currentGame || layer.classList.contains('choosing-move-target')) focus = null;
+  currentGame = view ? game : null;
+  if (!view) { currentCity = null; return; }
+  const active = layer.querySelector('.map-city.selected');
+  const name = active.dataset.city;
+  if (name !== currentCity) active.classList.add('jw-landing');
+  currentCity = name;
+  const picking = layer.classList.contains('choosing-move-target');
+  const eligible = new Set([...layer.querySelectorAll('.move-target')].map(city => city.dataset.city));
+  const trails = roads.flatMap(({ a, b, cx, cy, length }) => {
+    const other = name === a ? b : name === b ? a : null;
+    if (!other || (picking && !eligible.has(other))) return [];
+    return [{ cx, cy, length, end: points[other] }];
+  });
+  const scene = { city: points[name], trails, month: game.state.month, shiftX: 0, shiftY: 0 };
+  const detach = attachAtmosphere(view.querySelector('.jw-sky'), scene);
+  const choices = root.querySelector('.jw-order-choices');
+  if (choices) {
+    const mark = e => {
+      const key = e.target.closest('.world-map-row, .map-city.move-target')?.dataset.id;
+      if (!key) return;
+      const enabled = e.type === 'focusin' || e.type === 'pointerover';
+      for (const parent of [choices, view]) {
+        parent.querySelector(`[data-id="${key}"]`)?.classList.toggle('jw-highlight', enabled);
+      }
+    };
+    for (const parent of [choices, view]) {
+      for (const event of ['focusin', 'focusout', 'pointerover', 'pointerout']) parent.addEventListener(event, mark);
+    }
+  }
+  const pins = new Map();
+  const fit = { x: .5, y: .5, z: 1 };
+  let start = null;
+  let suppressClick = false;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const apply = state => {
+    const z = clamp(state.z, 1, 2.8);
+    const margin = .5 / z;
+    focus = z === 1 ? null : { x: clamp(state.x, margin, 1 - margin), y: clamp(state.y, margin, 1 - margin), z };
+    const { x, y } = focus || fit;
+    scene.shiftX = (0.5 - x) * 74;
+    scene.shiftY = (0.5 - y) * 83;
+    layer.style.transform = `translate(${(0.5 - x) * z * 100}%,${(0.5 - y) * z * 100}%) scale(${z})`;
+    view.classList.toggle('is-local', !!focus);
+    toggle.setAttribute('aria-pressed', String(!!focus));
+    toggle.querySelector('span').textContent = focus ? '全图' : '局部';
+  };
+  const zoom = (z, x, y) => {
+    const old = focus || fit;
+    const factor = 1 / old.z - 1 / z;
+    apply({ x: old.x + (x - .5) * factor, y: old.y + (y - .5) * factor, z });
+  };
+  const center = (button, z) => {
+    apply({ x: parseFloat(button.style.left) / 100, y: parseFloat(button.style.top) / 100, z });
+  };
+  if (focus && active) {
+    const x = parseFloat(active.style.left) / 100, y = parseFloat(active.style.top) / 100;
+    if (Math.abs(focus.x - x) * focus.z > .46 || Math.abs(focus.y - y) * focus.z > .46) center(active, focus.z);
+  }
+  apply(focus || fit);
+  toggle.onclick = () => {
+    layer.classList.add('jw-transition');
+    if (focus) apply(fit);
+    else center(active, 2);
+  };
+  layer.addEventListener('transitionend', event => {
+    if (event.target === layer) layer.classList.remove('jw-transition');
+  });
+  view.addEventListener('wheel', event => {
+    if (!event.deltaY) return;
+    layer.classList.remove('jw-transition');
+    event.preventDefault();
+    const r = view.getBoundingClientRect();
+    zoom(clamp((focus?.z || 1) * Math.exp(-event.deltaY / 550), 1, 2.8),
+      (event.clientX - r.x) / r.width, (event.clientY - r.y) / r.height);
+  }, { passive: false });
+  // Keep browser focus from scrolling a transformed child out of its viewport.
+  view.addEventListener('focusin', e => {
+    if (focus && e.target.matches('.map-city:focus-visible')) center(e.target, focus.z);
+  });
+  const midpoint = () => {
+    const [a, b = a] = pins.values();
+    const r = view.getBoundingClientRect();
+    return { x: ((a.x + b.x) / 2 - r.x) / r.width, y: ((a.y + b.y) / 2 - r.y) / r.height,
+      span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+  };
+  const begin = () => { start = pins.size ? { ...midpoint(), state: focus || fit } : null; };
+  // A two-finger gesture belongs to the atlas. Cancel the browser's synthetic
+  // pinch so the first tap immediately afterwards still reaches the controls.
+  view.addEventListener('touchstart', e => {
+    if (e.cancelable && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  view.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || pins.size === 2) return;
+    layer.classList.remove('jw-transition');
+    if (!pins.size) suppressClick = false;
+    pins.set(e.pointerId, e);
+    if (pins.size === 2) suppressClick = true;
+    // Capture at the actual target so a tap still invokes the city button.
+    e.target.setPointerCapture(e.pointerId);
+    begin();
+  });
+  view.addEventListener('pointermove', e => {
+    if (!start || !pins.has(e.pointerId)) return;
+    pins.set(e.pointerId, e);
+    const p = midpoint(), old = start.state;
+    if (Math.hypot((p.x - start.x) * view.clientWidth, (p.y - start.y) * view.clientHeight) > 5) suppressClick = true;
+    if (!suppressClick || (!focus && pins.size === 1)) return;
+    const z = clamp(old.z * p.span / start.span, 1, 2.8);
+    apply({ z, x: old.x + (start.x - .5) / old.z - (p.x - .5) / z, y: old.y + (start.y - .5) / old.z - (p.y - .5) / z });
+  });
+  function finish(e) { if (pins.delete(e.pointerId)) begin(); }
+  view.addEventListener('pointerup', finish);
+  view.addEventListener('pointercancel', finish);
+  view.addEventListener('click', event => {
+    if (event.detail && suppressClick) event.stopPropagation();
+  }, true);
+  unmount = () => { detach(); pins.clear(); };
+}

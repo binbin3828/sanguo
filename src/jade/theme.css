@@ -1,0 +1,148 @@
+@font-face{font-family:Brush;src:url(../assets/jade/brush.woff2) format("woff2");font-display:swap}
+:root{--jade-ink:#193e36;--jade-gold:#ae7a37;--jade-red:#a83422;--jade-paper:#fbf3df}
+.jade-item-picture{display:inline-block;flex:none;width:2em;height:2em;aspect-ratio:1;vertical-align:middle}
+.general-arm-frame.jade-portrait{display:inline-block;aspect-ratio:1;background-color:#f8eacb;box-shadow:inset 0 0 0 1px #99743c;overflow:hidden}
+.officer-roster-item-icon .jade-item-picture{width:100%;height:100%}
+:root {
+ --jade-body:KaiTi,"Kaiti SC","STKaiti","Noto Serif CJK SC","Songti SC","SimSun",serif;
+ --jade-font:Brush,KaiTi,"Kaiti SC",serif;
+ --jade-brass:#9e713e;
+ --jade-wave:url(../assets/jade/waves.svg);
+ --ink:#2c231a;
+ --corner:8px;
+ --jade-cut:polygon(var(--corner) 0,calc(100% - var(--corner)) 0,100% var(--corner),100% calc(100% - var(--corner)),calc(100% - var(--corner)) 100%,var(--corner) 100%,0 calc(100% - var(--corner)),0 var(--corner));
+ --jade-grain:url("data:image/svg+xml,%3Csvg viewBox='0 0 190 190' width='190' height='190' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.47' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23ae9078' opacity='.15' filter='url(%23grain)' d='M0 0h190v190H0z'/%3E%3C/svg%3E");
+ --jade-sheet:var(--jade-grain),linear-gradient(116deg,#fff9ec,#f5e9d3);
+ --jade-key:var(--jade-wave) center/100% 100% no-repeat,linear-gradient(110deg,#17443c,#132e2b);
+ --jade-border:1px solid #a9845359;
+ background:#112c28;
+}
+body:not(.playing,.battling){background:linear-gradient(#12393191,#092f2ada),url(../assets/jade/victory.webp) center/cover fixed}
+body:not(.playing,.battling) #app.opening-selection-screen{background:none;padding:0;display:block;min-height:100dvh;width:100%;max-width:none}
+body:not(.playing,.battling) #app:has(.jade-welcome){background:none;max-width:none;margin:auto;padding:0}
+#app .loading,#app .load-error{background:var(--jade-sheet);font:26px var(--jade-font);color:var(--jade-ink)}
+:where(button,a){-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid #c17944;outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-iteration-count:1!important}}
+
+/* Shared tactile controls and paper surfaces. */
+#app :where(.command-dialog,.order-dialog,.report-dialog,.month-end-dialog,.save-dialog,.dispatch-report,.month-dialog) {
+  font-family:var(--jade-body);
+  --ink:#30251a;--muted:#6e5741;--gold:#946125;--line:#a983505f;
+}
+#app :where(.command-dialog,.order-dialog,.report-dialog,.month-end-dialog,.save-dialog,.dispatch-report,.month-dialog,.strategy-command-sheet,.strategy-order-sheet) .button,
+#app :where(.month-end-dialog,.report-dialog,.save-dialog) button.button,
+#app .save-dialog .save-decision button.button,
+#app .save-dialog .save-slot-actions button.button,
+#app .campaign-ending .campaign-ending-footer button {
+  background:linear-gradient(105deg,#fff9ea,#f8ead0);color:#433421;box-shadow:inset 0 0 0 2px #fff5dc,inset 0 0 0 3px #b08a5782;
+  text-shadow:none;min-height:44px;padding:8px 10px;border:1px solid #af8850;border-radius:4px;
+  font:700 16px/1.3 var(--jade-body);
+}
+#app :is(.command-dialog,.order-dialog,.report-dialog,.month-end-dialog,.save-dialog,.dispatch-report,.month-dialog) .button:is(.primary,.is-primary),
+#app :is(.save-dialog,.report-dialog,.month-end-dialog) .button.primary,
+#app .save-dialog .save-slot-actions .button:is([data-action="save-slot"],[data-action="load-slot"]),
+#app .save-dialog .save-decision .button.primary,
+#app .month-end-dialog .campaign-primary-key,
+#app .campaign-ending .campaign-ending-footer button:last-child,
+#app .campaign-ending .campaign-ending-footer .chronicle-save {
+  background:var(--jade-key);border:1px solid #133c33;color:#fff0c4;box-shadow:inset 0 0 0 2px #153f36,inset 0 0 0 3px #c99851;border-radius:4px;text-shadow:0 1px 1px #091d16;
+}
+#app :is(.report-dialog,.order-dialog,.command-dialog,.dispatch-report,.month-end-dialog) :is(.campaign-primary-key,.button.primary)::before,
+#app :is(.report-dialog,.order-dialog,.command-dialog,.dispatch-report,.month-end-dialog) :is(.campaign-primary-key,.button.primary)::after{display:none}
+#app .button:disabled{cursor:default;opacity:.50;filter:saturate(.35)}
+#app input[type="range"]{accent-color:var(--jade-ink)}
+#app input:is([type="text"],[type="number"]),#app select,#app textarea{font-family:var(--jade-body);background:#fffaf0;border-color:#a8875b;color:var(--ink);caret-color:var(--jade-red)}
+#app :is(.command-overlay,.order-overlay,.save-overlay,.report-overlay),
+#app dialog::backdrop{background:#071d1baa}
+#app :is(.command-dialog,.order-dialog,.month-end-dialog,.month-dialog,.report-dialog,.save-dialog,.dispatch-report),
+#app .campaign-save-overlay .save-dialog {
+ color:#30261b;background:var(--jade-sheet);border:1px solid #be975f;box-shadow:0 18px 70px #101f1e7d,inset 0 0 0 3px #f8f0d9,inset 0 0 0 4px #b28b4d66;border-radius:5px;
+ scrollbar-color:#aa8b54aa transparent;
+}
+#app .save-dialog,#app .campaign-save-overlay .save-dialog {width:min(97vw,530px);max-height:90dvh;margin-inline:auto;padding:15px 17px max(15px,env(safe-area-inset-bottom))}
+#app .save-dialog .save-heading,#app .month-end-dialog .month-end-head,#app .play-help-dialog>h2,
+#app .dispatch-report>.aud-heading{
+ border:0;border-bottom:var(--jade-border);border-radius:0;background:linear-gradient(95deg,#fff6e9 20%,#fbf4e45c),url(../assets/jade/header.webp) center 35%/100% auto;
+ color:#37281b;padding-block:7px;
+}
+#app :is(.save-heading,.month-end-head,.dispatch-report,.report-dialog,.play-help-dialog) h2,#app .campaign-ending :is(h1,h2) {
+ font:clamp(26px,3.45vh,36px)/1.23 var(--jade-font);color:#281f14;letter-spacing:.015em;text-shadow:none;
+}
+#app :is(.save-heading,.month-end-head,.dispatch-report) .eyebrow {font:700 13px var(--jade-body);color:#8f5f2e;letter-spacing:.05em}
+#app .save-heading button {height:42px;width:42px;border:none;background:none;color:#563814;box-shadow:none;font:32px/1 Georgia}
+#app .save-dialog .save-slot,#app .save-dialog .save-decision{border:1px solid #ac864d70;background:#fff9ecad;border-radius:3px;padding:11px;color:var(--ink);box-shadow:none}
+#app .save-dialog .save-slot:has([data-action=load-slot]){border-left:3px solid #336451}
+#app .save-slot .save-slot-top strong{font-size:18px;font-weight:bold;color:#292016}
+#app .save-dialog :is(.save-slot-top small,.save-slot-info,p,.save-slot-info span,.save-slot-info small,.save-slot-info b){color:#60452a;font-size:14px;line-height:1.45}
+#app .save-dialog .save-slot-info strong{font-size:17px;color:var(--jade-ink)}
+#app .save-slot .save-slot-actions .button{min-height:38px;padding-inline:7px;font-size:15px}
+#app .save-dialog :is(.save-message,.error){color:#8d2416;background:#ac311216}
+#app .save-dialog .save-decision{background:#f7ecd4;border-color:#a97839;box-shadow:0 -6px 16px #80451214}
+#app .play-help-dialog .play-help-topics{color:#503921}
+#app .play-help-topics>div{background:transparent;border:none;border-bottom:var(--jade-border);border-radius:0;padding:12px 2px}
+#app .play-help-dialog dt{color:#154e42;font-size:18px;font-weight:700}
+#app .play-help-dialog dd,#app .report-dialog>p{color:#49331e;font-size:16px;line-height:1.64}
+#app .month-end-dialog{border-radius:6px 6px 0 0}
+#app .month-end-dialog .month-end-head{padding:18px 18px 15px}
+#app .month-end-head .month-end-dates,#app .month-end-dialog .month-end-note{color:#684829;letter-spacing:.03em}
+#app .month-end-head .month-end-dates span{color:var(--jade-red)}
+#app .month-end-dialog :is(.month-end-body,.month-end-actions){background:none;border-color:#aa844f6b;box-shadow:none}
+#app .month-end-dialog .month-end-warning{border:1px solid #ac452945;border-left:3px solid var(--jade-red);border-radius:2px;color:#842a18;background:#c4522b0c;padding:10px 13px}
+#app .month-end-warning strong,#app .month-delegation-warning{color:#af351c}
+#app .month-end-dialog .month-end-actions>button{font:21px var(--jade-font);border-radius:3px;letter-spacing:0;padding-inline:8px;clip-path:none;min-height:50px}
+#app .month-end-dialog .month-delegation {border:1px solid #b089556b;background:#fffaf16b;border-radius:3px}
+#app .month-delegation :is(.month-delegation-heading,.month-delegation-city,.month-delegation-city p,li,span){color:#493820;background-color:transparent;border-color:#b0895559}
+#app .month-delegation :is(h3,h4,strong,b){color:var(--jade-ink)}
+#app .report-dialog .report-dialog-list>div{background:#f2e6c9;border:var(--jade-border);color:var(--ink)}
+#app .report-dialog :is(.button,.controls) {border-color:#a67e45}
+#app :is(.campaign-seal,.dispatch-report-seal){display:none}
+
+/* Month audiences and the campaign archive share the opening scroll. */
+#app .month-dialog h2 {color:var(--jade-ink);font:29px/1.3 var(--jade-font)}
+#app .month-dialog p {color:var(--ink);line-height:1.6}
+#app:has(>.campaign-ending){background:transparent;display:block;width:100%;max-width:none;padding:0}
+#app .campaign-ending {
+ --ending-ground:#faf1dc;--ending-ink:#2b2014;--ending-muted:#684b30;--ending-rule:#a774395e;--ending-accent:#95321a;
+ --ending-edge:clamp(13px,4.2vw,23px);background:var(--jade-sheet);font-family:var(--jade-body);width:min(100%,608px);
+ scrollbar-color:#ae82478c transparent;scrollbar-width:thin
+}
+#app .campaign-ending .campaign-ending-scene{display:flex;flex-direction:column;background:transparent;min-height:0;padding-top:env(safe-area-inset-top)}
+#app .campaign-ending .campaign-ending-scene:after {display:none}
+#app .campaign-ending .campaign-ending-scene img{position:static;order:2;object-position:32% center;width:100%;height:auto;aspect-ratio:2.1;mask-image:linear-gradient(transparent,#000 15%,#000 87%,transparent)}
+#app .campaign-ending[data-outcome=defeat] .campaign-ending-scene img{aspect-ratio:1;filter:saturate(.6)}
+#app .campaign-ending-context{position:static;order:1;padding:14px var(--ending-edge) 7px;color:var(--ending-muted);font-size:15px;border:0}
+#app .campaign-ending .campaign-ending-outcome{position:static;order:3;padding:12px var(--ending-edge) 19px;text-align:center}
+#app .campaign-ending h1 {font:clamp(40px,11.6vw,58px)/1.17 var(--jade-font);color:var(--jade-ink);letter-spacing:.05em}
+#app .campaign-ending-outcome p{margin-top:6px;color:var(--ending-ink);font-size:16px}
+#app .campaign-ending .chronicle-headline-stats>div{text-align:center;padding-inline:3px}
+#app .chronicle-headline-stats strong{font:700 clamp(22px,6.9vw,32px) Georgia,serif}
+#app .chronicle-headline-stats dd{white-space:nowrap}
+#app .chronicle-headline-stats dt{font-weight:700;font-size:15px}
+#app .chronicle-section h2{font-size:26px}
+#app .chronicle-collection {grid-template-columns:repeat(auto-fill,minmax(69px,1fr))}
+#app .chronicle-collection>li{background:#fff9ed7a;border-color:#b4915a55}
+#app :is(.chronicle-collection .general-arm-frame,.chronicle-treasure-art){width:54px;height:54px;border-radius:2px}
+#app .chronicle-treasure-art .jade-item-picture{width:100%;height:100%}
+#app .chronicle-section :is(.chronicle-stats-grid div,.chronicle-unfinished-list>li,.chronicle-events>li){border-color:#af824844}
+#app .campaign-ending .campaign-ending-footer button{justify-content:center;font:20px var(--jade-font);min-height:50px}
+#app .campaign-ending .chronicle-footer button:disabled{background:#f0e4c9;color:var(--ending-muted);text-shadow:none;box-shadow:none;border-color:var(--ending-rule)}
+#app .chronicle-archive>header{background:linear-gradient(0deg,#f8f0db30,#f8f0dbcc),url(../assets/jade/victory.webp) 60% 50%/cover;margin:0;padding:12dvh var(--ending-edge) 21px}
+#app .chronicle-archive h1{color:#fffae7;text-shadow:0 2px 5px #081915,0 0 28px #071c15}
+#app .chronicle-archive li strong{font:23px var(--jade-font);color:var(--jade-ink)}
+#app .chronicle-archive li button:after{content:"›";color:var(--ending-accent);font:23px Georgia}
+#app .chronicle-archive li time{margin-left:auto}
+#app .month-end-dates time:last-child{color:var(--jade-ink)}
+#app .month-end-dialog .month-end-actions :is(button,.campaign-key-copy)::before,
+#app .month-end-dialog .month-end-actions button::after{display:none}
+#app .month-end-dialog .month-end-actions button{font-size:clamp(17px,5.3vw,21px)}
+#app .month-end-dialog .month-end-actions .campaign-secondary{background:#fff3de;color:var(--ink);border:1px solid #aa7d47;box-shadow:inset 0 0 0 2px #fff6e3,inset 0 0 0 3px #af835755;text-shadow:none}
+#app .month-end-dialog .month-delegation-heading{padding:10px 8px 4px}
+#app .month-delegation-city summary small,#app .month-delegation-city summary strong:before{color:#73542f}
+#app .month-delegation-city .month-delegation-warning{color:var(--jade-red)}
+#app .month-end-dialog .month-delegation-city{border:0;border-top:var(--jade-border);border-radius:0}
+#app .month-end-dialog .month-delegation-city summary small {padding-top:6px;font-size:14px}
+#app .month-end-dialog .month-delegation-city ul{line-height:1.6}
+#app .month-end-dialog .month-end-head{padding-inline:6px}
+#app .month-end-dialog .month-end-note{font-size:15px}
+#app .save-dialog .save-heading{margin-bottom:8px}

@@ -1,0 +1,2 @@
+# Preserve the distributed renderer, including whitespace in its embedded shaders.
+src/assets/jade/vendor/pixi.min.js binary

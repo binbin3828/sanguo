@@ -36,6 +36,8 @@ const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript
 
 function allowed(pathname) {
   return files.has(pathname)
+    || /^\/src\/jade\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css)$/.test(pathname)
+    || /^\/src\/assets\/jade\/(?:[\w-]+\/)*[\w.-]+\.(?:webp|png|svg|woff2|js)$/.test(pathname)
     || /^\/src\/(?:main\.js|game\/[\w-]+\.js|assets\/images\/(?:terrain|army)\/[\w-]+\.svg)$/.test(pathname)
     || /^\/src\/assets\/images\/scenarios\/(?:header|wood|190|198|208|225)\.webp$/.test(pathname)
     || /^\/src\/assets\/images\/rulers\/(?:header|\p{Script=Han}{2,3})\.webp$/u.test(pathname)

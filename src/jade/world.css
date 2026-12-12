@@ -1,0 +1,502 @@
+/* The 853 × 1844 illustrated folio supplies the unlettered map window,
+   palace, crown, helmet, scroll and campaign banner. All visible copy below
+   is game data, including the ruler and the date. */
+.jade-campaign.game-shell {
+  --jw-scroll: url('../assets/jade/world/scroll.png');
+  --jw-paper: #f8f0df;
+  --jw-text: #302419;
+  --jw-wood: #654a2d;
+  --jw-tone: #8b622e;
+  --jw-line: #99754061;
+  --jw-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='172' height='172'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.38' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='172' height='172' opacity='.17' filter='url(%23noise)'/%3E%3C/svg%3E");
+  --jw-font: 'KaiTi','Kaiti SC',STKaiti,SimSun,serif;
+  --jw-heading: Brush,var(--jw-font);
+  --jw-side: clamp(10px,3.6vw,22px);
+  --jw-bar: clamp(56px,8.8dvh,92px);
+  --jw-action: clamp(38px,5.6dvh,58px);
+  --jw-column: clamp(256px,32vw,400px);
+  background: var(--jw-grain), radial-gradient(ellipse at 53% 60%,#faf6ed 25%,#f1e6d2 100%);
+  color: var(--jw-text);
+}
+.jade-campaign :is(.play-header,.play-stage,.play-footer,.city-delegation-strategy,.world-map-dialog) {
+  font-family: var(--jw-font);
+  font-synthesis: weight;
+}
+.jade-campaign :is(.play-header,.play-stage,.play-footer,.city-delegation-strategy,.world-map-dialog) button:focus-visible,
+.jade-campaign .play-header summary:focus-visible { outline: 2px solid #9c381b; outline-offset: -2px }
+.jade-campaign .play-stage {
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr) auto;
+  min-width: 0;
+}
+.jade-campaign.is-choosing .play-stage { grid-template-rows: auto minmax(0,1fr) auto }
+
+/* Scroll heading, with a portrait fading into water and cliffs. */
+.jade-campaign.play-shell .play-header {
+  z-index: 4; isolation: isolate; position: relative;
+  min-height: calc(var(--jw-bar) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) calc(var(--jw-side) * .64) 0 0;
+  gap: 4px; border: 0; box-shadow: none; color: var(--jw-text);
+  background: linear-gradient(165deg,#eff6f3 0%,#faf6eb 68%,#e8d5b3 100%);
+}
+.jade-campaign .play-header::after {
+  content: ''; pointer-events: none; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(96deg,#fbfbf3ba 0%,#fbfbf3b3 40%,#fff7e95e 67%,#fbf4e8b5),
+    var(--jw-scroll) right 11% / auto 1100% no-repeat;
+  mask-image: linear-gradient(150deg,transparent 23%,#000 70%);
+}
+.jade-campaign .play-header .brand {
+  display: flex; position: static; flex: auto; min-width: 0; align-items: center; padding: 0; margin: 0;
+  gap: clamp(2px,1.4vw,10px); background: none; color: var(--jw-text);
+}
+.jade-campaign .play-ruler-avatar {
+  position: relative; width: var(--jw-bar); height: var(--jw-bar); flex: none; border: 0; border-radius: 0;
+  background: none; margin: 0; overflow: hidden;
+  mask-image: radial-gradient(ellipse at 37% 40%,black 47%,#000d 59%,transparent 76%);
+}
+.jade-campaign .play-ruler-avatar .general-arm-frame {
+  display: block; border: 0; width: 100%; height: 100%; border-radius: 0;
+  box-shadow: none; background-color: transparent;
+}
+.jade-campaign .play-header .brand > div { flex: 1; min-width: 0; container-type: inline-size }
+.jade-campaign.play-shell .play-header .brand strong {
+  font: 400 clamp(23px,min(7.7vw,4.1dvh),38px)/1.08 var(--jw-heading);
+  font-size: min(clamp(23px,min(7.7vw,4.1dvh),38px), calc(96cqi / var(--jw-heading-chars)));
+  color: #221e16; letter-spacing: .015em; -webkit-text-stroke: .32px; text-shadow: 0 1px #fff7e5;
+  white-space: nowrap;
+}
+.jade-campaign.play-shell .play-header .brand small {
+  width: max-content; white-space: nowrap; max-width: 100%; margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--jw-line);
+  font: 600 clamp(12px,3.36vw,16px)/1.12 var(--jw-font); color: #48321c;
+}
+.jw-menu { display: grid; align-items: center; justify-items: stretch; flex: none; width: clamp(64px,18vw,88px) }
+.jade-campaign .play-header .play-icon-button,
+.jade-campaign .jw-scale {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  padding: 0; border: 0; margin: 0; background: none; box-shadow: none; min-width: 0;
+  min-height: calc(var(--jw-bar) * .46); gap: 6px; color: #33291c;
+  font: 600 clamp(15px,3.85vw,19px)/1.1 var(--jw-font); -webkit-text-stroke: 0;
+}
+.jade-campaign .play-header .play-icon-button::before,
+.jade-campaign .play-header .play-icon-button::after { display: none }
+.jade-campaign .play-menu-icon { width: 16px; height: 13px; border-width: 2px }
+.jade-campaign .play-menu-icon::after { height: 2px; margin-top: -1px }
+.jade-campaign .jw-scale {
+  gap: 3px; min-height: calc(var(--jw-bar) * .39); color: var(--jw-wood); background: #fff9eaab;
+  border: 1px solid #96703e77; border-radius: 2px; font-size: clamp(13px,3.5vw,16px);
+}
+.jade-campaign .jw-scale[aria-pressed="true"] { background: var(--jade-ink); color: #fff1c6 }
+.jade-campaign .play-menu-panel {
+  z-index: 5; border-radius: 3px; padding: 5px 10px;
+  background: var(--jw-grain) var(--jw-paper);
+  border: 1px solid #91652f; box-shadow: inset 0 0 0 2px #fffcf1, inset 0 0 0 3px #b17c4080, 0 5px 12px #31240d44;
+}
+.jade-campaign .play-menu-panel > button {
+  color: var(--jw-text); font-weight: bold; font-size: 16px; min-height: 48px;
+}
+.jade-campaign .play-menu-panel > button[data-action="return-scenarios"] { color: #992e14 }
+.jade-campaign .play-menu-panel [aria-pressed] span {
+  color: #655039; font-size: 14px; padding: 3px 7px; border-radius: 4px; background: #d7c9af;
+}
+.jade-campaign .play-menu-panel [aria-pressed="true"] span { color: #fff9de; background: var(--jade-ink) }
+.jade-campaign .play-menu-panel > button:is(:hover,:active,:focus-visible) { background: #926c2b19 }
+
+/* Scale the map and all of its hit targets as one sheet. */
+.jade-campaign .play-map {
+  position: relative; padding: 0; margin: 0; min-width: 0; grid-area: auto;
+  background: linear-gradient(#ebe7d4,#98c4af 20%,#bfd7ba 78%,transparent);
+}
+.jade-map-window {
+  position: absolute; inset: 0; overflow: clip; background: none; touch-action: none; user-select: none;
+}
+.jade-map-window.is-local { cursor: grab }
+.jade-map-window.is-local:active { cursor: grabbing }
+.jade-campaign .play-map .jade-atlas::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(var(--jw-paper) 0%,transparent 6%,transparent 94%,var(--jw-paper) 100%);
+}
+.jade-campaign .play-map .jade-atlas {
+  position: absolute; inset: 0; width: 100%; height: 100%; clip-path: none;
+  isolation: isolate; touch-action: none; container-type: size;
+  background: var(--jw-scroll) center 21.285% / 100% 175.619% no-repeat #c2c99b;
+  overflow: clip; transform-origin: 50% 50%;
+}
+.jade-campaign .play-map .jade-atlas::before { display: none }
+.jade-atlas .jw-sky { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none }
+.jade-atlas .jw-sky canvas { width: 100%; height: 100%; display: block }
+.jade-atlas .jw-road { fill: none; stroke-linecap: round; stroke: #593717ce; stroke-width: 2.45 }
+.jade-atlas .jw-road .rim { stroke: #fff3c39c; stroke-width: 5.6 }
+.jade-atlas .jw-road.linked, .jade-atlas .jw-road.attack { stroke: #fff5a7; stroke-width: 3.4 }
+.jade-atlas .jw-road.linked .rim { stroke: #c77f1d; stroke-width: 8.6 }
+.jade-atlas .jw-road.attack .rim { stroke: #c04a1b; stroke-width: 9.5 }
+
+.jade-campaign .play-map .jade-atlas .map-city {
+  --jw-city: min(11.6cqw,12.25cqh,88px);
+  position: absolute; display: block; width: var(--jw-city); height: var(--jw-city);
+  min-width: 0; min-height: 0; margin: 0; padding: 0;
+  transform: translate(-50%, -50%); line-height: 0;
+  border: 0; border-radius: 0; box-shadow: none; background: none;
+  pointer-events: auto; cursor: pointer; overflow: visible; color: var(--jw-text);
+  user-select: none; touch-action: none;
+}
+.jade-campaign .play-map .jade-atlas .map-city svg {
+  display: block; width: 100%; height: 100%; overflow: visible;
+  pointer-events: none;
+}
+.jade-campaign .play-map .jade-atlas .map-city::before,
+.jade-campaign .play-map .jade-atlas .map-city::after { display: none }
+.jade-campaign .play-map .jade-atlas .map-city:focus-visible { outline: 2px solid #fff1a6; outline-offset: 0 }
+.jade-campaign .play-map .jade-atlas .map-city:disabled { cursor: default; pointer-events: none }
+.jade-campaign .play-map .jade-atlas .map-city.move-source { opacity: 1 }
+.jade-campaign .play-map .jade-atlas .map-city.move-unavailable { opacity: .46 }
+.jade-campaign .choosing-move-target .jw-road:not(.linked, .attack) { opacity: .57 }
+.jade-campaign .map-city.recent .jw-plaque { stroke: #ebb545; stroke-width: 3 }
+.jade-campaign .jw-target { fill: #fbffe071; stroke: #ffef8b; stroke-width: 6 }
+.jade-campaign .move-target .jw-plaque { stroke: #fff3a7; stroke-width: 3 }
+.jade-campaign .many-targets .jw-target { fill: none; animation: none; stroke-width: 2 }
+.jade-campaign .jw-name {
+  font-family: var(--jw-font); font-weight: 400; text-rendering: geometricPrecision;
+  fill: #fff9e9; stroke: #fff9e9; stroke-width: 1.05; paint-order: stroke;
+}
+.jade-campaign .map-city:is(.jw-highlight,:focus-visible):not(:disabled,:active) .jw-plaque { fill: #a04018 }
+@media (hover:hover) {
+  .jade-campaign .map-city:hover:not(:disabled,:active) .jw-plaque { fill: #a04018 }
+}
+.jade-campaign .map-city:active:not(:disabled) svg { filter: brightness(1.26) }
+@keyframes jw-flutter {
+  0%,100% { transform: scaleX(.95) skewY(0) }
+  35% { transform: scaleX(1.06) skewY(6deg) }
+  75% { transform: scaleX(.9) skewY(-5deg) }
+}
+@keyframes jw-target-glow { 50% { fill: #fef3a845; stroke: #bc5011 } }
+@keyframes jw-ink {
+  from { transform: scale(.88); opacity: .52 }
+  65% { transform: scale(1.1); opacity: 1 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .jade-atlas.jw-transition { transition: transform .38s cubic-bezier(.2,.7,.25,1) }
+  .jade-campaign .jw-pennon { animation: jw-flutter var(--period) ease-in-out var(--delay) infinite }
+  .jade-campaign .jw-landing .jw-selection ellipse { animation: jw-ink .44s ease-out }
+  .jade-campaign .jw-target { animation: jw-target-glow 1.6s ease-in-out infinite }
+  .jade-campaign:has(dialog[open],.command-overlay,.strategy-order-overlay,.month-overlay,.save-overlay,.report-overlay) .jw-pennon { animation-play-state: paused }
+}
+
+/* Orders with map destinations retain the exact eligibility checks. */
+.jade-campaign .jw-order-choices, .jade-campaign .jw-guide { display: none }
+.jade-campaign .play-map-head {
+  grid-area: auto; justify-content: space-between; padding-inline: var(--jw-side);
+  background: var(--jade-ink); color: #fff0d1;
+}
+.jade-campaign .world-map-title strong { color: #fff0d1; font: 400 clamp(18px,5vw,25px)/1.2 var(--jw-heading) }
+.jade-campaign .world-map-title small { color: #f3daaa; margin-left: 4px; font: 500 14px/1.2 var(--jw-font) }
+.jade-campaign .world-map-tools button { color: #fff0d1; font-weight: bold; font-size: 14px }
+.jade-campaign .world-map-tools button:is(:active,:focus-visible) { background: #fff1cf1f }
+.jade-campaign .world-target-hint {
+  grid-area: auto; color: var(--jw-text); min-height: 52px; padding-inline: var(--jw-side);
+  font-weight: bold; font-size: 15px; align-self: auto;
+}
+.jade-campaign .world-target-hint b { color: var(--jade-red) }
+.jade-campaign .world-target-hint button { background: var(--jade-ink); color: #fff3cf; font-weight: bold; border: 0 }
+
+/* City ledger */
+.jade-campaign .play-city-dock { align-self: auto; grid-area: auto; padding: 0 var(--jw-side); min-width: 0 }
+.jade-campaign .play-city-card { background: transparent; border: 0; clip-path: none; border-radius: 0 }
+.jade-campaign .play-city-card::before { display: none }
+.jade-campaign .play-city-card .play-city-main {
+  min-height: clamp(37px,6dvh,66px); padding: 1px 0 3px;
+  color: var(--jw-text); gap: 5px;
+}
+.jade-campaign .world-city-identity { align-items: center; gap: 3px 10px }
+.jade-campaign .world-city-identity strong {
+  font: 400 clamp(30px,min(10.8vw,5.7dvh),53px)/1.03 var(--jw-heading);
+  color: #231d14; white-space: nowrap;
+}
+.jade-campaign .world-city-identity small {
+  color: var(--jw-text); font-size: clamp(14px,3.8vw,18px);
+  font-weight: 600; line-height: 1.25; border-left: 1px solid var(--jw-line); padding-left: 10px;
+}
+.jade-campaign .world-city-detail { color: var(--jw-wood); font-size: 15px }
+.jade-campaign .world-city-disasters > span {
+  border-color: #ae442955; background: #f7ad6522; color: #9a2c12; padding: 2px 5px; border-radius: 2px;
+}
+.jade-campaign .world-city-disasters > span::before { background: #b13d1c }
+.jade-campaign .world-city-stats {
+  margin: 0; border-top: 1px solid var(--jw-line);
+  grid-template-columns: 1.1fr 1fr 1fr 1fr; align-items: center;
+}
+.jade-campaign .world-city-stat {
+  min-height: clamp(39px,6.05dvh,64px); color: #402d1d;
+  padding-block: 4px; gap: 0; margin: 0; min-width: 0;
+  container-type: inline-size; grid-template-columns: minmax(0,1fr);
+}
+.jade-campaign .world-city-stat + .world-city-stat { position: relative; border: 0; padding-left: clamp(5px,2.5vw,12px) }
+.jade-campaign .world-city-stat + .world-city-stat::before {
+  content: ''; position: absolute; left: 0; top: 12%; bottom: 12%; width: 1px; background: var(--jw-line);
+}
+.jade-campaign .world-city-stat span { font: 600 clamp(12px,3.35vw,16px)/1.16 var(--jw-font) }
+.jade-campaign .world-city-stat b {
+  --jw-value: clamp(16px,min(5.25vw,2.7dvh),25px);
+  font: 700 var(--jw-value)/1.17 Georgia,'Times New Roman',serif;
+  color: var(--jw-text); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.025em;
+  white-space: nowrap;
+}
+.jade-campaign .world-city-stat.is-urgent b,
+.jade-campaign .world-city-food-warning { color: var(--jade-red) }
+.jade-campaign .world-city-stat b.jw-number { font-size: min(var(--jw-value), calc(139cqi / var(--jw-digits))) }
+.jade-campaign .world-city-stat b.jw-huge {
+  font-family: 'Times New Roman',serif; font-size: min(var(--jw-value), calc(182cqi / var(--jw-digits)));
+}
+.jade-campaign .world-city-hints.world-city-owned-hints {
+  gap: 0 clamp(5px,2.3vw,14px); margin: 0; border-top-color: var(--jw-line);
+}
+.jade-campaign .world-city-hints button {
+  font-family: inherit; font-size: clamp(13px,3.48vw,17px);
+  color: var(--jw-text); min-height: clamp(31px,4.5dvh,46px); padding-inline: 1px;
+}
+.jade-campaign .world-city-owned-hints > button + button { border: 0 }
+.jade-campaign .world-city-hints b { font-family: Georgia,serif; color: #32230f }
+.jade-campaign .world-city-stat b.jw-hidden { color: #7a695a; letter-spacing: .2em }
+.jade-campaign .world-city-foreign {
+  color: var(--jw-wood); padding: 0; min-height: clamp(31px,4.5dvh,46px); font-weight: 600;
+  font-size: clamp(13px,3.48vw,16px); border-top: 1px solid var(--jw-line);
+}
+.jade-campaign .world-city-neighbors {
+  border-top: 1px solid var(--jw-line); align-items: center; gap: 10px;
+  min-height: clamp(55px,9.45dvh,98px);
+}
+.jade-campaign .world-city-neighbors button[data-action] {
+  text-align: center; color: var(--jade-ink); font-size: clamp(16px,4.4vw,20px); padding-block: 7px;
+  min-height: clamp(40px,5.7dvh,55px); border: 1px solid #aa814b; border-radius: 3px;
+}
+.jade-campaign .world-city-neighbors button[data-action="scout-selected-city"] {
+  background: var(--jade-ink); color: #fff2d0;
+}
+.jade-campaign .city-delegation-info span {
+  border-color: currentColor; color: #48391f; background: transparent;
+  font-size: 12px; width: 17px; height: 17px;
+}
+.jade-campaign .city-delegation-info[aria-expanded="true"] span { color: #fff7d7; background: var(--jade-ink) }
+.jade-campaign .city-delegation-control .city-delegation-switch { padding: 0; color: var(--jw-text) }
+.jade-campaign .city-delegation-track {
+  background: #776f5faa; border-color: #5a492a55; color: #fffbed;
+  width: 44px; height: 20px; font-size: 12px; font-family: var(--jw-font);
+}
+.jade-campaign .city-delegation-track::after { top: 1px; left: 1px; background: #fff7e7; box-shadow: 0 1px 2px #68492555 }
+.jade-campaign .city-delegation-switch[aria-checked="true"] .city-delegation-track { background: var(--jade-ink); border-color: #224335 }
+.jade-campaign .city-delegation-strategy { background: var(--jw-paper); border-radius: 4px; color: #3c301f; font-size: 15px }
+.jade-campaign .city-delegation-strategy::after { background: var(--jw-paper) }
+.jade-campaign .city-delegation-strategy :is(h2,p,header button) { color: inherit }
+.jade-campaign .city-delegation-strategy h2 { font: 400 23px/1 var(--jw-heading); color: var(--jade-ink) }
+.jade-campaign .city-delegation-strategy .city-delegation-strategy-note { border-color: var(--jw-line); color: #7b5023 }
+.jade-campaign :is(.play-city-main,.world-city-hints button,.world-city-stat[data-action]):is(:active,:focus-visible) { background: #b17b3420 }
+
+/* The four command stamps come from separate illustrations at y=1544. */
+.jade-campaign .play-command-grid {
+  border-color: var(--jw-line); padding: 4px 0 1px; gap: 0;
+}
+.jade-campaign .play-command-grid button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: none; color: #2d2118; clip-path: none;
+  padding: 0; gap: 0;
+  font: 400 clamp(17px,min(5.08vw,2.6dvh),23px)/1.05 var(--jw-heading);
+  -webkit-text-stroke: .22px;
+}
+.jade-campaign .play-command-grid button::before {
+  content: ''; position: static; z-index: auto; display: block; clip-path: none;
+  width: min(98%,clamp(51px,11dvh,113px)); aspect-ratio: 190 / 114;
+  background: var(--jw-scroll) var(--stamp) 89.249% / 448.94737% 1617.54386% no-repeat;
+  mix-blend-mode: multiply; mask-image: radial-gradient(ellipse at 50% 50%,black 61%,transparent 82%);
+}
+.jade-campaign .play-command-grid [data-id="domestic"] { --stamp: 4.36% }
+.jade-campaign .play-command-grid [data-id="personnel"] { --stamp: 36.45% }
+.jade-campaign .play-command-grid [data-id="military"] { --stamp: 67% }
+.jade-campaign .play-command-grid [data-id="diplomacy"] { --stamp: 96.95% }
+.jade-campaign .play-command-grid button::after {
+  display: block; background: linear-gradient(transparent,var(--jw-line) 12% 85%,transparent);
+  inset: 3% auto 9% 0; width: 1px; clip-path: none;
+}
+.jade-campaign .play-command-grid button:first-child::after { display: none }
+.jade-campaign .play-command-grid button:is(:active,:hover,:focus-visible) { color: var(--jade-red); background: #9f6f2712 }
+.jade-campaign .play-command-grid button:active::before { transform: translateY(1px) }
+
+/* Keep the campaign's parallel cut-corner borders. */
+.jade-campaign .play-footer {
+  background: transparent; border: 0; gap: 8px;
+  padding: clamp(4px,.8dvh,10px) var(--jw-side) calc(clamp(6px,1.2dvh,14px) + env(safe-area-inset-bottom));
+}
+.jade-campaign .play-footer .strategy-footer-key {
+  --play-key-rim: #a07a3e;
+  --play-key-bevel: #fff5dc;
+  --play-key-face: var(--jw-grain) #f3e9d4;
+  color: #332418; min-height: var(--jw-action); gap: 4px;
+  font: 400 clamp(19px,5vw,26px)/1 var(--jw-heading);
+}
+.jade-campaign .strategy-footer-key .jw-banner {
+  display: inline-block; width: clamp(24px,8.7vw,40px); aspect-ratio: 111/84;
+  background: var(--jw-scroll) 6.35% 98.58% / 768.47% 2195.24% no-repeat; mix-blend-mode: multiply;
+  mask-image: radial-gradient(ellipse at 45% 50%,#000 50%,transparent 79%);
+}
+.jade-campaign .strategy-footer-key b {
+  color: var(--jade-red); font: bold 13px/1.1 Georgia,serif; letter-spacing: -.04em;
+}
+.jade-campaign .strategy-footer-key:has(b) .jw-banner { width: 24px }
+.jade-campaign .play-footer .play-end-month.campaign-primary-key {
+  --play-key-rim: #16352e;
+  --play-key-bevel: #b9914b;
+  --play-key-inner: #173a34;
+  --play-key-face: linear-gradient(#18312bbd,#0e2825ce), var(--jw-scroll) center 18% / 100% 690%;
+  min-height: var(--jw-action); font: 400 clamp(23px,6.4vw,30px)/1 var(--jw-heading);
+  padding-block: 2px; color: #fff1c9; letter-spacing: .045em;
+}
+.jade-campaign .play-end-month .campaign-key-copy::before { background: var(--play-key-face) }
+.jade-campaign .play-footer .campaign-next-mark { color: #e5bf7d }
+.jade-campaign .play-footer button:active { filter: brightness(1.13) }
+
+/* Inspection sheets and target list */
+.jade-campaign .world-map-dialog {
+  --strategy-muted: #694e32;
+  border: 1px solid #a37a3f; border-radius: 5px 5px 0 0; padding: 4px 5px calc(4px + env(safe-area-inset-bottom));
+  background: var(--jw-grain) var(--jw-paper); color: var(--jw-text); box-shadow: inset 0 0 0 2px #fff8e9,inset 0 0 0 3px #b27e4561;
+}
+.jade-campaign .world-map-dialog::backdrop { background: #092723b3 }
+.jade-campaign .world-map-dialog h2 { font: 400 27px/1.1 var(--jw-heading) }
+.jade-campaign .world-map-dialog p { font-family: var(--jw-font); font-size: 15px; font-weight: 600 }
+.jade-campaign .world-map-dialog header button {
+  border: 0; background: transparent; font: 400 30px/1 Georgia,serif; color: #503927;
+}
+.jade-campaign .world-map-row { color: var(--jw-text) }
+.jade-campaign .world-map-row :is(small,span + span) { color: var(--jw-wood); font-size: 14px }
+.jade-campaign .world-map-row:is(:hover,:active,:focus-visible,.jw-highlight) { background: #b87d281a }
+.jade-campaign .world-map-row.jw-highlight strong { color: var(--jade-red) }
+.jade-campaign .world-panel-primary { border-radius: 3px; background: var(--jade-ink); color: #ffefc0 }
+.jade-campaign .world-food-ledger :is(dd,dt) { color: var(--jw-text); font-size: 15px }
+.jade-campaign .world-food-ledger div:last-child dd { color: var(--jade-red) }
+
+@media (max-width:360px) {
+  .jade-campaign .world-city-hints.world-city-owned-hints { gap: 0 5px }
+  .jade-campaign .world-city-hints button { font-size: 12px }
+  .jade-campaign .city-delegation-control .city-delegation-switch { gap: 3px }
+  .jade-campaign .world-city-stat + .world-city-stat { padding-left: 5px }
+}
+@media (max-height:640px) and (orientation:portrait) {
+  .jade-campaign.game-shell { --jw-bar: 50px; --jw-action: 37px }
+  .jade-campaign .play-command-grid button::before { width: 47px }
+  .jade-campaign .world-city-identity strong { font-size: 28px }
+  .jade-campaign .world-city-stat b { --jw-value: 16px }
+}
+@media (min-width:780px) and (min-aspect-ratio:1/1), (orientation:landscape) and (max-height:620px) {
+  .jade-campaign.game-shell {
+    display: grid; grid-template-columns: minmax(0,1fr) var(--jw-column);
+    width: min(100%, calc(var(--jw-column) + max(580px, 78dvh)));
+    grid-template-rows: auto minmax(0,1fr) auto; --jw-side: clamp(10px,1.4vw,16px);
+  }
+  .jade-campaign .play-stage { display: contents }
+  .jade-campaign .play-header { grid-column: 1/-1; grid-row: 1 }
+  .jade-campaign .play-header::after {
+    width: min(100%, 420px); margin-left: auto;
+    mask-image: linear-gradient(to right, transparent 8%, #000 61%);
+  }
+  .jade-campaign .play-map { grid-column: 1; grid-row: 2/4; border-right: 1px solid var(--jw-line) }
+  .jade-campaign .play-map .jade-atlas::after { background: linear-gradient(var(--jw-paper),transparent 5%,transparent 98%,#f5efddad) }
+  .jade-campaign .jw-menu { display: flex; flex-direction: row-reverse; gap: 12px; width: auto; margin-right: 6px }
+  .jade-campaign .jw-scale { width: 88px; min-height: 38px }
+  .jade-campaign .play-city-dock {
+    grid-column: 2; grid-row: 2; overflow-y: auto; align-self: stretch; min-height: 0;
+    display: flex; flex-direction: column; padding-top: 6px; padding-bottom: 6px;
+  }
+  .jade-campaign .play-city-card { flex: none }
+  .jade-campaign .world-city-hints.world-city-owned-hints { flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+  .jade-campaign .city-delegation-control { width: 100%; justify-content: flex-end; border-top: 1px solid var(--jw-line) }
+  .jade-campaign .world-city-hints button { font-size: clamp(13px,1.22vw,17px) }
+  .jade-campaign .world-city-stat + .world-city-stat { padding-left: 6px }
+  .jade-campaign .world-city-stat b { --jw-value: clamp(14px,1.5vw,20px) }
+  .jade-campaign .world-city-stat span { font-size: 13px }
+  .jade-campaign .world-city-identity small { font-size: 15px }
+  .jade-campaign .world-city-identity strong { font-size: clamp(30px,3vw,43px) }
+  .jade-campaign .play-command-grid { grid-template-columns: repeat(2,1fr); row-gap: 8px; padding-block: 8px }
+  .jade-campaign .play-command-grid button { min-height: clamp(49px,13dvh,135px) }
+  .jade-campaign .play-command-grid button::before { width: min(100%,13.6dvh) }
+  .jade-campaign .play-command-grid button:nth-child(odd)::after { display: none }
+  .jade-campaign .play-footer { grid-column: 2; grid-row: 3; grid-template-columns: 1fr 1.55fr }
+  .jade-campaign .strategy-footer-key .jw-banner { width: clamp(20px,2.5vw,38px) }
+  .jade-campaign .play-footer .strategy-footer-key { font-size: clamp(19px,1.7vw,24px); gap: 2px }
+  .jade-campaign .play-footer .play-end-month.campaign-primary-key { font-size: clamp(19px,1.88vw,25px); padding-inline: 7px 19px }
+  .jade-campaign .jw-map-orders {
+    grid-column: 2; grid-row: 2; min-height: 0; display: flex; flex-direction: column;
+  }
+  .jade-campaign .jw-map-orders .play-map-head { flex: none; flex-wrap: wrap; gap: 8px; padding-block: 8px }
+  .jade-campaign .world-map-tools [data-id="destinations"] { display: none }
+  .jade-campaign .jw-order-choices {
+    display: block; overflow-y: auto; min-height: 0; padding-inline: var(--jw-side);
+  }
+  .jade-campaign .jw-order-choices h2 {
+    margin: 0; padding: 12px 6px; border-bottom: 1px solid var(--jw-line);
+    font: 400 clamp(28px,3vw,39px)/1.12 var(--jw-heading);
+  }
+  .jade-campaign .jw-order-choices small { font: 500 16px/1.3 var(--jw-font); padding-left: 5px; color: var(--jw-wood) }
+  .jade-campaign .jw-order-choices .world-map-row { min-height: 68px }
+  .jade-campaign .jw-order-choices .world-map-row strong { font-size: 19px }
+  .jade-campaign .jw-order-choices .world-map-row small { font-size: 14px; padding-left: 0 }
+  .jade-campaign .world-target-hint { grid-column: 2; grid-row: 3; align-self: end; margin-bottom: 14px }
+}
+@media (orientation:landscape) and (max-height:620px) {
+  .jade-campaign.game-shell {
+    --jw-bar: 47px; --jw-action: 38px; --jw-column: clamp(263px,37vw,350px);
+    width: min(100%, calc(var(--jw-column) + 119dvh));
+  }
+  .jade-campaign .play-header .brand small { margin-top: 1px; padding-top: 1px; font-size: 12px }
+  .jade-campaign .play-city-card { margin-block: auto }
+  .jade-campaign .play-map .jade-atlas .map-city { --jw-city: min(11.2cqw,12.5cqh) }
+  .jade-campaign .world-city-hints.world-city-owned-hints { gap: 0 4px }
+  .jade-campaign .world-city-hints button { font-size: 12px; min-height: 29px }
+  .jade-campaign .city-delegation-control { width: auto; border: 0 }
+  .jade-campaign .city-delegation-control .city-delegation-info { width: 23px }
+  .jade-campaign .city-delegation-switch { gap: 3px }
+  .jade-campaign .play-command-grid { grid-template-columns: repeat(4,1fr); padding-block: 4px }
+  .jade-campaign .play-command-grid button:nth-child(3)::after { display: block }
+  .jade-campaign .world-target-hint { margin-bottom: 0 }
+  .jade-campaign .world-city-stat b { --jw-value: 14px }
+  .jade-campaign .jw-map-orders .play-map-head { padding-block: 0 }
+  .jade-campaign .jw-order-choices .world-map-row { min-height: 48px }
+}
+@media (orientation:landscape) and (max-height:380px) {
+  .jade-campaign .world-city-identity { gap: 0 4px }
+  .jade-campaign .world-city-identity small { font-size: 13px; padding-left: 5px }
+  .jade-campaign .world-city-identity strong { font-size: 25px }
+  .jade-campaign .world-city-disasters > span { padding-block: 0 }
+  .jade-campaign .play-command-grid button::before { width: 36px }
+  .jade-campaign .world-city-hints.world-city-owned-hints { gap: 0 2px }
+  .jade-campaign .world-city-owned-hints button { font-size: 11px }
+  .jade-campaign .city-delegation-track { width: 38px; font-size: 11px }
+  .jade-campaign .city-delegation-switch[aria-checked="true"] .city-delegation-track::after { transform: translateX(18px) }
+}
+@media (orientation:landscape) and (min-height:621px) and (min-width:780px) {
+  .jade-campaign .jw-guide {
+    display: block; margin-inline: calc(-1 * var(--jw-side)); margin-top: -6px;
+    padding: 8px var(--jw-side) 15px;
+    background: linear-gradient(transparent, #faf7f0c9 60%, #f8f1e5e3),
+      var(--jw-scroll) center 11% / 100% 770%;
+    border-bottom: 1px solid var(--jw-line);
+  }
+  .jade-campaign .jw-guide h2 {
+    margin: 0 0 9px; font: 400 clamp(22px,2.4vw,32px)/1.2 var(--jw-heading);
+    text-shadow: 1px 1px 3px white, 1px 1px 3px #fff4d3, 1px 1px 6px white;
+  }
+  .jade-campaign .jw-guide > div { display: flex; gap: 9px; justify-content: space-between }
+  .jade-campaign .jw-guide span {
+    color: #fff8e6; font-size: clamp(13px, 1.23vw, 16px); font-weight: 600;
+    clip-path: var(--campaign-cut-corners); padding: 4px; margin-right: 3px;
+  }
+  .jade-campaign .jw-guide b { font: 700 clamp(14px, 1.49vw, 19px)/1.1 Georgia, serif }
+  .jade-campaign .jw-guide .ours { background: #922b18 }
+  .jade-campaign .jw-guide .hostile { background: #123535 }
+  .jade-campaign .jw-guide .neutral { background: #694f2b }
+  .jade-campaign .play-city-card { margin-block: auto }
+  .jade-campaign .world-city-stats { grid-template-columns: repeat(2,1fr) }
+  .jade-campaign .world-city-stat { padding-inline: 8px; min-height: clamp(49px,7.7dvh,75px) }
+  .jade-campaign .world-city-stat b { --jw-value: clamp(19px,1.98vw,26px) }
+  .jade-campaign .world-city-stat span { font-size: clamp(14px,1.4vw,18px) }
+  .jade-campaign .world-city-stat:first-child,
+  .jade-campaign .world-city-stat:nth-child(3) { padding-inline-start: 0 }
+  .jade-campaign .world-city-stat:nth-child(3)::before { display: none }
+}

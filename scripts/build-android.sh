@@ -23,6 +23,7 @@ cp "$root/data/dat.xml" "$stage/assets/www/data/"
 cp "$root/src/main.js" "$stage/assets/www/src/"
 cp "$root/src/game/"*.js "$stage/assets/www/src/game/"
 cp -R "$root/src/assets" "$stage/assets/www/src/"
+cp -R "$root/src/jade" "$stage/assets/www/src/"
 cp -R "$root/android/res/." "$stage/res/"
 
 "$tools/aapt2" compile --dir "$stage/res" -o "$stage/resources.zip"

@@ -1,0 +1,1222 @@
+/* The four chapters share a parchment, a painted heading and a pinned
+   navigation strip. The actions scroll independently on short phones. */
+#app :is(.strategy-command-overlay, .strategy-order-overlay, .strategy-distribution-overlay) {
+  --leaf-bg: #faf2e5;
+  --leaf-ink: #2a2119;
+  --leaf-dim: #57442d;
+  --leaf-green: #184540;
+  --leaf-stroke: #92734466;
+  --leaf-type: var(--jade-body);
+  --leaf-title: var(--jade-font);
+  --leaf-art: url("../assets/jade/edicts/chapter.webp");
+  --leaf-height: calc(100dvh - env(safe-area-inset-top));
+  align-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: #071e1dc2;
+}
+#app :is(.edict-book, .strategy-command-sheet, .strategy-order-sheet) {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  width: min(100%, 540px);
+  max-height: var(--leaf-height);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--leaf-ink);
+  background: var(--leaf-bg);
+  box-shadow: 0 10px 56px #0c151754;
+  font: 15px/1.4 var(--leaf-type);
+  font-synthesis: weight;
+  --campaign-ink: var(--leaf-ink);
+  --strategy-ink: var(--leaf-ink);
+  --strategy-muted: var(--leaf-dim);
+  --strategy-key: #f2e2c9;
+  --strategy-border: #af8550;
+}
+:is(.edict-book, .strategy-command-sheet, .strategy-order-sheet)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 210 210' width='210' height='210' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.105 .165' numOctaves='5' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='2.5' intercept='-.6'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect x='0' width='100%25' height='100%25' filter='url(%23n)' opacity='.088'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+#app :is(.edict-book, .strategy-command-sheet, .strategy-order-sheet) button:focus-visible {
+  outline: 2px solid var(--leaf-green);
+  outline-offset: -3px;
+}
+.play-shell .edict-book {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: min(var(--leaf-height), 1120px);
+  --chapter-y: .08%;
+  --illustration-size: min(16cqw, 7.4dvh);
+}
+.edict-book[data-chapter="personnel"] { --chapter-y: 33.36%; --illustration-size: min(18cqw, 8.6dvh) }
+.edict-book[data-chapter="military"] { --chapter-y: 66.64%; --illustration-size: min(20cqw, 10dvh) }
+.edict-book[data-chapter="diplomacy"] { --chapter-y: 99.9%; --illustration-size: min(19cqw, 9dvh) }
+.edict-book header {
+  position: relative;
+  height: clamp(84px, min(43.6cqw, 20dvh), 230px);
+  mask-image: linear-gradient(black 80%, transparent);
+}
+.edict-book header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--leaf-art) center var(--chapter-y) / 100% 402% no-repeat;
+  /* Omit the example city's painted seal. City names below are live data. */
+  mask-image: radial-gradient(ellipse 3.7% 11% at 30% 41%, transparent 80%, black);
+}
+.edict-book h2 { margin: 0 }
+.edict-book h2 span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.edict-book h2 b {
+  position: absolute;
+  top: 72%;
+  left: 3.5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24%;
+  line-height: 1;
+  font-size: clamp(13px, min(4.2cqw, 2dvh), 21px);
+  color: #613824;
+  text-shadow: 0 1px 2px #fff5dc, 0 0 8px #fff5dc;
+}
+.edict-book h2 b::before, .edict-book h2 b::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #996629a6;
+  margin: 0 .38em;
+}
+.edict-book button {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  border: 0;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.edict-resources {
+  display: flex;
+  align-items: center;
+  position: relative;
+  margin: 0 3.8%;
+  height: clamp(48px, 7.4dvh, 78px);
+  border-bottom: 1px solid #7050309c;
+}
+.edict-resources::before, .edict-resources::after {
+  content: "";
+  position: absolute;
+  bottom: -2.5px;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  transform: rotate(45deg);
+  background: #926a38;
+}
+.edict-resources::after { left: auto; right: 0 }
+.edict-resources > div { flex: 1; text-align: center }
+.edict-resources > div + div { border-left: 1px solid #97713d55 }
+.edict-resources dt { color: var(--leaf-dim); font-size: clamp(13px, 3.6cqw, 17px); line-height: 1.2 }
+.edict-resources dd {
+  margin: 0;
+  font: 700 clamp(18px, 6cqw, 29px)/1.12 "Times New Roman", serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.edict-resources dd.long { font-size: clamp(16px, 5cqw, 24px) }
+.edict-resources small { font: 600 .6em var(--leaf-type); margin-left: .18em }
+.play-shell .edict-book .edict-actions {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 3.8%;
+  scrollbar-width: thin;
+  scrollbar-color: #8b6e4099 transparent;
+}
+.edict-book .edict-action {
+  flex: 1 0 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 2.8cqw, 15px);
+  min-height: 57px;
+  padding-block: 2px;
+  text-align: left;
+}
+.edict-action + .edict-action::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, #92734422, #91744977 25%, #91744955);
+}
+.edict-action:not(:disabled):is(:hover, :active) { background: linear-gradient(90deg, transparent, #cd953429, transparent) }
+.edict-art {
+  flex: none;
+  width: max(45px, var(--illustration-size));
+  aspect-ratio: 1;
+  background: url("../assets/jade/edicts/objects.webp") no-repeat;
+  background-size: 500% 500%;
+  mix-blend-mode: multiply;
+  clip-path: inset(1% 1.3% 1% 1%);
+}
+.edict-art[data-illustration="21"] { clip-path: inset(1% 8% 1% 1%) }
+.edict-label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: .16em;
+  font-size: clamp(13px, 3.6cqw, 17px);
+  font-weight: 500;
+  line-height: 1.36;
+}
+.edict-label strong { font: bold clamp(18px, 5.4cqw, 27px)/1.16 var(--leaf-type) }
+.edict-label > span { color: #493622 }
+.edict-action.is-caution strong { color: var(--jade-red) }
+.edict-price {
+  flex: none;
+  max-width: 29%;
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  gap: 2px;
+  color: var(--leaf-dim);
+  font-size: clamp(12px, 3.4cqw, 16px);
+  line-height: 1.28;
+}
+.edict-price b {
+  color: #8a4712;
+  font: 700 clamp(14px, 4.2cqw, 21px)/1.2 "Times New Roman", var(--leaf-type);
+}
+.edict-price .is-quantity { color: var(--leaf-green); font: bold 1.1em/1.25 var(--leaf-type) }
+.edict-price small { font: bold 1em/1.25 var(--leaf-type) }
+.edict-action > svg { color: #75450f; flex: none }
+.edict-action:disabled { opacity: 1 }
+.edict-action:disabled :is(.edict-label strong, .edict-price, svg, b) { color: #746a59 }
+.edict-action:disabled .edict-art { filter: grayscale(.8); opacity: .56 }
+.edict-actions .edict-callout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: .56em .6em;
+  color: #803a18;
+  background: #cc62230b;
+  border-block: 1px solid #a94d203b;
+  font-size: clamp(13px, 3.45cqw, 16px);
+}
+.edict-callout svg { flex: none }
+.edict-book footer {
+  display: flex;
+  align-items: center;
+  padding: 8px 4% calc(8px + env(safe-area-inset-bottom));
+  gap: 4%;
+  border-top: 1px solid #84643091;
+}
+.edict-book nav { display: flex; flex: 1 }
+.edict-book nav button {
+  flex: 1;
+  position: relative;
+  min-height: 44px;
+  font: 400 clamp(19px, 5.8cqw, 29px) var(--leaf-title);
+}
+.edict-book nav button + button::before {
+  content: "";
+  position: absolute;
+  top: 32%;
+  left: 0;
+  height: 36%;
+  width: 1px;
+  background: #99743c77;
+}
+.edict-book nav button[aria-pressed="true"] { color: var(--jade-red) }
+.edict-book nav svg { position: absolute; inset: auto 20% 5%; width: 60% }
+.edict-book .edict-return {
+  position: relative;
+  isolation: isolate;
+  width: 27%;
+  min-height: 44px;
+  color: #fff3d6;
+  font: bold clamp(15px, 4.3cqw, 21px) var(--leaf-type);
+  background: #18352f;
+  clip-path: var(--jade-cut);
+}
+.edict-return::before, .edict-return::after {
+  --corner: 6px;
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  clip-path: var(--jade-cut);
+  background: #cba968;
+}
+.edict-return::after { inset: 3px; background: var(--jade-key) }
+.edict-book .edict-return:active { filter: brightness(1.15) }
+@media (max-height: 660px) {
+  .edict-book footer { padding-block: 3px calc(3px + env(safe-area-inset-bottom)) }
+}
+
+/* The four paintings share a 948 × 1659 atlas. Keep the atlas at its
+   original aspect ratio (175cqw tall) and crop the shorter header windows. */
+#app .strategy-order-sheet, #app .strategy-command-sheet {
+  --painting-offset: -44cqw;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: min(var(--leaf-height), 1120px);
+}
+#app :is([data-command-group="city"], [data-command-group="transport"], [data-command-group="exchange"],
+  [data-order-type="farm"], [data-order-type="trade"], [data-order-type="govern"], [data-order-type="patrol"],
+  [data-order-type="search"], [data-order-type="investigate"], [data-order-type="exchange"], [data-order-type="transport"]) {
+  --painting-offset: -9cqw;
+}
+#app :is(.expedition-sheet, .distribution-dialog, [data-command-group="distribution"], [data-command-group="intel"],
+  [data-order-type="scout"], [data-order-type="recruit"], [data-order-type="raid"]) {
+  --painting-offset: -87.6cqw;
+}
+#app :is([data-command-group="diplomacy-targets"], [data-order-type="alienate"], [data-order-type="canvass"],
+  [data-order-type="counterespionage"], [data-order-type="induce"]) {
+  --painting-offset: -136cqw;
+}
+#app .strategy-command-sheet:not(:has(.officer-roster, .general-profile, .command-entry, .order-report-history)) {
+  height: auto;
+}
+#app :is(.strategy-command-sheet .command-head, .strategy-order-head) {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: clamp(74px, min(26cqw, 12dvh), 139px);
+  min-height: 0;
+  padding: 1% 3.8% 2.5%;
+  border: 0;
+  color: var(--leaf-ink);
+}
+:is(.strategy-command-sheet .command-head, .strategy-order-head)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--leaf-art) center var(--painting-offset) / 100% 175cqw no-repeat;
+  mask-image: linear-gradient(to right, transparent 32%, black 58%), linear-gradient(black 70%, transparent);
+  mask-composite: intersect;
+}
+.strategy-order-sheet[data-order-type="farm"] .strategy-order-head::before {
+  background: url("../assets/jade/edicts/farm-art.webp") center top / 100% 506% no-repeat;
+  mask-image: radial-gradient(ellipse 37% 105% at left center, transparent 80%, black), linear-gradient(black 78%, transparent);
+}
+#app :is(.strategy-command-sheet .command-head, .strategy-order-head) > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-shadow: 0 0 2px #fff5e7, 0 0 5px #fff5e7, 0 0 8px #fff5e7;
+}
+#app :is(.strategy-command-sheet .command-head, .strategy-order-head) h2 {
+  order: -1;
+  margin: 0;
+  color: var(--leaf-ink);
+  font: 400 clamp(26px, min(8.8cqw, 4.2dvh), 43px)/1.12 var(--leaf-title);
+}
+#app .strategy-order-sheet[data-order-type] .strategy-order-head h2 {
+  font-size: clamp(32px, min(11.6cqw, 5.8dvh), 57px);
+}
+#app :is(.strategy-command-sheet .command-head, .strategy-order-head) small {
+  margin-top: .25em;
+  padding-inline: .22em;
+  color: #6f4229;
+  font: bold clamp(13px, 3.6cqw, 17px)/1.22 var(--leaf-type);
+}
+#app :is(.strategy-command-sheet .command-head, .strategy-order-head) > button {
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 3px -1.7% 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse, #fcf2e3 42%, #fbf3dfba 56%, transparent 72%);
+  color: #352514;
+  font: 31px/1 "Times New Roman", serif;
+  box-shadow: none;
+}
+#app :is(.strategy-command-sheet .command-body, .strategy-order-scroll) {
+  padding: .8% 4% 4%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #94663870 transparent;
+  scrollbar-width: thin;
+}
+#app :is(.strategy-command-sheet .command-body, .strategy-order-scroll):has(.officer-roster) { padding-inline: 2.5% }
+.edict-development { margin: 0 1.5% 2.5% }
+.edict-development > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .2em;
+  font-size: clamp(14px, 4cqw, 19px);
+}
+.edict-development b { font: 700 1.37em/1.1 "Times New Roman", serif }
+.edict-development small { font: 400 1em "Times New Roman", serif; color: var(--leaf-dim) }
+.edict-development em { font: 700 1em "Times New Roman", var(--leaf-type); color: #13594b }
+.edict-meter {
+  position: relative;
+  height: 6px;
+  background: #99794121;
+  margin-block: 2%;
+  overflow: hidden;
+  border-radius: 1px;
+}
+.edict-meter i { position: absolute; inset: 0 auto 0 0; background: #ebc27a }
+.edict-meter i:nth-child(2) { background: #d29438 }
+.edict-meter i:last-child { background: #24564c }
+#app :is(.strategy-order-instructions, .strategy-recruit) { margin: 0 1.5% 2% }
+#app .strategy-order-instructions {
+  display: flex;
+  align-items: center;
+  gap: .3em .64em;
+  font-size: clamp(12px, 3.6cqw, 16px);
+  font-weight: 500;
+}
+#app .strategy-order-instructions strong { font: inherit; color: inherit }
+#app .strategy-order-instructions strong + span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: .2em;
+  width: .26em;
+  aspect-ratio: 1;
+  margin-right: .64em;
+  transform: rotate(45deg);
+  background: #846038;
+}
+#app :is(.strategy-command-dock, .strategy-order-dock) {
+  padding: 2.5% 3.8% calc(3% + env(safe-area-inset-bottom));
+  color: var(--leaf-ink);
+  background: #d4b17213;
+  border-top: 1px solid #95652a85;
+}
+#app .strategy-order-summary { margin-bottom: .65em; font-size: clamp(13px, 3.6cqw, 16px) }
+#app .strategy-order-summary > div { color: var(--leaf-ink); font-size: 1.13em; font-weight: bold }
+#app .strategy-order-summary strong { font-size: 1.08em }
+.edict-balance { float: right; margin: 2px 0 0 1em; color: #17534a; font-weight: bold }
+#app .strategy-order-summary .is-blocked { color: var(--jade-red) }
+#app :is(.strategy-order-summary, .expedition-summary) b { font-variant-numeric: tabular-nums }
+#app [data-recruit-status="surplus"] { color: var(--jade-red) }
+#app [data-recruit-status="full"] { color: var(--leaf-green) }
+#app .strategy-sheet-actions { gap: 2.5% }
+#app .strategy-sheet-actions:not(.has-single-action) { grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr) }
+#app .strategy-sheet-actions > button {
+  display: grid;
+  place-items: center;
+  min-height: clamp(44px, 6dvh, 61px);
+  padding: .24em .46em;
+  font: 400 clamp(18px, 5.6cqw, 26px)/1.12 var(--leaf-title);
+  border-radius: 0;
+}
+#app .strategy-sheet-actions .command-disabled-reason {
+  font: 500 clamp(12px, 3.3cqw, 16px) var(--leaf-type);
+}
+@media (max-height: 660px) {
+  #app :is(.strategy-command-sheet .command-head, .strategy-order-head) { height: 64px }
+  #app :is(.strategy-command-dock, .strategy-order-dock) { padding-block: 5px calc(5px + env(safe-area-inset-bottom)) }
+  #app .strategy-order-summary { margin-bottom: 4px }
+}
+@media (max-height: 460px) {
+  #app :is(.strategy-command-sheet .command-head, .strategy-order-head) { height: 50px; padding-block: 0 }
+  #app :is(.strategy-command-sheet .command-head, .strategy-order-head) > div {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: .42em;
+  }
+  #app .strategy-order-sheet[data-order-type] .strategy-order-head h2 { font-size: 25px }
+  #app :is(.strategy-command-dock, .strategy-order-dock) { max-height: 47dvh; overflow: auto }
+}
+
+/* Shared officer rolls. Keep the two-row grid and its measured equipment
+   fallback intact. The choice mark only needs the upper-right corner. */
+.officer-roster {
+  --roll-ink: #302319;
+  --roll-label: #624d35;
+  --roll-line: #997c4b5e;
+  --roll-number: "Times New Roman", serif;
+  gap: 3px;
+  font-family: var(--jade-body);
+  font-synthesis: weight;
+  color: var(--roll-ink);
+}
+#app .officer-roster-heading {
+  padding: .35em 1.5% .25em;
+  color: #185343;
+  font-size: clamp(12px, 3.55cqw, 16px);
+  font-weight: bold;
+}
+#app .officer-roster-heading strong {
+  color: var(--roll-ink);
+  font: 400 clamp(20px, 6cqw, 28px)/1.13 Brush, KaiTi, serif;
+}
+#app .officer-roster-heading small {
+  color: var(--roll-label);
+  font: 600 clamp(12px, 3.75cqw, 16px)/1.2 KaiTi, serif;
+}
+#app .officer-roster .order-rank-heading {
+  padding: .55em 1.5%;
+  font: bold clamp(14px, 4cqw, 18px) KaiTi, serif;
+  color: var(--roll-label);
+  border-bottom: 1px solid var(--roll-line);
+}
+#app .officer-roster-row {
+  row-gap: 4px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--roll-line);
+  border-radius: 0;
+  background: none;
+  color: var(--roll-ink);
+  text-shadow: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#app button.officer-roster-row:not(:disabled):is(:hover,:active) { background-color: #cf93471e }
+#app .officer-roster-row[aria-pressed="true"] {
+  border-color: #bd6a2e;
+  border-radius: 6px;
+  background: linear-gradient(105deg, #e5bb7938, #f1bc7d42);
+  box-shadow: inset 0 0 0 2px #fff6de80;
+}
+#app .officer-roster-row:disabled { opacity: 1; color: #786954 }
+#app .officer-roster-row:disabled .general-arm-frame { filter: saturate(.35); opacity: .75 }
+#app .officer-roster-row > .general-arm-frame {
+  border-color: #ad8f60;
+  border-radius: 6px;
+  image-rendering: auto;
+  background-color: #e1cda9;
+}
+#app .officer-roster-name { font-weight: bold }
+#app .officer-roster-identity .general-level-tag {
+  color: #73461a;
+  font-family: var(--roll-number);
+  font-weight: bold;
+  background: #fff8e343;
+  border: 1px solid #a07843a6;
+  border-radius: 3px;
+}
+#app .officer-roster-identity :is(.army-label, .army-mark) { color: var(--roll-label) }
+#app .officer-roster-item {
+  border-color: #af8d55b3;
+  background: #fffae861;
+  border-radius: 3px;
+  color: #694218;
+  font-weight: 600;
+}
+#app .officer-roster-item-icon { color: #8e5523; width: 13px; height: 13px }
+#app .officer-roster-item-icon .jade-item-picture {
+  width: 15px;
+  height: 15px;
+  margin: -1px;
+  mix-blend-mode: multiply;
+  image-rendering: auto;
+}
+#app .officer-roster-row[aria-pressed]:not(:disabled) .officer-roster-action { grid-row: 1 }
+#app .officer-roster-action .campaign-pick {
+  border: 1px solid #af9269;
+  background: #fffaf133;
+}
+#app .officer-roster-row[aria-pressed="true"] .campaign-pick {
+  color: #fff;
+  border-color: #952a15;
+  background: #ac391b;
+  box-shadow: inset 0 0 0 1px #ffe5c0;
+}
+#app .officer-roster-action .officer-roster-reason-mark,
+#app .officer-roster-row:disabled .officer-roster-reason-text {
+  color: #994021;
+  background: transparent;
+}
+#app .officer-roster-fill-badge {
+  padding: 2px 3px;
+  border-radius: 3px;
+  border-color: #bb845e91;
+  color: #8a3f18;
+  background: #c78b4e13;
+}
+#app [data-troop-state="full"] .officer-roster-fill-badge {
+  color: #fff4dd;
+  background: #265248;
+  border-color: #265248;
+}
+#app .officer-roster-arrow { color: #7d5721 }
+#app .officer-roster-stats { color: var(--roll-label) }
+#app .officer-roster-stats :is(b,.officer-roster-limit) {
+  color: var(--roll-ink);
+  font-family: var(--roll-number);
+}
+#app .officer-roster-row:disabled .officer-roster-stats :is(b,.officer-roster-limit) { color: var(--roll-label) }
+#app .officer-roster-limit { color: var(--roll-label) }
+#app :is([data-order-type="search"],[data-order-type="investigate"],[data-order-type="farm"],[data-order-type="trade"])
+  .officer-roster-row:not(:disabled) .officer-roster-stat:nth-child(2) {
+  color: #115347;
+  font-weight: bold;
+}
+#app .strategy-order-sheet .officer-roster-row:not(:disabled) .officer-roster-stat:nth-child(2) b { color: inherit }
+@container officer-roster (min-width: 330px) {
+  #app .officer-roster-row {
+    --portrait-size: clamp(49px, 15.1cqw, 66px);
+    grid-template-rows: calc((var(--portrait-size) - 4px) * .55) calc((var(--portrait-size) - 4px) * .45);
+    column-gap: 6px;
+    padding: 6px 5px;
+  }
+  #app .officer-roster-name { font-size: clamp(16px, 4.85cqw, 21px) }
+  #app .officer-roster-identity .general-level-tag { font-size: clamp(11px, 3cqw, 13px) }
+  #app .officer-roster-identity .army-label { font-size: clamp(12px, 3.55cqw, 16px) }
+  #app .officer-roster-row[aria-pressed] .officer-roster-stats { grid-column: 2 / -1 }
+  #app .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-action { grid-row: 1 }
+  #app .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-stats { grid-column: 2 / -1 }
+}
+@container officer-roster (min-width: 355px) {
+  #app .officer-roster:not(:has(.has-second-item-on-stats)) .officer-roster-stats {
+    font-size: clamp(13px, 3.65cqw, 16px);
+  }
+  #app .officer-roster:not(:has(.has-second-item-on-stats)) :is(.officer-roster-stats b, .officer-roster-troops) {
+    font-size: clamp(14px, 4cqw, 18px);
+  }
+  #app .officer-roster:not(:has(.has-second-item-on-stats)) .officer-roster-troops > :first-child { font-size: .92em }
+}
+@container officer-gear (min-width: 123px) {
+  #app .officer-roster-item { font-size: 13px }
+}
+@container officer-gear (min-width: 174px) {
+  #app .officer-roster-item { font-size: 14px }
+}
+@container officer-roster (max-width: 335px) {
+  #app .officer-roster-row[data-troop-state] { --action-size: 43px }
+  #app .officer-roster-row[data-troop-state] .officer-roster-fill-badge {
+    padding-inline: 1px;
+    font-family: "Times New Roman", var(--jade-body);
+  }
+}
+
+#app .officer-roster-identity .army-mark, #app .give-item-review .army-mark {
+  filter: brightness(.46) saturate(.75);
+}
+
+/* Inventory, reports and city development use the same ink hierarchy. */
+#app :is(.strategy-command-sheet, .strategy-order-sheet) :is(.command-log, .command-empty, .command-entry) {
+  margin: 0;
+  padding: .76em .45em;
+  font-size: clamp(14px, 3.7cqw, 17px);
+  line-height: 1.45;
+  color: var(--leaf-dim);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--leaf-stroke);
+  border-radius: 0;
+}
+#app .strategy-command-sheet .command-entry { gap: .6em; min-height: 68px }
+#app .strategy-command-sheet .command-entry > span { flex: 1 }
+#app .strategy-command-sheet .command-entry strong { color: var(--leaf-ink); font-size: 1.2em }
+#app .strategy-command-sheet .command-entry:disabled strong { color: #726450 }
+#app .strategy-command-sheet .command-entry b { color: #8a581b; font-size: 22px }
+#app .strategy-command-sheet .command-entry small { color: inherit; font-size: .95em }
+#app .strategy-command-sheet .command-entry:not(:disabled):is(:active,:hover) { background-color: #b6863920 }
+#app .strategy-command-sheet .command-entry small.command-disabled-reason,
+#app .strategy-command-sheet .command-access-reason { color: #97381d; font-size: .92em }
+#app .strategy-command-sheet .command-log :is(small,strong) { color: var(--leaf-ink) }
+#app .strategy-command-sheet .command-detail-title {
+  color: var(--leaf-ink);
+  font: 400 clamp(19px, 5.4cqw, 27px)/1.2 var(--leaf-title);
+}
+#app .strategy-command-sheet .command-empty { border: none }
+#app .city-governor {
+  padding: 1% 1.5% 2%;
+  margin: 0;
+  color: var(--leaf-dim);
+  font-size: clamp(15px, 4cqw, 19px);
+}
+#app .city-governor strong { color: var(--leaf-ink); font-size: 1.2em }
+#app .strategy-command-sheet .command-stats {
+  gap: .6em 1.1em;
+  padding: 2.5% 1.5% 3.5%;
+  margin-bottom: .6em;
+  border-block: 1px solid var(--leaf-stroke);
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+#app .command-stats .meter { margin: 0 }
+#app .command-stats .meter > div {
+  color: var(--leaf-dim);
+  font-size: clamp(13px, 3.6cqw, 16px);
+  flex-wrap: wrap;
+  column-gap: 3px;
+}
+#app .command-stats .meter strong {
+  font: 700 1.15em/1.2 "Times New Roman", serif;
+  color: var(--leaf-ink);
+}
+#app .command-stats .meter small { color: var(--leaf-dim); font-size: .9em }
+#app .command-stats .meter i { background: #99794121; height: 5px; margin-block: 5px 1px }
+#app .command-stats .meter b { background: #286458 }
+#app .edict-treasure { display: flex; gap: .75em; align-items: center }
+#app :is(.command-entry, .edict-treasure, .strategy-personnel-review) .jade-item-picture {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background-color: #e6cf9d33;
+  mix-blend-mode: multiply;
+}
+#app .strategy-personnel-review > strong .jade-item-picture { margin-inline-end: .45em }
+#app .strategy-personnel-review { padding: .65em .45em; border: 0; border-radius: 0; background: none }
+#app .give-item-review-icon { width: 52px; color: #8a5726 }
+#app .give-item-review-row {
+  grid-template-columns: 52px minmax(0,1fr);
+  align-items: center;
+}
+#app .give-item-review-row .general-arm-frame { width: 52px; height: 52px }
+#app .give-item-review-row .jade-item-picture { width: 52px; height: 52px }
+#app .give-item-review-name strong { font: bold 1.3em var(--leaf-type) }
+#app .give-item-review-name .general-level-tag {
+  background: #fff8e248;
+  color: #724d20;
+  border: 1px solid #a07843a6;
+}
+
+/* Officer biography, two equipment slots and all learned and future skills. */
+#app .general-profile {
+  --profile-gold: #7a471c;
+  margin: 0;
+  gap: 12px;
+}
+#app .general-profile-head.campaign-chapter {
+  gap: 1em;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+#app .general-profile-head .general-arm-frame {
+  width: clamp(72px, 22cqw, 112px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  border: 1px solid #aa8354;
+  image-rendering: auto;
+}
+#app .general-profile-head h3 {
+  color: var(--leaf-ink);
+  font: 400 clamp(27px, 8.7cqw, 40px)/1.2 var(--leaf-title);
+}
+#app .general-profile-head.campaign-chapter p {
+  color: var(--leaf-dim);
+  font: bold clamp(14px, 3.8cqw, 18px) var(--leaf-type);
+}
+#app .general-profile :where(.general-introduction, .general-experience, .general-attributes > div, .general-movement,
+  .general-equipment-list, .general-skill) {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+}
+#app .general-profile .general-introduction {
+  line-height: 1.6;
+  padding: .5em .7em;
+  border-left: 2px solid #a1682f99;
+  background: linear-gradient(90deg, #c7a66d1f, #c7a66d05);
+}
+#app .general-introduction strong { font-size: 1em; color: var(--profile-gold) }
+#app .general-introduction p { margin-top: .2em; font-size: clamp(15px, 3.9cqw, 18px) }
+#app .general-attributes {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  row-gap: .7em;
+}
+#app .general-profile .general-attributes > div {
+  padding: 0 5%;
+  display: grid;
+  grid-template-columns: auto;
+  gap: .15em .55em;
+  align-content: start;
+}
+#app .general-profile .general-attributes > div:nth-child(even) { border-left: 1px solid var(--leaf-stroke) }
+#app .general-attributes span { flex-basis: 100%; font-size: clamp(12px, 3.35cqw, 15px) }
+#app .general-attributes small { font-size: clamp(14px, 3.75cqw, 16px); color: var(--leaf-ink) }
+#app .general-attributes strong { color: #134c42; font: bold clamp(22px, 6.1cqw, 29px)/1 "Times New Roman", serif }
+#app .general-profile .general-movement {
+  padding: .55em .35em;
+  border-block: 1px solid var(--leaf-stroke);
+  color: var(--leaf-dim);
+  font-size: 14px;
+}
+#app .general-experience > div { color: var(--leaf-ink); font-size: 1em }
+#app .general-experience small { font-size: clamp(13px, 3.5cqw, 15px) }
+#app .general-experience progress { height: 6px; border-radius: 0; background: #99794121 }
+#app .general-experience progress::-webkit-progress-bar { background: #99794121 }
+#app .general-experience progress::-webkit-progress-value { border-radius: 0; background: #256253 }
+#app .general-experience progress::-moz-progress-bar { border-radius: 0; background: #256253 }
+#app .general-profile-loadout > section { border-top: 1px solid var(--leaf-stroke); padding-top: .75em }
+#app .general-profile-section-title { color: var(--leaf-ink); font: 400 1.4em/1.2 var(--leaf-title) }
+#app .general-profile-section-title small { font: 500 .68em var(--leaf-type) }
+#app .general-equipment-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
+#app .general-equipment {
+  display: flex;
+  align-items: center;
+  gap: .56em;
+  padding: .45em .2em;
+  border: none;
+}
+#app .general-equipment-art {
+  flex: none;
+  width: clamp(40px, 13.5cqw, 65px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background-color: #c89a4520;
+  border-color: #a07843a6;
+  color: #8a5726;
+}
+#app .general-equipment-art .jade-item-picture { width: 100%; height: 100%; mix-blend-mode: multiply }
+#app .general-equipment :is(small, p) { color: var(--leaf-dim); font-size: 13px }
+#app .general-equipment strong { font-size: 16px; white-space: nowrap }
+#app .general-equipment small { display: block; margin: 0 }
+#app .general-profile .general-skill {
+  padding: .63em .76em;
+  background: #24695a0a;
+  border: 1px solid #2e68554f;
+  border-radius: 4px;
+}
+#app .general-skill strong, #app .general-skill-info-icon { color: #185343; font-size: 16px }
+#app .general-skill-info-icon { font-family: "Segoe UI Symbol", sans-serif; font-size: 19px }
+#app .general-skill small { font-size: 13px }
+#app .general-profile .general-skill.is-locked { background: #c89a4510; border-color: #98744055 }
+#app .general-skill.is-locked :is(strong,.general-skill-info-icon) { color: #705f4b }
+#app .general-profile .general-skill:is(:hover,:active) { background: #dbc39542 }
+#app .general-skill-info { font-size: clamp(15px, 4cqw, 18px) }
+#app .general-skill-info :is(.battle-skill-diagram figcaption strong, dt) { color: #804711 }
+#app .general-skill-info .battle-skill-diagram figcaption { font-size: .96em }
+#app .general-skill-info .battle-skill-diagram figcaption small { color: var(--leaf-dim); font-size: .9em }
+#app .general-skill-info .skill-info-details > div { border-color: var(--leaf-stroke) }
+#app .general-skill-info .battle-skill-grid { background: #a882525e }
+#app .general-skill-info .battle-skill-grid span:not(.battle-skill-target,.battle-skill-caster) { background: #f1e4ce }
+@media (max-width: 340px) {
+  #app .general-equipment-list { grid-template-columns: 1fr }
+  #app .general-equipment small { display: inline; margin-left: .55em }
+}
+
+/* Provisioning, conscription, trade and automatic / manual troop assignment */
+#app :is(.economy-form, .strategy-recruit, .battle-cargo, .commander-choice, .strategy-distribution-body) {
+  color: var(--leaf-ink);
+  font-size: clamp(14px, 3.85cqw, 17px);
+}
+#app :is(.strategy-recruit, .battle-cargo, .commander-choice, .treasure-lead) {
+  border: 0;
+  border-block: 1px solid var(--leaf-stroke);
+  border-radius: 0;
+  background: #c3934613;
+}
+#app .strategy-recruit { padding: .65em .55em }
+#app .strategy-recruit label, #app .economy-form label { font-size: 1em; color: var(--leaf-ink) }
+#app :is(.strategy-recruit, .strategy-distribution-body, .economy-form) p {
+  color: var(--leaf-dim);
+  font-size: 1em;
+  line-height: 1.55;
+}
+#app :is(.strategy-recruit, .strategy-distribution-body) label strong {
+  color: var(--leaf-green);
+  font: bold 1.24em "Times New Roman", var(--leaf-type);
+}
+#app :is(.strategy-recruit, .strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead) button {
+  border: 1px solid #ac8852;
+  border-radius: 4px;
+  background: #fff9ec75;
+  color: var(--leaf-ink);
+  font-size: .96em;
+  min-height: 44px;
+}
+#app :is(.strategy-recruit, .economy-form, .commander-choice) button:is(.selected, [aria-pressed="true"]) {
+  background: var(--leaf-green);
+  color: #fff4df;
+  border-color: #24483e;
+  box-shadow: inset 0 0 0 1px #e9c77c8f;
+}
+#app :is(.strategy-recruit, .strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead)
+  button:not(:disabled):is(:active, :hover) {
+  border-color: #694720;
+  filter: brightness(.95);
+}
+#app :is(.strategy-recruit, .economy-form, .commander-choice, .battle-cargo, .treasure-lead) small {
+  color: var(--leaf-dim);
+  font-size: .88em;
+}
+#app .strategy-recruit small.recruit-funds-warning, #app .battle-cargo-preview.is-invalid {
+  color: #9c3617;
+  font-weight: bold;
+}
+#app .strategy-recruit input, #app .strategy-distribution-body input, #app .economy-form input, #app .battle-cargo input {
+  margin: 0;
+  border: 0;
+  min-height: 44px;
+  accent-color: #276252;
+  background: transparent;
+}
+#app .exchange-slider::-webkit-slider-runnable-track { height: 7px; background: #ac915d8a }
+#app .exchange-slider::-webkit-slider-thumb { background: #215948; box-shadow: 0 1px 4px #4e381665 }
+#app .exchange-slider::-moz-range-track { background: #ac915d8a }
+#app .exchange-slider::-moz-range-thumb { background: #215948 }
+#app .economy-form button.selected small { color: #f6dfba }
+#app .exchange-quantity { font-size: 1em }
+#app .exchange-quantity strong { color: var(--leaf-green); font-family: "Times New Roman", serif }
+#app .exchange-quantity small { font-size: .51em }
+#app .economy-preview {
+  background: #c3934613;
+  border: 0;
+  border-block: 1px solid var(--leaf-stroke);
+  border-radius: 0;
+  color: var(--leaf-green);
+  font-weight: bold;
+  font-size: 1em;
+}
+#app .treasure-lead { gap: .6em; padding: .55em .65em; margin-inline: 1.5% }
+#app .treasure-lead strong { color: #783f16; font-size: 1em }
+#app .treasure-lead button { color: var(--leaf-green); background-color: #f8ecd172 }
+#app .strategy-order-sheet .battle-cargo-controls button { font-size: 13px }
+#app .strategy-order-sheet .battle-cargo-item label small { font-size: 12px }
+#app .strategy-order-sheet .battle-cargo-preview { font-size: 13px }
+#app .strategy-order-sheet .commander-choice { margin: .7em 0; padding: .7em }
+#app .strategy-command-sheet .order-report-history {
+  --dispatch-ink: var(--leaf-ink);
+  --dispatch-muted: var(--leaf-dim);
+  --dispatch-rule: var(--leaf-stroke);
+  --dispatch-highlight: #70421e;
+}
+#app .order-report-history :is(.order-report-status, .order-report-row p, .order-report-before) { color: var(--leaf-dim) }
+#app .order-report-history :is([data-status="success"], [data-status="lead"], dd[data-change="1"] strong) { color: #185343 }
+#app .order-report-history :is([data-status="failure"], [data-status="warning"], dd[data-change="-1"] strong) { color: #97381d }
+
+/* Show the full equipment restriction in the action column on compact screens.
+   Release the second row for the troop and second item labels. */
+@container officer-roster (max-width: 390px) {
+  #app .officer-roster-row[data-action="review-give-item"]:disabled { --action-size: 40px }
+  #app .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-action {
+    grid-row: 1;
+    max-height: 31px;
+    justify-items: center;
+  }
+  #app .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-stats { grid-column: 2 / -1 }
+  #app .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-reason-text {
+    white-space: normal;
+    text-align: center;
+  }
+}
+@media (max-height: 715px) {
+  .edict-book header { height: clamp(66px, 16dvh, 110px) }
+  .edict-book header::before {
+    mask-image: linear-gradient(to right, transparent 32%, black 45%);
+    height: 43.6cqw;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .edict-book h2 span {
+    clip-path: none;
+    transform: translateY(-50%);
+    top: 41%;
+    left: 3.4%;
+    width: auto;
+    height: auto;
+    font: 400 clamp(25px, min(12cqw, 7.7dvh), 50px)/1.1 var(--leaf-title);
+  }
+  .edict-book h2 b { top: auto; bottom: 12%; left: 2.4%; max-width: 112px }
+  .edict-book header { overflow: hidden }
+  .edict-book .edict-action { min-height: 54px }
+}
+@media (max-height: 470px) {
+  .edict-book h2 b { left: 1.7%; width: 15% }
+  .edict-resources dd { font-size: 22px }
+  .edict-resources dt { font-size: 14px }
+  .edict-label strong { font-size: 21px }
+  .edict-label > span { font-size: 14px }
+  .edict-price { font-size: 13px }
+  .edict-price b { font-size: 16px }
+  .edict-book footer { padding-block: 2px calc(2px + env(safe-area-inset-bottom)) }
+}
+
+/* Reports between turns use the same illustrated paper. The monthly report
+   and in-battle command dialogs each have their own presentation. */
+#app .dispatch-report:not(.month-dispatch) {
+  --dispatch-pad: clamp(13px, 4vw, 21px);
+  --dispatch-ink: #302319;
+  --dispatch-muted: #675338;
+  --dispatch-rule: #997c4b5e;
+  --dispatch-highlight: #854814;
+  --dispatch-gap: 12px;
+  --dispatch-surface: transparent;
+  --siege-signal: #774418;
+  --painting-offset: -9cqw;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  margin: auto;
+  width: min(calc(100% - 18px), 500px);
+  max-height: calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  container-type: inline-size;
+  font: 15px/1.42 var(--jade-body);
+  font-synthesis: weight;
+  color: var(--dispatch-ink);
+}
+#app .dispatch-report:is(.battle-dispatch, .siege-dispatch) {
+  --painting-offset: -87.6cqw;
+}
+#app .dispatch-report:not(.month-dispatch) > header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: clamp(80px, min(29cqw, 15dvh), 136px);
+  gap: 4px;
+  margin: 4px 4px 0;
+  padding: 12px calc(var(--dispatch-pad) - 4px) 16px;
+  border: 0;
+  background: none;
+  color: var(--dispatch-ink);
+  text-shadow: 0 0 4px #fff9ec, 1px 0 5px #fff9ec, 0 0 6px #fff9ec;
+}
+#app .dispatch-report:not(.month-dispatch) > header::before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  background: url("../assets/jade/edicts/chapter.webp") center var(--painting-offset) / 100% 175cqw no-repeat;
+  mask-image: linear-gradient(90deg,transparent 33%,#000 68%), linear-gradient(#000 72%,transparent);
+  mask-composite: intersect;
+}
+#app :is(.siege-dispatch-loss, .battle-dispatch:not([data-outcome="victory"])) > header::before {
+  filter: saturate(.35) sepia(.25);
+}
+#app .dispatch-report:not(.month-dispatch) > header h2,
+#app .report-dialog[aria-labelledby="succession-title"] h2 {
+  margin: 0;
+  padding: 0;
+  font: 400 clamp(27px, 8.7cqw, 40px)/1.15 var(--jade-font);
+  letter-spacing: 0;
+  color: #2b2219;
+}
+#app .dispatch-report:not(.month-dispatch) > header :is(small,p,.aud-period) {
+  font: 600 clamp(13px, 3.6cqw, 16px)/1.3 var(--jade-body);
+  color: #693c19;
+}
+#app .dispatch-report:not(.month-dispatch) > header p:not(.siege-report-location) {
+  color: var(--dispatch-ink);
+  background: linear-gradient(90deg, transparent, #fff7e7dc);
+  padding-right: .3em;
+}
+#app .dispatch-report:not(.month-dispatch) .dispatch-report-body {
+  padding-block: 1% 2%;
+  scrollbar-color: #976b37a1 transparent;
+}
+#app .dispatch-report:not(.month-dispatch) .dispatch-report-body > section h3,
+#app .siege-report-body > h3 {
+  color: var(--dispatch-ink);
+  font: 400 clamp(18px, 5.3cqw, 24px)/1.3 var(--jade-font);
+}
+#app .dispatch-report:not(.month-dispatch) :is(.dispatch-report-footer, .order-dispatch-footer) {
+  background: none;
+  padding-block: 10px 14px;
+}
+#app .dispatch-report:not(.month-dispatch) .dispatch-report-footer button {
+  font: 400 clamp(18px, 5.7cqw, 24px)/1.15 var(--jade-font);
+  justify-content: center;
+  min-height: 47px;
+}
+#app .dispatch-report:not(.month-dispatch) :is(dt, .order-report-status, .order-report-before, .order-report-details summary,
+  .surrender-report-result p, .order-report-empty) {
+  color: var(--dispatch-muted);
+  font: 500 clamp(13px, 3.6cqw, 16px)/1.35 var(--jade-body);
+}
+#app .dispatch-report:not(.month-dispatch) strong {
+  font-family: "Times New Roman", var(--jade-body);
+}
+#app .dispatch-report .battle-dispatch-losses > div { --dispatch-loss: #23564e }
+#app .dispatch-report .battle-dispatch-losses > div[data-side="player"] { --dispatch-loss: #a84e2f }
+#app .dispatch-report .battle-dispatch-losses strong { color: var(--dispatch-loss) }
+#app .dispatch-report .battle-dispatch-loss-bar { background: #99794121 }
+#app .dispatch-report :is(.battle-dispatch-captured strong, .battle-dispatch-stock, .battle-dispatch-details summary) {
+  color: var(--dispatch-highlight);
+}
+#app .siege-dispatch .siege-report-losses {
+  background: #d8b87a19;
+  border: 0;
+  border-block: 1px solid var(--dispatch-rule);
+  border-radius: 0;
+}
+#app .siege-dispatch .siege-report-details dd { color: var(--dispatch-ink); font-size: 14px }
+#app .report-dialog[aria-labelledby="succession-title"] {
+  --strategy-muted: #675338;
+  max-height: 94dvh;
+  overflow: auto;
+}
+#app .report-dialog[aria-labelledby="succession-title"] > p { color: var(--strategy-muted) }
+@media (max-height: 490px) {
+  #app .dispatch-report:not(.month-dispatch) > header { min-height: 55px; padding-block: 6px }
+  #app .dispatch-report:not(.month-dispatch) .dispatch-report-footer { padding-block: 6px }
+}
+
+/* The messenger speaks from the actual scouting snapshot. The campaign map
+   stays visible above the scene until the player unfolds the intelligence. */
+#app .dispatch-report.scout-report {
+  --dispatch-ink: #302319;
+  --dispatch-muted: #675338;
+  --dispatch-rule: #997c4b5e;
+  container-type: inline-size;
+  font: 15px/1.42 var(--jade-body);
+  font-synthesis: weight;
+  color: var(--dispatch-ink);
+  background: var(--jade-sheet);
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  margin: auto auto 0;
+  width: min(100%, 540px);
+  max-height: calc(100dvh - env(safe-area-inset-top));
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: 0 -15px 68px #07191144;
+}
+#app .dispatch-report.scout-report .dispatch-report-body {
+  padding: 0;
+  outline: 0;
+  scrollbar-color: #976b37a1 transparent;
+}
+.scout-scene {
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+.scout-scene::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url("../assets/jade/scenes/fate.webp") right bottom / 200% 200% no-repeat;
+  mask-image: linear-gradient(black 47%, transparent 99%),
+    radial-gradient(ellipse 60% 100% at left bottom, transparent 28%, black);
+  mask-composite: intersect;
+}
+#app .scout-scene .general-arm-frame {
+  position: absolute;
+  bottom: 0;
+  left: -2%;
+  width: 48%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  mask-image: radial-gradient(ellipse 58% 58% at 48% 53%, black 64%, transparent 96%),
+    linear-gradient(black 65%,transparent 100%);
+  mask-composite: intersect;
+  mix-blend-mode: normal;
+}
+.scout-scene figcaption {
+  position: absolute;
+  inset: auto 4% 5% 44%;
+  display: grid;
+  gap: 5px;
+  color: #292017;
+  font: 400 clamp(27px, 8.7cqw, 42px)/1.08 var(--jade-font);
+  text-shadow: 0 0 8px #fff3d6, 1px 1px 1px #fff8ed;
+}
+.scout-scene figcaption small {
+  color: #603913;
+  font: 600 clamp(13px, 3.65cqw, 17px) var(--jade-body);
+}
+#scout-dialogue {
+  margin: 0;
+  padding: 2% 5.4% 4%;
+  font: 500 clamp(17px, 4.8cqw, 23px)/1.65 var(--jade-body);
+  color: #38291b;
+  text-wrap: pretty;
+}
+#scout-dialogue b {
+  color: #135749;
+  font: bold 1.1em/1 "Times New Roman", serif;
+  white-space: nowrap;
+}
+.scout-intel { padding-inline: 3% }
+.scout-intel summary {
+  display: flex;
+  align-items: center;
+  gap: .65em;
+  border-block: 1px solid var(--dispatch-rule);
+  padding: .6em 2%;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font: bold clamp(15px, 4.1cqw, 20px) var(--jade-body);
+  color: #184d40;
+}
+.scout-intel summary::-webkit-details-marker { display: none }
+.scout-intel summary small { margin-left: auto; font-size: .88em; color: var(--dispatch-muted) }
+.scout-intel summary::after {
+  content: "";
+  width: .45em;
+  height: .45em;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: translateY(-.12em) rotate(45deg);
+}
+.scout-intel[open] summary::after { transform: translateY(.1em) rotate(225deg) }
+.scout-ledger {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+  row-gap: .7em;
+  padding-block: .8em;
+  border-bottom: 1px solid var(--dispatch-rule);
+}
+.scout-ledger > div:not(:nth-child(3n + 1)) { border-left: 1px solid var(--dispatch-rule) }
+#app .scout-ledger dt {
+  color: var(--dispatch-muted);
+  font: 500 clamp(13px, 3.6cqw, 16px)/1.35 var(--jade-body);
+}
+#app .scout-ledger dd {
+  color: var(--dispatch-ink);
+  font: bold clamp(18px, 5.3cqw, 25px)/1.16 "Times New Roman", serif;
+}
+#app .scout-report.dispatch-report .dispatch-report-footer {
+  background: none;
+  padding: 3% 4.7% calc(3% + env(safe-area-inset-bottom));
+}
+#app .scout-report.dispatch-report .dispatch-report-footer .button {
+  font: 400 clamp(18px, 5.7cqw, 24px)/1.15 var(--jade-font);
+  justify-content: center;
+  min-height: 47px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scout-scene::before { animation: scout-landscape 11s ease-out both }
+  .scout-scene .general-arm-frame { animation: scout-step .35s ease-out both }
+  @keyframes scout-landscape { from { transform: scale(1.035) } to { transform: scale(1) } }
+  @keyframes scout-step { from { opacity: .2; transform: translateX(-8%) } to { opacity: 1; transform: none } }
+}
+@media (max-height: 500px) {
+  .scout-scene { aspect-ratio: 4 / 1 }
+  .scout-scene figcaption { left: 30% }
+  #app .scout-scene .general-arm-frame { width: 26%; left: 1% }
+  .scout-scene::before { background-size: 200% auto; background-position: 100% 84% }
+  #scout-dialogue { font-size: 16px; padding-block: .2em .65em }
+}

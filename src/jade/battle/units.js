@@ -1,0 +1,304 @@
+import { alive, battleTroopCapacity, riverStance } from '../../game/BattleCore.js?v=20261212-joint-defense';
+import { activeBattleStatuses } from '../../game/BattleStatusArt.js';
+import { add, clamp, interpolate, point } from './projection.js';
+import { empty, hull, xy } from './landscape.js';
+
+const pointKey = ({x,y}) => x + ',' + y;
+const stateInk = { stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
+const shapes = {
+  movement:{ color:0x006458, edge:0xffffcd },
+  attack:{ color:0xb7361b, edge:0xffdf9a },
+  skills:{ color:0x5439a8, edge:0xffebff }
+};
+
+function hullAndWake(container,PIXI,team) {
+  const bow=container.addChild(new PIXI.Graphics());
+  bow.poly([-24,-12,-12,-7,21,-9,16,-1,10,3,-12,3,-21,-4]).fill(0x864325).stroke({color:0x422011,width:1.4});
+  bow.poly([-23,-12,-12,-9,21,-10,19,-6,-14,-5]).fill(0xf1c17b).stroke({color:0x533219,width:1});
+  bow.poly([-18,-5,18,-6,16,-3,-15,-2]).fill(team);
+  for(let k=0;k<5;k++) {
+    const x=-13+7*k;
+    bow.moveTo(x,-4).lineTo(x+3,1).stroke({color:0xeab570,width:1.5});
+    bow.circle(x,-4,1).fill(0xffefa7);
+  }
+  return bow;
+}
+
+// Traces use interpolated world coordinates so spray and dust remain on
+// the route even while the replay camera pans to follow the officer.
+function movementTrace(brush,path,progress,wet) {
+  brush.clear();
+  for (let i=1;i<=16;i++){
+    const age=i/17, t=progress-age*1.18;
+    if (t<0)continue;
+    const a=Math.floor(t), p=interpolate(path[a],path[a+1],t-a);
+    const dx=Math.sin(t*13+i*.154)*age*10;
+    const rise=Math.sin(age*2.7)*(wet?6:12);
+    if(wet) {
+      if(i%5===0)brush.ellipse(p.x,p.y+1,10+age*13,4+age*6)
+        .stroke({color:0xe0fff0,width:1.3,alpha:1-age});
+      brush.circle(p.x+dx,p.y-rise,1.25).fill({color:0xeeffff,alpha:1-age});
+    }else{
+      brush.ellipse(p.x+dx,p.y-rise,4+age*4,2+age*2.3).fill({color:0xf6d891,alpha:.46*(1-age)});
+      brush.circle(p.x-dx,p.y-rise-3,1.25).fill({color:0xffefc1,alpha:1-age});
+    }
+  }
+}
+
+function moveBorder(brush, cell, corners, shown, col, edge) {
+  [[0,-1],[1,0],[0,1],[-1,0]].forEach(([dx,dy],i)=>{
+    if(shown.has((cell.x+dx) + ',' + (cell.y+dy)))return;
+    const a=corners[i],b=corners[(i+1)%4];
+    for (const [width,color] of [[4.2,col],[1.35,edge]]) brush.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({color,width});
+  });
+}
+
+export function armyLayers(PIXI, atlas, layers, camera, world) {
+  const { ranges, pins, pieces, signs, fx } = layers;
+  const entries = [];
+  let ring, pointer, targetRings, terrainInspect;
+
+  function spriteFor(entry, stance) {
+    const {sprite,unit}=entry;
+    const art=atlas.soldier(unit,stance==='aboard');
+    sprite.texture=art.texture;
+    sprite.anchor.set(.5,art.vessel?1.05:.94);
+    entry.aboard.visible=art.vessel;
+    entry.waterline.visible=!!stance;
+    const ratio=art.size/Math.max(art.texture.width,art.texture.height);
+    entry.scale=ratio;entry.naturalRight=art.naturalRight;entry.changed=art.changed;entry.stance=stance;
+    face(entry,unit.facing);
+  }
+  function face(entry,direction) {
+    entry.sprite.scale.set(entry.scale*((direction==='right')===entry.naturalRight ? 1 : -1),entry.scale);
+    entry.aboard.scale.x=direction==='right'?-1:1;
+  }
+
+  function addUnit(battle,unit,tile,position,busy) {
+    const node = xy(pieces.addChild(new PIXI.Container()),position);
+    const isAlly=unit.side==='player', color = isAlly ? 0xae331c : 0x214d8a;
+    const selected=tile.classList.contains('selected') && !busy;
+    const target=tile.classList.contains('targetable'), inspected=tile.classList.contains('is-inspected');
+    const commander=tile.querySelector('.battle-commander-mark');
+    const pad=node.addChild(new PIXI.Graphics());
+    pad.ellipse(2,3.6,22,9.3).fill({color:0x17231d,alpha:.48})
+      .ellipse(0,2,20.5,8.6).fill(0x4c2e1a)
+      .ellipse(0,0,20,8.4).fill(color).stroke({color:selected?0xffed64:0xffe4ad,width:selected?2.4:1.25})
+      .ellipse(0,0,17,6.7).fill({color:0x191619,alpha:.19}).stroke({color:0xffe7a8,width:.7,alpha:.6});
+    const motion=node.addChild(new PIXI.Container());
+    const sprite=motion.addChild(new PIXI.Sprite());
+    const aboard=hullAndWake(motion,PIXI,color);
+    const waterline=node.addChild(new PIXI.Graphics());
+    waterline.ellipse(0,-1,19,5)
+      .fill({color:0x429da4,alpha:.35}).stroke({color:0xc8ffff,width:1.2,alpha:.75})
+      .moveTo(-19,-4).quadraticCurveTo(-11,0,-4,-4).quadraticCurveTo(3,-8,10,-3).quadraticCurveTo(15,-1,19,-4)
+      .stroke({color:0xeaffff,width:1.4});
+    const hp=node.addChild(new PIXI.Graphics());
+    const label=xy(signs.addChild(atlas.tag(unit.name, selected?'#ffdc86':isAlly?'#98291a':'#123c72',selected?'#5c270f':'#fff8e2')),add(position,point(0,9)));
+    const entry={node,pad,motion,sprite,hp,unit,label,tile,selected,inspected,target,commander,aboard,waterline,
+      figure:tile.querySelector('.battle-figure'),logo:tile.querySelector('.battle-unit-logo')};
+    const stance=riverStance(unit,battle.map.tiles[unit.y][unit.x]);
+    spriteFor(entry,stance);
+    if (commander) {
+      entry.crest=xy(node.addChild(atlas.tag('帅',isAlly?'#992812':'#133767','#ffdf95',11)),point(17,-31));
+      entry.crest.scale.set(.9/atlas.textScale);
+    }
+    const inactive=unit.acted || unit.status?.stone || unit.status?.confusion;
+    if (inactive) { sprite.tint = 0xb4b3ad; pad.alpha=.67; }
+    if (unit.status?.stone) sprite.tint=0x92999a;
+    if (selected) {
+      pointer=node.addChild(new PIXI.Graphics());
+      pointer.poly([-8,-60,0,-50,8,-60,0,-57]).fill(0xffe773).stroke({color:0x8f3517,width:1.8});
+    }
+    if (entry.changed) xy(node.addChild(atlas.tag(unit.armsType[0],isAlly?'#922f18':'#123e71','#fff6d5',11)),point(18,-10));
+    if (target) {
+      const mark=node.addChild(new PIXI.Graphics());
+      const ink = tile.classList.contains('skill-target') ? 0xb2fafe : 0xffdf76;
+      mark.ellipse(0,0,23,10).stroke({color:ink,width:2.2});
+      for (const i of [-1,1]) mark.poly([i*26,-20,i*33,-26,i*33,-14]).fill(ink).stroke({color:0x571e13,width:1.3});
+      targetRings.push(mark);
+    }
+    updateState(entry);
+    entries.push(entry);
+  }
+
+  function updateState(entry) {
+    const {unit,hp,node} = entry;
+    const life=clamp(0,1,unit.troops/Math.max(1,battleTroopCapacity(unit)));
+    hp.clear().rect(-23.5,-31,4.6,29).fill(0x282319).stroke({color:0xffedc7,width:1});
+    if(life>0)hp.rect(-22.45,-3-27*life,2.6,27*life).fill(unit.side==='player'?0xff7955:0x72ceff);
+    if(entry.effects){entry.effects.destroy({children:true});entry.effects=null;}
+    const status=activeBattleStatuses(unit.status);
+    if(status.length) {
+      entry.effects=node.addChild(new PIXI.Container());
+      status.slice(0,3).forEach(({key,name},idx)=>{
+        const badge=entry.effects.addChild(atlas.tag(name[0],stateInk[key]||'#664932','#fff4c6',10));
+        badge.scale.set(.84/atlas.textScale);
+        xy(badge,point(-15+idx*14,-43));
+      });
+    }
+  }
+
+  // The HTML battle controls are authoritative about enabled moves, targeting,
+  // previews and selection. Do not run a second rules engine in the artwork.
+  function refresh(battle, grid, busy) {
+    for (const layer of [ranges,pins,pieces,signs]) empty(layer);
+    entries.length=0;pointer=ring=terrainInspect=null;targetRings=[];
+    const {at,corner}=camera.plane;
+    const surface=ranges.addChild(new PIXI.Graphics()), marks=pins.addChild(new PIXI.Graphics());
+    const highlighted=Array.from(grid.querySelectorAll('.tile:is(.reachable,.range-covered)'),tile=>{
+      const x=Number(tile.dataset.x), y=Number(tile.dataset.y);
+      return {x,y,p:at({x,y}),tile};
+    });
+    const shown=new Set(highlighted.map(pointKey));
+    for(const entry of highlighted){
+      const {x,y,p,tile}=entry;
+      const face=corner(x,y);
+      const move=tile.classList.contains('reachable');
+      const {color,edge}=move ? shapes.movement : tile.classList.contains('range-attack') ? shapes.attack : shapes.skills;
+      surface.poly(hull(face)).fill({color,alpha:move?.31:.42}).stroke({color:edge,width:1.45,alpha:.71});
+      moveBorder(surface,entry,face,shown,color,edge);
+      if(move)marks.circle(p.x,p.y,3).fill(0xfff9d2).stroke({color:0x15463c,width:1.5});
+    }
+    const {x:cx,y:cy}=battle.map.objective;
+    marks.poly(hull(corner(cx,cy))).fill({color:0xffcd59,alpha:.31}).stroke({color:0x8a321a,width:4});
+    marks.poly(hull(corner(cx,cy))).stroke({color:0xffef99,width:2});
+    const inspected=grid.querySelector('.is-terrain-inspected');
+    if(inspected){
+      terrainInspect=point(+inspected.dataset.x,+inspected.dataset.y);
+      marks.poly(hull(corner(terrainInspect.x,terrainInspect.y))).stroke({color:0xfff9d2,width:3});
+    }
+    const living=battle.units.filter(alive).map(unit=>({x:unit.x,y:unit.y,unit,p:at(unit)})).sort((a,b)=>a.p.y-b.p.y);
+    world.reveal(battle.weather,living,highlighted);
+    for(const {unit,x,y,p} of living) {
+      const tile=grid.querySelector('[data-x="'+x+'"][data-y="'+y+'"]');
+      if(!tile)continue;
+      const yes=tile.classList.contains('selected')&&!busy;
+      const target=tile.classList.contains('targetable');
+      if(yes||target||tile.classList.contains('is-inspected')){
+        const frame=pins.addChild(new PIXI.Graphics());
+        frame.poly(hull(corner(x,y))).fill({color:target?0xc5311b:0xffbc29,alpha:.52}).stroke({color:0x783314,width:5});
+        frame.poly(hull(corner(x,y))).stroke({color:target?0xffd679:0xfff4a9,width:2.6});
+        if(yes)ring=frame;
+      }
+      addUnit(battle,unit,tile,p,busy);
+    }
+  }
+
+  function setStyle(names) {
+    const z=camera.zoom;
+    for(const entry of entries) {
+      const {node,label,unit,selected,target,inspected,commander}=entry;
+      node.scale.set(z<.42?1.07:1);
+      label.visible=(names===2&&z>=.62)||(names===1&&z>=.47&&(selected||target||inspected||unit.isRuler));
+      label.scale.set(clamp(.76,1.14,1/z)/atlas.textScale);
+      if(commander){
+        entry.crest.visible=z>.5;
+        entry.crest.scale.set(clamp(.64,.92,1.03/z)/atlas.textScale);
+      }
+      const thin=clamp(.72,1,1.35/z);
+      entry.hp.scale.x=thin;
+      entry.hp.x=-21*(1-thin);
+    }
+  }
+  function updatePoses() {
+    for(const {node,tile,motion,sprite,figure,logo,label} of entries){
+      // BattleEffects supplies CSS-pixel offsets, including its frame-by-frame
+      // hit recoil. Only read authored inline values; never force a reflow.
+      const transform=figure?.style.getPropertyValue('--battle-figure-motion');
+      if (transform) {
+        const m=new DOMMatrix(transform);
+        motion.position.set(m.e/camera.zoom,m.f/camera.zoom);
+        motion.rotation=Math.atan2(m.b,m.a);
+        motion.scale.set(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d));
+      } else {motion.position.set(0,0);motion.rotation=0;motion.scale.set(1);}
+      const brightness=Number(figure?.style.getPropertyValue('--battle-impact-brightness')||1);
+      sprite.alpha=Math.max(.4,1-(brightness-1)*.66);
+      node.alpha=Number(tile.style.getPropertyValue('--battle-retreat-opacity')||logo?.style.opacity||1);
+      label.alpha=node.alpha;
+    }
+  }
+
+  function idle(time) {
+    if(ring)ring.alpha=.88+.12*Math.sin(time*.0045);
+    if(pointer)pointer.y=2.7*Math.sin(time*.005);
+    for (const ring of targetRings) ring.alpha=.86+.14*Math.cos(time*.006);
+  }
+
+  async function march(unit,path,ms,view,onDraw) {
+    const entry=entries.find(e=>e.unit.id===unit.id);
+    if(!entry||!path?.length)return;
+    const {node,label,sprite}=entry;
+    const trail=fx.addChild(new PIXI.Graphics());
+    const trace=fx.addChild(new PIXI.Graphics());
+    pieces.setChildIndex(node,pieces.children.length-1);
+    const xyPath=path.map(camera.plane.at);
+    trail.moveTo(xyPath[0].x,xyPath[0].y);
+    for(const p of xyPath.slice(1))trail.lineTo(p.x,p.y);
+    trail.stroke({color:0xe6a547,width:3.5}).stroke({color:0xfff0ae,width:1.4});
+    for(const p of xyPath)trail.circle(p.x,p.y,3.4).fill(0xffea9e).stroke({color:0x714921,width:1.4});
+    if(ring)ring.visible=false;
+    try {
+      const start=performance.now();
+      await new Promise((resolve,reject)=>{
+        function step(now) {
+          if(!view.isConnected||document.hidden) return resolve();
+          try {
+            const amount=clamp(0,path.length-1,(now-start)/ms);
+            const index=Math.min(path.length-2,Math.floor(amount)), phase=amount-index;
+            const a=xyPath[index],b=xyPath[index+1];
+            const pos=interpolate(a,b,phase);
+            const p=path[index+(phase>.5?1:0)];
+            const stance=riverStance(unit,view.jadeLayer.map.tiles[p.y][p.x]);
+            if(stance!==entry.stance)spriteFor(entry,stance);
+            if(Math.abs(a.x-b.x)>3)face(entry,b.x>a.x?'right':'left');
+            sprite.y= -Math.sin(phase*Math.PI)*(stance==='aboard'?1.2:4.3);
+            movementTrace(trace,xyPath,amount,!!stance);
+            xy(node,pos);xy(label,add(pos,point(0,9)));
+            const cell=camera.plane.inverse(pos),screen=camera.project(cell);
+            const dx=screen.x-clamp(53,camera.width-57,screen.x);
+            const dy=screen.y-clamp(86,camera.height-48,screen.y);
+            if(dx||dy)camera.pan(camera.plane.inverse(add(camera.plane.at(camera.center),point(dx/camera.zoom,dy/camera.zoom))));
+            onDraw();
+            if (amount>=path.length-1)resolve();else requestAnimationFrame(step);
+          } catch(error) { reject(error); }
+        }
+        requestAnimationFrame(step);
+      });
+    } finally {
+      trail.destroy();
+      trace.destroy();
+      if(ring)ring.visible=true;
+    }
+  }
+
+  function hit(q) {
+    // Keep centres selectable even when art from a neighbouring square
+    // overhangs them. Outside that area, the full model/label accepts taps.
+    const cell=camera.unproject(q);
+    const nearest=point(Math.round(cell.x),Math.round(cell.y));
+    const dot=camera.project(nearest),z=camera.zoom;
+    if(Math.hypot(dot.x-q.x,dot.y-q.y)<10*z)return null;
+    for(let i=entries.length-1;i>=0;i--){
+      const {label,unit,tile}=entries[i], p=camera.project(unit);
+      if ((label.visible&&Math.abs(q.x-p.x)<label.width*z/2&&Math.abs(p.y+9*z-q.y)<label.height*z/2)||
+          (Math.abs(q.x-p.x)<17*z&&q.y<p.y+6*z&&q.y>p.y-35*z))return tile;
+    }
+    return null;
+  }
+  return {refresh,setStyle,idle,march,hit,
+    impact(){for(const entry of entries)updateState(entry);},
+    pose(effect){
+      if (!effect) return;
+      const from=camera.project(effect.from), to=camera.project(effect.to);
+      if(Math.abs(from.x-to.x)>1){
+        for (const e of entries){
+          const {x,y}=e.unit;
+          if(x===effect.from.x&&y===effect.from.y) face(e,to.x>from.x?'right':'left');
+          if(effect.type==='hit'&&x===effect.to.x&&y===effect.to.y)face(e,to.x>from.x?'left':'right');
+        }
+      }
+      updatePoses();
+    }
+  };
+}

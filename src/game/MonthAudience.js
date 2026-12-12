@@ -1,11 +1,12 @@
 import { playButtonSound } from './InterfaceAudio.js?v=20261211-skill-wagang-heal';
-import { chooseDialogue, DISASTER_DIALOGUE, OFFICER_DIALOGUE } from './OfficerDialogue.js';
+import { chooseDialogue, DISASTER_DIALOGUE } from './OfficerDialogue.js';
+
+import { tellOrders } from '../jade/orderStories.js';
+import { itemPicture } from '../jade/art.js';
 
 const valley = 'scenarios/225.webp';
 const fort = 'dispatch/tent.webp';
 const army = 'dispatch/campaign.webp';
-const artRoot = './src/assets/images/';
-const officerPortraits = new Set(['糜竺', '太史慈', '关羽']);
 const autoplayKey = 'sanguo-baye-month-autoplay';
 let autoplayPreference = false;
 
@@ -20,7 +21,6 @@ function rememberMonthAutoplay(enabled) {
   catch { /* Keep the preference for the current session. */ }
 }
 
-const orderLandscapes = { search: valley, investigate: valley, move: valley, transport: valley, raid: army };
 export function monthDisasters(world) {
   return (world.events || []).filter(event => event.type === 'calamity' || event.type === 'famine');
 }
@@ -40,19 +40,6 @@ export function monthWorldEvents(world) {
   });
 }
 
-function orderResult(report) {
-  const detail = report.resultDetail || {};
-  const metrics = [...(detail.metrics || []), ...(detail.impacts || [])];
-  if (report.type === 'search' && report.result && detail.label === '寻得物资') {
-    return { line: [report.result, detail.summary].filter(Boolean).join(''), metrics: [] };
-  }
-  if ((detail.summary || (!report.result && detail.label)) && metrics.length && !detail.fullText) {
-    const outcome = ['battle', '守城'].includes(report.type) ? detail.label : '';
-    return { line: [outcome, detail.summary || detail.label].filter(Boolean).join(' · '), metrics };
-  }
-  return { line: report.result || detail.summary || detail.label || '暂无结算结果。', metrics: report.result ? [] : metrics };
-}
-
 export function raidReportDetail(report) {
   const detail = report.resultDetail;
   if (detail?.metrics?.length && detail.impacts?.length) return detail;
@@ -64,157 +51,6 @@ export function raidReportDetail(report) {
     metrics: [{ label: '入库金钱', value: money }, { label: '入库粮草', value: food }],
     impacts: [{ label: '民忠', before: loyalty, value: newLoyalty }, { label: '农业', before: farming, value: newFarming },
       { label: '商业', before: commerce, value: newCommerce }] };
-}
-
-function renderOrderLine(element, line, name) {
-  const quantity = /\d[\d,]*(?:\s*[→/＋-]\s*\d[\d,]*)?(?:\s*(?:后备兵|座城池|点体力|回合|[金粮兵名人石]))?/;
-  const escapedName = name?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(escapedName ? escapedName + '|' + quantity.source : quantity.source, 'g');
-  element.replaceChildren();
-  let start = 0;
-  for (const match of line.matchAll(pattern)) {
-    const value = document.createElement('strong');
-    value.className = 'aud-highlight';
-    value.textContent = match[0];
-    const change = /^([\d,]+)\s*→\s*([\d,]+)/.exec(match[0]);
-    if (change && Number(change[2].replaceAll(',', '')) < Number(change[1].replaceAll(',', ''))) value.dataset.loss = '';
-    element.append(line.slice(start, match.index), value);
-    start = match.index + match[0].length;
-  }
-  element.append(line.slice(start));
-}
-
-function renderOrderMetrics(element, metrics) {
-  element.hidden = !metrics.length;
-  element.replaceChildren(...metrics.map(({ label, before, value, unit }) => {
-    const item = document.createElement('span');
-    const amount = document.createElement('span');
-    const range = before == null ? '' : before + ' → ';
-    renderOrderLine(amount, range + value + (unit || ''));
-    item.append(label + ' ', amount);
-    return item;
-  }));
-}
-
-function renderRaid(gains, impacts, detail) {
-  gains.replaceChildren('缴获 ');
-  for (const [index, { label, value, unit }] of detail.metrics.entries()) {
-    const resource = document.createElement('strong');
-    resource.className = 'aud-highlight';
-    const resourceUnit = label === '入库粮草' ? '粮食' : unit || '金';
-    resource.textContent = value.toLocaleString('zh-CN') + ' ' + resourceUnit;
-    if (index) gains.append('，');
-    gains.append(resource);
-  }
-  gains.append('。');
-  const losses = detail.impacts.filter(({ before, value }) => value < before).map(({ label }) => label);
-  impacts.hidden = !losses.length;
-  impacts.textContent = losses.length ? '城池' + losses.join('、') + '大幅受损。' : '';
-}
-
-function orderHeadline(report, kind, destination) {
-  const detail = report.resultDetail || {};
-  const text = report.result || '';
-  const summary = detail.summary || text;
-  const cancelled = ['cancelled', 'skipped'].includes(detail.status);
-  const succeeded = legacyPattern => detail.status ? detail.status === 'success' : legacyPattern.test(text);
-  switch (report.type) {
-    case 'search': {
-      if (cancelled) return '寻访中止';
-      if (detail.label === '访得线索') return detail.label;
-      if (detail.status === 'empty' || text === '寻访未有所获。') return '寻访无果';
-      if (detail.status === 'lead' || text.startsWith('打听到')) return detail.dialogue ? '尚未招入' : '打听到线索';
-      if (detail.joinedName || /^寻得.+，已招入麾下。/.test(text)) return '寻得贤才';
-      if (detail.label === '寻得道具' || /已入.+道具库/.test(text)) return '寻得道具';
-      if (detail.metrics?.some(m => m.label === '寻得金钱') || /^寻得\s*[\d,]+\s*金/.test(text)) return '寻得金钱';
-      if (detail.metrics?.some(m => m.label === '寻得粮草') || /^寻得\s*[\d,]+\s*粮/.test(text)) return '寻得粮草';
-      return detail.label || '寻访回报';
-    }
-    case 'investigate':
-      return cancelled ? '追查中止' : detail.itemName ? '寻得' + detail.itemName : detail.label || '追查回报';
-    case 'transport':
-      if (succeeded(/^(抵达|物资已送达)/)) return '物资送达';
-      if (detail.label === '途中遇劫' || /途中遭劫/.test(text)) return '途中遭劫';
-      return '输送中止';
-    case 'move': {
-      if (cancelled) return '移动中止';
-      const rerouted = /改往([^。]+)。(?:随行|$)/.exec(summary);
-      if (rerouted) return '改赴' + rerouted[1];
-      const arrived = /^已抵达([^。]+)。(?:随行|$)/.exec(summary);
-      if (arrived?.[1] || (detail.status === 'success' && destination)) return '已抵达' + (arrived?.[1] || destination);
-      return detail.status === 'success' ? '已抵达' : '移动中止';
-    }
-    case 'raid':
-      return cancelled || detail.status === 'failure' || text.includes('而中断') ? '掠夺中止' : '掠得金粮';
-    case 'alienate':
-      return succeeded(/^离间成功/) ? '离间成功' : '离间失败';
-    case 'canvass': {
-      if (!succeeded(/^招揽成功/)) return '招揽失败';
-      const name = detail.joinedName || /^招揽成功：(.+?)离开/.exec(text)?.[1];
-      return name ? name + '来投' : '招揽成功';
-    }
-    case 'surrender': {
-      if (cancelled) return '招降中止';
-      const name = detail.joinedName || /^(.+)接受招降，/.exec(text)?.[1];
-      return succeeded(/接受招降，/) ? (name ? name + '归降' : '招降成功') : '招降失败';
-    }
-    case 'counterespionage': {
-      if (!succeeded(/^策反成功/)) return '策反失败';
-      const name = /^策反成功：(.+?)反叛/.exec(text)?.[1];
-      return name ? name + '自立' : '太守自立';
-    }
-    case 'induce':
-      return succeeded(/接受劝降，/) ? '劝降成功' : '劝降失败';
-    case 'battle': {
-      if (cancelled || /出征.*中止/.test(text)) return '出征中止';
-      const deployed = /^已(增援|进驻(?:无主城池)?)([^。]+)。/.exec(summary);
-      if (deployed) return (deployed[1] === '增援' ? '增援' : '进驻') + deployed[2];
-      return detail.label || /^(攻城获胜|攻城失利|已撤军)/.exec(text)?.[1] || '出征回报';
-    }
-    case '守城':
-      return detail.label || /^(守城成功|城池失守|已撤军)/.exec(text)?.[1] || '守城回报';
-    default:
-      return detail.label || kind + '回报';
-  }
-}
-
-function orderShots(report, game, orderLabel, variation) {
-  const detail = report.resultDetail || {};
-  const kind = orderLabel(report.type);
-  const land = orderLandscapes[report.type] || fort;
-  const city = report.cityId == null ? '' : game.city(report.cityId)?.name || '';
-  const destination = report.destinationId == null ? '' : game.city(report.destinationId)?.name || '';
-  const redirected = report.type === 'move' && detail.status !== 'success';
-  const place = !redirected && destination ? destination : city;
-  const title = orderHeadline(report, kind, destination);
-  const { line, metrics } = orderResult(report);
-  const found = report.type === 'search' ? /^(?:寻得([^，。]+)，|打听到([^，。]+)在本城)/.exec(line) : null;
-  const recruited = ['canvass', 'surrender'].includes(report.type) &&
-    (detail.status ? detail.status === 'success' : /^(?:招揽成功：|.+接受招降，)/.test(report.result || ''));
-  const importantResult = recruited || report.type === 'search' && ['寻得道具', '寻得贤才', '访得线索'].includes(title)
-    || report.type === 'investigate' && detail.status === 'success';
-  const shot = { title, land, place, kind, category: '武将回报', speaker: report.personName || '传令官',
-    personId: report.personId, line, metrics, importantResult, result: detail.nextStep || '', highlight: detail.joinedName || detail.itemName || found?.[1] || found?.[2],
-    raid: report.type === 'raid' ? raidReportDetail(report) : null };
-  if (report.type === 'search' && detail.reply?.line) {
-    const reply = { ...shot, speaker: detail.reply.name, personId: null, line: detail.reply.line, result: line,
-      importantResult: !detail.dialogue || importantResult };
-    return detail.dialogue ? [{ ...shot, line: detail.dialogue }, reply] : [reply];
-  }
-  if (report.type === 'surrender' && detail.dialogue && detail.reply?.line) {
-    return [
-      { ...shot, line: detail.dialogue, metrics: [] },
-      { ...shot, speaker: detail.reply.name, personId: null, line: detail.reply.line, result: line }
-    ];
-  }
-  if (['canvass', 'surrender'].includes(report.type) && detail.joinedName && detail.status === 'success') {
-    return [
-      { ...shot, line: '已与' + detail.joinedName + '谈妥。' },
-      { ...shot, speaker: detail.joinedName, personId: null, line: detail.reply?.line || chooseDialogue(OFFICER_DIALOGUE.join, variation) }
-    ];
-  }
-  if (report.type === 'transport' && title === '物资送达') shot.land = 'dispatch/wharf.webp';
-  return [shot];
 }
 
 function worldBulletin(event, game) {
@@ -260,177 +96,198 @@ function disasterShot(event, game, variation) {
   const uprising = calamity === 'rebellion' || result.includes('暴动');
   const kind = flood ? '水灾' : drought ? '旱灾' : uprising ? '暴动' : calamity === 'famine' ? '饥荒' : '灾情';
   const landscape = { 水灾:'dispatch/flood.webp', 旱灾:'dispatch/dry-fields.webp', 饥荒:'dispatch/dry-fields.webp', 暴动:'dispatch/market-unrest.webp' };
-  return { place, result, category: '城池灾情', kind, title:place + (flood ? '水急' : kind), land:landscape[kind] || valley, seal:'灾', rain:flood,
+  return { place, result, category: '城池灾情', kind, title:place + (flood ? '水急' : kind), land:landscape[kind] || valley, rain:flood,
     speaker:event.governor || '报信使', role:place + (event.governor ? '太守' : '来使'),
     line: chooseDialogue(DISASTER_DIALOGUE[kind], variation) };
 }
 
 export function monthAudienceEntries(world, game, orderLabel) {
   const month = Number(world.month) || 0;
-  const reports = (world.reports || []).map((report, index) => orderShots(report, game, orderLabel, month + index));
+  const reports = tellOrders(world.reports || [], game, orderLabel, month);
   return [...reports, ...monthDisasters(world).map((event, index) => [disasterShot(event, game, month + index)]),
     ...monthWorldEvents(world).map(event => [worldBulletin(event, game)])];
 }
 
+/** A report is read once and rendered as a short conversation, with a single set of controls. */
 export function monthAudienceDialog() {
-  const stage = `<div class="aud-stage"><img class="aud-land" alt="">
-    <div class="aud-scene-text"><div class="aud-kicker"></div><h3 class="aud-subject"></h3></div></div>`;
-  return `<dialog class="dispatch-report month-dispatch" aria-labelledby="audience-heading">
-    <header class="aud-heading"><h2 id="audience-heading" tabindex="-1" autofocus></h2><small class="aud-period"></small></header>
-    <div class="aud-pages">
-      <article class="aud-bulletin" aria-live="polite" aria-atomic="true" hidden>
-        ${stage}
-        <p class="aud-bulletin-detail"></p>
-      </article>
-      <div class="aud-story">
-        ${stage}
-        <div class="aud-body" aria-live="polite" aria-atomic="true">
-          <div class="aud-dialogue"><span class="aud-portrait" aria-hidden="true" hidden><img class="aud-face" alt="" hidden><span class="aud-order-face"></span></span><div class="aud-line"><div class="aud-signature"><em class="aud-speaker"></em><span class="aud-role"></span></div><p class="aud-quote"></p>
-            <div class="aud-order-metrics" hidden></div><p class="aud-raid-gains" hidden></p><p class="aud-raid-impact" hidden></p>
-          </div></div>
-          <div class="aud-receipt"><span class="aud-seal"></span><span class="aud-result"></span></div>
-        </div>
-      </div>
+  return `<dialog class="dispatch-report month-dispatch story-scroll" aria-labelledby="audience-name" aria-describedby="audience-words">
+    <div class="story-scene">
+      <div class="story-view" aria-hidden="true"></div>
+      <div class="story-caption"><span class="story-place"></span><time class="story-date"></time></div>
+      <div class="story-bust" aria-hidden="true"></div>
+      <div class="story-prop" aria-hidden="true"></div>
     </div>
-    <footer class="aud-controls"><button type="button" class="aud-rewind" data-month-previous data-action="previous-world-report" aria-label="上一幕">‹</button>
-      <button type="button" class="aud-auto" data-action="toggle-world-playback" aria-pressed="false">连播</button><span class="aud-count" data-month-position></span><button type="button" class="aud-next" data-month-next></button></footer>
+    <div class="story-paper" aria-live="polite" aria-atomic="true">
+      <h2 id="audience-name" class="story-name"></h2>
+      <p id="audience-words" class="story-words"></p>
+      <p class="story-result"></p>
+      <div class="story-gains"></div>
+      <details class="story-transcript" hidden><summary>查阅原文</summary><p></p></details>
+    </div>
+    <footer class="story-choices">
+      <button type="button" class="aud-rewind" data-action="previous-world-report" data-month-previous aria-label="上一幕">‹</button>
+      <span class="story-index" data-month-position></span>
+      <button type="button" class="aud-auto" data-action="toggle-world-playback">连播</button>
+      <button type="button" class="story-distribute" data-action="recruit-report-distribute" hidden>分配兵力</button>
+      <button type="button" class="aud-next" data-month-next autofocus></button>
+    </footer>
   </dialog>`;
 }
 
-export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume }) {
-  const entries = monthAudienceEntries(world, game, orderLabel);
-  const scenes = entries.flatMap((entry, entryIndex) => entry.map((shot, part) => ({
-    ...shot, entryIndex,
-    count:(entryIndex+1) + ' / ' + entries.length + ' 件' + (entry.length === 2 ? (part ? ' · 下' : ' · 上') : '')
-  })));
-  if (!scenes.length) scenes.push({ title:'本月无事', speaker:'主簿', role:'行营', land:fort, seal:'报', category:'月末回报', kind:'',
-    line:'主公，本月各城来文已清点完毕。', result:'本月没有新的武将回报或天下纪事。', count:'' });
-  const q = (name, scope = dialog) => scope.querySelector('.aud-' + name);
-  const prev = q('rewind'), auto = q('auto'), next = q('next');
-  const story = q('story'), bulletinPage = q('bulletin');
-  const painted = new Set([...catalog.scenarios.flatMap(scenario => scenario.rulers), ...officerPortraits]);
+const settings = {
+  farm:0, trade:1, govern:2, patrol:3, exchange:1,
+  search:4, investigate:5, give:6, confiscate:5, treat:7, banquet:7, 宴请:7, 赏赐:6, 没收:5, 流放:12, 处斩:13, 守城:11,
+  recruit:8, transport:9, canvass:10, induce:10, battle:11, raid:11,
+  move:12, exile:12, release:12, surrender:13, execute:13, alienate:14, counterespionage:14
+};
+const plates = ['village','people','host','fate'];
+
+function setView(view, shot) {
+  const disaster = shot.category === '城池灾情';
+  const tile = shot.type === 'search' && itemPicture(shot.highlight)
+    ? 5 : settings[shot.kind] ?? settings[shot.type] ?? (shot.kind === '外交动向' ? 10 : shot.kind === '军事动向' ? 15 : 11);
+  const sheet = plates[Math.floor(tile/4)];
+  view.style.backgroundImage = 'url("' + (disaster ? './src/assets/images/' + shot.land : './src/assets/jade/scenes/' + sheet + '.webp') + '")';
+  view.style.backgroundSize = disaster ? 'cover' : '201% 201%';
+  view.style.backgroundPosition = disaster ? 'center' : (tile % 2 ? '100%' : '0') + ' ' + (tile & 2 ? '100%' : '0');
+}
+
+function writeLine(target, text, highlight) {
+  const start = highlight ? text.indexOf(highlight) : -1;
+  if (start < 0) { target.textContent = text; return; }
+  const mark = document.createElement('strong');
+  mark.textContent = highlight;
+  target.replaceChildren(text.slice(0, start), mark, text.slice(start + highlight.length));
+}
+
+function writeMetrics(target, metrics) {
+  const fmt = n => typeof n === 'number' ? n.toLocaleString('zh-CN') : n;
+  target.hidden = !metrics.length;
+  target.replaceChildren(...metrics.map(({label, before, value, unit}) => {
+    const item = document.createElement('span');
+    const valueText = document.createElement('b');
+    valueText.textContent = (before == null || before === value ? '' : fmt(before) + ' → ') + fmt(value) + (unit ? ' ' + unit : '');
+    if (before != null && value < before) valueText.dataset.loss = '';
+    item.append(label + ' ', valueText);
+    return item;
+  }));
+}
+
+export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume, immediate = false }) {
+  const entries = immediate ? tellOrders(world.items, game, orderLabel, game.state.month) : monthAudienceEntries(world, game, orderLabel);
+  const scenes = entries.flatMap((entry, entryIndex) => entry.map((shot, part) => ({ ...shot, entryIndex, part })));
+  if (!scenes.length) scenes.push({speaker:'主簿', kind:'行营', line:immediate ? '主公，事情已办妥。' : '主公，各城来信已看过，本月无事。'});
+  const pick = name => dialog.querySelector('.story-' + name);
+  const prev = dialog.querySelector('.aud-rewind'), auto = dialog.querySelector('.aud-auto'), next = dialog.querySelector('.aud-next');
+  const paper = pick('paper'), view = pick('view'), bust = pick('bust'), words = pick('words');
   const scenario = catalog.scenarios[game.state.scenarioId];
-  const officers = [...game.cities.flatMap(city => city.generals),
-    ...(scenario?.cities.flatMap(city => city.generals) || []),
-    ...(scenario?.arrivals.map(({ general }) => general) || [])];
-  q('period').textContent = world.year + ' 年 ' + world.month + ' 月';
-  const heading = q('heading').querySelector('h2');
+  const officers = [...game.cities.flatMap(city => city.generals), ...(scenario?.cities.flatMap(city => city.generals) || []),
+    ...(scenario?.arrivals.map(({general}) => general) || [])];
+  const city = immediate && world.kind === 'recruit' && game.city(world.items[0].cityId);
+  const distribute = city && city.owner === game.player && game.generals(city.id).some(person => !game.onExpedition(person.id));
   const same = resume?.world === world;
-  let index = same ? Math.min(resume.index, scenes.length-1) : 0;
-  let timer, running = same ? resume.running : !history && monthAutoplay();
-  function updateAutoplayButton() {
+  let index = same ? Math.min(resume.index, scenes.length - 1) : 0;
+  let timer, running = same ? resume.running : !immediate && !history && monthAutoplay();
+  pick('date').textContent = history ? world.year + ' 年 ' + world.month + ' 月' : '';
+  const single = scenes.length === 1;
+  dialog.classList.toggle('is-series', !single);
+  prev.hidden = auto.hidden = pick('index').hidden = single;
+  const updateAuto = () => {
     auto.textContent = running ? '暂停' : '连播';
     auto.setAttribute('aria-pressed', String(running));
-  }
+  };
+
   function show(animate) {
     clearTimeout(timer);
-    const s = scenes[index], last = index === scenes.length-1;
-    heading.textContent = s.category;
-    q('pages').scrollTop = 0;
-    const bulletin = s.category === '天下纪事';
-    bulletinPage.hidden = !bulletin;
-    story.hidden = bulletin;
-    const page = bulletin ? bulletinPage : story;
-    const land = q('land', page), subject = q('subject', page);
-    land.src = artRoot + s.land;
-    q('kicker', page).textContent = [!bulletin && s.kind === s.title ? '' : s.kind, s.place].filter(Boolean).join('　/　');
-    subject.textContent = s.title;
-    const orderReport = s.category === '武将回报';
-    const officer = orderReport
-      ? (s.personId == null ? null : officers.find(person => person.id === s.personId)) ||
-        officers.find(person => person.name === s.speaker)
-      : null;
-    const hasPortrait = !bulletin && !orderReport && painted.has(s.speaker);
-    q('portrait').hidden = !hasPortrait && !orderReport;
-    const face = q('face');
-    const orderFace = q('order-face');
-    orderFace.innerHTML = officer ? renderPortrait(officer, officer.owner === game.player ? 'player' : 'enemy') : '';
-    face.hidden = !hasPortrait;
-    if (hasPortrait) face.src = artRoot + 'rulers/' + encodeURIComponent(s.speaker) + '.webp';
-    else face.removeAttribute('src');
-    if (bulletin) {
-      q('bulletin-detail').textContent = s.result;
-      q('bulletin-detail').hidden = !s.result;
-    } else {
-      q('speaker').textContent = s.speaker;
-      q('role').textContent = s.role || '';
-      q('role').hidden = !s.role;
-      q('quote').hidden = !!s.raid;
-      q('raid-gains').hidden = !s.raid;
-      renderOrderMetrics(q('order-metrics'), s.raid ? [] : s.metrics || []);
-      if (s.raid) {
-        renderRaid(q('raid-gains'), q('raid-impact'), s.raid);
-      } else {
-        q('raid-impact').hidden = true;
-        if (s.category === '武将回报') renderOrderLine(q('quote'), s.line, s.highlight);
-        else q('quote').textContent = s.line;
-      }
-      q('seal').textContent = s.seal || '';
-      q('result').textContent = s.result;
-      q('receipt').hidden = !s.result;
-    }
-    q('count').textContent = s.count;
-    dialog.dataset.weather = s.rain ? 'rain' : '';
+    const shot = scenes[index], last = index === scenes.length - 1;
+    const bulletin = shot.category === '天下纪事';
+    const speaker = shot.speaker || '传令官';
+    const officer = !bulletin && (officers.find(p => p.name === speaker) ||
+      (shot.personId != null && officers.find(p => p.id === shot.personId)));
+    const reply = !!shot.part;
+    dialog.classList.toggle('is-reply', reply);
+    dialog.classList.toggle('has-face', !!officer);
+    dialog.classList.toggle('is-news', bulletin);
+    dialog.dataset.orderType = shot.type || '';
+    pick('place').textContent = [...new Set([shot.place, shot.kind].filter(Boolean))].join('　·　');
+    setView(view, shot);
+    pick('prop').innerHTML = itemPicture(shot.highlight);
+    bust.innerHTML = officer ? renderPortrait(officer, officer.owner === game.player ? 'player' : 'enemy') : '';
+    pick('name').textContent = bulletin ? shot.title : speaker;
+    const line = bulletin ? shot.result : shot.line || shot.title;
+    writeLine(words, line || '', shot.highlight);
+    words.hidden = !line;
+    const result = pick('result');
+    result.hidden = bulletin || !shot.result || shot.result === line;
+    result.textContent = result.hidden ? '' : shot.result;
+    writeMetrics(pick('gains'), shot.metrics || []);
+    const transcript = pick('transcript');
+    transcript.hidden = !history || !last || !world.transcript;
+    transcript.open = false;
+    transcript.querySelector('p').textContent = transcript.hidden ? '' : world.transcript;
+    pick('index').textContent = (index + 1) + ' / ' + scenes.length;
+    pick('distribute').hidden = !last || !distribute;
+    paper.scrollTop = 0;
     prev.disabled = index === 0;
-    auto.disabled = last && history;
-    if (last) next.textContent = history ? '返回军情' : '进入下月';
-    else next.textContent = scenes[index+1].entryIndex === s.entryIndex ? '听他答话 →' : '下一件 →';
-    next.dataset.action = last ? 'close-world-report' : 'next-world-report';
-    if (last && history) running = false;
-    updateAutoplayButton();
+    if (last) next.textContent = immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回军情' : '进入下月';
+    else next.textContent = '继续';
+    next.dataset.action = last ? (immediate ? 'close-report' : 'close-world-report') : 'next-world-report';
+    if (last && (immediate || history)) running = false;
+    auto.disabled = last && (immediate || history);
+    updateAuto();
     if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const enter = (node, frames, duration, delay=0) => {
+      const enter = (node, from, duration) => {
         node.getAnimations().forEach(a => a.cancel());
-        node.animate(frames, {duration, delay, easing:'ease-out', fill:'backwards'});
+        node.animate([from, {opacity:1,transform:'none'}], {duration, easing:'ease-out'});
       };
-      if (bulletin) {
-        enter(subject, [{opacity:.4,transform:'translateY(3px)'},{opacity:1,transform:'none'}], 180);
-      } else {
-        enter(land, [{transform:'scale(1.035)'},{transform:'none'}], 650);
-        if (hasPortrait || officer) enter(officer ? orderFace : face, [{opacity:.15,transform:'translateX(15px)'},{opacity:1,transform:'none'}], 270);
-        enter(q('line'), [{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}], 220, 60);
-        enter(q('seal'), [{opacity:0,transform:'scale(1.3) rotate(-7deg)'},{opacity:1,transform:'none'}], 210, 150);
-      }
+      if (!reply) enter(view, {opacity:.6, transform:'scale(1.025)'}, 500);
+      if (officer) enter(bust, {opacity:0, transform:'translateX(' + (reply ? 18 : -18) + 'px)'}, 270);
+      enter(words, {opacity:.1, transform:'translateY(4px)'}, 190);
     }
     schedule();
   }
+
   function schedule() {
     clearTimeout(timer);
     if (!running || document.hidden) return;
     const shot = scenes[index];
-    const characters = (shot.line || shot.title).length + shot.result.length;
-    const delay = shot.importantResult ? 2200 : Math.min(1800, Math.max(1200, characters * 45));
+    const chars = (shot.line || shot.title || '').length + (shot.result || '').length;
+    const delay = Math.max(shot.importantResult ? 4800 : 2400, Math.min(11000, chars * 135 + (shot.metrics?.length || 0) * 450));
     timer = setTimeout(advance, delay);
   }
   function advance() {
-    if (index === scenes.length-1) { onClose(); return; }
+    if (index === scenes.length - 1) { onClose(); return; }
     index++;
     show(true);
   }
   prev.onclick = event => {
-    event.stopPropagation(); playButtonSound(prev);
-    index--; show(true);
-  };
-  next.onclick = event => {
     event.stopPropagation();
-    playButtonSound(next);
-    advance();
+    if (!index) return;
+    playButtonSound(prev);
+    running = false;
+    index--;
+    show(true);
   };
+  next.onclick = event => { event.stopPropagation(); playButtonSound(next); advance(); };
+  pick('scene').onclick = () => next.click();
   auto.onclick = event => {
     event.stopPropagation();
     playButtonSound(auto);
     running = !running;
-    rememberMonthAutoplay(running);
-    updateAutoplayButton();
+    if (!immediate) rememberMonthAutoplay(running);
+    updateAuto();
     schedule();
   };
   document.addEventListener('visibilitychange', schedule);
-  dialog.addEventListener('cancel', event => { event.preventDefault(); if (history) onClose(); });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (history || immediate) onClose();
+    else { running = false; clearTimeout(timer); updateAuto(); }
+  });
   show(false);
   return () => {
-    const state = { world, index, running };
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', schedule);
-    return state;
+    return { world, index, running };
   };
 }
