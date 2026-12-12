@@ -437,21 +437,39 @@ function strategyOrderSummary(game, pending) {
   const rule = ORDER_RULES[pending.type];
   const names = pending.selectedIds.map(id => city.generals.find(person => person.id === id)?.name).filter(Boolean);
   let cost = rule.money ? `${count ? '支出 ' + fmt(count * rule.money) : '每将 ' + fmt(rule.money)} 金` : '无需花费金币';
+  let recruit;
   if (pending.type === 'recruit') {
     const amount = pending.recruitAmount;
     const validAmount = Number.isSafeInteger(amount) && amount >= 10 && amount % 10 === 0;
-    const people = amount * count;
-    cost = count && validAmount ? `共征 ${fmt(people)} 兵 · 花费 ${fmt(people / 10)} 金` : '每 10 兵花费 1 金';
+    const people = validAmount ? amount * count : 0;
+    cost = people ? `共征 ${fmt(people)} 兵 · 花费 ${fmt(people / 10)} 金` : '每 10 兵花费 1 金';
+    const { carried, capacity } = game.generals(city.id).reduce((total, general) => {
+      total.carried += general.troops;
+      total.capacity += game.maxTroops(general);
+      return total;
+    }, { carried: 0, capacity: 0 });
+    const current = carried + city.troops;
+    recruit = { carried, reserve: city.troops, capacity, current, projected: current + people };
   } else if (pending.type === 'exchange') {
     const buying = pending.direction === 'buy';
     cost = `${buying ? '买入' : '卖出'} ${fmt(pending.amount)} 粮 · ${buying ? '支出' : '获得'} ${fmt(pending.amount * (buying ? 5 : 2))} 金`;
   } else if (pending.type === 'transport') {
     cost = `押送 ${fmt(pending.food)} 粮 · ${fmt(pending.money)} 金 · ${fmt(pending.troops)} 兵`;
   }
-  return { count, names, cost, reason: orderSubmitReason(game, pending) };
+  return { count, names, cost, recruit, reason: orderSubmitReason(game, pending) };
 }
 
 const strategyOrderPeople = summary => [summary.names.join('、'), summary.reason].filter(Boolean).join(' · ');
+
+function recruitCapacityContent({ carried, reserve, capacity, current, projected }) {
+  const difference = capacity - projected;
+  const label = difference > 0 ? `还缺 ${fmt(difference)} 兵`
+    : difference < 0 ? `可补齐 · 多出 ${fmt(-difference)} 兵` : '正好补齐';
+  const currentGap = Math.max(0, capacity - current);
+  return `<div><span>预计总兵力 <b>${fmt(projected)} / ${fmt(capacity)}</b></span>
+    <b data-recruit-status="${difference > 0 ? 'short' : difference < 0 ? 'surplus' : 'full'}">${label}</b></div>
+    <p>征前缺 ${fmt(currentGap)} 兵 · 已带 ${fmt(carried)} · 后备 ${fmt(reserve)}</p>`;
+}
 
 function syncStrategyOrderSummary() {
   const pending = ui.pendingOrder;
@@ -462,7 +480,8 @@ function syncStrategyOrderSummary() {
   dock.querySelector('.strategy-order-people').textContent = strategyOrderPeople(summary);
   dock.querySelector('.strategy-order-people').classList.toggle('is-blocked', !!summary.reason);
   dock.querySelector('[data-action="submit-order"]').disabled = !!summary.reason;
-  if (pending.type === 'recruit') {
+  if (summary.recruit) {
+    dock.querySelector('.recruit-capacity').innerHTML = recruitCapacityContent(summary.recruit);
     app.querySelectorAll('[data-action="recruit-amount"]').forEach(button => {
       const selected = Number(button.dataset.amount) === pending.recruitAmount;
       button.classList.toggle('selected', selected);
@@ -516,6 +535,7 @@ function orderPicker(game) {
     <footer class="strategy-order-dock">
       <div class="strategy-order-summary" aria-live="polite"><div><strong>已选 ${summary.count} 将</strong><span class="strategy-order-amount">${safe(summary.cost)}</span></div>
         <p class="strategy-order-people${summary.reason ? ' is-blocked' : ''}">${safe(strategyOrderPeople(summary))}</p>
+        ${summary.recruit ? `<section class="recruit-capacity" aria-label="本城补兵预估">${recruitCapacityContent(summary.recruit)}</section>` : ''}
       </div>
       <div class="strategy-sheet-actions"><button class="strategy-sheet-back" data-action="cancel-order">上一步</button>
         <button class="campaign-touch primary" data-action="submit-order" ${summary.reason ? 'disabled' : ''}>确认${safe(rule.label)}</button></div>

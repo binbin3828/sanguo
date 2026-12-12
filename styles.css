@@ -3693,6 +3693,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-order-amount { font-variant-numeric:tabular-nums }
 .strategy-order-people { min-height:1.35em; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin:2px 0 0; }
 .strategy-order-people.is-blocked { color:#ffb18e }
+.recruit-capacity { margin-top:6px; padding:5px 0 0; border-top:1px solid #ad865a66; font-variant-numeric:tabular-nums; }
+.recruit-capacity > div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:2px 8px; }
+.recruit-capacity b { color:var(--campaign-ink); }
+.recruit-capacity [data-recruit-status="full"] { color:#b7d6a3; }
+.recruit-capacity [data-recruit-status="surplus"] { color:#f1c38b; }
+.recruit-capacity p { margin:2px 0 0; font-size:12px; }
 .strategy-recruit { margin:0 0 9px; padding:7px 8px; border:1px solid var(--strategy-border); border-radius:11px; background:var(--strategy-key) }
 .strategy-recruit input,.strategy-distribution-body input { min-height:44px; border:1px solid #a78358; border-radius:9px; background:#2a2018; color:var(--campaign-ink); font-size:16px }
 .strategy-recruit small,.strategy-distribution-body p { color:var(--strategy-muted); font-size:13px }
