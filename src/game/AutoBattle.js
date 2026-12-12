@@ -1,5 +1,5 @@
 import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
-import { attackScore, bestSkill } from './BattleActionScores.js';
+import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
 import { GameModel } from './GameModel.js?v=20261204-month-battle-report';
 
 const COMMANDER_RESERVE = .25;
@@ -27,7 +27,7 @@ function bestAttack(battle, unit, enemies) {
 
 function bestAction(battle, unit, enemies) {
   const attack = bestAttack(battle, unit, enemies);
-  const skill = bestSkill(battle, unit);
+  const skill = bestSkill(battle, unit, { autoBattle: true });
   return skill && (!attack || skill.score > attack.score) ? skill : attack;
 }
 

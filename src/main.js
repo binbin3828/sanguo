@@ -2,7 +2,7 @@ import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-delegation-rest';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
 import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-delegation-rest';
-import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
+import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -12,7 +12,7 @@ import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWea
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261212-recon-label';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
-import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
+import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-auto-skill-benefit';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
@@ -25,7 +25,7 @@ import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffect
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
 const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
-Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
+Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], generalSkillId: null, battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
 let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
@@ -992,13 +992,15 @@ function saveManager({ battleOnly = false } = {}) {
 function commandSheet(city, title, body, { group, backAction, backLabel, primary = '' }) {
   const isCategory = ['domestic', 'personnel', 'military', 'diplomacy'].includes(group);
   const emblem = { domestic: '田', personnel: '將', military: '兵', diplomacy: '盟' }[group] || '令';
-  const listKey = group === 'diplomacy-targets' ? group + '-' + ui.diplomacyAction : group;
+  const listKey = group === 'diplomacy-targets' ? group + '-' + ui.diplomacyAction
+    : group === 'general' ? `general-${ui.generalId}`
+    : group === 'general-skill' ? `general-skill-${ui.generalId}-${ui.generalSkillId}` : group;
   return `<div class="command-overlay strategy-command-overlay"><section class="command-dialog strategy-command-sheet" role="dialog" aria-modal="true" aria-labelledby="command-title">
     <header class="command-head"><span class="campaign-seal" aria-hidden="true">${emblem}</span>
-      <div><small>${safe(city.name)} · ${safe(city.owner || '无主')}</small><h2 id="command-title">${safe(title)}</h2></div>
+      <div><small>${safe(city.name)} · ${safe(city.owner || '无主')}</small><h2 id="command-title"${group === 'general-skill' ? ' tabindex="-1"' : ''}>${safe(title)}</h2></div>
       <button data-action="close-command" aria-label="关闭面板">×</button>
     </header>
-    <div class="command-body${isCategory ? ' menu-grid' : ''}" data-command-menu="${city.id}-${listKey}">${body}</div>
+    <div class="command-body${isCategory ? ' menu-grid' : ''}" data-command-menu="${city.id}-${safe(listKey)}">${body}</div>
     <footer class="strategy-command-dock"><div class="strategy-sheet-actions${primary ? '' : ' has-single-action'}">
       <button class="strategy-sheet-back" data-action="${backAction}">${backLabel}</button>${primary}
     </div></footer>
@@ -1190,6 +1192,58 @@ function scoutingSource(game, target) {
   return game.adjacent(target).find(canScout) || game.ownedCities().find(canScout);
 }
 
+function generalProfile(game, city, general, learning) {
+  const forceBonus = game.itemBonus(general, 'force');
+  const intelligenceBonus = game.itemBonus(general, 'intelligence');
+  const speedBonus = game.itemBonus(general, 'speed');
+  const assigned = game.orderFor(general.id);
+  const equipment = [0, 1].map(index => {
+    const item = general.equipment[index];
+    if (!item) return `<li class="general-equipment is-empty"><span class="general-equipment-art" aria-hidden="true"></span><span>空装备栏</span></li>`;
+    const type = officerItemType(game, item);
+    const effects = equipmentEffects(game, item.name).join(' · ') || game.good(item.name)?.description || '暂无数值加成';
+    return `<li class="general-equipment">
+      <span class="general-equipment-art" data-equipment-image="${safe(item.name)}" aria-hidden="true"><span>${officerItemIcon(type)}</span></span>
+      <div><strong>${safe(item.name)}</strong><small>${type}</small><p>${safe(effects)}</p></div>
+    </li>`;
+  }).join('');
+  const level = general.level || 1;
+  const skills = [...learning].sort((a, b) => a[1] - b[1]).map(([id, unlock]) => {
+    const skill = SKILLS[id];
+    const learned = level >= unlock;
+    return `<li><button type="button" class="general-skill${learned ? '' : ' is-locked'}" data-action="general-skill-info" data-id="${id}" aria-label="查看${safe(skill.name)}：${learned ? '已习得' : `${unlock} 级解锁`}">
+      <span><strong>${safe(skill.name)}</strong><small>${learned ? `${skill.cost} 计谋点` : `${unlock} 级解锁`}</small></span>
+      <span class="general-skill-info-icon" aria-hidden="true">ⓘ</span>
+    </button></li>`;
+  }).join('');
+  return `<div class="general-profile">
+    <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)}</h3><p>${safe(general.owner)} · ${safe(general.armsType)} · LV.${level}</p></div></div>
+    <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
+    <div class="general-attributes">
+      <div><small>武力</small><strong>${game.force(general)}</strong><span>基础 ${general.force}${forceBonus ? ` + 装备 ${forceBonus}` : ''}</span></div>
+      <div><small>智力</small><strong>${game.intelligence(general)}</strong><span>基础 ${general.intelligence}${intelligenceBonus ? ` + 装备 ${intelligenceBonus}` : ''}</span></div>
+      <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `本月已执行${safe(ORDER_RULES[assigned.type]?.label || assigned.type)}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
+      <div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div>
+    </div>
+    <div class="general-movement">战场移动力 ${movementBudget(general, speedBonus)}${speedBonus ? ` · 坐骑加成 +${speedBonus}` : ''}</div>
+    <div class="general-experience">
+      <div><strong>战场经验</strong><span>${level >= MAX_GENERAL_LEVEL ? '等级已满' : `${general.experience || 0} / 100`}</span></div>
+      <progress max="100" value="${level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress>
+      <small>战斗造成损兵可获得经验。己方在职武将每月另获 ${MONTHLY_GENERAL_EXPERIENCE} 经验，达到 100 升一级，最高 ${MAX_GENERAL_LEVEL} 级。</small>
+    </div>
+    <div class="general-profile-loadout">
+      <section aria-labelledby="general-equipment-title">
+        <h3 id="general-equipment-title" class="general-profile-section-title">装备 <small>${general.equipment.length} / 2</small></h3>
+        <ul class="general-equipment-list">${equipment}</ul>
+      </section>
+      <section aria-labelledby="general-skills-title">
+        <h3 id="general-skills-title" class="general-profile-section-title">计谋</h3>
+        ${skills ? `<ul class="general-skill-list">${skills}</ul>` : '<p class="command-empty">暂无可习得的计谋</p>'}
+      </section>
+    </div>
+  </div>`;
+}
+
 function commandDialog(game) {
   const group = ui.commandMenu;
   if (!group) return '';
@@ -1198,7 +1252,7 @@ function commandDialog(game) {
   if (DISPOSAL_ACTIONS[group]) return disposalPicker(game, city, group, ui.disposalSelection);
   if (group === 'treat-people') return treatPicker(game, city, ui.disposalSelection);
   const friendly = city?.owner === game.player;
-  const title = { domestic: '内政', personnel: '人事', military: '军备', diplomacy: '外交', 'diplomacy-targets': `选择${ORDER_RULES[ui.diplomacyAction]?.label || '外交'}目标`, city: '城池档案', general: '武将详情', intel: '军情', captives: '选择招降对象', distribution: '选择分配武将', exchange: '交易', transport: '输送', items: '道具', give: '赏赐道具', 'item-people': '选择受赏武将', confiscate: '没收道具' }[group];
+  const title = { domestic: '内政', personnel: '人事', military: '军备', diplomacy: '外交', 'diplomacy-targets': `选择${ORDER_RULES[ui.diplomacyAction]?.label || '外交'}目标`, city: '城池档案', general: '武将详情', 'general-skill': '计谋说明', intel: '军情', captives: '选择招降对象', distribution: '选择分配武将', exchange: '交易', transport: '输送', items: '道具', give: '赏赐道具', 'item-people': '选择受赏武将', confiscate: '没收道具' }[group];
   const entry = (label, detail, action, id = '', disabled = '') => `<button class="command-entry" data-action="${action}" data-id="${safe(id)}" ${disabled ? 'disabled' : ''}><span><strong>${label}</strong><small>${detail}</small>${reasonText(disabled)}</span>${disabled ? '' : '<b aria-hidden="true">›</b>'}</button>`;
   const fundsReason = amount => city.money < amount ? '金币不足' : '';
   const ownReason = friendly ? '' : '非己方城池';
@@ -1303,18 +1357,22 @@ function commandDialog(game) {
       <div class="command-detail-title">本月已下令</div>
       ${game.orders.filter(o => o.cityId === city.id).map(o => `<p class="command-log">${safe(o.personName)} · ${safe(ORDER_RULES[o.type]?.label || o.type)}：${safe(o.result || '月末结算')}</p>`).join('') || '<p class="command-empty">还没有下令</p>'}`;
   }
-  else if (group === 'general') {
+  else if (group === 'general' || group === 'general-skill') {
     const general = city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');
     if (!friendly || !general) body = '<p class="command-empty">这名武将已不在本城。</p>';
     else {
-      const forceBonus = game.itemBonus(general, 'force'), intelligenceBonus = game.itemBonus(general, 'intelligence'), speedBonus = game.itemBonus(general, 'speed');
-      const assigned = game.orderFor(general.id);
-      const equipment = general.equipment.map(item => {
-        const good = game.good(item.name);
-        const effects = equipmentEffects(game, item.name).join(' · ');
-        return `<section class="general-equipment"><div><strong>${safe(item.name)}</strong><small>${safe(good?.type || '装备')}</small></div><b>效果：${safe(effects || '暂无数值加成')}</b></section>`;
-      }).join('');
-      body = `<div class="general-profile"><div class="general-profile-head campaign-chapter">${generalPortrait(general, general.owner === game.player ? 'player' : 'enemy')}<div><h3>${safe(general.name)}</h3><p>${safe(general.owner)} · ${safe(general.armsType)} · LV.${general.level || 1}</p></div></div><section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section><div class="general-experience"><div><strong>战场经验</strong><span>${general.level >= MAX_GENERAL_LEVEL ? '等级已满' : `${general.experience || 0} / 100`}</span></div><progress max="100" value="${general.level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress><small>战斗造成损兵可获得经验。己方在职武将每月另获 ${MONTHLY_GENERAL_EXPERIENCE} 经验，达到 100 升一级，最高 ${MAX_GENERAL_LEVEL} 级。</small></div><div class="general-attributes"><div><small>武力</small><strong>${game.force(general)}</strong><span>基础 ${general.force}${forceBonus ? ` + 装备 ${forceBonus}` : ''}</span></div><div><small>智力</small><strong>${game.intelligence(general)}</strong><span>基础 ${general.intelligence}${intelligenceBonus ? ` + 装备 ${intelligenceBonus}` : ''}</span></div><div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `本月已执行${safe(ORDER_RULES[assigned.type]?.label || assigned.type)}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div><div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div></div><div class="general-movement">战场移动力 ${movementBudget(general, speedBonus)}${speedBonus ? ` · 坐骑加成 +${speedBonus}` : ''}</div><div class="command-detail-title">装备 ${general.equipment.length} / 2</div>${equipment || '<p class="command-empty">尚未装备道具。</p>'}${friendly ? btn('分配兵力', 'general-distribute', 'primary', game.onExpedition(general.id) ? '已出征' : false) : ''}</div>`;
+      const learning = skillLearningPath({ ...general, isRuler: general.name === city.owner });
+      if (group === 'general-skill' && learning.has(ui.generalSkillId)) {
+        const id = ui.generalSkillId;
+        const level = learning.get(id);
+        const skill = { id, level, ...SKILLS[id] };
+        const reason = (general.level || 1) < level ? `尚未习得 · ${level} 级解锁` : '';
+        return commandSheet(city, skill.name, `<div class="general-skill-info">${skillInfoContent(skill, reason)}</div>`, {
+          group, backAction: 'general-skill-back', backLabel: '返回武将'
+        });
+      }
+      body = generalProfile(game, city, general, learning);
+      footerAction = btn('分配兵力', 'general-distribute', 'primary', game.onExpedition(general.id) ? '已出征' : false);
     }
   }
   else if (group === 'intel') body = `<div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
@@ -1349,8 +1407,8 @@ function commandDialog(game) {
   }
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
   return commandSheet(city, title, body, {
-    group, backAction: nested ? 'command-back' : 'close-command',
-    backLabel: nested ? '上一步' : '返回地图', primary: footerAction
+    group, backAction: group === 'general-skill' ? 'general-skill-back' : nested ? 'command-back' : 'close-command',
+    backLabel: group === 'general-skill' ? '返回武将' : nested ? '上一步' : '返回地图', primary: footerAction
   });
 }
 
@@ -1941,7 +1999,7 @@ function toggleBattleEquipment(trigger, restoreFocus = false) {
 function battleUnitDetail(game, battle, equipmentDisabled) {
   const unit = battleDetailUnit(battle);
   if (!unit) return `<section class="battle-unit-detail is-empty" aria-label="武将详情">
-    <p>点选战场上的武将</p><div class="battle-detail-notes" aria-hidden="true"></div>
+    <p>点选战场上的武将</p>
   </section>`;
   const capacity = Math.max(0, battleTroopCapacity(unit));
   const stance = riverStance(unit, tileAt(battle, unit.x, unit.y));
@@ -2011,22 +2069,26 @@ function battleSkillDiagram(skill) {
   </figure>`;
 }
 
+function skillInfoContent(skill, reason) {
+  const { effects, conditions } = battleSkillInfo(skill.id, skill.level);
+  return `${battleSkillDiagram(skill)}
+      <dl class="skill-info-details">
+        <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
+        <div><dt>消耗</dt><dd>${skill.cost} 计谋点及本回合行动。失败也会消耗。</dd></div>
+        <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
+      </dl>
+      ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
+}
+
 function battleSkillDialog(battle, chosen, id) {
   const skill = availableSkills(battle, chosen).find(item => item.id === id);
   if (!skill) return '';
-  const { effects, conditions } = battleSkillInfo(id, skill.level);
   const reason = skillError(battle, chosen, id) || (skill.target !== 'none' &&
     !battle.units.some(target => skillError(battle, chosen, id, target) === null) ? '范围内暂无合适目标' : '');
   return `<div class="report-overlay" data-action="battle-skill-info-close">
     <section class="report-dialog battle-skill-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-skill-info-title">
       <h2 id="battle-skill-info-title">${safe(skill.name)}</h2>
-      ${battleSkillDiagram(skill)}
-      <dl>
-        <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
-        <div><dt>消耗</dt><dd>${skill.cost} 计谋点及本回合行动。失败也会消耗。</dd></div>
-        <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
-      </dl>
-      ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}
+      ${skillInfoContent(skill, reason)}
       ${btn('返回计谋', 'battle-skill-info-close', 'primary')}
     </section>
   </div>`;
@@ -3271,7 +3333,17 @@ app.addEventListener('click', event => {
     }
     else if (a === 'open-command') { endMapOrder(); ui.personnelReview = null; ui.disposalSelection = []; ui.commandMenu = t.dataset.id; }
     else if (a === 'battle-prepare-distribution') ui.commandMenu = 'distribution';
-    else if (a === 'view-general') { ui.generalId = t.dataset.id; ui.commandMenu = 'general'; }
+    else if (a === 'view-general') { ui.generalId = t.dataset.id; ui.generalSkillId = null; ui.commandMenu = 'general'; }
+    else if (a === 'general-skill-info') {
+      ui.generalSkillId = t.dataset.id;
+      ui.commandMenu = 'general-skill';
+      nextFocus = '#command-title';
+    }
+    else if (a === 'general-skill-back') {
+      nextFocus = `[data-action="general-skill-info"][data-id="${CSS.escape(ui.generalSkillId ?? '')}"]`;
+      ui.generalSkillId = null;
+      ui.commandMenu = 'general';
+    }
     else if (a === 'close-command') { ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; ui.diplomacyAction = null; ui.personnelReview = null; ui.disposalSelection = []; }
     else if (a === 'command-back') {
       ui.commandMenu = ui.mapOrderDraft?.type === 'battle' && ui.commandMenu === 'distribution' ? null : ui.commandMenu === 'diplomacy-targets' ? 'diplomacy' : ui.commandMenu === 'general' ? 'city' : ['captives', 'execute', 'banish', 'treat-people', 'items'].includes(ui.commandMenu) ? 'personnel' : ['exchange', 'transport'].includes(ui.commandMenu) ? 'domestic' : ui.commandMenu === 'item-people' ? 'give' : ['give', 'confiscate'].includes(ui.commandMenu) ? 'items' : 'military';
@@ -3651,6 +3723,11 @@ document.addEventListener('click', event => {
 
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
+  if (ui.commandMenu === 'general-skill') {
+    app.querySelector('[data-action="general-skill-back"]')?.click();
+    event.preventDefault();
+    return;
+  }
   if (showCityDelegationStrategy(false, true)) { event.preventDefault(); return; }
   if (ui.screen === 'game' && closePlayMenu(true)) { event.preventDefault(); return; }
   if (ui.screen !== 'battle') return;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { planAdvancedAutoBattleAction } from '../src/game/AdvancedAutoBattle.js';
 import { planAutoBattleAction } from '../src/game/AutoBattle.js';
-import { attackError, skillError } from '../src/game/BattleCore.js';
+import { attackError, battleTroopCapacity, skillError } from '../src/game/BattleCore.js';
 import { GameModel } from '../src/game/GameModel.js';
 
 function unit(side, index, x, y, overrides = {}) {
@@ -87,4 +87,66 @@ assert.equal(attack.targetId, target.id);
 safe.battleAttack(healthy, target);
 assert.ok(safe.battleGeneral(healthy).experience > 0);
 
-console.log('Validated commander safety against combined attacks and skills, and experience from safe attacks.');
+for (const [skillName, skillId, mp] of [['援兵', 'reinforce', 18], ['援军', 'reinforcements', 30]]) {
+  const healer = unit('player', 0, 6, 4, { specialty: skillName, mp, troops: 2350, moved: true });
+  const patient = unit('player', 1, 7, 4, { acted: true });
+  const distantEnemy = unit('enemy', 0, 20, 4);
+  const { battle } = gameWith([healer, patient, distantEnemy]);
+  const capacity = battleTroopCapacity(patient);
+  for (const troops of [capacity, capacity - 100, capacity * .4]) {
+    patient.troops = troops;
+    assert.equal(planAutoBattleAction(battle, healer.id).type, 'wait');
+    assert.equal(skillError(battle, healer, skillId, patient), null);
+  }
+  patient.troops = capacity * .4 - 1;
+  const plan = planAutoBattleAction(battle, healer.id);
+  assert.equal(plan.skillId, skillId);
+  assert.equal(plan.targetId, patient.id);
+}
+
+const distantEnemy = unit('enemy', 0, 20, 4);
+const medic = unit('player', 0, 6, 4, { specialty: '青囊', troops: 2350, mp: 12, moved: true });
+const patient = unit('player', 1, 7, 4, { acted: true });
+const medical = gameWith([medic, patient, distantEnemy]).battle;
+medical.mode = 'defend';
+patient.troops = battleTroopCapacity(patient) - 30;
+assert.equal(planAutoBattleAction(medical, medic.id).type, 'wait');
+patient.troops = battleTroopCapacity(patient) - 120;
+assert.equal(planAutoBattleAction(medical, medic.id).skillId, 'remedy');
+patient.troops = battleTroopCapacity(patient);
+patient.status = { stone: 1 };
+assert.equal(planAutoBattleAction(medical, medic.id).targetId, patient.id);
+
+const supporter = unit('player', 0, 6, 4, { specialty: '奇门', mp: 5, moved: true });
+const support = gameWith([supporter, patient, distantEnemy]).battle;
+support.mode = 'defend';
+const rescue = planAutoBattleAction(support, supporter.id);
+assert.equal(rescue.skillId, 'ward');
+assert.equal(rescue.targetId, patient.id);
+patient.status = {};
+assert.equal(planAutoBattleAction(support, supporter.id).type, 'wait');
+
+const musician = unit('player', 0, 6, 4, { specialty: '调律', mp: 10, moved: true });
+const allies = [[7, 4], [6, 5], [7, 5]].map(([x, y], index) => unit('player', index + 1, x, y, { acted: true }));
+const chorus = gameWith([musician, ...allies, distantEnemy]).battle;
+chorus.mode = 'defend';
+for (const member of allies) member.troops = battleTroopCapacity(member) - 10;
+assert.equal(planAutoBattleAction(chorus, musician.id).type, 'wait');
+for (const member of allies) member.troops = battleTroopCapacity(member) - 50;
+assert.equal(planAutoBattleAction(chorus, musician.id).skillId, 'harmony');
+
+const fireCaster = unit('player', 0, 6, 4, {
+  mp: 15, moved: true, intelligence: 150, specialty: '火攻'
+});
+const heldEnemy = unit('enemy', 0, 9, 4, { troops: 2400, intelligence: 20, status: { stone: 1 } });
+const fire = gameWith([fireCaster, heldEnemy]).battle;
+fire.mode = 'defend';
+assert.equal(planAutoBattleAction(fire, fireCaster.id).type, 'wait');
+heldEnemy.status = {};
+assert.equal(planAutoBattleAction(fire, fireCaster.id).skillId, 'fire');
+heldEnemy.status = { stone: 1 };
+heldEnemy.troops = 100;
+assert.equal(planAutoBattleAction(fire, fireCaster.id).skillId, 'fire');
+assert.equal(skillError(fire, fireCaster, 'fire', heldEnemy), null);
+
+console.log('Validated commander safety, healing thresholds, ally rescue, and preserving enemy control.');

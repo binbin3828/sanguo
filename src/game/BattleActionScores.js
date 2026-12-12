@@ -1,5 +1,21 @@
 import { attackDamage, normalAttackDamage, counterattackChance, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
+const REINFORCEMENT_THRESHOLD = .4;
+const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
+const CONTROL_VALUES = { stone: 180, confusion: 140, bind: 60, silence: 45 };
+
+function controlValue(condition, troops) {
+  if (condition === 'stone') return CONTROL_VALUES.stone + Math.floor(troops / 8);
+  if (condition === 'confusion') return CONTROL_VALUES.confusion + Math.floor(troops / 10);
+  return CONTROL_VALUES[condition] || 0;
+}
+
+function replacedControlValue(unit, nextCondition, troops = unit.troops) {
+  return Math.max(0, ...Object.keys(unit.status ?? {})
+    .filter(condition => unit.status[condition] && condition !== nextCondition)
+    .map(condition => controlValue(condition, troops)));
+}
+
 export function attackScore(battle, unit, target) {
   const damage = Math.min(target.troops, normalAttackDamage(battle, unit, target));
   const counterChance = counterattackChance(battle, target, unit);
@@ -12,26 +28,38 @@ export function attackScore(battle, unit, target) {
 }
 
 // Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.
-export function bestSkill(battle, unit) {
+export function bestSkill(battle, unit, { autoBattle = false } = {}) {
   let best = null;
   for (const skill of availableSkills(battle, unit)) {
     if (!skill.available || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
     for (const target of battle.units) {
       if (skillError(battle, unit, skill.id, target) !== null) continue;
+      if (autoBattle && (skill.id === 'reinforce' || skill.id === 'reinforcements') &&
+        target.troops / battleTroopCapacity(target) >= REINFORCEMENT_THRESHOLD) continue;
       const affected = skill.area ? battle.units.filter(other => skillError(battle, unit, skill.id, other) === null) : [target];
       let benefit = 0;
+      let cleansedControl = 0;
       for (const recipient of affected) {
         const power = skillDamage(battle, unit, recipient, skill.id);
         if (skill.target === 'ally') {
           benefit += Math.min(power, Math.max(0, battleTroopCapacity(recipient) - recipient.troops));
+          if (autoBattle && (skill.id === 'remedy' || skill.id === 'ward')) {
+            cleansedControl += replacedControlValue(recipient, skill.condition);
+          }
         } else {
           const damage = Math.min(recipient.troops, power);
           benefit += damage + (damage >= recipient.troops ? 85 : 0);
           if (skill.condition && !recipient.status?.[skill.condition]) {
-            benefit += ({ rout: recipient.troops + 85, stone: 180, confusion: 140, bind: 60, silence: 45 })[skill.condition] || 0;
+            benefit += skill.condition === 'rout' ? recipient.troops + 85
+              : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
+          }
+          if (autoBattle && skill.id !== 'surround' && skill.condition !== 'rout' && damage < recipient.troops) {
+            benefit -= replacedControlValue(recipient, skill.condition, recipient.troops - damage);
           }
         }
       }
+      if (autoBattle && !cleansedControl && benefit < (MINIMUM_RECOVERY[skill.id] ?? -Infinity)) continue;
+      benefit += cleansedControl;
       if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
       // A miss gives no benefit but still costs the full MP and action.
       const score = benefit * skillSuccessChance(unit, target, skill.id) - skill.cost * 2;

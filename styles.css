@@ -2654,7 +2654,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .command-detail-title { margin:15px 0 9px; color:#e7c188; font-size:13px; font-weight:700 }
 .command-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px }
 .general-profile { --profile-gold:#f1cf8e; display:grid; gap:10px; color:var(--campaign-ink) }
-.general-experience,.general-attributes>div,.general-movement,.general-equipment {
+.general-experience,.general-attributes>div,.general-movement,.general-equipment-list {
   border:1px solid var(--strategy-border); border-radius:9px; background:var(--strategy-key);
 }
 .general-experience { display:grid; gap:6px; padding:10px 12px }
@@ -2676,13 +2676,42 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .general-attributes strong { color:var(--profile-gold); font-size:20px; line-height:1.15; font-variant-numeric:tabular-nums }
 .general-attributes span { color:var(--strategy-muted); font-size:11px; line-height:1.4 }
 .general-movement { padding:8px 10px; font-size:12px }
-.general-profile .command-detail-title { margin:5px 0 0 }
-.general-equipment { display:grid; gap:5px; padding:10px }
-.general-equipment>div { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.general-profile-loadout { display:grid; gap:12px }
+.general-profile-loadout > section { min-width:0 }
+.general-profile-section-title { margin:0 0 6px; color:var(--profile-gold); font-size:15px }
+.general-profile-section-title small { margin-inline-start:5px; color:var(--strategy-muted); font-size:12px; font-weight:500 }
+.general-equipment-list,.general-skill-list { margin:0; padding:0; list-style:none }
+.general-equipment {
+  display:grid; grid-template-columns:45px minmax(0,1fr); align-items:center; gap:9px; padding:7px 9px;
+}
+.general-equipment + .general-equipment { border-top:1px solid #a67e526b }
+.general-equipment-art {
+  display:grid; place-items:center; width:45px; height:45px; overflow:hidden; border:1px solid #987553;
+  border-radius:6px; background:#302318; color:var(--profile-gold);
+}
+.general-equipment-art > span :is(svg,img) { display:block; width:22px; height:22px }
+.general-equipment-art > img { width:100%; height:100%; object-fit:contain }
 .general-equipment strong { color:var(--campaign-ink); font-size:15px }
-.general-equipment small { color:var(--strategy-muted); font-size:11px }
-.general-equipment b { color:var(--profile-gold); font-size:12px }
-.general-profile>.button { min-height:48px }
+.general-equipment small { margin-inline-start:7px; color:var(--strategy-muted); font-size:12px }
+.general-equipment p { margin:2px 0 0; color:var(--strategy-muted); font-size:13px; line-height:1.4 }
+.general-equipment.is-empty { color:var(--strategy-muted); font-size:13px }
+.general-equipment.is-empty .general-equipment-art { border-style:dashed; opacity:.65 }
+.general-skill-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+.general-skill {
+  display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%; min-height:48px;
+  padding:5px 8px; border:1px solid #a57e51; border-radius:7px; background:var(--strategy-key);
+  color:var(--campaign-ink); text-align:left; cursor:pointer;
+}
+.general-skill strong,.general-skill small { display:block; overflow-wrap:anywhere }
+.general-skill strong { font-size:14px }
+.general-skill small { color:var(--strategy-muted); font-size:12px }
+.general-skill .general-skill-info-icon { flex:none; color:var(--profile-gold); font-size:17px }
+.general-skill.is-locked { border-color:var(--strategy-border); background:#352a20 }
+.general-skill.is-locked strong,.general-skill.is-locked .general-skill-info-icon { color:var(--strategy-muted) }
+.general-skill:focus-visible { outline:2px solid #ffdfa3; outline-offset:-2px }
+@media (min-width:520px) {
+  .general-profile-loadout { grid-template-columns:1fr 1.2fr }
+}
 .command-log { margin:0 0 7px; padding:10px; border:1px solid #5c735d; border-radius:8px; background:#2b4536; color:#e7e4d4; font-size:12px; line-height:1.5 }
 .command-log strong,.command-log small { display:block }
 .command-log small { color:#adbea8 }
@@ -3072,16 +3101,19 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-side { display:flex; flex:none; align-self:stretch; flex-direction:column; gap:4px; width:100%; min-height:0; padding:4px 8px 5px; border-top:1px solid var(--battle-rule); background:var(--battle-wood) }
 .battle-unit-detail {
   --battle-troops-fill:#d57867;
-  flex:none; width:100%;
-  display:grid; grid-template-columns:50px minmax(0,1fr); grid-template-rows:62px 25px;
+  --battle-detail-heading-height:25px;
+  --battle-detail-meters-height:39px;
+  flex:none; width:100%; height:135px;
+  display:grid; grid-template-columns:50px minmax(0,1fr);
+  grid-template-rows:var(--battle-detail-heading-height) var(--battle-detail-meters-height) minmax(18px,1fr) 25px;
   align-items:center; gap:2px 8px;
   padding:4px 8px 5px; border:1px solid var(--battle-rule); border-radius:6px;
   background:var(--campaign-dark); color:var(--battle-ink);
 }
 .battle-unit-detail[data-side="enemy"] { --battle-troops-fill:#82b4df }
-.battle-combatant-detail { --battle-portrait-size:54px; grid-template-columns:var(--battle-portrait-size) minmax(0,1fr); grid-template-rows:none; row-gap:4px }
-.battle-unit-detail.is-empty p { grid-column:1 / -1; margin:0; color:#dec7a4; font-size:13px }
-.battle-tile-detail-copy { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0 }
+.battle-combatant-detail { --battle-portrait-size:54px; grid-template-columns:var(--battle-portrait-size) minmax(0,1fr) }
+.battle-unit-detail.is-empty p { grid-area:1 / 1 / -1 / -1; margin:0; color:#dec7a4; font-size:13px }
+.battle-tile-detail-copy { grid-area:1 / 1 / 4 / -1; display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0 }
 .battle-tile-detail-copy h2 { margin:0 0 4px; font:700 20px/1.15 serif }
 .battle-tile-detail-copy p { margin:0; color:#dec7a4; font-size:13px; line-height:1.3 }
 .battle-tile-detail-copy > .button { flex:none; min-height:44px; padding:5px 8px; color:#ffe2ad; background:#493326; border-color:#8b7150; border-radius:6px; font-size:13px }
@@ -3105,20 +3137,21 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-detail-attributes div { display:flex; align-items:baseline; gap:4px; white-space:nowrap }
 .battle-detail-attributes dt { color:#dec7a4 }
 .battle-detail-attributes dd { margin:0; color:#ffdfaa; font-size:clamp(14px,2.8vw,16px); font-weight:750 }
-.battle-state-readout { grid-column:1 / -1; display:flex; gap:4px; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none }
+.battle-state-readout { grid-area:3 / 1 / 4 / -1; display:flex; gap:4px; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none }
 .battle-state-readout > span {
-  display:flex; flex:none; gap:6px; align-items:baseline; padding:2px 5px; white-space:nowrap;
+  display:flex; flex:none; gap:6px; align-items:baseline; padding:1px 5px; white-space:nowrap;
   border-inline-start:2px solid var(--state-ink); border-radius:2px; background:#1d1917;
-  color:#e9dac3; font-size:11px; line-height:1.35;
+  color:#e9dac3; font-size:11px; line-height:1.25;
 }
 .battle-state-readout strong { color:var(--state-ink); font-size:12px }
 .battle-detail-notes {
-  grid-column:1 / -1; align-self:stretch; display:flex; align-items:center; gap:7px; min-width:0;
-  padding-top:2px; border-top:1px solid var(--battle-rule);
+  grid-area:4 / 1 / 5 / -1; align-self:stretch; display:flex; align-items:center; gap:7px; min-width:0;
+  border-top:1px solid var(--battle-rule);
   color:#e6bf88; font-size:12px; line-height:1.35; font-variant-numeric:tabular-nums;
 }
 .battle-detail-context { display:flex; align-items:center; gap:7px; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none }
 .battle-detail-notes span { flex:none; white-space:nowrap }
+.battle-detail-notes > .battle-unit-note { min-width:0; overflow:hidden; text-overflow:ellipsis }
 .battle-equipment { display:flex; flex:none; margin-inline-start:auto; position:relative; }
 .battle-equipment-items,.battle-equipment-summary { display:flex; gap:4px; width:max-content }
 .battle-equipment-summary { display:none }
@@ -3199,6 +3232,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-skill-list-reason { display:block }
 .battle-skill-dialog { width:min(100%,420px); gap:12px; overflow:auto }
 .battle-skill-dialog h2,.battle-skill-dialog dl,.battle-skill-dialog dd,.battle-skill-dialog p { margin:0 }
+.general-skill-info { display:grid; gap:10px; padding:4px; color:var(--campaign-ink); font-size:14px }
+.general-skill-info :is(dl,dd,p) { margin:0 }
 .battle-skill-diagram { display:flex; align-items:center; gap:12px; margin:0; }
 .battle-skill-grid { display:grid; flex:none; grid-template:repeat(var(--skill-grid-size),minmax(0,1fr)) / repeat(var(--skill-grid-size),minmax(0,1fr)); width:min(42%,126px); aspect-ratio:1; gap:1px; padding:1px; background:#755e44; }
 .battle-skill-grid span { display:grid; place-items:center; min-width:0; min-height:0; background:#372b20; }
@@ -3210,12 +3245,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-skill-diagram .battle-skill-caster { background:#ebbd71; color:#332214; font-size:10px; line-height:1; font-weight:800; }
 .battle-skill-diagram .battle-skill-target { background:#a14f39; }
 .battle-skill-diagram [data-target="ally"] .battle-skill-target { background:#587c5e; }
-.battle-skill-dialog dl > div { display:grid; grid-template-columns:3em minmax(0,1fr); gap:8px; padding:9px 0; border-top:1px solid #8b7150 }
-.battle-skill-dialog dt { color:#f5d590; font-weight:700 }
-.battle-skill-dialog dd { line-height:1.55 }
+.skill-info-details > div { display:grid; grid-template-columns:3em minmax(0,1fr); gap:8px; padding:9px 0; border-top:1px solid #8b7150 }
+.skill-info-details dt { color:#f5d590; font-weight:700 }
+.skill-info-details dd { line-height:1.55 }
 .battle-skill-chance { white-space:nowrap }
-.battle-skill-dialog ul { margin:0; padding-left:1.15em }
-.battle-skill-dialog .battle-skill-unavailable { color:#ffc3a2 }
+.skill-info-details ul { margin:0; padding-left:1.15em }
+.battle-skill-unavailable { color:#ffc3a2 }
 .battle-skill-dialog > button { flex:none; min-height:44px }
 .retreat-dialog { width:min(100%,440px); overflow-y:auto }
 .retreat-dialog ul { display:grid; gap:6px; margin:0; padding-inline-start:21px; color:#e7d6bd; line-height:1.5 }
@@ -3276,6 +3311,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   .battle-command-tray { max-height:none }
 }
 @media (max-width:720px) and (max-height:600px) and (orientation:landscape) {
+  .battle-combatant-detail { --battle-detail-heading-height:38px; --battle-detail-meters-height:37px }
   .battle-detail-portrait { grid-row:1 }
   .battle-detail-head { flex-wrap:wrap; row-gap:2px }
   .battle-detail-attributes { margin-inline-start:0 }
