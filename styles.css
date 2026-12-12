@@ -2975,17 +2975,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 .battle-effect-label.experience { color:#ffeac5; font-size:clamp(13px,3.8vw,17px); }
 .battle-effect-label.promotion { z-index:15; color:#ffda82; font-size:clamp(16px,4.8vw,22px); }
-.battle-retreat-caption {
-  position:fixed; z-index:21; display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px;
-  padding:6px 9px; border:1px solid #b38a55; border-inline-start:3px solid var(--retreat-speaker,#f3a893);
-  border-radius:7px; background:#2c2119f5; color:#fff0d1; box-shadow:0 4px 13px #170e0a7d; pointer-events:none;
-}
-.battle-retreat-caption[data-side="enemy"] { --retreat-speaker:#a7c6ec; }
-.battle-retreat-caption .general-arm-frame { margin:0; }
-.battle-retreat-caption header { display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 8px; }
-.battle-retreat-caption strong { color:var(--retreat-speaker,#f3a893); font:700 15px/1.3 system-ui,sans-serif; }
-.battle-retreat-caption small { color:#d5bd97; font:12px/1.3 system-ui,sans-serif; }
-.battle-retreat-caption blockquote { margin:2px 0 0; font:15px/1.45 'Songti SC',STSong,SimSun,serif; overflow-wrap:anywhere; }
 .battle-shell .battle-grid .tile.selected.player { z-index:calc(11 + 2 * var(--battle-row)); }
 .battle-shell .battle-grid:has(> .is-above-units) .tile.selected.player:not(.range-target) { z-index:101; }
 .battle-shell .battle-guide { flex:none; min-height:18px; height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:1px 3px; }

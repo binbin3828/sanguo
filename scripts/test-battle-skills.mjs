@@ -40,6 +40,23 @@ test('女性角色和名将退场时使用专属台词，兵力归零和单挑�
   }
 });
 
+test('范围计谋令多名武将退场时，双方都按出场顺序保留每个人的对白', () => {
+  for (const side of ['enemy','player']) {
+    const { battle, source, targets } = skillFixture('thunder', side);
+    const game = gameFor(battle);
+    const names = ['赵云', '孙尚香', '诸葛亮'];
+    targets.forEach((target,i) => Object.assign(target, { name: names[i], troops: 1 }));
+    game.battleSkillForSide(source.id, 'thunder', targets[0].id, side, () => 0);
+    const [effect] = game.takeBattleEffects();
+    const speakers = effect.impacts.filter(impact => impact.retreatLine);
+    assert.deepEqual(speakers.map(s => s.targetId), targets.map(t => t.id));
+    speakers.forEach((speaker,i) => {
+      assert.ok(OFFICER_RETREAT_DIALOGUE[names[i]].includes(speaker.retreatLine));
+      assert.notEqual(speaker.side, side);
+    });
+  }
+});
+
 test('44 个计谋各有独立演出和起落节奏', () => {
   assert.deepEqual(Object.keys(SKILL_CUES).sort(), Object.keys(SKILLS).sort());
   assert.equal(new Set(Object.values(SKILL_CUES).map(cue => cue.scene)).size, 44);

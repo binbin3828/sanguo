@@ -327,7 +327,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   let nextRetreatStart = contact + impactLabelDuration + feedbackPause / speed;
   const departures = retreats.map(entry => {
     const start = nextRetreatStart;
-    const lineDuration = clamp(900 + Array.from(entry.retreatLine).length * 95, 1650, 2900);
+    // Leave time to recognise the speaker and read the line even during auto-play.
+    const lineDuration = clamp(1000 + Array.from(entry.retreatLine).length * 115, 2300, 4200);
     const fadeStart = start + lineDuration / speed;
     const end = fadeStart + retreatFade / speed;
     nextRetreatStart = end + feedbackPause / speed;
@@ -474,7 +475,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       if (nextSpeaker !== speaking) {
         speaking = nextSpeaker;
         if (speaking) focusIfNeeded(viewport, [speaking.to], cell);
-        onRetreatLine?.(speaking);
+        onRetreatLine?.(speaking, speaking ? (departure.fadeStart - time) * speed : 0);
       }
       if (departure && time >= departure.fadeStart) {
         const { entry, fadeStart, end } = departure;

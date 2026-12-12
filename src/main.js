@@ -2913,28 +2913,28 @@ function applyBattleImpact(impact) {
   updateBattleTroopBar(targetUnit);
 }
 
-function showBattleRetreatCaption(unit, line) {
-  if (!app.querySelector('.battle-map-frame')) return null;
+function showBattleRetreatCaption(unit, line, duration) {
+  const frame = app.querySelector('.battle-map-frame');
+  if (!frame) return null;
   const caption = document.createElement('aside');
   caption.className = 'battle-retreat-caption';
   caption.setAttribute('role', 'status');
   caption.setAttribute('aria-atomic', 'true');
   caption.dataset.side = unit.side;
-  caption.innerHTML = `${generalPortrait(unit, unit.side)}<div>
-    <header><strong>${safe(unit.name)}</strong><small>${unit.side === 'player' ? '我军' : '敌军'} · 兵力耗尽</small></header>
-    <blockquote>「${safe(line)}」</blockquote></div>`;
-  document.body.append(caption);
-  positionBattleRetreatCaption(caption);
+  caption.style.setProperty('--speaking-time', duration + 'ms');
+  // Keep short clauses intact, but let longer sentences wrap on narrow phones.
+  const words = (line.match(/[^，。！？；]+[，。！？；]*|[，。！？；]+/gu) || [line])
+    .map(part => part.length <= 10 ? `<span>${safe(part)}</span>` : safe(part)).join('');
+  caption.innerHTML = `<div class="retreat-scroll">
+    <div class="retreat-bust">${generalPortrait(unit, unit.side)}</div>
+    <div class="retreat-script">
+      <div class="retreat-speaker"><strong>${safe(unit.name)}</strong>
+        <small>${unit.side === 'player' ? '我军' : '敌军'}</small></div>
+      <blockquote>${words}</blockquote>
+    </div>
+  </div>`;
+  frame.append(caption);
   return caption;
-}
-
-function positionBattleRetreatCaption(caption = document.querySelector('.battle-retreat-caption')) {
-  const bounds = app.querySelector('.battle-map-frame')?.getBoundingClientRect();
-  if (!caption || !bounds) return;
-  caption.style.left = `${bounds.left + 10}px`;
-  caption.style.width = `${bounds.width - 20}px`;
-  const inset = Math.min(28, Math.max(4, bounds.height - caption.offsetHeight));
-  caption.style.bottom = `${window.innerHeight - bounds.bottom + inset}px`;
 }
 
 function updateBattleTroopBar(unit) {
@@ -2997,12 +2997,12 @@ function playBattleExchange(effect, quick) {
       }
       refreshBattleUnitDetail();
     },
-    onRetreatLine: impact => {
+    onRetreatLine: (impact, duration) => {
       retreatCaption?.remove();
       retreatCaption = null;
       if (!impact) return;
       const unit = ui.battleReplay.units.find(candidate => candidate.id === impact.targetId);
-      if (unit) retreatCaption = showBattleRetreatCaption(unit, impact.retreatLine);
+      if (unit) retreatCaption = showBattleRetreatCaption(unit, impact.retreatLine, duration);
     },
     onExperience: effect.experience && (() => {
       const unit = ui.battleReplay.units.find(candidate => candidate.id === effect.experience.unitId);
@@ -3883,7 +3883,6 @@ window.addEventListener('resize', () => {
   positionCityDelegationStrategy();
   if (ui.screen === 'battle' && !ui.battleAnimating && !battleLoading) render();
   else fitOfficerEquipment();
-  positionBattleRetreatCaption();
 });
 document.fonts?.addEventListener('loadingdone', fitOfficerEquipment);
 

@@ -480,8 +480,93 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling #app .battle-loading h1 { color:#ffedc1; font-family:Brush,KaiTi,serif; font-weight:400 }
 .battling .battle-day-overlay .battle-day-band { background:linear-gradient(90deg,#10382ef0,#1d5043f5,#0b322af5); border-color:#cfad67 }
 .battling .battle-day-overlay[data-side="enemy"] .battle-day-band { background:linear-gradient(90deg,#122f48f0,#214e6bf5,#163047f5) }
-.battling .battle-retreat-caption { max-width:570px; right:10px; margin-inline:auto; background:#103a32f5; border-color:#c7a060 }
-.battling .battle-retreat-caption[data-side="enemy"] { background:#193649f5 }
+.battle-map-frame:has(.battle-retreat-caption) :is(.jade-camera,.battle-minimap-button,.jade-overview-hint) {
+  visibility:hidden;
+}
+/* A strip of the same scroll as an audience, anchored to the moving field.
+   The speaker enters on the army's side. The painting alone is reflected. */
+.battling .battle-retreat-caption {
+  --speaker-ink:#8d301e; --approach:-1;
+  position:absolute; inset:0; z-index:21; container:departure / size;
+  pointer-events:none; user-select:none; isolation:isolate;
+  background:linear-gradient(0deg,#112b2799,transparent 69%);
+}
+.battle-retreat-caption[data-side="enemy"] {
+  --speaker-ink:#1f476a; --approach:1;
+}
+.retreat-scroll {
+  --portrait:min(42cqw,54cqh,252px);
+  --gutter:clamp(12px,4cqw,32px);
+  position:absolute; inset:auto 0 0; isolation:isolate;
+  display:flex; align-items:flex-end; min-height:var(--portrait);
+  justify-content:center; padding-block:0 4px;
+}
+.retreat-scroll::before,.retreat-scroll::after {
+  content:""; position:absolute; inset:-20% 0 0; z-index:-2;
+  background:var(--jade-sheet);
+  mask-image:linear-gradient(0deg,#000 0 59%,#000e 72%,transparent 98%);
+}
+.retreat-scroll::after {
+  z-index:-1; background:url(../assets/jade/scenes/fate.webp) right bottom/201% 201% no-repeat;
+  mask-image:linear-gradient(0deg,transparent 3%,#0002 38%,#0004 56%,#000b 78%,transparent 99%);
+}
+[data-side="enemy"]>.retreat-scroll { flex-direction:row-reverse }
+[data-side="enemy"]>.retreat-scroll::after { transform:scaleX(-1) }
+.retreat-bust {
+  position:relative; width:var(--portrait); height:var(--portrait); flex:none;
+  mask-image:linear-gradient(to top,transparent,#000 13%);
+}
+[data-side="enemy"] .retreat-bust .jade-portrait { transform:scaleX(-1) }
+#app .retreat-bust .general-arm-frame {
+  display:block; position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0;
+  box-shadow:none; border:0; border-radius:0; background-color:transparent;
+  mask-image:radial-gradient(ellipse 53% 64% at 50% 58%,#000 63%,#000b 76%,transparent 95%);
+}
+.retreat-bust .battle-figure { width:100%; height:100% }
+.retreat-script {
+  position:relative; flex:1 1 auto; min-width:0; max-width:560px; align-self:center;
+  padding:clamp(12px,3.4cqw,25px) var(--gutter) 9px 1cqw;
+}
+[data-side="enemy"] .retreat-script { padding-inline:var(--gutter) 1cqw }
+.retreat-speaker {
+  display:flex; align-items:center; gap:clamp(6px,1.75cqw,15px);
+  margin:0 0 clamp(4px,1.25cqw,10px); color:var(--speaker-ink);
+}
+.retreat-speaker strong {
+  white-space:nowrap; font:400 clamp(26px,8.6cqw,43px)/1.14 var(--jade-font);
+  text-shadow:1px 1px #fff6db,0 0 10px #fff5d8;
+}
+.retreat-speaker small {
+  flex:none; font:700 clamp(12px,3.5cqw,16px)/1.25 var(--jade-body);
+  color:#fff5d7; background:var(--speaker-ink); letter-spacing:.04em;
+  padding:2px 5px; clip-path:polygon(3px 0,100% 0,100% calc(100% - 3px),calc(100% - 3px) 100%,0 100%,0 3px);
+}
+.retreat-speaker::after {
+  content:""; height:1px; flex:1; background:linear-gradient(to right,#a06628bd,transparent);
+}
+#app .battle-retreat-caption blockquote {
+  margin:0; padding:0; border:none; color:#281d12;
+  font:400 clamp(17px,5.24cqw,26px)/1.48 var(--jade-body);
+  text-wrap:balance; overflow-wrap:anywhere; text-shadow:0 1px 2px #fff8e5;
+}
+.retreat-script blockquote span { display:inline-block; max-width:100%; vertical-align:top }
+@container departure (max-height:290px) {
+  .retreat-scroll { --portrait:min(37cqw,51cqh); --gutter:12px }
+  .retreat-script { padding-block:7px }
+  .retreat-speaker { margin-block-end:4px }
+  .retreat-speaker strong { font-size:clamp(25px,7cqw,31px) }
+  #app .battle-retreat-caption blockquote { font-size:clamp(17px,4.8cqw,21px); line-height:1.37 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .battle-retreat-caption { animation:retreat-scene var(--speaking-time) ease-out both }
+  .retreat-bust { animation:retreat-enter .35s cubic-bezier(.2,.75,.2,1) both }
+  .retreat-script { animation:retreat-wash .21s .055s ease-out both }
+}
+@keyframes retreat-scene { 0%,100% {opacity:0} 6%,94% {opacity:1} }
+@keyframes retreat-enter {
+  from { opacity:0; transform:translate(calc(var(--approach) * 17%),7%) }
+}
+@keyframes retreat-wash { from { opacity:0 } }
 .battling .battle-shell .battle-effect-label {
   font-family:var(--jb-numbers),var(--jade-body); paint-order:stroke fill; -webkit-text-stroke:2.2px #2e2414;
   text-shadow:0 1px 3px #241707; line-height:1.16;
