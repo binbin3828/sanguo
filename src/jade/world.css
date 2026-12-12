@@ -122,8 +122,22 @@
   overflow: clip; transform-origin: 50% 50%;
 }
 .jade-campaign .play-map .jade-atlas::before { display: none }
+.jade-campaign .play-map .jade-atlas.jr-local {
+  background: url('../assets/jade/world/valley.webp') center / 100% 100% no-repeat #ccd5a4;
+}
+.jade-campaign .play-map .jr-local[data-region="frontier"] {
+  background-image: url('../assets/jade/world/frontier.webp');
+}
+.jade-campaign .play-map .jr-local[data-region="gorge"] {
+  background-image: url('../assets/jade/world/gorge.webp');
+}
+.jr-roads { fill: none; stroke-linecap: round }
 .jade-atlas .jw-sky { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none }
 .jade-atlas .jw-sky canvas { width: 100%; height: 100%; display: block }
+.jade-atlas .jw-sky .jw-shore { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+@media (prefers-reduced-motion: reduce) {
+  .jade-atlas .jw-sky .jw-shore { display: none }
+}
 .jade-atlas .jw-road { fill: none; stroke-linecap: round; stroke: #593717ce; stroke-width: 2.45 }
 .jade-atlas .jw-road .rim { stroke: #fff3c39c; stroke-width: 5.6 }
 .jade-atlas .jw-road.linked, .jade-atlas .jw-road.attack { stroke: #fff5a7; stroke-width: 3.4 }
@@ -142,6 +156,46 @@
 .jade-campaign .play-map .jade-atlas .map-city svg {
   display: block; width: 100%; height: 100%; overflow: visible;
   pointer-events: none;
+}
+
+/* Keep the walls, pennants and brush lettering upright at all aspect ratios.
+   Only the landscape and the roads follow the shape of the map window. */
+.jade-campaign .play-map .jr-local.jade-atlas .map-city { --jw-city: min(22cqw,19cqh) }
+.jade-campaign .play-map .jr-local.jade-atlas .map-city.selected { --jw-city: min(39cqw,32cqh) }
+.jade-campaign .play-map .jr-local .map-city .jr-place {
+  position: absolute; inset: 0; pointer-events: none;
+}
+.jade-campaign .play-map .jr-local .map-city .jr-place svg { position: absolute; height: auto }
+.jr-walls {
+  position: absolute; width: 100%; aspect-ratio: 3/2; left: 0; top: 13%;
+  /* Give the browser a separate texture for the fine roof tiles. */
+  image-rendering: auto; transform: translateZ(0);
+  background: url('../assets/jade/world/towns.webp') 0 0 / 200% 200% no-repeat;
+}
+.jr-plain .jr-walls { background-position: 100% 0 }
+.jr-river .jr-walls { background-position: 0 100% }
+.jr-pass .jr-walls { background-position: 100% 100% }
+.jade-campaign .play-map .jr-local .map-city .jr-place .jr-circle {
+  width: 116%; top: 41%; left: -8%;
+}
+.jade-campaign .play-map .jr-local .map-city .jr-place .jr-standard {
+  width: 62%; left: 42%; top: -27%; filter: drop-shadow(0 1px 1px #52230866);
+}
+.jr-standard text { fill: #fff9e4; font-family: var(--jw-font); font-weight: 600; stroke: none }
+.jr-capital .jr-standard text { font-family: var(--jw-heading); font-weight: 400 }
+.jade-campaign .play-map .jr-local .map-city .jr-place .jr-inscription {
+  width: 76%; top: 67%; left: 12%; filter: drop-shadow(0 1px 1px #351e0957);
+}
+.jade-campaign .play-map .jr-local .selected .jr-place .jr-inscription {
+  width: 61%; top: 70%; left: 19.5%;
+}
+.jade-campaign .play-map .jr-local .map-city .jr-place .jr-alert { width: 30%; top: 12%; left: 1% }
+.jade-campaign .jr-local .jr-inscription .jw-name { font-family: var(--jw-heading) }
+.jade-campaign:has(.jr-local) .jw-scale[aria-pressed="true"] {
+  background: #fff7dfd6; color: #543718; border-color: #966931aa;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .jw-landing .jr-circle { animation: jw-ink .37s ease-out }
 }
 .jade-campaign .play-map .jade-atlas .map-city::before,
 .jade-campaign .play-map .jade-atlas .map-city::after { display: none }

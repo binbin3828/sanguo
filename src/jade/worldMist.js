@@ -1,5 +1,6 @@
 import { loadPixi } from './pixi.js';
 import { observeSize } from './webview.js';
+import { animateShore } from './worldShore.js';
 
 // Decorative layer only. City buttons, roads and all orders stay interactive
 // if WebGL is unavailable, a modal is open, or the user prefers less motion.
@@ -89,6 +90,8 @@ function merchantBoat(PIXI, stage) {
     .moveTo(5, -11).lineTo(10, -2).lineTo(5, -2).closePath().fill(0xf1b461);
   boat.scale.set(.84);
   return (time, arc, phase) => {
+    boat.visible = !!arc;
+    if (!arc) return;
     const progress = (time / 114 + phase) % 1;
     const pos = progress * (arc.length - 1), n = Math.floor(pos), pct = pos - n;
     const a = arc[n], b = arc[n+1];
@@ -189,6 +192,8 @@ function createLight(PIXI, stage) {
       });
     }
     for (let i = 0; i < tide.length; i++) {
+      tide[i].visible = !scene.region;
+      if (scene.region) continue;
       const arc = i < 16 ? northernRiver : southernRiver;
       const t = ((i * .618 + time * .29) % 1);
       const strength = Math.sin(Math.PI * t) ** 2;
@@ -203,8 +208,8 @@ function createLight(PIXI, stage) {
           11 + t * 8, 7.5, strength * .97);
       }
     }
-    north(time, northernRiver, .32);
-    south(time, southernRiver, .54);
+    north(time, scene.region ? null : northernRiver, .32);
+    south(time, scene.region ? null : southernRiver, .54);
     // The near petals slip sideways in a gust and turn edge-on as they fall.
     // Distant motes remain soft so the roads and banners stay legible.
     const breeze = Math.sin(time * .47) * 13;
@@ -326,6 +331,10 @@ async function makePainting() {
 export function attachAtmosphere(target, scene) {
   let removed = false, observer, frame;
   if (motion.matches) return () => {};
+  const shell = target.closest('.play-shell');
+  const paused = !!shell.querySelector('dialog[open], .command-overlay, .month-overlay, .save-overlay, .strategy-order-overlay, .report-overlay, .order-overlay');
+  // The foreground still moves in WebViews without a working WebGL context.
+  const stopShore = paused ? null : animateShore(target, scene.region);
   clearTimeout(releaseTimer);
   // A UI render replaces the DOM tree. Reparent a single canvas instead of
   // creating a fresh graphics context on each city tap.
@@ -335,11 +344,9 @@ export function attachAtmosphere(target, scene) {
   });
   painting.then(effect => {
     if (!effect || removed || !target.isConnected) return;
-    const shell = target.closest('.play-shell');
     target.appendChild(effect.canvas);
     effect.resize(target.clientWidth, target.clientHeight);
     observer = observeSize(target, () => effect.resize(target.clientWidth, target.clientHeight));
-    const paused = !!shell.querySelector('dialog[open], .command-overlay, .month-overlay, .save-overlay, .strategy-order-overlay, .report-overlay, .order-overlay');
     let last = -100, slowFrames = 0;
     const interval = window.matchMedia('(pointer: coarse)').matches ? 48 : 32;
     const tick = stamp => {
@@ -360,6 +367,7 @@ export function attachAtmosphere(target, scene) {
   });
   return () => {
     removed = true;
+    stopShore?.();
     cancelAnimationFrame(frame);
     observer?.disconnect();
     releaseTimer = setTimeout(() => {

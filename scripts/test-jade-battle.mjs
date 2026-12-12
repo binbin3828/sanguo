@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
 import { makeBattleMap } from '../src/game/BattleCore.js';
 import { cameraFor, point } from '../src/jade/battle/projection.js';
-import { insetTile } from '../src/jade/battle/overview.js';
+import { insetTile, insetView } from '../src/jade/battle/overview.js';
+import { citadelLayout } from '../src/jade/battle/regions.js';
+import { battleTerrainStyle } from '../src/game/BattleTerrainStyles.js';
 
 const names = Object.keys(CITY_POSITIONS);
 const cityId = name => names.indexOf(name);
@@ -42,7 +44,7 @@ function checkOverview(cam, map) {
   }
 }
 
-test('Wide and tall maps pick exact cells at inset edges, with four camera bearings', () => {
+test('Flat fallback picks exact cells at inset edges, all camera bearings fit the board', () => {
   for (const [width,height] of [[42,24],[24,42],[35,27],[32,32]]) {
     const map = { width, height };
     for (const [w,h] of views) {
@@ -67,6 +69,42 @@ test('Wide and tall maps pick exact cells at inset edges, with four camera beari
   }
 });
 
+test('The survey and minimap match screen directions and keep the entire viewport in frame', () => {
+  for (const map of [{width:42,height:24},{width:24,height:42},{width:32,height:32}]) {
+    for (const [w,h] of views) {
+      const cam=cameraFor(map,w,h);
+      for(let i=0;i<4;i++){
+        for (const [center,zoom] of [[cam.middle,cam.scale],[point(0,0),2.35],
+          [point(map.width-1,map.height-1),.75],[cam.middle,cam.fit]]) {
+          cam.view(center,zoom);
+          const v=insetView(cam);
+          const {frame}=v;
+          const onInset=p=>point(p.x*v.scale+v.x,p.y*v.scale+v.y);
+          const tl=onInset(frame),br=onInset(point(frame.x+frame.width,frame.y+frame.height));
+          assert.ok(tl.x>0 && tl.y>0 && br.x<v.width && br.y<v.height);
+          assert.ok(Math.abs((br.x-tl.x)/(br.y-tl.y)-w/h)<epsilon);
+          for(const extent of [63,106,404]){
+            const s=extent/Math.max(v.width,v.height);
+            const bounds={left:11.25,top:3.75,width:v.width*s,height:v.height*s};
+            const pick=p=>insetTile(map,bounds,{detail:1,
+              clientX:bounds.left+p.x*s,clientY:bounds.top+p.y*s},cam);
+            assert.equal(pick(point(0,0)),null);
+            match(insetTile(map,bounds,{detail:0},cam),point(Math.floor(map.width/2),Math.floor(map.height/2)));
+            for(const x of [0,8,map.width-1]) for(const y of [0,12,map.height-1]){
+              const tile=point(x,y);
+              const p=onInset(cam.plane.at(tile));
+              assert.ok(p.x>0 && p.y>0 && p.x<v.width && p.y<v.height);
+              match(pick(p),tile);
+              match(point((p.x-tl.x)*w/(br.x-tl.x),(p.y-tl.y)*h/(br.y-tl.y)),cam.project(tile));
+            }
+          }
+        }
+        cam.rotate();
+      }
+    }
+  }
+});
+
 test('All city maps use matching tile, sprite and effect coordinates at every bearing', () => {
   for(const [to,name] of names.entries()){
     const from=cityId(EXPEDITION_NEIGHBORS[name][0]);
@@ -80,6 +118,13 @@ test('All city maps use matching tile, sprite and effect coordinates at every be
       viewsSeen.add(cam.plane.degrees);
       cam.focus(anchor);
       checkPlane(cam,map);
+      const inset = insetView(cam);
+      const bounds = {left:0, top:0, width:inset.width, height:inset.height};
+      for(const tile of [map.objective, ...map.attackerSpawns, ...map.defenderSpawns]){
+        const world = cam.plane.at(tile);
+        const event = {detail:1, clientX:world.x*inset.scale+inset.x, clientY:world.y*inset.scale+inset.y};
+        match(insetTile(map,bounds,event,cam),tile);
+      }
       checkOverview(cam,map);
       cam.rotate();
     }
@@ -87,6 +132,31 @@ test('All city maps use matching tile, sprite and effect coordinates at every be
     assert.equal(JSON.stringify(map),original,'Changing perspective mutated ' + name + ' terrain');
   }
   assert.equal(names.length,38);
+});
+
+test('Each city gate sits inside its core and faces along the grid at every bearing', () => {
+  for (const [to,name] of names.entries()) {
+    const map=makeBattleMap(cityId(EXPEDITION_NEIGHBORS[name][0]),to);
+    const cam=cameraFor(map,390,501), core=map.objective;
+    const imperial=battleTerrainStyle(name,map.template)?.fort;
+    for(let i=0;i<4;i++){
+      const {plane}=cam;
+      const {gate,span,anchor,posts,obscures}=citadelLayout(plane,core,name,imperial);
+      const foot=plane.inverse(gate);
+      const axis=plane.inverse(point(gate.x+span.x,gate.y+span.y));
+      const alongX=Math.abs(axis.x-foot.x)>epsilon;
+      assert.ok(anchor.x>0 && anchor.x<1 && anchor.y>0 && anchor.y<1,name);
+      assert.ok(Math.abs(core.x-foot.x)<.5 && Math.abs(core.y-foot.y)<.5,name);
+      assert.ok(Math.abs(span.x)>Math.abs(span.y) && Math.abs(span.x)>0,name);
+      assert.ok(Math.abs(alongX?axis.y-foot.y:axis.x-foot.x)<epsilon,name);
+      assert.ok(Math.abs(alongX?core.x-foot.x:core.y-foot.y)<epsilon,name);
+      assert.equal(posts.length,2);
+      assert.ok(posts.every(p=>Number.isFinite(p.x) && p.y<gate.y),name);
+      assert.equal(obscures(plane.at(core)),false,name);
+      assert.equal(obscures(plane.at(point(core.x-(alongX?0:1),core.y-(alongX?1:0)))),true,name);
+      cam.rotate();
+    }
+  }
 });
 
 test('Zoom preserves the ground point under a gesture, pan and resize stay inside the map', () => {

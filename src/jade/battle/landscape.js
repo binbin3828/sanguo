@@ -6,7 +6,7 @@ import { isRiverTile } from '../../game/TerrainKinds.js';
 import { battleTerrainStyle, battleSeason } from '../../game/BattleTerrainStyles.js';
 import { showcaseRoutes } from '../../game/ShowcaseMaps.js';
 import { brushDetails } from './detail.js';
-import { citadels, regionFrame } from './regions.js';
+import { citadelLayout } from './regions.js';
 
 export const hull = points => points.flatMap(p => [p.x,p.y]);
 export const xy = (graphic, p) => { graphic.position.set(p.x,p.y); return graphic; };
@@ -14,35 +14,65 @@ export const empty = layer => { for (const child of layer.removeChildren()) chil
 const hue = (x,y) => {const v = Math.sin(x * 43.082 + 13.51 * y) * 413.62; return v - Math.floor(v);};
 const line = (brush,a,b,color,width) => brush.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({color,width});
 
-// Flagpole sockets on the eaves and corner towers in the three original
-// sheets. Use source pixels so the crop can move without shifting a pole.
-const sockets={
-  north:[
-    [80,100,260,96], [374,78,568,77], [686,137,873,132], [1014,82,1183,81],
-    [77,383,166,379], [408,391,552,388], [704,376,857,380], [1014,443,1154,444],
-    [104,682,216,679], [389,729,558,733], [677,737,878,736], [1011,729,1179,734],
-    [88,1013,232,1014], [374,1007,571,1024], [743,951,847,948], [995,1008,1205,1028]
-  ],
-  pass:[
-    [87,85,258,90], [389,60,546,77], [670,111,895,105], [1031,147,1151,151],
-    [67,395,244,399], [412,371,530,368], [688,430,876,426], [1059,418,1132,342],
-    [65,755,249,760], [354,786,569,783], [681,737,887,739], [1029,696,1166,697],
-    [75,1008,243,1009], [412,988,521,989], [682,1069,859,971], [1013,1014,1171,1014]
-  ],
-  coast:[
-    [93,94,272,103], [400,123,546,122], [697,155,876,156], [1041,95,1174,114],
-    [77,370,261,374], [396,387,573,383]
-  ]
-};
+// The sill, shadow and stone steps all use the same two ground axes.
+function citySteps(brush,{gate,across,depth,span}) {
+  const at=(u,v)=>point(gate.x+u*across.x+v*depth.x,gate.y+u*across.y+v*depth.y);
+  const strip=(width,a,b,color,alpha=1)=>brush.poly(hull([
+    at(-width,a),at(width,a),at(width,b),at(-width,b)
+  ])).fill({color,alpha});
+  const half=Math.abs(span.x/across.x)*.5;
+  strip(half,-.42,.12,0x1c271f,.22);
+  strip(half*.98,-.23,.054,0x392114,.42);
+  strip(.27,0,.36,0x443324,.86);
+  for(let i=0;i<4;i++){
+    const t=i*.085;
+    strip(.2+i*.015,t,t+.06,0xbba685);
+    line(brush,at(-.21,t+.06),at(.21,t+.06),0xffdf9e,.75);
+  }
+}
 
-function cityPosts(name,loc,w,h) {
-  const citadel=citadels.get(name);
-  if(!citadel)return [];
-  const {page,index}=citadel;
-  const [x,y,width,height]=regionFrame(page,index);
-  const [u,v,r,s]=sockets[page][index];
-  const post=(a,b)=>point(loc.x+w*((a-x)/width-.5),loc.y+h*((b-y)/height-.84));
-  return [post(u,v),post(r,s)];
+// Only clear the part of the wall between the camera and a rear rank.
+// Keep the atlas intact for the survey, and reuse this canvas across turns.
+function cityCover(atlas) {
+  const texture=atlas.terrain[8], {frame}=texture;
+  let mask, previous;
+  return (layout,bodies,cells)=>{
+    const {gate,span,height,anchor,obscures}=layout;
+    const guards=bodies.filter(k=>obscures(k.p)), targets=cells.filter(k=>obscures(k.p));
+    if(!guards.length&&!targets.length)return texture;
+    if(!mask){
+      const surface=document.createElement('canvas');
+      surface.width=frame.width;surface.height=frame.height;
+      mask=atlas.from(surface);
+      mask.source.autoGenerateMipmaps=true;
+    }
+    const positions=list=>list.map(k=>k.x+','+k.y).join(';');
+    const key=span.x+'/'+positions(guards)+'/'+positions(targets);
+    if(previous===key)return mask;
+    const c=mask.source.resource.getContext('2d');
+    c.clearRect(0,0,frame.width,frame.height);
+    c.drawImage(texture.source.resource,frame.x,frame.y,frame.width,frame.height,0,0,frame.width,frame.height);
+    c.save();
+    // Invert the sprite transform so the fade stays round in screen space.
+    c.translate(anchor.x*frame.width,anchor.y*frame.height);
+    c.scale(frame.width/span.x,frame.height/height);
+    c.transform(1,-span.y/span.x,0,1,0,0);
+    c.translate(-gate.x,-gate.y);
+    c.globalCompositeOperation='destination-out';
+    function soften(x,y,r,strength){
+      const fade=c.createRadialGradient(x,y,r*.45,x,y,r);
+      fade.addColorStop(0,'rgba(0,0,0,'+strength+')');
+      fade.addColorStop(1,'transparent');
+      c.fillStyle=fade;
+      c.fillRect(x-r,y-r,2*r,2*r);
+    }
+    for(const {p} of targets)soften(p.x,p.y,32,.64);
+    for(const {p} of guards)soften(p.x,p.y-12,40,.84);
+    c.restore();
+    mask.source.update();
+    previous=key;
+    return mask;
+  };
 }
 
 // Two flowing ribbons pinned to the actual poles in the palace artwork.
@@ -82,14 +112,15 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const runs = bridgeRuns(map);
   const structures=fortifications(PIXI,atlas,map,runs);
   const crossings=floor.addChild(new PIXI.Container());
+  const foundation=floor.addChild(new PIXI.Graphics());
+  const cover=cityCover(atlas);
   const streams = [], objects = [], sights = [], flags = [], dwellings = [], standards = [];
   let gust=1, precipitation=false;
   const oakTone = season === 'autumn' ? 0xffcc94 : season === 'winter' ? 0xc7e1ed : 0xf5f8eb;
   const rockTone = {dry:0xf1d3a6,continental:0xead9cf,maritime:0xc0dce9}[profile.climate] || 0xf5fbef;
   const tint = { 晴:0xffffff, 风:0xfaf8e8, 阴:0xe2ecee, 雨:0xc3dade, 冰雹:0xd2e2f4 };
 
-  function landmark(plane, name, x, y, rise, city = false) {
-    const p=plane.at({x,y});
+  function landmark(name, p, rise, city = false) {
     const pin=labels.addChild(atlas.tag(name,city?(defending?'#8b321c':'#153b66'):'#113d36','#ffe8af',city?18:14));
     const rod=labels.addChild(new PIXI.Graphics());
     sights.push({ p,pin,rod,rise,city });
@@ -114,6 +145,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       guides.stroke({color,width,alpha});
     }
     empty(crossings);
+    foundation.clear();
     structures(plane,crossings,objects,flags,standards);
     const shadow=scenery.addChild(new PIXI.Graphics());
     const seed=(map.cityName||'').codePointAt(0)||17;
@@ -142,32 +174,41 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       } else if(type==='village'){
         n=v<.5?9:10;w=68;h=61;
       } else if(type==='city'){
-        n=8;w=profile.fort?151:133;h=w;
-        landmark(plane,map.cityName||'城池',x,y,h+22,true);
+        const texture=atlas.terrain[8];
+        const name=texture.source!==atlas.terrain[0].source ? map.cityName : null;
+        const layout=citadelLayout(plane,{x,y},name,profile.fort);
+        const {gate,anchor,span,height,posts}=layout;
+        const sprite=new PIXI.Sprite(texture);
+        sprite.anchor.set(anchor.x,anchor.y);
+        sprite.setFromMatrix(new PIXI.Matrix(span.x/texture.width,span.y/texture.width,
+          0,height/texture.height,gate.x,gate.y));
+        sprite.tint=0xfffaef;
+        citySteps(foundation,layout);
+        w=Math.abs(span.x);
+        objects.push({sprite,x,y,p,w,h:height,type,layout});
+        dwellings.push({sprite,loc:gate,w,h:height,type,posts});
+        landmark(map.cityName||'城池',gate,height*anchor.y+21,true);
+        return;
       } else if(type==='camp'){
         n=11;w=78;h=74;
-        landmark(plane,'营寨',x,y,73);
+        landmark('营寨',p,73);
       } else if(type==='grass' && v<.075){
         n=7;w=12+v*149;h=w*.67;
       } else return;
       const sprite=new PIXI.Sprite(atlas.terrain[n]);
-      const shift=n===8?point(0,-30):n===7?point(12,6):n<7?point((hue(y+71,x)-.5)*15,(hue(x+11,y)-.5)*10):point(0,0);
+      const shift=n===7?point(12,6):n<7?point((hue(y+71,x)-.5)*15,(hue(x+11,y)-.5)*10):point(0,0);
       const loc=add(p,shift);
       sprite.width=w;sprite.height=h;
-      sprite.anchor.set(.5,n===8?.84:n<=3?.76:.79);
+      sprite.anchor.set(.5,n<=3?.76:.79);
       xy(sprite,loc);
       if(hue(x,y+4)<.46&&n<8)sprite.scale.x*=-1;
       sprite.tint=type==='forest'?oakTone:type==='mountain'?rockTone:0xfffaef;
-      const foot=n===8 ? loc.y+h*.146 : loc.y+h*.066;
-      const r=n===8?.075:.132;
+      const foot=loc.y+h*.066;
+      const r=.132;
       shadow.ellipse(loc.x+w*.1,foot+2,w*.51,h*r*1.3).fill({color:0x24382f,alpha:.105});
       shadow.ellipse(loc.x+w*.04,foot,w*.415,h*r).fill({color:0x1e3025,alpha:.22});
       objects.push({sprite,x,y,p,w,h,type});
-      if(['city','village','camp'].includes(type)){
-        const posts=type==='city'&&atlas.terrain[8].source!==atlas.terrain[0].source
-          ? cityPosts(map.cityName,loc,w,h) : [];
-        dwellings.push({sprite,loc,w,h,type,posts});
-      }
+      if(type==='village'||type==='camp')dwellings.push({sprite,loc,w,h,type});
     }));
     objects.sort((a,b)=>a.p.y-b.p.y).forEach(k=>scenery.addChild(k.sprite));
     const routes=map.routes ?? (map.showcase && showcaseRoutes[map.cityName]?.routes);
@@ -182,12 +223,12 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
           const dx=alongY?0:1, dy=alongY?1:0;
           const half=map.tiles[y+dy]?.[x+dx]==='gate' ? .5 : 0;
           const postRise=plane.world(dx,dy).y*(1+half);
-          landmark(plane,text,x+dx*half,y+dy*half,Math.max(94,72+postRise));
-        } else landmark(plane,text,x,y,39);
+          landmark(text,plane.at(point(x+dx*half,y+dy*half)),Math.max(94,72+postRise));
+        } else landmark(text,plane.at({x,y}),39);
       }
     } else {
       for (const {x,y,dx,dy,n} of runs.filter(r=>r.n>1).sort((a,b)=>b.n-a.n).slice(0,2)) {
-        landmark(plane,'桥头',x+dx*(n-1)/2,y+dy*(n-1)/2,42);
+        landmark('桥头',plane.at(point(x+dx*(n-1)/2,y+dy*(n-1)/2)),42);
       }
     }
   }
@@ -196,14 +237,17 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     sheet.tint = tint[weather] ?? 0xffffff;
     gust=weather==='风'?1.67:weather==='雨'?1.25:1;
     precipitation=weather==='雨'||weather==='冰雹';
-    for (const {sprite,x,y,p,w,h,type} of objects) {
-      const city=type==='city';
+    for (const {sprite,x,y,p,w,h,type,layout} of objects) {
       if(type==='wall')continue;
+      if(type==='city'){
+        sprite.texture=cover(layout,bodies,cells);
+        continue;
+      }
       const occupied=bodies.some(k=>k.x===x&&k.y===y);
       const covers=bodies.some(k=>Math.abs(k.p.x-p.x)<w*.44+11&&p.y>k.p.y-14&&p.y<k.p.y+h*.76);
       const obstructs=cells.some(k=>Math.abs(k.p.x-p.x)<w*.45&&p.y>k.p.y&&p.y<k.p.y+h*.68);
       const onSquare=cells.some(k=>k.x===x&&k.y===y);
-      sprite.alpha = city ? (obstructs ? .55 : 1) : occupied ? .2 : onSquare ? .37 : covers ? .42 : obstructs ? .52 : 1;
+      sprite.alpha = occupied ? .2 : onSquare ? .37 : covers ? .42 : obstructs ? .52 : 1;
     }
     for (const sight of sights) {
       const {p,rise}=sight;

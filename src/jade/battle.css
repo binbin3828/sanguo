@@ -57,7 +57,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .jade-viewport .battle-grid .tile:is(.player,.enemy,.can-move) { cursor:pointer }
 .battling .battle-shell .jade-viewport:active { cursor:grabbing }
 .battling .battle-shell .battle-minimap-button {
-  --map-edge:clamp(72px,20vw,106px);
+  --map-edge:clamp(78px,24vw,118px);
   position:absolute; top:clamp(7px,1.05vw,14px); right:clamp(7px,1.05vw,14px);
   width:clamp(44px,calc(var(--map-edge) * var(--map-ratio)),var(--map-edge)); height:auto; padding:2px;
   border-radius:3px; border:1px solid #f5da92; background:#143729;
@@ -65,6 +65,9 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 }
 .battle-shell .battle-minimap-button canvas {
   width:100%; height:auto; display:block; outline:1px solid #f7c881c0; border-radius:1px; image-rendering:auto;
+}
+.battle-shell :is(.battle-minimap, .battle-overview-map) {
+  background:linear-gradient(125deg,#052e26dc,#114236ed 52%,#062f29db),var(--jb-mountains),#123b32;
 }
 .battle-shell .battle-map-frame [hidden] { display:none }
 .battle-shell .jade-camera,.battle-shell .jade-overview-hint {
@@ -707,5 +710,5 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .jade-camera { display:flex; bottom:5px; right:6px }
   .battling .battle-shell .jade-camera button { width:29px; height:29px }
   .battling .battle-shell .jade-camera button+button { border:0; border-left:1px solid var(--jb-line) }
-  .battling .battle-shell .battle-minimap-button { --map-edge:63px }
+  .battling .battle-shell .battle-minimap-button { --map-edge:clamp(63px,20vh,88px) }
 }

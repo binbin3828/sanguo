@@ -2627,7 +2627,7 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen, chronicle: chronicleArchiveScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
-  mountWorld(app, ui.game);
+  mountWorld(app, ui.game, render);
   const skillList = app.querySelector('.battle-skill-list');
   if (skillList) skillList.scrollTop = skillScroll;
   if (weatherHintOpen) app.querySelector('.battle-weather-control')?.setAttribute('open', '');
@@ -3224,6 +3224,16 @@ function runAutoBattleStep() {
   }
 }
 
+// A projected tile can be just over one CSS pixel wide. A click rounds its
+// coordinates to integers, while the preceding pointerup retains subpixels.
+const insetTaps = new WeakMap();
+app.addEventListener('pointerup', event => {
+  const control = event.target.closest('.battle-minimap-button, .battle-overview-map');
+  if (control && event.isPrimary && event.button === 0) {
+    insetTaps.set(control, { clientX:event.clientX, clientY:event.clientY, detail:1 });
+  }
+});
+
 app.addEventListener('click', event => {
   if (battleLoading) return;
   if (!event.target.closest('.battle-equipment')) toggleBattleDetailPanel('battle-equipment-panel', null);
@@ -3697,7 +3707,12 @@ app.addEventListener('click', event => {
     }
     else if (a === 'battle-overview-pick' || a === 'battle-minimap-pick') {
       const canvas = t.querySelector('canvas') || t;
-      ui.battleFocus = insetTile(ui.game.battle.map, canvas.getBoundingClientRect(), event);
+      const camera = app.querySelector('.battle-viewport')?.jadeLayer?.camera;
+      const tap = event.detail && insetTaps.get(t);
+      insetTaps.delete(t);
+      const focus = insetTile(ui.game.battle.map, canvas.getBoundingClientRect(), tap || event, camera);
+      if (!focus) return;
+      ui.battleFocus = focus;
       if (a === 'battle-overview-pick') ui.battleOverviewOpen = false;
     }
     else if (a === 'tile') {

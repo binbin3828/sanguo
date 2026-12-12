@@ -184,12 +184,15 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       if(move)marks.circle(p.x,p.y,3).fill(0xfff9d2).stroke({color:0x15463c,width:1.5});
     }
     const {x:cx,y:cy}=battle.map.objective;
-    marks.poly(hull(corner(cx,cy))).fill({color:0xffcd59,alpha:.31}).stroke({color:0x8a321a,width:4});
-    marks.poly(hull(corner(cx,cy))).stroke({color:0xffef99,width:2});
+    // The gate stands on the rear part of the objective. Keep its floor
+    // highlight beneath the masonry instead of drawing across the door.
+    surface.poly(hull(corner(cx,cy))).fill({color:0xffcd59,alpha:.31}).stroke({color:0x8a321a,width:4});
+    surface.poly(hull(corner(cx,cy))).stroke({color:0xffef99,width:2});
     const inspected=grid.querySelector('.is-terrain-inspected');
     if(inspected){
       terrainInspect=point(+inspected.dataset.x,+inspected.dataset.y);
-      marks.poly(hull(corner(terrainInspect.x,terrainInspect.y))).stroke({color:0xfff9d2,width:3});
+      const layer=terrainInspect.x===cx&&terrainInspect.y===cy?surface:marks;
+      layer.poly(hull(corner(terrainInspect.x,terrainInspect.y))).stroke({color:0xfff9d2,width:3});
     }
     const living=battle.units.filter(alive).map(unit=>({x:unit.x,y:unit.y,unit,p:at(unit)})).sort((a,b)=>a.p.y-b.p.y);
     world.reveal(battle.weather,living,highlighted);
@@ -199,7 +202,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       const yes=tile.classList.contains('selected')&&!busy;
       const target=tile.classList.contains('targetable');
       if(yes||target||tile.classList.contains('is-inspected')){
-        const frame=pins.addChild(new PIXI.Graphics());
+        const frame=(x===cx&&y===cy?ranges:pins).addChild(new PIXI.Graphics());
         frame.poly(hull(corner(x,y))).fill({color:target?0xc5311b:0xffbc29,alpha:.52}).stroke({color:0x783314,width:5});
         frame.poly(hull(corner(x,y))).stroke({color:target?0xffd679:0xfff4a9,width:2.6});
         if(yes)ring=frame;

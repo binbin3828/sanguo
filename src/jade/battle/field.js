@@ -234,8 +234,9 @@ async function initialize(view,battle,month) {
       conceal($(shell,'.battle-minimap-button'),camera.inOverview);
       // Measure stationary HUD elements only on layout or visibility changes.
       // A pan can then move the map labels without reading back DOM layout.
-      const display = camera.inOverview ? 'overview'+camera.plane.degrees : z<.47 ? 'wide' : 'near';
+      const display = (camera.inOverview ? 'overview' : z<.47 ? 'wide' : 'near')+camera.plane.degrees;
       if (state.labelLayout!==display) {
+        inset.layout(shell,camera);
         const origin=state.view.getBoundingClientRect();
         const tray=$(shell,'.jade-camera'),hint=$(shell,'.jade-overview-hint');
         tray.classList.remove('jade-camera-row');

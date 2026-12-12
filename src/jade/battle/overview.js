@@ -9,9 +9,40 @@ const kinds={city:8,mountain:4,forest:3,camp:11,village:9};
 const key={city:'#f1c066',mountain:'#6b9180',forest:'#427449',camp:'#bd7433',village:'#c69043',
   bridge:'#bc7d45',wall:'#685447',gate:'#fbca64',river:'#217d8c',ford:'#7bc0a8',grass:'#9bb565',plain:'#d6b870'};
 
+// Keep both surveys in the same world space as the main camera. The canvas
+// stays the same size during a pan. Allow extra room only when the camera
+// sees beyond the board, so even a corner view has a complete frame.
+export function insetView(camera) {
+  const { plane, zoom } = camera;
+  const mid = plane.at(camera.middle), center = plane.at(camera.center);
+  const board = { x:mid.x-plane.bounds.x/2, y:mid.y-plane.bounds.y/2,
+    width:plane.bounds.x, height:plane.bounds.y };
+  const frame = { x:center.x-camera.width/(2*zoom), y:center.y-camera.height/(2*zoom),
+    width:camera.width/zoom, height:camera.height/zoom };
+  const left = Math.min(board.x,frame.x), top = Math.min(board.y,frame.y);
+  const right = Math.max(board.x+board.width,frame.x+frame.width);
+  const bottom = Math.max(board.y+board.height,frame.y+frame.height);
+  // The small canvas uses half the resolution, with exactly the same aspect.
+  const pad = 14;
+  const width = 2*Math.ceil(board.width/6)+2*pad, height = 2*Math.ceil(board.height/6)+2*pad;
+  const scale = Math.min((width-2*pad)/(right-left),(height-2*pad)/(bottom-top));
+  const x = (width-(left+right)*scale)/2, y = (height-(top+bottom)*scale)/2;
+  return { board, frame, width, height, scale, x, y };
+}
+
 // Use the painted canvas, excluding the touch button's frame and padding.
-// Keyboard activation has no pointer location and focuses the centre.
-export function insetTile(map, bounds, event) {
+// The flat renderer keeps its original grid. Keyboard activation centres both.
+export function insetTile(map, bounds, event, camera) {
+  if (camera && event.detail && bounds.width && bounds.height) {
+    const view = insetView(camera);
+    const p = camera.plane.inverse({
+      x: ((event.clientX-bounds.left)/bounds.width*view.width-view.x)/view.scale,
+      y: ((event.clientY-bounds.top)/bounds.height*view.height-view.y)/view.scale
+    });
+    const x = Math.floor(p.x+.5), y = Math.floor(p.y+.5);
+    if (x < 0 || x >= map.width || y < 0 || y >= map.height) return null;
+    return { x, y };
+  }
   const tile = (offset, size, cells) => Math.max(0, Math.min(cells - 1,
     Math.floor((event.detail && size ? offset / size : .5) * cells)));
   return {
@@ -20,20 +51,28 @@ export function insetTile(map, bounds, event) {
   };
 }
 
-export function mapInset(map,ground,atlas) {
-  // Both inset sizes reuse this north-up painting; only units and the
-  // viewfinder change while zooming, panning or watching a replay.
-  const background=document.createElement('canvas');
-  const cell=20;
-  background.width=map.width*cell;
-  background.height=map.height*cell;
+// Project the ground like the Pixi terrain layer, but keep the scenery upright.
+function paintTerrain(background,map,ground,atlas,plane,board) {
+  background.width=Math.ceil(board.width/3);
+  background.height=Math.ceil(board.height/3);
   const c=background.getContext('2d');
   c.imageSmoothingQuality='high';
-  c.drawImage(ground,0,0,background.width,background.height);
+  c.scale(background.width/board.width,background.height/board.height);
+  c.translate(-board.x,-board.y);
+  const across=plane.world(1,0),down=plane.world(0,1);
+  c.save();
+  c.transform(across.x,across.y,down.x,down.y,0,0);
+  c.drawImage(ground,0,0,map.width,map.height);
+  c.beginPath();
+  c.rect(0,0,map.width,map.height);
+  c.restore();
+  c.save();
+  c.clip();
   // Keep the regional peak and tree art in the survey view too. Vary each
   // outline within its cell so dense ridges do not form a checkerboard.
   const seed=(map.cityName||'').codePointAt(0)||17;
   const variation=(x,y)=>Math.abs(Math.sin((x+seed)*43.082+y*13.51)*413.62)%1;
+  const scenery=[];
   for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
     const tile=map.tiles[y][x];
     let id=kinds[tile];
@@ -45,7 +84,32 @@ export function mapInset(map,ground,atlas) {
       k=(tile==='mountain'?1.28:1.05)+variation(y+11,x)*.49;
       shift=(variation(x+7,y)-.5)*.25;
     }
-    drawSprite(c,atlas.terrain[id],(x+.5+shift-k*.5)*cell,(y+.79-k*.8)*cell,cell*k);
+    const p=plane.at({x,y});
+    scenery.push({id,x:p.x+shift*50,y:p.y+13,size:50*k});
+  }
+  for(const s of scenery.sort((a,b)=>a.y-b.y))
+    drawSprite(c,atlas.terrain[s.id],s.x-s.size*.5,s.y-s.size*.8,s.size);
+  c.restore();
+  c.strokeStyle='#f3cf84';c.lineWidth=9;c.stroke();
+}
+
+export function mapInset(map,ground,atlas) {
+  const background=document.createElement('canvas');
+  let paintedPlane;
+
+  // Set the new dimensions before the HUD measures space for map labels.
+  function layout(root,camera) {
+    const view=insetView(camera);
+    if (paintedPlane!==camera.plane) {
+      paintTerrain(background,map,ground,atlas,camera.plane,view.board);
+      paintedPlane=camera.plane;
+    }
+    root.style.setProperty('--map-ratio',view.width/view.height);
+    for (const canvas of root.querySelectorAll('.battle-minimap, .battle-overview-map')){
+      const ratio=canvas.classList.contains('battle-minimap')?.5:1;
+      if(canvas.width!==view.width*ratio)canvas.width=view.width*ratio;
+      if(canvas.height!==view.height*ratio)canvas.height=view.height*ratio;
+    }
   }
   function legend(shell) {
     for(const sample of shell.querySelectorAll('[data-terrain-legend]')){
@@ -66,44 +130,51 @@ export function mapInset(map,ground,atlas) {
     }
   }
   function paint(root,camera,battle){
+    const view=insetView(camera);
+    const {board,frame}=view;
     for (const canvas of root.querySelectorAll('.battle-minimap, .battle-overview-map')){
       const ctx=canvas.getContext('2d');
       const small=canvas.classList.contains('battle-minimap');
-      const dx=canvas.width/map.width,dy=canvas.height/map.height;
-      ctx.drawImage(background,0,0,canvas.width,canvas.height);
-      ctx.fillStyle=small?'#09291e59':'#082b261c';
-      ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.beginPath();
-      for(const [x,y] of [[0,0],[camera.width,0],[camera.width,camera.height],[0,camera.height]]){
-        const p=camera.unproject({x,y});
-        ctx.lineTo((p.x+.5)*dx,(p.y+.5)*dy);
-      }
-      ctx.closePath();ctx.fillStyle='#fff8d932';ctx.fill();
-      ctx.lineWidth=small?8:5;ctx.strokeStyle='#372712bb';ctx.stroke();
-      ctx.lineWidth=small?4:2.8;ctx.strokeStyle='#fff2cb';ctx.stroke();
+      const ratio=canvas.width/view.width;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.save();
+      ctx.translate(view.x*ratio,view.y*ratio);
+      ctx.scale(view.scale*ratio,view.scale*ratio);
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(background,board.x,board.y,board.width,board.height);
+      ctx.globalCompositeOperation='source-atop';
+      ctx.fillStyle=small?'#09291e45':'#082b261c';
+      ctx.fillRect(board.x,board.y,board.width,board.height);
+      ctx.globalCompositeOperation='source-over';
+      const pen=1/view.scale;
+      ctx.beginPath();ctx.rect(frame.x,frame.y,frame.width,frame.height);
+      ctx.fillStyle='#fff8d932';ctx.fill();
+      ctx.lineWidth=(small?19:6)*pen;ctx.strokeStyle='#281c11db';ctx.stroke();
+      ctx.lineWidth=(small?10:3.5)*pen;ctx.strokeStyle='#fffcee';ctx.stroke();
       for(const u of battle.units.filter(alive)){
-        const x=(u.x+.5)*dx,y=(u.y+.5)*dy;
+        const {x,y}=camera.plane.at(u);
         ctx.beginPath();
-        const radius=Math.min(dx,dy)*(small?.65:.44);
+        const radius=small?32:23;
         if(u.side==='player')ctx.arc(x,y,radius,0,Math.PI*2);
         else {
           const r=radius*1.1;
           ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
         }
         ctx.fillStyle=u.side==='player'?'#e43711':'#104fb6';ctx.fill();
-        ctx.lineWidth=small?1.6:1.25;ctx.strokeStyle='#fff6d6';ctx.stroke();
+        ctx.lineWidth=(small?3.2:1.5)*pen;ctx.strokeStyle='#fff6d6';ctx.stroke();
       }
       // Draw the objective last. A defender on that square still needs
       // its side marker, so leave the centre of the gold outline open.
       if (map.objective) {
-        const x=(map.objective.x+.5)*dx, y=(map.objective.y+.5)*dy;
-        const half=small ? dx*1.3 : dx*.71;
-        ctx.strokeStyle='#49240e';ctx.lineWidth=small?8:6;
+        const {x,y}=camera.plane.at(map.objective);
+        const half=small?80:39;
+        ctx.strokeStyle='#49240e';ctx.lineWidth=(small?15:6)*pen;
         ctx.strokeRect(x-half,y-half,half*2,half*2);
-        ctx.strokeStyle='#ffdf67';ctx.lineWidth=small?5:3.5;
+        ctx.strokeStyle='#ffdf67';ctx.lineWidth=(small?9:3.5)*pen;
         ctx.strokeRect(x-half,y-half,half*2,half*2);
       }
+      ctx.restore();
     }
   }
-  return {paint,legend};
+  return {layout,paint,legend};
 }

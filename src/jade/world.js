@@ -1,5 +1,6 @@
 import { WORLD_MAP_POSITIONS, EXPEDITION_ROUTES } from '../game/MapData.js';
 import { attachAtmosphere } from './worldMist.js';
+import { regionPlan, regionalRoads, regionalCity } from './region.js';
 
 // The ink wash is an atlas. Its text-free 853 × 1050 centre corresponds to
 // the strategy board. Nudges space crests and seals without changing roads.
@@ -123,7 +124,17 @@ function brushRoads(game, selected, order, targets) {
   </svg>`;
 }
 
+// Roads and terrain are fixed. Reuse their layout for the SVG and the light
+// trails, but build each city's colours and alerts from the current game.
+const regions = new Map();
+function regionFor(name) {
+  if (!regions.has(name)) regions.set(name, regionPlan(name));
+  return regions.get(name);
+}
+
 export function worldMap(game, selected, order, rulers, targetLabel, escape) {
+  // Scouting and transport can reach beyond the painted neighbourhood.
+  const region = local && game === currentGame && !order ? regionFor(selected.name) : null;
   const targets = new Set(order?.targets.map(c => c.id));
   const recent = new Set(game.worldHistory[0]?.events.filter(e => e.type === 'capture').map(e => e.cityId));
   const factions = [...new Set([...rulers, ...game.cities.map(c => c.owner).filter(Boolean)])];
@@ -131,8 +142,9 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
     owner, owner === game.player ? '#ce240b' : factionColors[owner] || `hsl(${35 + i * 137.508 % 270} 55% 36%)`
   ]));
   const now = performance.now();
-  const nodes = game.cities.map(c => {
-    const [x, y] = points[c.name];
+  const cities = region ? game.cities.filter(c => region.positions.has(c.name)) : game.cities;
+  const nodes = cities.map(c => {
+    const [x, y] = region ? region.positions.get(c.name) : points[c.name];
     const neutral = !c.owner, friendly = c.owner === game.player;
     const own = friendly ? 'friendly' : neutral ? 'neutral' : 'hostile';
     const active = selected.id === c.id, available = targets.has(c.id);
@@ -141,14 +153,12 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
     const ink = available ? '#006557' : friendly && active ? '#b6250e' : neutral ? '#694f2b' : friendly ? '#922b18' : '#123535';
     const desc = available ? targetLabel : c.owner || '无主城';
     const scale = active ? 1.19 : available ? 1.06 : 1;
-    const flag = cityFlag(c, flags.get(c.owner), active, escape, now);
-    return `<button type="button" class="map-city ${own} ${active ? 'selected' : ''} ${recent.has(c.id) ? 'recent' : ''} ${role}"
-      data-action="city" data-id="${c.id}" data-city="${escape(c.name)}" style="left:${x / width * 100}%;top:${y / height * 100}%"
-      aria-label="${escape(c.name)}，${escape(desc)}${warning ? '，' + warning : ''}"
-      ${order ? (!available ? 'disabled' : '') : `aria-pressed="${active}"`}>
-      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+    const color = flags.get(c.owner);
+    const town = region
+      ? regionalCity(c, active, color, c.owner ? seal(c.owner) : '', ink, warning ? alertIcon : '', escape, now)
+      : `<svg viewBox="-50 -50 100 100" aria-hidden="true">
         ${active ? selectBrush : available ? '<ellipse class="jw-target" rx="47" ry="30"/>' : ''}
-        <g class="jw-town" transform="scale(${active ? 1.21 : neutral ? .82 : .91})">${flag}<use href="#jw-fort"/></g>
+        <g class="jw-town" transform="scale(${active ? 1.21 : neutral ? .82 : .91})">${cityFlag(c, color, active, escape, now)}<use href="#jw-fort"/></g>
         ${warning ? alertIcon : ''}
         <g class="jw-label" transform="translate(0 ${active ? 33 : 28}) scale(${scale})">
           <g transform="scale(${c.name.length === 1 ? .65 : 1} 1.12)">
@@ -157,12 +167,20 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
             <path d="M-36 -14Q-19 -16 28 -15L18 -14L31 -14L-25 -13ZM-29 15L34 12L24 14L-21 16Z" fill="#ffdfa0" opacity="${active ? .95 : .5}"/>
           </g>
           <text class="jw-name" y="9" text-anchor="middle" font-size="28.5">${escape(c.name)}</text></g>
-      </svg></button>`;
+      </svg>`;
+    return `<button type="button" class="map-city ${own} ${active ? 'selected' : ''} ${recent.has(c.id) ? 'recent' : ''} ${role}"
+      data-action="city" data-id="${c.id}" data-city="${escape(c.name)}" style="left:${x / width * 100}%;top:${y / height * 100}%"
+      aria-label="${escape(c.name)}，${escape(desc)}${warning ? '，' + warning : ''}"
+      ${order ? (!available ? 'disabled' : '') : `aria-pressed="${active}"`}>${town}</button>`;
   }).join('');
-  return `<div class="jade-map-window"><div class="map-surface jade-atlas${order ? ' choosing-move-target' : ''}${targets.size > 6 ? ' many-targets' : ''}"
-    data-action="map-pick" role="group" aria-label="天下地图，${game.cities.length}座城池${order ? '，选择目标城池' : ''}">
+  const routes = region
+    ? `<svg class="world-map-art" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${art}${regionalRoads(region, selected.name)}</svg>`
+    : brushRoads(game, selected, order, targets);
+  const title = region ? `${escape(selected.name)}周边局部图` : '天下地图';
+  return `<div class="jade-map-window"><div class="map-surface jade-atlas${region ? ' jr-local' : ''}${order ? ' choosing-move-target' : ''}${targets.size > 6 ? ' many-targets' : ''}"
+    ${region ? `data-region="${region.landscape}"` : ''} data-action="map-pick" role="group" aria-label="${title}，${cities.length}座城池${order ? '，选择目标城池' : ''}">
     <div class="jw-sky" aria-hidden="true"></div>
-    ${brushRoads(game, selected, order, targets)}${nodes}
+    ${routes}${nodes}
   </div></div>`;
 }
 
@@ -190,30 +208,39 @@ export function worldLegend(game) {
 // Keeping the buttons in the DOM preserves keyboard selection and touch targets.
 let currentGame = null;
 let currentCity = null;
+let local = false;
 let focus = null;
 let unmount = null;
 
-export function mountWorld(root, game) {
+export function mountWorld(root, game, render) {
   unmount?.();
   unmount = null;
   const layer = root.querySelector('.jade-atlas');
   const view = layer?.parentElement;
   const toggle = root.querySelector('.jw-scale');
-  if (!view || game !== currentGame || layer.classList.contains('choosing-move-target')) focus = null;
+  if (!view || game !== currentGame) {
+    focus = null;
+    local = false;
+  }
   currentGame = view ? game : null;
   if (!view) { currentCity = null; return; }
   const active = layer.querySelector('.map-city.selected');
   const name = active.dataset.city;
+  const region = layer.dataset.region ? regionFor(name) : null;
+  const picking = layer.classList.contains('choosing-move-target');
+  // A zoom in the target picker must never crop a new regional scene.
+  if (picking || focus?.region !== region) focus = null;
   if (name !== currentCity) active.classList.add('jw-landing');
   currentCity = name;
-  const picking = layer.classList.contains('choosing-move-target');
   const eligible = new Set([...layer.querySelectorAll('.move-target')].map(city => city.dataset.city));
-  const trails = roads.flatMap(({ a, b, cx, cy, length }) => {
+  const trails = region ? region.roads.filter(r => r.start === name).map(({ cx, cy, length, end }) =>
+    ({ cx, cy, length, end: region.positions.get(end) })) : roads.flatMap(({ a, b, cx, cy, length }) => {
     const other = name === a ? b : name === b ? a : null;
     if (!other || (picking && !eligible.has(other))) return [];
     return [{ cx, cy, length, end: points[other] }];
   });
-  const scene = { city: points[name], trails, month: game.state.month, shiftX: 0, shiftY: 0 };
+  const scene = { city: region ? region.positions.get(name) : points[name], region: region?.landscape ?? null,
+    trails, month: game.state.month, shiftX: 0, shiftY: 0 };
   const detach = attachAtmosphere(view.querySelector('.jw-sky'), scene);
   const choices = root.querySelector('.jw-order-choices');
   if (choices) {
@@ -237,14 +264,14 @@ export function mountWorld(root, game) {
   const apply = state => {
     const z = clamp(state.z, 1, 2.8);
     const margin = .5 / z;
-    focus = z === 1 ? null : { x: clamp(state.x, margin, 1 - margin), y: clamp(state.y, margin, 1 - margin), z };
+    focus = z === 1 ? null : { x: clamp(state.x, margin, 1 - margin), y: clamp(state.y, margin, 1 - margin), z, region };
     const { x, y } = focus || fit;
     scene.shiftX = (0.5 - x) * 74;
     scene.shiftY = (0.5 - y) * 83;
     layer.style.transform = `translate(${(0.5 - x) * z * 100}%,${(0.5 - y) * z * 100}%) scale(${z})`;
     view.classList.toggle('is-local', !!focus);
-    toggle.setAttribute('aria-pressed', String(!!focus));
-    toggle.querySelector('span').textContent = focus ? '全图' : '局部';
+    toggle.setAttribute('aria-pressed', String(!!region || !!focus));
+    toggle.querySelector('span').textContent = region || focus ? '全图' : picking ? '放大' : '局部';
   };
   const zoom = (z, x, y) => {
     const old = focus || fit;
@@ -259,7 +286,14 @@ export function mountWorld(root, game) {
     if (Math.abs(focus.x - x) * focus.z > .46 || Math.abs(focus.y - y) * focus.z > .46) center(active, focus.z);
   }
   apply(focus || fit);
-  toggle.onclick = () => {
+  toggle.onclick = event => {
+    if (region || (!picking && !focus)) {
+      local = !region;
+      focus = null;
+      render();
+      if (!event.detail) root.querySelector('.jw-scale')?.focus({ preventScroll: true });
+      return;
+    }
     layer.classList.add('jw-transition');
     if (focus) apply(fit);
     else center(active, 2);
