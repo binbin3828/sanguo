@@ -13,17 +13,22 @@ const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
 const SEARCH_SPECIAL_DIALOGUE_CHANCE = .25;
 const isArcherWeapon = name => name === '诸葛连弩' || name === '火药弹';
 
-function weaponRestriction(name, armsType) {
+function equipmentRestriction(name, armsType) {
   if (name === '骠骑玄铁枪' && armsType !== '骑兵' && armsType !== '极兵') return '需要骑兵或极兵';
   if (isArcherWeapon(name) && armsType !== '弓兵') return '需要弓兵';
+  if (name === '走舸' && armsType !== '水军' && armsType !== '水兵') return '仅水军可装备';
   return '';
 }
 
-function returnFireBombs(general, city) {
-  if (general.armsType === '弓兵' || !city || !Array.isArray(general.equipment)) return;
-  const returned = general.equipment.filter(item => item.name === '火药弹');
+function returnsOnRestore(name, armsType) {
+  return (name === '火药弹' || name === '走舸') && equipmentRestriction(name, armsType);
+}
+
+function returnRestrictedEquipment(general, city) {
+  if (!city || !Array.isArray(general.equipment)) return;
+  const returned = general.equipment.filter(item => returnsOnRestore(item.name, general.armsType));
   if (!returned.length) return;
-  general.equipment = general.equipment.filter(item => item.name !== '火药弹');
+  general.equipment = general.equipment.filter(item => !returned.includes(item));
   city.items.push(...returned.map(item => ({ ...item, found: true })));
 }
 
@@ -246,10 +251,10 @@ export class GameModel {
         const general = officers.get(unit.personId);
         unit.equipmentNames ??= general?.equipment.map(item => item.name);
         if (unit.armsType !== '弓兵' && unit.equipmentNames?.includes('火药弹')) {
-          const allowed = unit.equipmentNames.filter(name => name !== '火药弹');
-          unit.force -= (unit.equipmentNames.length - allowed.length) * (fireBomb?.force ?? 0);
-          unit.equipmentNames = allowed;
+          const count = unit.equipmentNames.filter(name => name === '火药弹').length;
+          unit.force -= count * (fireBomb?.force ?? 0);
         }
+        unit.equipmentNames = unit.equipmentNames?.filter(name => !returnsOnRestore(name, unit.armsType));
         if (unit.personId != null) {
           const maxMp = battleMaxMp(unit);
           // Keep the amount spent in battle when restoring a save with a stamina-based cap.
@@ -268,10 +273,10 @@ export class GameModel {
       }
     }
     for (const city of game.cities) {
-      for (const general of city.generals) returnFireBombs(general, city);
+      for (const general of city.generals) returnRestrictedEquipment(general, city);
     }
     for (const order of game.orders) {
-      if (order.traveler && !order.resolved) returnFireBombs(order.traveler, game.city(order.cityId));
+      if (order.traveler && !order.resolved) returnRestrictedEquipment(order.traveler, game.city(order.cityId));
     }
     game.state.version = 8;
     return game;
@@ -291,14 +296,17 @@ export class GameModel {
   developmentGain(general) { const iq = this.intelligence(general); return Math.floor(iq / 10) * (2 + Math.floor(Math.random() * 4)) + Math.floor(iq / 2); }
   itemUseError(general, good) {
     if (!good) return '道具配置缺失';
+    const restriction = equipmentRestriction(good.name, general.armsType);
+    if (good.name === '走舸' && restriction) return restriction;
     if (good.type !== '使用' && general.equipment.length >= 2) return '这名武将已装备两件道具';
     if (good.name === '铁骑兵符' && this.force(general) < 90) return '需要武力至少 90';
     if (good.name === '太玄兵符' && this.intelligence(general) < 90) return '需要智力至少 90';
-    if (good.armyType && good.armyType !== '弓兵') {
-      const equipped = general.equipment.find(item => isArcherWeapon(item.name));
+    if (good.armyType) {
+      const equipped = general.equipment.find(item =>
+        (isArcherWeapon(item.name) || item.name === '走舸') && equipmentRestriction(item.name, good.armyType));
       if (equipped) return `请先卸下${equipped.name}`;
     }
-    return weaponRestriction(good.name, general.armsType);
+    return restriction;
   }
 
   itemTargets(city, action) {
@@ -1371,14 +1379,13 @@ export class GameModel {
   aiGrantScore(general, good) {
     if (this.itemUseError(general, good)) return null;
     if (general.equipment.some(item => item.name === good.name)) return null;
-    if (good.name === '走舸' && general.armsType !== '水兵' && general.armsType !== '水军') return null;
     if (good.speed) return this.itemBonus(general, 'speed') ? null : general.troops;
 
     const force = this.force(general), intelligence = this.intelligence(general);
     if (good.armyType) {
       // Keep specialist branches and honour the equipped lance's cavalry requirement.
       if (!['步兵', '弓兵', '骑兵'].includes(general.armsType) || general.armsType === good.armyType) return null;
-      if (general.equipment.some(item => weaponRestriction(item.name, good.armyType))) return null;
+      if (general.equipment.some(item => equipmentRestriction(item.name, good.armyType))) return null;
       if (good.armyType === '玄兵') return intelligence;
       if (good.armyType === '极兵') return force;
       return force + intelligence;

@@ -1,0 +1,41 @@
+import { ARMY_ORDER, TERRAIN_ORDER } from './Balance16BattleData.js?v=20261202-rules16';
+import { SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER } from './BattleCore.js?v=20261204-battle-facing';
+
+const specialEffects = {
+  change: '改变战场天气。',
+  recon: '查明敌军当前剩余粮草。',
+  surround: '让目标相邻格内的我军依次攻击该敌军。',
+  duel: '单挑获胜后，目标立即退场。'
+};
+
+export function battleSkillInfo(id, level) {
+  const skill = SKILLS[id];
+  const terrainNames = TERRAIN_ORDER.map(terrain => TERRAIN[terrain].name);
+  const list = (names, values, allowed) => names.filter((_, index) => Boolean(values[index]) === allowed).join('、');
+  const effects = [];
+  if (specialEffects[id]) effects.push(specialEffects[id]);
+  else {
+    const targets = skill.area
+      ? skill.target === 'ally' ? '范围内的我军' : '范围内的敌军'
+      : skill.target === 'ally' ? '一支我军部队' : '一支敌军部队';
+    const results = [
+      skill.power && (skill.target === 'ally' ? '恢复兵力，最多补到带兵上限' : '造成兵力损失'),
+      skill.supplies && '削减敌军粮草',
+      SKILL_CONDITION_TEXT[skill.condition]
+    ].filter(Boolean);
+    effects.push(`对${targets}施计。成功后${results.join('，')}。`);
+  }
+  const conditions = [level > 1 ? `武将达到 ${level} 级` : '武将已习得此计谋'];
+  conditions.push(skill.target === 'none' ? '无需选择目标' :
+    skill.target === 'ally' ? '选择施展范围内的我军' : '选择施展范围内的敌军');
+  if (id === 'surround') conditions.push('目标相邻格须有我军');
+  const blockedWeather = list(WEATHER, skill.weather, false);
+  if (blockedWeather) conditions.push(`无法施展的天气包括${blockedWeather}`);
+  if (skill.sourceTerrain.includes(0)) conditions.push(`施计者须位于${list(terrainNames, skill.sourceTerrain, true)}`);
+  if (skill.target !== 'none') {
+    if (skill.targetTerrain.includes(0)) conditions.push(`目标须位于${list(terrainNames, skill.targetTerrain, true)}`);
+    const blockedArmies = list(ARMY_ORDER, skill.targetArmy, false);
+    if (blockedArmies) conditions.push(`对${blockedArmies}无效`);
+  }
+  return { effects: effects.join(''), conditions };
+}

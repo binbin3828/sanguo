@@ -3178,6 +3178,31 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-command-tray .battle-skill-list button { min-height:44px; padding:4px; border-color:#8b7150; border-radius:7px; background:#453226; text-align:left }
 .battle-command-tray .battle-skill-list button strong { font-size:14px }
 .battle-command-tray .battle-skill-list button small { font-size:12px; line-height:1.25 }
+.battle-skill-option { display:grid; grid-template-columns:minmax(0,1fr) 44px; border:1px solid #8b7150; border-radius:7px; background:#453226 }
+.battle-command-tray .battle-skill-option button { min-width:0; border:0; border-radius:0; background:transparent }
+.battle-command-tray .battle-skill-option [data-action="battle-skill-info"] { padding:0; border-left:1px solid #8b7150; color:#f5d590; font-size:19px; text-align:center }
+.battle-command-tray .battle-skill-option button:focus-visible { outline:2px solid #f5d590; outline-offset:-3px }
+.battle-skill-list-reason { display:block }
+.battle-skill-dialog { width:min(100%,420px); gap:12px; overflow:auto }
+.battle-skill-dialog h2,.battle-skill-dialog dl,.battle-skill-dialog dd,.battle-skill-dialog p { margin:0 }
+.battle-skill-diagram { display:flex; align-items:center; gap:12px; margin:0; }
+.battle-skill-grid { display:grid; flex:none; grid-template:repeat(var(--skill-grid-size),minmax(0,1fr)) / repeat(var(--skill-grid-size),minmax(0,1fr)); width:min(42%,126px); aspect-ratio:1; gap:1px; padding:1px; background:#755e44; }
+.battle-skill-grid span { display:grid; place-items:center; min-width:0; min-height:0; background:#372b20; }
+.battle-skill-diagram figcaption { display:grid; gap:5px; min-width:0; font-size:13px; }
+.battle-skill-diagram figcaption strong { color:#f5d590; }
+.battle-skill-diagram figcaption small { color:#dfc6a1; font-size:12px; }
+.battle-skill-diagram figcaption > span { display:flex; align-items:center; gap:6px; }
+.battle-skill-diagram figcaption i { width:11px; height:11px; flex:none; }
+.battle-skill-diagram .battle-skill-caster { background:#ebbd71; color:#332214; font-size:10px; line-height:1; font-weight:800; }
+.battle-skill-diagram .battle-skill-target { background:#a14f39; }
+.battle-skill-diagram [data-target="ally"] .battle-skill-target { background:#587c5e; }
+.battle-skill-dialog dl > div { display:grid; grid-template-columns:3em minmax(0,1fr); gap:8px; padding:9px 0; border-top:1px solid #8b7150 }
+.battle-skill-dialog dt { color:#f5d590; font-weight:700 }
+.battle-skill-dialog dd { line-height:1.55 }
+.battle-skill-chance { white-space:nowrap }
+.battle-skill-dialog ul { margin:0; padding-left:1.15em }
+.battle-skill-dialog .battle-skill-unavailable { color:#ffc3a2 }
+.battle-skill-dialog > button { flex:none; min-height:44px }
 .retreat-dialog { width:min(100%,440px); overflow-y:auto }
 .retreat-dialog ul { display:grid; gap:6px; margin:0; padding-inline-start:21px; color:#e7d6bd; line-height:1.5 }
 .retreat-dialog .order-dialog-actions .button { flex:1; white-space:nowrap }

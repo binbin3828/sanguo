@@ -176,6 +176,34 @@ test('青囊书在月末多恢复四点体力，且不会突破上限', () => {
   assert.deepEqual(game.city(0).generals.map(general => general.stamina), [90, 86, 100]);
 });
 
+test('走舸仅能赏给水军，旧档步兵和在途武将的走舸退回城库', () => {
+  const infantryBoat = { id: 'infantry-boat', name: boat.name };
+  const travelerBoat = { id: 'traveler-boat', name: boat.name };
+  const sailorBoat = { id: 'sailor-boat', name: boat.name };
+  const foot = officer('步将', '蜀', { equipment: [infantryBoat] });
+  const traveler = officer('行将', '蜀', { equipment: [travelerBoat] });
+  const sailor = officer('水将', '蜀', { armsType: '水兵', equipment: [sailorBoat] });
+  const player = unit('player', 1, 1, { personId: foot.id, equipmentNames: [boat.name] });
+  const game = gameWithBattle(player, unit('enemy', 5, 5));
+  game.state.cities = [city(0, '蜀', [foot, sailor])];
+  game.state.goods = [boat];
+  game.state.orders = [{ type: 'move', cityId: 0, traveler }];
+  const restored = GameModel.restore(game.state);
+  const home = restored.city(0);
+  const [restoredFoot, restoredSailor] = home.generals;
+  assert.equal(restored.itemUseError(restoredFoot, boat), '仅水军可装备');
+  assert.throws(() => restored.grantCityItem(home, restoredFoot, infantryBoat.id), /仅水军可装备/);
+  assert.deepEqual(restoredFoot.equipment, []);
+  assert.deepEqual(restoredSailor.equipment, [sailorBoat]);
+  assert.deepEqual(restored.orders[0].traveler.equipment, []);
+  assert.deepEqual(restored.battle.units[0].equipmentNames, []);
+  assert.deepEqual(home.items, [{ ...infantryBoat, found: true }, { ...travelerBoat, found: true }]);
+  assert.deepEqual(GameModel.restore(restored.state).city(0).items, home.items);
+  assert.equal(restored.itemUseError(restoredSailor, { ...token, armyType: '极兵' }), '请先卸下走舸');
+  restored.grantCityItem(home, restoredSailor, infantryBoat.id);
+  assert.deepEqual(restoredSailor.equipment, [sailorBoat, infantryBoat]);
+});
+
 test('走舸的移动加成取决于行动起点，过桥和陆上起步均无加成', () => {
   const player = unit('player', 0, 0, { armsType: '水军', equipmentNames: [boat.name] });
   const enemy = unit('enemy', 6, 6, { acted: true });

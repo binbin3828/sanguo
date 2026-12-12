@@ -9,6 +9,7 @@ export { prepareBattleAttackFrames };
 // Paint short-lived effects over the viewport. The model commits the result;
 // the replay applies it at contact so the bar and the number agree.
 const impactLabelDuration = 540;
+const reconLabelDuration = 2300;
 const experienceDuration = 700;
 const feedbackPause = 160;
 const promotionDuration = 1150;
@@ -122,7 +123,7 @@ function paintBasicCue(ctx, shape, source, target, time, contact, cell) {
   }
 }
 
-function feedbackLabels(effect, entries, frame) {
+function feedbackLabels(effect, entries, frame, speed) {
   const label = (text, point, tone = 'condition') => labelElement(frame, { text, tone, centered: true }, point);
   if (effect.failed) return [label('施计失败', effect.from)];
   const labels = [];
@@ -143,8 +144,11 @@ function feedbackLabels(effect, entries, frame) {
   if (effect.supplies) labels.push(label('−' + effect.supplies.loss.toLocaleString('zh-CN') + ' 粮', effect.to, 'supply'));
   if (effect.weather) labels.push(label('天气 · ' + effect.weather, effect.from));
   if (effect.recon) {
-    const side = effect.recon.side === 'enemy' ? '敌粮' : '我军粮草';
-    labels.push(label(side + ' · ' + effect.recon.amount.toLocaleString('zh-CN'), effect.from, 'supply'));
+    const side = effect.recon.side === 'enemy' ? '敌军' : '我军';
+    labels.push(labelElement(frame, {
+      text: side + '剩余粮草 ' + effect.recon.amount.toLocaleString('zh-CN'),
+      tone: 'supply', centered: true, duration: reconLabelDuration / speed
+    }, effect.from));
   }
   return labels;
 }
@@ -317,7 +321,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const promotionTime = promotionDuration / speed;
   const focus = [effect.from, ...entries.map(entry => entry.to), effect.to];
   focusIfNeeded(viewport, focus, cell);
-  const labels = feedbackLabels(effect, entries, frame);
+  const labels = feedbackLabels(effect, entries, frame, speed);
   const skillTitle = showSkillTitle(frame, effect, cue);
   if (experience) labels.unshift(labelElement(frame, {
     text: '获得经验：' + experience.toLocaleString('zh-CN'), tone: 'experience', centered: true,
@@ -383,7 +387,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     const normalTail = reduced ? 560 : Math.max(attack?.tail ?? cue?.tail ?? 550, entries.some(entry => entry.exit) ? 690 : impactLabelDuration);
     const feedbackEnd = promotion ? promotionStart + promotionTime + feedbackPause / speed
       : experience ? experienceEnd : departures.length ? nextRetreatStart : contact;
-    await runTimeline(Math.max(contact + normalTail, feedbackEnd), speed, time => {
+    const labelEnd = Math.max(contact, ...labels.map(({ start = contact, duration = impactLabelDuration }) => start + duration));
+    await runTimeline(Math.max(contact + normalTail, feedbackEnd, labelEnd), speed, time => {
       if (hasChargeCue && !reduced && !chargePlayed && time >= chargeAt && time < attack.release) {
         chargePlayed = true;
         playBattleChargeSound(attack.shape, (attack.release - time) * speed);

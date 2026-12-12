@@ -1,16 +1,16 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261211-ai-investigation';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-boat';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
-import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261211-ai-investigation';
+import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-boat';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
-import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
+import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
 import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js';
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261211-skill-wagang-heal';
+import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261212-recon-label';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
@@ -18,12 +18,13 @@ import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { treasureRumour } from './game/TreasureClues.js';
+import { battleSkillInfo } from './game/BattleSkillInfo.js';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
 const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
-Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false });
+Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
 let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
@@ -835,7 +836,7 @@ function successionDialog(game) {
 function enterQueuedBattle() {
   Object.assign(ui, { worldReport: null, screen: 'battle', unitId: null, battleInspectId: null, battleInspectTile: null, battleMode: 'move', battlePreview: null,
     battleViewport: null, battleFocus: null, battleSkillId: null, battleMoreOpen: false, battleLogOpen: false,
-    battleOverviewOpen: false, battleTerrainOpen: false, retreatConfirm: false });
+    battleOverviewOpen: false, battleTerrainOpen: false, battleSkillInfoId: null, retreatConfirm: false });
   battleLoading = !ui.game.battle.deployment;
   if (battleLoading) unavailableBattleFigureSheets.clear();
   return battleLoading;
@@ -1819,10 +1820,52 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   </section>`;
 }
 
+function battleSkillDiagram(skill) {
+  if (skill.target === 'none') return '';
+  const rows = SKILL_MASKS[skill.id];
+  const center = Math.floor(rows.length / 2);
+  const cells = rows.flatMap((row, y) => [...row].map((cell, x) => {
+    if (y === center && x === center) return '<span class="battle-skill-caster">将</span>';
+    return cell === '1' ? '<span class="battle-skill-target"></span>' : '<span></span>';
+  })).join('');
+  const target = skill.target === 'ally' ? '我军' : '敌军';
+  return `<figure class="battle-skill-diagram">
+    <div class="battle-skill-grid" data-target="${skill.target}" style="--skill-grid-size:${rows.length}" aria-hidden="true">${cells}</div>
+    <figcaption data-target="${skill.target}">
+      <strong>施法范围</strong>
+      <span><i class="battle-skill-caster" aria-hidden="true"></i>施法武将</span>
+      <span><i class="battle-skill-target" aria-hidden="true"></i>可选${target}格</span>
+      ${rows[center][center] === '1' ? '<small>也可选自己</small>' : ''}
+      <small>目标还须满足下方条件。</small>
+    </figcaption>
+  </figure>`;
+}
+
+function battleSkillDialog(battle, chosen, id) {
+  const skill = availableSkills(battle, chosen).find(item => item.id === id);
+  if (!skill) return '';
+  const { effects, conditions } = battleSkillInfo(id, skill.level);
+  const reason = skillError(battle, chosen, id) || (skill.target !== 'none' &&
+    !battle.units.some(target => skillError(battle, chosen, id, target) === null) ? '范围内暂无合适目标' : '');
+  return `<div class="report-overlay" data-action="battle-skill-info-close">
+    <section class="report-dialog battle-skill-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-skill-info-title">
+      <h2 id="battle-skill-info-title">${safe(skill.name)}</h2>
+      ${battleSkillDiagram(skill)}
+      <dl>
+        <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
+        <div><dt>消耗</dt><dd>${skill.cost} 计谋点及本回合行动。失败也会消耗。</dd></div>
+        <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
+      </dl>
+      ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}
+      ${btn('返回计谋', 'battle-skill-info-close', 'primary')}
+    </section>
+  </div>`;
+}
+
 function battleDock(game, battle, chosen, { attackReady, showAttackRange, targetingSkill }) {
   const busy = ui.battleAnimating || autoEnemyTurnPending;
   const active = canAct(chosen) && !busy && !autoBattleEnabled;
-  const skills = active ? availableSkills(battle, chosen) : [];
+  const skills = !busy && !autoBattleEnabled ? availableSkills(battle, chosen) : [];
   const mode = ui.battleMode;
   const preview = ui.battlePreview;
   const target = preview && battle.units.find(unit => unit.id === preview.targetId);
@@ -1844,9 +1887,12 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
         ${skill ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
       <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
-  } else if (active && mode === 'skills') {
+  } else if (skills.length && mode === 'skills') {
     context = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
-      <div class="battle-skill-list">${skills.map(item => `<button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.cost} 计谋点${item.available ? '' : ` · ${safe(skillError(battle, chosen, item.id))}`}</small></button>`).join('')}</div></section>`;
+      <div class="battle-skill-list">${skills.map(item => `<div class="battle-skill-option">
+        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.cost} 计谋点${item.available ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
+        <button type="button" data-action="battle-skill-info" data-id="${item.id}" aria-label="查看${safe(item.name)}说明" aria-haspopup="dialog">ⓘ</button>
+      </div>`).join('')}</div></section>`;
   }
   const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
   return `<aside class="battle-side" aria-label="战场武将与军令">
@@ -1974,7 +2020,7 @@ function battleScreen() {
   if (!b) { ui.screen = 'game'; return gameScreen(); }
   if (b.deployment) return defenseDeployment(g, b);
   const to = g.city(b.toId);
-  const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen;
+  const dialogOpen = ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen || ui.battleSkillInfoId;
   if (!ui.unitId && !ui.battleReplay && !ui.battleAnimating && !autoBattleEnabled) {
     const selected = b.units.find(unit => unit.side === 'player' && canAct(unit));
     ui.unitId = selected?.id || null;
@@ -2081,6 +2127,7 @@ function battleScreen() {
       ${battleDock(g, b, chosen, { attackReady, showAttackRange, targetingSkill })}
     </main>
     ${battlePanels(g, b)}
+    ${ui.battleSkillInfoId ? battleSkillDialog(b, chosen, ui.battleSkillInfoId) : ''}
   </div>${battleLoading ? battleLoadingScreen(b) : ''}`;
 }
 
@@ -2293,6 +2340,7 @@ function render() {
   const focusedTile = document.activeElement?.closest('.battle-grid .tile');
   const previousViewport = app.querySelector('.battle-viewport');
   const weatherHintOpen = app.querySelector('.battle-weather-control[open]');
+  const skillScroll = app.querySelector('.battle-skill-list')?.scrollTop ?? 0;
   if (previousViewport && !ui.battleFocus) ui.battleViewport = { left: previousViewport.scrollLeft, top: previousViewport.scrollTop };
   document.body.classList.toggle('playing', ui.screen === 'game');
   document.body.classList.toggle('battling', ui.screen === 'battle');
@@ -2302,6 +2350,8 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
+  const skillList = app.querySelector('.battle-skill-list');
+  if (skillList) skillList.scrollTop = skillScroll;
   if (weatherHintOpen) app.querySelector('.battle-weather-control')?.setAttribute('open', '');
   fitBattleEquipment();
   drawBattleWeatherEdges(app);
@@ -2413,6 +2463,7 @@ function loadSlot(slot) {
   ui.battleInspectId = null;
   ui.battleInspectTile = null;
   ui.battleTerrainOpen = false;
+  ui.battleSkillInfoId = null;
   ui.battleMode = 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
@@ -2879,6 +2930,7 @@ app.addEventListener('click', event => {
     (event.target.matches('.play-shell .command-overlay, .strategy-order-overlay') ?
       event.target.querySelector('[data-action="close-command"], [data-action="cancel-distribution"], [data-action="cancel-order"]') : null);
   if (!t || t.disabled || t.closest('.battle-shell[inert]')) return;
+  if (t.classList.contains('report-overlay') && event.target !== t) return;
   if (t.dataset.action === 'tile' && Date.now() - battleDragAt < 350) return;
   if (ui.battleAnimating && t.dataset.action !== 'battle-auto-toggle') return;
   try {
@@ -3321,6 +3373,14 @@ app.addEventListener('click', event => {
     else if (a === 'battle-attack') { ui.battleMode = 'attack'; ui.battleSkillId = null; ui.battlePreview = null; }
     else if (a === 'battle-skill-open') { if (!ui.unitId) throw new Error('请先选择我军武将'); ui.battleMode = 'skills'; ui.battlePreview = null; }
     else if (a === 'battle-skill-close') { ui.battleMode = 'move'; ui.battleSkillId = null; ui.battlePreview = null; }
+    else if (a === 'battle-skill-info') {
+      ui.battleSkillInfoId = t.dataset.id;
+      nextFocus = '.battle-skill-dialog button';
+    }
+    else if (a === 'battle-skill-info-close') {
+      nextFocus = `[data-action="battle-skill-info"][data-id="${ui.battleSkillInfoId}"]`;
+      ui.battleSkillInfoId = null;
+    }
     else if (a === 'battle-equipment' || a === 'battle-equipment-close') {
       toggleBattleEquipment(a === 'battle-equipment' ? t : null, a === 'battle-equipment-close');
       return;
@@ -3390,6 +3450,11 @@ window.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (ui.screen === 'game' && closePlayMenu(true)) { event.preventDefault(); return; }
   if (ui.screen !== 'battle') return;
+  if (ui.battleSkillInfoId) {
+    app.querySelector('.battle-skill-dialog button')?.click();
+    event.preventDefault();
+    return;
+  }
   if (closeBattleWeatherHint() || toggleBattleEquipment(null, true)) {
     event.preventDefault();
     return;
