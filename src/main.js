@@ -1,7 +1,7 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-distribute-all';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-distribution-score';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
-import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-distribute-all';
+import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-distribution-score';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
@@ -25,7 +25,7 @@ import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffect
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
 const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
-Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], distributionRosterOrder: null, battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
+Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
 let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
@@ -67,6 +67,8 @@ function orderSubmitReason(game, pending) {
     return battleCargoPlan(game, pending).reason;
   }
   if (pending.type === 'recruit') {
+    if (city.money < pending.selectedIds.length) return '金币不足';
+    if (city.loyalty * 20 < 10) return '民忠不足';
     if (!Number.isSafeInteger(pending.recruitAmount) || pending.recruitAmount < 10 || pending.recruitAmount % 10) return '征兵数量无效';
     if (pending.recruitAmount > city.loyalty * 20) return '征兵超限';
   }
@@ -520,6 +522,8 @@ function orderPicker(game) {
     : type === 'surrender' ? city.generals.find(person => person.id === targetId)?.name : targetName || '';
   const summary = strategyOrderSummary(game, pending);
   const maxRecruit = type === 'recruit' ? maxRecruitAmount(city, summary.count) : 0;
+  const minRecruitGold = Math.max(1, summary.count);
+  const recruitFundsShort = city.money < minRecruitGold;
   const amount = pending.recruitAmount || 0;
   const presets = type === 'recruit' ? [...new Set([100, 500, 1000, maxRecruit].filter(value => value >= 10 && value <= maxRecruit))] : [];
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet" role="dialog" aria-modal="true" aria-labelledby="order-title">
@@ -532,7 +536,9 @@ function orderPicker(game) {
         ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>
       ${treasureLeadPanel(game, city, type)}
       ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
-        <small>当前最多 ${fmt(maxRecruit)} 人，每 10 兵花 1 金。</small><div>${presets.map(value => `<button data-action="recruit-amount" data-amount="${value}" aria-pressed="${amount === value}" class="${amount === value ? 'selected' : ''}">${value === maxRecruit ? `最多 ${fmt(value)}` : fmt(value)}</button>`).join('')}</div></div>` : ''}
+        ${recruitFundsShort ? `<small class="recruit-funds-warning">金币不足 · 本城 ${fmt(city.money)} 金，${summary.count ? `已选 ${fmt(summary.count)} 将` : '征兵'}至少需要 ${fmt(minRecruitGold)} 金。</small>`
+          : `<small>当前最多 ${fmt(maxRecruit)} 人，每 10 兵花 1 金。</small>`}
+        ${presets.length ? `<div>${presets.map(value => `<button data-action="recruit-amount" data-amount="${value}" aria-pressed="${amount === value}" class="${amount === value ? 'selected' : ''}">${value === maxRecruit ? `最多 ${fmt(value)}` : fmt(value)}</button>`).join('')}</div>` : ''}</div>` : ''}
       ${orderPeople(game, ranked, pending, `可接令优先 · ${hint}`)}
     </div>
     <footer class="strategy-order-dock">
@@ -1296,15 +1302,12 @@ function commandDialog(game) {
   }
   else if (group === 'distribution') {
     const plan = game.distributionPlan(city.id);
-    const order = ui.distributionRosterOrder?.positions;
-    if (order) plan.rows.sort((a, b) => (order.get(a.person.id) ?? order.size) - (order.get(b.person.id) ?? order.size));
     const rows = plan.rows.map(({ person, vacancy, onExpedition }) => officerRow(game, person, {
       action: 'menu-distribute-general', reason: onExpedition ? '已出征' : '',
       detail: vacancy ? `尚可补 ${fmt(vacancy)} 兵` : '已满编', troopVacancy: vacancy
     })).join('');
     const preview = plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵` : '';
-    const hint = order ? '保留分配前的顺序' : '未满编优先 · 按综合分';
-    body = `<p class="command-log">后备兵 ${fmt(city.troops)}${preview}</p>${officerRoster(rows, '分配兵力', { hint }) || '<p class="command-empty">无可分配武将</p>'}`;
+    body = `<p class="command-log">后备兵 ${fmt(city.troops)}${preview}</p>${officerRoster(rows, '分配兵力', { hint: '按综合战力' }) || '<p class="command-empty">无可分配武将</p>'}`;
     const disabled = reasons(ownReason, !plan.rows.some(row => !row.onExpedition && row.vacancy) ? '无待补兵武将' : '',
       !city.troops ? '后备兵不足' : '');
     footerAction = btn('智能分配', 'distribute-all', 'primary', disabled);
@@ -2389,10 +2392,6 @@ function render() {
   const previousAudience = releaseMonthAudience?.();
   releaseMonthAudience = null;
   if (!ui.catalog) return;
-  if (ui.screen !== 'game' || ui.distributionRosterOrder?.cityId !== ui.cityId ||
-      (ui.commandMenu !== 'distribution' && ui.pendingDistribution?.returnMenu !== 'distribution')) {
-    ui.distributionRosterOrder = null;
-  }
   const wasEnding = !!app.querySelector('.campaign-ending');
   const openingList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   const openingScroll = openingList?.scrollTop || 0;
@@ -3247,11 +3246,7 @@ app.addEventListener('click', event => {
     else if (a === 'distribution-amount') ui.pendingDistribution.amount = Number(t.dataset.amount);
     else if (a === 'cancel-distribution') { ui.commandMenu = ui.pendingDistribution?.returnMenu || null; ui.pendingDistribution = null; }
     else if (a === 'distribute-all') {
-      const cityId = ui.cityId;
-      const positions = ui.distributionRosterOrder?.positions ??
-        new Map(ui.game.distributionPlan(cityId).rows.map(({ person }, index) => [person.id, index]));
-      const result = ui.game.distributeAll(cityId);
-      ui.distributionRosterOrder = { cityId, positions };
+      const result = ui.game.distributeAll(ui.cityId);
       ui.toast = `已为 ${fmt(result.count)} 将补充 ${fmt(result.assigned)} 兵，后备兵剩余 ${fmt(result.reserve)}。`;
     }
     else if (a === 'save-distribution') {
@@ -3272,7 +3267,8 @@ app.addEventListener('click', event => {
       if (ui.pendingOrder.type === 'recruit') {
         const city = ui.game.city(ui.pendingOrder.cityId);
         const maxAmount = maxRecruitAmount(city, selected.length);
-        ui.pendingOrder.recruitAmount = maxAmount >= 10 ? ui.pendingOrder.recruitManual ? Math.min(ui.pendingOrder.recruitAmount, maxAmount) : maxAmount : 0;
+        const preferred = ui.pendingOrder.recruitManual ? ui.pendingOrder.recruitAmount : maxAmount;
+        ui.pendingOrder.recruitAmount = maxAmount >= 10 ? Math.max(10, Math.min(preferred, maxAmount)) : 0;
       }
       if (ui.pendingOrder.type === 'battle' && !ui.pendingOrder.foodManual) {
         const plan = battleCargoPlan(ui.game, ui.pendingOrder);

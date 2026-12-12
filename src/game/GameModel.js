@@ -3,7 +3,7 @@ import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFI
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, normalAttackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { treasureRumour } from './TreasureClues.js';
-import { compareOfficerNames, generalCombatScore } from './OfficerRosterOrder.js';
+import { compareOfficerCombat } from './OfficerRosterOrder.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -783,10 +783,7 @@ export class GameModel {
       vacancy: Math.max(0, this.maxTroops(person) - person.troops),
       onExpedition: this.onExpedition(person.id),
       amount: 0
-    })).sort((a, b) => Number(a.onExpedition) - Number(b.onExpedition) ||
-      Number(Boolean(b.vacancy)) - Number(Boolean(a.vacancy)) ||
-      generalCombatScore(this, b.person) - generalCombatScore(this, a.person) ||
-      b.vacancy - a.vacancy || compareOfficerNames(a.person, b.person));
+    })).sort((a, b) => compareOfficerCombat(this, a.person, b.person));
     let reserve = city.troops;
     let count = 0;
     for (const row of rows) {

@@ -61,6 +61,11 @@ test('智能分配优先补综合分高的未满编武将，跳过出征和已�
   game.orders.push({ type: 'battle', personIds: [fighter.id], resolved: false });
   strategist.troops = 1070;
   city.troops = 500;
+  const planNames = () => game.distributionPlan(0).rows.map(({ person }) => person.name);
+  assert.deepEqual(planNames(), ['伤员', '军师', '猛将', '书吏']);
+  strategist.troops = 0;
+  assert.deepEqual(planNames(), ['伤员', '军师', '猛将', '书吏']);
+  strategist.troops = 1070;
   assert.equal(game.distributionPlan(0).assigned, 500);
   assert.equal(strategist.troops, 1070);
 
@@ -70,5 +75,6 @@ test('智能分配优先补综合分高的未满编武将，跳过出征和已�
   city.troops = 1000;
   assert.deepEqual(game.distributeAll(0), { assigned: 930, count: 2, reserve: 70 });
   assert.equal(clerk.troops, game.maxTroops(clerk));
+  assert.deepEqual(planNames(), ['伤员', '军师', '猛将', '书吏']);
   assert.throws(() => game.distributeAll(1), /无法在该城/);
 });

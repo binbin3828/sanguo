@@ -3702,6 +3702,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-recruit { margin:0 0 9px; padding:7px 8px; border:1px solid var(--strategy-border); border-radius:11px; background:var(--strategy-key) }
 .strategy-recruit input,.strategy-distribution-body input { min-height:44px; border:1px solid #a78358; border-radius:9px; background:#2a2018; color:var(--campaign-ink); font-size:16px }
 .strategy-recruit small,.strategy-distribution-body p { color:var(--strategy-muted); font-size:13px }
+.strategy-recruit .recruit-funds-warning { color:#ffb18e; }
 .strategy-recruit button,.strategy-distribution-body .distribution-presets button { min-height:44px; padding:4px 8px; border:1px solid #a78358; border-radius:8px; background:#493629; color:var(--campaign-ink); font-size:13px }
 .strategy-recruit button { min-width:48px }
 .strategy-command-sheet .economy-max { min-height:44px; padding:4px 10px; font-size:13px }
