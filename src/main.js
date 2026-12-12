@@ -15,6 +15,9 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
+import { battleRegion } from './game/BattleRegions.js';
+import { EXPEDITION_NEIGHBORS } from './game/MapData.js';
+import { insetTile } from './jade/battle/overview.js';
 import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=jade1';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
@@ -349,6 +352,8 @@ function orderPeople(game, ranked, pending, hint, group = '可接令', action = 
   });
 }
 
+const battleTactic = text => text ? `<p class="jade-battle-tactic">${safe(text)}</p>` : '';
+
 function expeditionPicker(game, pending, city, ranked, hint) {
   const cargo = battleCargoPlan(game, pending);
   const destination = game.city(pending.targetId)?.name || '';
@@ -363,6 +368,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>月底开战 · 金粮下令时扣除</span></div>
+      ${battleTactic(battleRegion(destination)?.tactic)}
       ${joint ? '<p class="command-log">已有其他城池出兵攻打此城，月底将一同入场。</p>' : ''}
       ${orderPeople(game, ranked, pending, hint, '可出征')}
       ${selectedCount ? `<div class="commander-choice"><strong>选择主帅</strong><small>${joint ? '各路主帅均失能才判出征失败' : '主帅失能则出征失败'}</small><div>${pending.selectedIds.map(id => { const person = city.generals.find(g => g.id === id); return `<button data-action="choose-commander" data-id="${safe(id)}" aria-pressed="${id === pending.selectedIds[0]}">${safe(person?.name || '')}${id === pending.selectedIds[0] ? ' · 主帅' : ''}</button>`; }).join('')}</div></div>` : ''}
@@ -1892,7 +1898,8 @@ function battleTerrainNotice(battle, unit, stance) {
   add(rangeChange, '射程', { detail: `普攻范围${rangeChange > 0 ? '扩大' : '缩小'}` });
   add(stepCost - plainStepCost, '步耗', { value: stepCost, detail: `进入该地形每格消耗 ${stepCost} 点移动力，平原为 ${plainStepCost} 点` });
   if (!effects.length) return null;
-  const name = stance === 'wading' ? '涉水' : stance === 'aboard' ? '水战' : tile === 'bridge' ? '过桥' : TERRAIN[tile].name;
+  const name = tile === 'ford' ? TERRAIN.ford.name
+    : stance === 'wading' ? '涉水' : stance === 'aboard' ? '水战' : tile === 'bridge' ? '过桥' : TERRAIN[tile].name;
   return { name, effects, summary: [name, ...effects.map(effect => effect.detail)].join(' · ') };
 }
 
@@ -1905,6 +1912,7 @@ const BATTLE_TERRAIN_SUMMARY = {
   city: '便于固守，受损武将换日可恢复兵力。',
   camp: '扎营设防的据点，所有兵种防御提高。',
   river: '水军擅长水战，其余兵种涉水不利。',
+  ford: '水军每格耗 1 步，其余耗 2 步。交战与施计按河流算。',
   bridge: '可从桥上渡河，水军步耗较低。',
   wall: '部队无法通行，会挡住部分攻势。',
   gate: '穿过城墙的入口，效果与平原相同。'
@@ -2239,6 +2247,7 @@ function defenseDeployment(game, battle) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>按选择顺序入阵</span></div>
+      ${battleTactic(battle.map?.tactic)}
       ${orderPeople(game, ranked, battle.deployment, '按当前兵力', '可守城', 'choose-defender')}
     </div>
     <footer class="strategy-order-dock">
@@ -2358,7 +2367,7 @@ function battleScreen() {
     chosen.moved ? '可继续攻击、施计，或待机' : '点亮格行军，拖动地图查看战场';
   const rangeKey = !ui.battlePreview && (attackCoverage.size || skillCoverage.size)
     ? `<span class="battle-range-key">${attackCoverage.size ? '<b class="battle-range-attack">普攻</b>' : ''}${skillCoverage.size ? '<b class="battle-range-skill">计谋</b>' : ''}</span>` : '';
-  return `<div class="battle-shell"${battleLoading ? ' inert' : ''}>
+  return `<div class="battle-shell" style="--map-ratio:${b.map.width / b.map.height}"${battleLoading ? ' inert' : ''}>
     ${battleHeader(b, to, dialogOpen)}
     <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
       <div class="battle-main">
@@ -2377,7 +2386,7 @@ function battleScreen() {
             ${targetOverlays.length ? `<div class="battle-target-layer is-above-units" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
           </div>
         </div></div><canvas class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"></canvas>
-          <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="320" height="320" aria-hidden="true"></canvas></button></div>
+          <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="${b.map.width * 10}" height="${b.map.height * 10}" aria-hidden="true"></canvas></button></div>
         <p class="battle-instruction" role="status"><span class="battle-instruction-text" title="${safe(modeHint)}">${safe(modeHint)}</span>${rangeKey}</p>
       </div>
       ${battleDock(g, b, chosen, { attackReady, showAttackRange, targetingSkill })}
@@ -2433,13 +2442,20 @@ function battlePanels(game, battle) {
     interactions.push(battleTerrainDialog(battle, ui.battleInspectTile));
   }
   if (ui.battleOverviewOpen) {
-    const routes = battle.map.showcase && showcaseRoutes[battle.map.cityName]?.routes;
-    const landmarks = routes ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
-      `<button data-action="battle-route-focus" data-x="${x}" data-y="${y}">${safe(name)} ›</button>`).join('')}</div>` : '';
+    const map = battle.map;
+    const routes = map.routes ?? (map.showcase && showcaseRoutes[map.cityName]?.routes);
+    const landmarks = routes?.length ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
+      `<button data-action="battle-route-focus" data-x="${Number(x)}" data-y="${Number(y)}">${safe(name)} ›</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
-      <h2>${safe(battle.map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2><p>${battle.map.width}×${battle.map.height} 格　点选地图定位战场</p>
-      <div class="jade-map-key"><span>我军</span><span>敌军</span><span>核心</span><span>当前视野</span></div>
-      <canvas class="battle-overview-map" width="640" height="640" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend(battle.map)}${btn('返回战场', 'battle-overview-close', 'primary')}
+      <h2>${safe(map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2>
+      <div class="jade-map-survey">
+        <div class="jade-map-key"><span>我军</span><span>敌军</span><span>核心</span><span>当前视野</span></div>
+        <canvas class="battle-overview-map" width="${map.width * 20}" height="${map.height * 20}" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>
+        <p>${map.width} × ${map.height} 格　点图定位</p>
+      </div>
+      ${battleTactic(map.tactic)}${landmarks}
+      <details class="jade-map-guide"><summary>兵种与地形图例</summary>${battleIconLegend(map)}</details>
+      ${btn('返回战场', 'battle-overview-close', 'primary')}
     </div></div>`);
   }
   if (ui.battleLogOpen) {
@@ -2463,7 +2479,7 @@ function battlePanels(game, battle) {
 function battleOverviewColors(map) {
   const palette = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('', 0);
   return { plain: palette.ground, grass: palette.grass, forest: palette.wood, mountain: palette.rock,
-    river: palette.water, bridge: '#d8ad6a', wall: '#443e38', gate: '#dbb883',
+    river: palette.water, ford: '#7bc0a8', bridge: '#d8ad6a', wall: '#443e38', gate: '#dbb883',
     city: '#e3bb80', village: '#bda070', camp: '#9b7558' };
 }
 
@@ -2695,8 +2711,8 @@ function render() {
     } else if (ui.game?.battle) {
       const first = ui.game.battle.units.find(unit => unit.side === 'player' && alive(unit));
       const cell = viewport.querySelector('.tile')?.getBoundingClientRect().width || 32;
-      viewport.scrollLeft = Math.max(0, (first?.x ?? 16) * cell - viewport.clientWidth / 2);
-      viewport.scrollTop = Math.max(0, (first?.y ?? 16) * cell - viewport.clientHeight / 2);
+      viewport.scrollLeft = Math.max(0, (first?.x ?? ui.game.battle.map.width / 2) * cell - viewport.clientWidth / 2);
+      viewport.scrollTop = Math.max(0, (first?.y ?? ui.game.battle.map.height / 2) * cell - viewport.clientHeight / 2);
     }
     ui.battleViewport = { left: viewport.scrollLeft, top: viewport.scrollTop };
     if (focusedTile && !ui.battleAnimating) {
@@ -3679,7 +3695,11 @@ app.addEventListener('click', event => {
       ui.battleFocus = { x: Number(t.dataset.x), y: Number(t.dataset.y) };
       ui.battleOverviewOpen = false;
     }
-    else if (a === 'battle-overview-pick' || a === 'battle-minimap-pick') { const bounds = t.getBoundingClientRect(); const pickX = event.detail ? event.clientX : bounds.left + bounds.width / 2, pickY = event.detail ? event.clientY : bounds.top + bounds.height / 2; ui.battleFocus = { x: Math.max(0, Math.min(ui.game.battle.map.width - 1, Math.floor((pickX - bounds.left) / bounds.width * ui.game.battle.map.width))), y: Math.max(0, Math.min(ui.game.battle.map.height - 1, Math.floor((pickY - bounds.top) / bounds.height * ui.game.battle.map.height))) }; if (a === 'battle-overview-pick') ui.battleOverviewOpen = false; }
+    else if (a === 'battle-overview-pick' || a === 'battle-minimap-pick') {
+      const canvas = t.querySelector('canvas') || t;
+      ui.battleFocus = insetTile(ui.game.battle.map, canvas.getBoundingClientRect(), event);
+      if (a === 'battle-overview-pick') ui.battleOverviewOpen = false;
+    }
     else if (a === 'tile') {
       const battle = ui.game.battle;
       const x = Number(t.dataset.x), y = Number(t.dataset.y), occupant = occupantAt(battle, x, y);
@@ -3938,12 +3958,23 @@ app.addEventListener('change', event => {
 
 // Direct local review links start an independent practice battle in memory.
 function openMapSample(catalog, name) {
-  const sample = showcaseRoutes[name];
-  const scenario = catalog.scenarios[name === '襄阳' ? 2 : 0];
-  const home = scenario.cities.find(city => city.name === sample.from);
-  const game = new GameModel(catalog, scenario.id, home.owner);
-  const source = game.city(home.id);
-  const target = game.cities.find(city => city.name === name);
+  const from = showcaseRoutes[name]?.from ?? EXPEDITION_NEIGHBORS[name][0];
+  const fromId = catalog.names.indexOf(from), toId = catalog.names.indexOf(name);
+  const origins = catalog.scenarios.filter(s => s.cities[fromId].owner);
+  const scenario = name === '襄阳' ? catalog.scenarios[2] : origins.find(s => s.cities[toId].owner) ?? origins[0];
+  const game = new GameModel(catalog, scenario.id, scenario.cities[fromId].owner);
+  const source = game.city(fromId);
+  const target = game.city(toId);
+  // 柴桑与豫章在各个剧本中从不同期驻军。只在本机演练中临时调守军。
+  if (!target.owner) {
+    const ally = game.cities.find(c => c.owner && c.owner !== source.owner && game.battleDefenders(c).length);
+    target.owner = ally.owner;
+    for (const general of game.battleDefenders(ally).slice(0, 6)) {
+      ally.generals.splice(ally.generals.indexOf(general), 1);
+      general.cityId = target.id;
+      target.generals.push(general);
+    }
+  }
   const defenders = game.battleDefenders(target);
   if (target.owner === source.owner) {
     target.owner = scenario.rulers.find(ruler => ruler !== source.owner);
@@ -3967,7 +3998,7 @@ function openMapSample(catalog, name) {
 loadCatalog().then(catalog => {
   ui.catalog = catalog;
   const name = new URLSearchParams(location.search).get('battleMap');
-  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && Object.hasOwn(showcaseRoutes, name))
+  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && Object.hasOwn(EXPEDITION_NEIGHBORS, name))
     return openMapSample(catalog, name);
   render();
 }).catch(error => {

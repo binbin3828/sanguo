@@ -57,12 +57,15 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .jade-viewport .battle-grid .tile:is(.player,.enemy,.can-move) { cursor:pointer }
 .battling .battle-shell .jade-viewport:active { cursor:grabbing }
 .battling .battle-shell .battle-minimap-button {
+  --map-edge:clamp(72px,20vw,106px);
   position:absolute; top:clamp(7px,1.05vw,14px); right:clamp(7px,1.05vw,14px);
-  width:clamp(72px,20vw,106px); height:auto; aspect-ratio:1; padding:2px;
+  width:clamp(44px,calc(var(--map-edge) * var(--map-ratio)),var(--map-edge)); height:auto; padding:2px;
   border-radius:3px; border:1px solid #f5da92; background:#143729;
   box-shadow:0 0 0 1px #173f32,0 3px 8px #44310d5c;
 }
-.battle-shell .battle-minimap-button canvas { width:100%; height:100%; display:block; border:1px solid #f7c881c0 }
+.battle-shell .battle-minimap-button canvas {
+  width:100%; height:auto; display:block; outline:1px solid #f7c881c0; border-radius:1px; image-rendering:auto;
+}
 .battle-shell .battle-map-frame [hidden] { display:none }
 .battle-shell .jade-camera,.battle-shell .jade-overview-hint {
   position:absolute; z-index:14; padding:3px; background:#0b382ef5; border:1px solid #ffe59e; color:#fff4cf;
@@ -80,6 +83,8 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   border-radius:0; background:none; color:inherit; font:400 20px/1 system-ui,sans-serif;
 }
 .battling .battle-shell .jade-camera button+button { border-top:1px solid #d8b96b8f }
+.battling .battle-shell .jade-camera-row { display:flex; right:auto; bottom:5px }
+.battling .battle-shell .jade-camera-row button+button { border-top:0; border-left:1px solid #d8b96b8f }
 .battling .battle-shell .jade-camera button:active { color:#153b31; background:#f4ce86 }
 .battle-shell .jade-camera svg { width:21px; height:21px; pointer-events:none }
 .battling .battle-shell .battle-briefing {
@@ -405,8 +410,37 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-detail-panel .jade-item-picture { width:44px; height:44px; border:1px solid #b38648; border-radius:2px }
 .battling .battle-shell .report-overlay { background:#051d18a0 }
 .battling .battle-shell .report-dialog h2 { color:#17392f; font:400 clamp(23px,5.3vw,29px)/1.3 var(--jade-font) }
-.battling .battle-shell .battle-overview-dialog { width:min(440px,100%); padding:15px 17px }
-.battling .battle-shell .battle-overview-map { border-color:#a97935; border-radius:1px; image-rendering:auto }
+.battling .battle-shell .battle-overview-dialog {
+  --survey-height:max(190px,100vh - 366px);
+  width:min(440px,100%); padding:15px 17px;
+}
+@supports (height:100dvh) {
+  .battling .battle-shell .battle-overview-dialog { --survey-height:max(190px,100dvh - 366px) }
+}
+.battling .battle-shell .battle-overview-dialog > * { flex:none }
+.battling .battle-shell .battle-overview-map {
+  width:min(100%,var(--survey-height) * var(--map-ratio));
+  margin-bottom:6px; border:0; outline:1px solid #a97935; border-radius:1px; image-rendering:auto;
+}
+.battle-shell .jade-map-survey p { color:var(--jb-sub); font-size:13px; line-height:1.3; margin:0 0 7px }
+#app .expedition-sheet .jade-battle-tactic,
+#app .battle-overview-dialog .jade-battle-tactic {
+  padding:5px 8px; margin:0 0 8px; text-align:left; text-wrap:balance; font-size:15px; line-height:1.45;
+  color:#174d3c; border-left:2px solid #b37e3e; background:linear-gradient(90deg,#c6a56226,transparent);
+}
+.battle-shell .jade-map-guide { border-top:1px solid var(--jb-line); margin-bottom:6px }
+.battle-shell .battle-overview-dialog > .button { margin-top:0 }
+.battle-shell .jade-map-guide summary {
+  padding:10px 0; color:var(--jb-sub); font-size:14px; cursor:pointer;
+}
+@media (min-width:640px) and (min-aspect-ratio:6/5) {
+  .battling .battle-shell .battle-overview-dialog {
+    display:grid; grid-template-columns:minmax(0,1.4fr) minmax(255px,1fr);
+    align-items:center; column-gap:18px; width:min(836px,100%);
+    --survey-height:max(178px,100vh - 128px);
+  }
+  .battle-shell .jade-map-survey { grid-area:1 / 1 / 6 / 2 }
+}
 .battling .battle-shell .jade-map-key { display:flex; justify-content:center; gap:clamp(10px,4vw,21px); margin:0 0 7px; font-size:13px; color:#493118 }
 .battling .battle-shell .jade-map-key span { display:flex; align-items:center; gap:6px }
 .battling .battle-shell .jade-map-key span::before { content:''; display:block; width:9px; height:9px }
@@ -588,5 +622,5 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .jade-camera { display:flex; bottom:5px; right:6px }
   .battling .battle-shell .jade-camera button { width:29px; height:29px }
   .battling .battle-shell .jade-camera button+button { border:0; border-left:1px solid var(--jb-line) }
-  .battling .battle-shell .battle-minimap-button { width:59px }
+  .battling .battle-shell .battle-minimap-button { --map-edge:63px }
 }

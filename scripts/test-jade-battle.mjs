@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
 import { makeBattleMap } from '../src/game/BattleCore.js';
 import { cameraFor, point } from '../src/jade/battle/projection.js';
+import { insetTile } from '../src/jade/battle/overview.js';
 
 const names = Object.keys(CITY_POSITIONS);
 const cityId = name => names.indexOf(name);
-const views = [[320,248], [390,501], [414,844], [1120,512], [1580,880]];
+const views = [[320,248], [390,501], [414,844], [1120,512], [1580,880], [2560,1440]];
 const epsilon = 1e-7;
 
 function match(p, q) {
@@ -32,12 +33,39 @@ function checkPlane(camera, map) {
 
 function checkOverview(cam, map) {
   cam.view(cam.middle, cam.fit);
+  assert.ok(cam.inOverview);
   for(const x of [-.5,map.width-.5]) for(const y of [-.5,map.height-.5]){
     const q=cam.project(point(x,y));
-    assert.ok(q.x>=0 && q.y>=0 && q.x<=cam.width && q.y<=cam.height,
-      map.cityName + ' overview clipped a corner');
+    const rim=70*cam.zoom;
+    assert.ok(q.x>=rim && q.y>=rim && q.x<=cam.width-rim && q.y<=cam.height-rim,
+      map.cityName + ' overview clipped a corner relief');
   }
 }
+
+test('Wide and tall maps pick exact cells at inset edges, with four camera bearings', () => {
+  for (const [width,height] of [[42,24],[24,42],[35,27],[32,32]]) {
+    const map = { width, height };
+    for (const [w,h] of views) {
+      const cam = cameraFor(map,w,h);
+      for (let n=0; n<4; n++) {
+        checkOverview(cam,map);
+        checkPlane(cam,map);
+        cam.rotate();
+        assert.ok(cam.inOverview);
+      }
+      for (const extent of [63,106,Math.min(w-66,404)]) {
+        const scale = extent / Math.max(width,height);
+        const bounds = { left:3.5, top:25.25, width:width*scale, height:height*scale };
+        const pick = (x,y) => insetTile(map,bounds,{ detail:1,
+          clientX:bounds.left+x*scale,clientY:bounds.top+y*scale });
+        for (let x=0; x<width; x++) for (let y=0; y<height; y++) match(pick(x+.5,y+.5),point(x,y));
+        match(pick(-2,height+2),point(0,height-1));
+        match(pick(width,0),point(width-1,0));
+        match(insetTile(map,bounds,{detail:0}),point(Math.floor(width/2),Math.floor(height/2)));
+      }
+    }
+  }
+});
 
 test('All city maps use matching tile, sprite and effect coordinates at every bearing', () => {
   for(const [to,name] of names.entries()){

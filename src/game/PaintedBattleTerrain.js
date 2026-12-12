@@ -1,4 +1,5 @@
 import { terrainVisual, visualRoadCells } from './TerrainVisuals.js?v=20261212-joint-expedition';
+import { isRiverTile, isWaterway } from './TerrainKinds.js';
 import { battleSeason, battleTerrainStyle, terrainClimates } from './BattleTerrainStyles.js';
 
 const CELL = 64;
@@ -15,7 +16,6 @@ const weatherTone = {
   雨: ['#526f87', .15],
   冰雹: ['#b3c7d2', .15]
 };
-const waterTiles = new Set(['river', 'bridge']);
 const directions = [
   { dx: 0, dy: -1 },
   { dx: 1, dy: 0 },
@@ -175,10 +175,10 @@ function paintFields(ctx, map, palette, roads, season) {
 }
 
 function paintRiver(ctx, map, palette) {
-  const { area, edge } = terrainCells(map, tile => waterTiles.has(tile));
+  const { area, edge } = terrainCells(map, isWaterway);
   if (map.template === 5) {
     ctx.save();
-    ctx.clip(terrainCells(map, tile => !waterTiles.has(tile)).area);
+    ctx.clip(terrainCells(map, tile => !isWaterway(tile)).area);
     ctx.filter = 'blur(4px)';
     line(ctx, edge, .85, palette.bank);
     line(ctx, edge, .31, '#ded0ac');
@@ -197,9 +197,13 @@ function paintRiver(ctx, map, palette) {
   const ripples = new Path2D(), shadow = new Path2D();
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      if (!waterTiles.has(map.tiles[y][x])) continue;
-      const vertical = waterTiles.has(map.tiles[y - 1]?.[x]) && waterTiles.has(map.tiles[y + 1]?.[x]) &&
-        !(waterTiles.has(map.tiles[y]?.[x - 1]) && waterTiles.has(map.tiles[y]?.[x + 1]));
+      if (!isWaterway(map.tiles[y][x])) continue;
+      if (map.tiles[y][x] === 'ford') {
+        ctx.fillStyle = '#e8f9ca';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      const vertical = isWaterway(map.tiles[y - 1]?.[x]) && isWaterway(map.tiles[y + 1]?.[x]) &&
+        !(isWaterway(map.tiles[y]?.[x - 1]) && isWaterway(map.tiles[y]?.[x + 1]));
       for (let i = 0; i < 8; i++) {
         const start = random(x, y, 11 + i);
         const along = random(x, y, 34 + i);
@@ -256,7 +260,7 @@ function paintRoads(ctx, map, palette, roads) {
   const road = new Path2D();
   for (const key of roads) {
     const [x, y] = key.split(',').map(Number);
-    if (waterTiles.has(map.tiles[y][x])) continue;
+    if (isWaterway(map.tiles[y][x])) continue;
     const exits = directions.filter(({ dx, dy }) =>
       roads.has((x + dx) + ',' + (y + dy)) ||
       (x + dx === map.objective.x && y + dy === map.objective.y));
@@ -394,7 +398,7 @@ function paintBankDetails(ctx, map, palette, atlas) {
     for (let x = 0; x < map.width; x++) {
       const kind = map.tiles[y][x];
       if (kind !== 'grass' && kind !== 'plain') continue;
-      const shore = directions.find(({ dx, dy }) => map.tiles[y + dy]?.[x + dx] === 'river');
+      const shore = directions.find(({ dx, dy }) => isRiverTile(map.tiles[y + dy]?.[x + dx]));
       const shoreDensity = palette.details === 'reeds' || palette.details === 'shore' ? .57 : .28;
       if (!shore || random(x, y, 15) > shoreDensity) continue;
       const rocky = palette.details === 'scrub' || palette.details === 'shore';
@@ -407,7 +411,7 @@ function paintBankDetails(ctx, map, palette, atlas) {
 function paintSeason(ctx, map, climate, season) {
   if (!season) return;
   const [color, opacity] = climate[season];
-  const { area } = terrainCells(map, tile => !waterTiles.has(tile));
+  const { area } = terrainCells(map, tile => !isWaterway(tile));
   ctx.fillStyle = color;
   ctx.globalAlpha = opacity * .68;
   ctx.fill(area);
@@ -443,7 +447,7 @@ function paintRainRipples(ctx, map, strength) {
   const drops = new Path2D();
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      if (map.tiles[y][x] !== 'river' || random(x, y, 81) > strength * .43) continue;
+      if (!isRiverTile(map.tiles[y][x]) || random(x, y, 81) > strength * .43) continue;
       const cx = x + .31 + random(x, y, 82) * .36;
       const cy = y + .31 + random(x, y, 83) * .36;
       drops.moveTo(cx + .10, cy);

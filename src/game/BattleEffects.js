@@ -311,7 +311,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cityRecovery = effect.type === 'city-recovery';
   const counter = effect.kind === 'counter';
-  const onWater = sourceTile?.classList.contains('terrain-river') || entries.some(entry => entry.tile?.classList.contains('terrain-river'));
+  const waterAt = tile => tile?.classList.contains('terrain-river') || tile?.classList.contains('terrain-ford');
+  const onWater = waterAt(sourceTile) || entries.some(entry => waterAt(entry.tile));
   const attack = attackChoreography(effect, onWater);
   const attackFigure = attack?.shape === 'halberd' && eliteAttackFigure(source?.figure?.dataset.figureSheet);
   const normal = rangedArms.has(effect.armsType) ? ['ranged', counter ? 265 : 325] : ['melee', counter ? 175 : 225];

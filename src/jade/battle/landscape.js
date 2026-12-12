@@ -1,6 +1,8 @@
 import { bridgeRuns } from './ground.js';
 import { add, point, clamp } from './projection.js';
 import { fortifications } from './fortress.js';
+import { battleRim } from './rim.js';
+import { isRiverTile } from '../../game/TerrainKinds.js';
 import { battleTerrainStyle, battleSeason } from '../../game/BattleTerrainStyles.js';
 import { showcaseRoutes } from '../../game/ShowcaseMaps.js';
 import { brushDetails } from './detail.js';
@@ -69,14 +71,13 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const { floor, water, grid, scenery, labels } = layers;
   const sheet = new PIXI.Sprite(atlas.from(ground));
   sheet.texture.source.autoGenerateMipmaps = true;
-  const shelf = floor.addChild(new PIXI.Graphics());
+  const profile = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('',0);
+  const rim = battleRim(PIXI,atlas,layers,map,profile);
   floor.addChild(sheet);
   const details=brushDetails(PIXI,atlas,floor,map,month);
-  const brush = floor.addChild(new PIXI.Graphics());
   const ripples = water.addChild(new PIXI.Graphics());
   const air = layers.banners.addChild(new PIXI.Graphics());
   const guides = grid.addChild(new PIXI.Graphics());
-  const profile = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('',0);
   const season = battleSeason(month);
   const runs = bridgeRuns(map);
   const structures=fortifications(PIXI,atlas,map,runs);
@@ -99,13 +100,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     const v=plane.world(1,0),w=plane.world(0,1),cell=ground.width/map.width;
     sheet.setFromMatrix(new PIXI.Matrix(v.x/cell,v.y/cell,w.x/cell,w.y/cell,0,0));
     details.align(plane);
-    const outline=hull([plane.world(0,0),plane.world(map.width,0),
-      plane.world(map.width,map.height),plane.world(0,map.height)]);
-    shelf.clear();
-    for(const [offset,col] of [[18,0x453820],[16,0x946735],[13,0x67472b],[8,0x8c6034],[5,0xcaa368]]){
-      shelf.poly(outline.map((a,i)=>i%2?a+offset:a)).fill(col);
-    }
-    brush.clear().poly(outline).stroke({color:0x593d23,width:5}).poly(outline).stroke({color:0xffdf8d,width:2});
+    rim(plane);
     guides.clear();
     for (const [slide,color,width,alpha] of [[0,0x163d33,1.05,.30],[.018,0xfff8ce,.86,.27]]) {
       for(let i=1;i<map.width;i++) {
@@ -125,7 +120,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     const variant = new Int8Array(map.width*map.height).fill(-1);
     map.tiles.forEach((row,y)=>row.forEach((type,x)=>{
       const v=hue(x+seed,y),p=plane.at({x,y});
-      if(type==='river') {
+      if(isRiverTile(type)) {
         if (v>.32) streams.push({x:p.x+(hue(y,x)-.5)*25,y:p.y+(v-.65)*19,seed:v});
         return;
       }
@@ -175,8 +170,10 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       }
     }));
     objects.sort((a,b)=>a.p.y-b.p.y).forEach(k=>scenery.addChild(k.sprite));
-    if (map.showcase) {
-      for (const [label,x,y] of showcaseRoutes[map.cityName]?.routes || []) {
+    const routes=map.routes ?? (map.showcase && showcaseRoutes[map.cityName]?.routes);
+    if (routes?.length) {
+      for (const [label,x,y] of routes) {
+        if (!map.tiles[y]?.[x]) continue;
         const text=label==='争夺桥头'?'主桥':label==='上游侧渡'?'侧渡':label;
         if(map.tiles[y][x]==='gate') {
           // Keep the route marker above both eaves and the two sentry flags

@@ -86,9 +86,9 @@ function advanceToLandmark(board, friends, fields) {
 }
 
 function match(name, variant, { from = showcaseRoutes[name].from, lineup = lineups[name][variant], strength = 1050 } = {}) {
-  const [route, x, y] = showcaseRoutes[name].routes[variant];
-  const waypoint = { x, y };
   const map = mapFor(from, name);
+  const [route, x, y] = map.routes[variant];
+  const waypoint = { x, y };
   const friends = deploy('player', lineup, map.attackerSpawns, strength);
   const foes = deploy('enemy', ['步兵','骑兵','弓兵','步兵','玄兵'], map.defenderSpawns, 880);
   const board = {

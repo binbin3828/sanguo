@@ -63,6 +63,15 @@ test('道具清单与图片一一对应', () => {
   assert.equal(itemPicture('未知物品'), '');
 });
 
+test('战场四角使用带透明通道的四象纹章图集', () => {
+  const data = readFileSync(new URL('../src/assets/jade/battle/guardians.webp', import.meta.url));
+  assert.equal(data.toString('ascii', 8, 16), 'WEBPVP8X');
+  assert.ok(data[20] & 16);
+  const side = data.readUIntLE(24, 3) + 1;
+  assert.equal(data.readUIntLE(27, 3) + 1, side);
+  assert.ok(side % 2 === 0 && side >= 512);
+});
+
 test('38 座城楼互不复用，区域树木和山峰在透明图集范围内', () => {
   assert.deepEqual(new Set(citadels.keys()), new Set(Object.keys(CITY_POSITIONS)));
   const regions = new Map(), used = new Set();

@@ -1,4 +1,5 @@
-const water = kind => kind === 'river' || kind === 'bridge';
+import { isRiverTile, isWaterway } from './TerrainKinds.js';
+
 const roadCache = new WeakMap();
 const key = (x, y) => `${x},${y}`;
 
@@ -15,7 +16,7 @@ function roadPath(map, start, end) {
       const x = point.x + dx, y = point.y + dy;
       if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue;
       const terrain = map.tiles[y][x];
-      if (terrain === 'river' || terrain === 'wall') continue;
+      if (isRiverTile(terrain) || terrain === 'wall') continue;
       const cost = point.cost + (terrain === 'mountain' ? 6 : terrain === 'forest' ? 4 : terrain === 'bridge' ? 2 : 1);
       const next = key(x, y);
       if (cost >= (best.get(next) ?? Infinity)) continue;
@@ -60,11 +61,11 @@ export function terrainVisual(map, x, y) {
     }
     if (map.template === 0 && kind === 'plain' && (x * 13 + y * 17) % 19 === 0) return 'plain-field';
   }
-  if (kind === 'river') {
+  if (isRiverTile(kind)) {
     const touchesLand = (dx, dy) => {
       const nx = x + dx, ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) return false;
-      return !water(map.tiles[ny][nx]);
+      return !isWaterway(map.tiles[ny][nx]);
     };
     const mask = (touchesLand(0, -1) ? 1 : 0) |
       (touchesLand(1, 0) ? 2 : 0) |
@@ -75,11 +76,11 @@ export function terrainVisual(map, x, y) {
   if (kind === 'bridge') {
     const left = map.tiles[y]?.[x - 1], right = map.tiles[y]?.[x + 1];
     const above = map.tiles[y - 1]?.[x], below = map.tiles[y + 1]?.[x];
-    const horizontalWater = Number(above === 'river') + Number(below === 'river');
-    const verticalWater = Number(left === 'river') + Number(right === 'river');
+    const horizontalWater = Number(isRiverTile(above)) + Number(isRiverTile(below));
+    const verticalWater = Number(isRiverTile(left)) + Number(isRiverTile(right));
     if (horizontalWater !== verticalWater) return verticalWater > horizontalWater ? 'bridge-v' : 'bridge-h';
-    const horizontalAccess = Number(Boolean(left && !water(left))) + Number(Boolean(right && !water(right)));
-    const verticalAccess = Number(Boolean(above && !water(above))) + Number(Boolean(below && !water(below)));
+    const horizontalAccess = Number(Boolean(left && !isWaterway(left))) + Number(Boolean(right && !isWaterway(right)));
+    const verticalAccess = Number(Boolean(above && !isWaterway(above))) + Number(Boolean(below && !isWaterway(below)));
     return verticalAccess > horizontalAccess ? 'bridge-v' : 'bridge-h';
   }
   if (['plain', 'grass', 'forest', 'mountain'].includes(kind)) return `${kind}-${(x * 7 + y * 11) % 3}`;

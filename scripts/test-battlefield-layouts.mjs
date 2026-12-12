@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { distanceField, makeBattleMap } from '../src/game/BattleCore.js';
 import { buildCityBattlefield } from '../src/game/CityBattlefields.js';
+import { battleRegion } from '../src/game/BattleRegions.js';
+import { isRiverTile } from '../src/game/TerrainKinds.js';
 import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
 
 const cities = Object.keys(CITY_POSITIONS);
@@ -16,7 +18,7 @@ function landRouteTiles(map) {
     for (const [dx, dy] of directions) {
       const next = { x: point.x + dx, y: point.y + dy };
       const tile = map.tiles[next.y]?.[next.x];
-      if (!tile || tile === 'river' || tile === 'wall' || reachable.has(key(next))) continue;
+      if (!tile || isRiverTile(tile) || tile === 'wall' || reachable.has(key(next))) continue;
       reachable.add(key(next));
       frontier.push(next);
     }
@@ -42,7 +44,7 @@ function assertBridgeBanks(map, label) {
         const next = { x: x + dx, y: y + dy };
         const terrain = map.tiles[next.y]?.[next.x];
         if (terrain === 'bridge' && unvisited.delete(key(next))) span.push(next);
-        if (terrain && !['bridge', 'river', 'wall'].includes(terrain)) banks.add(direction);
+        if (terrain && !isRiverTile(terrain) && !['bridge', 'wall'].includes(terrain)) banks.add(direction);
       });
     }
     assert.ok([0, 1].some(direction => banks.has(direction) && banks.has(direction + 2)),
@@ -55,8 +57,20 @@ for (const [from, destinations] of Object.entries(EXPEDITION_NEIGHBORS)) {
     routes++;
     const label = from + ' → ' + to;
     const map = makeBattleMap(cities.indexOf(from), cities.indexOf(to));
-    assert.equal(map.tiles.length, 32, label);
-    assert.ok(map.tiles.every(row => row.length === 32), label);
+    const region = battleRegion(to);
+    assert.equal(map.height, region.height, label);
+    assert.equal(map.width, region.width, label);
+    assert.equal(map.tiles.length, map.height, label);
+    assert.ok(map.tiles.every(row => row.length === map.width), label);
+    assert.equal(map.routes.length, 2, label);
+    assert.ok(map.tactic && map.routes.every(([name,x,y]) => name && map.tiles[y]?.[x]), label);
+    for (const [name,x,y] of map.routes) {
+      if (name.includes('浅滩')) assert.equal(map.tiles[y][x], 'ford', label + name);
+    }
+    if (region.ford) {
+      const [x, y, x1, y1] = region.ford;
+      assert.equal(map.tiles.flat().filter(t => t === 'ford').length, 1 + x1 - x + y1 - y, label);
+    }
     assert.equal(map.tiles.flat().filter(tile => tile === 'city').length, 1, label);
     assert.equal(map.tiles[map.objective.y][map.objective.x], 'city', label);
     const spawns = [...map.attackerSpawns, ...map.defenderSpawns];
@@ -66,9 +80,10 @@ for (const [from, destinations] of Object.entries(EXPEDITION_NEIGHBORS)) {
       assert.ok(spawns.every(point => field.has(key(point))), label + ' ' + armsType);
     }
 
-    if (!buildCityBattlefield(to)) continue;
-    const land = landRouteTiles(map);
-    assert.ok(spawns.every(point => land.has(key(point))), label + ' needs a land route to the city');
+    if (buildCityBattlefield(to)) {
+      const land = landRouteTiles(map);
+      assert.ok(spawns.every(point => land.has(key(point))), label + ' needs a land route to the city');
+    }
     assert.equal(map.hasWalls, map.tiles.some(row => row.includes('wall')), label);
     const terrain = JSON.stringify(map.tiles);
     if (newLayouts.has(to)) {
@@ -80,6 +95,8 @@ for (const [from, destinations] of Object.entries(EXPEDITION_NEIGHBORS)) {
   }
 }
 
-assert.ok(newLayouts.size > 0);
+assert.equal(newLayouts.size, cities.length);
+assert.ok(cities.some(name => battleRegion(name).width > battleRegion(name).height * 1.4));
+assert.ok(cities.some(name => battleRegion(name).height > battleRegion(name).width * 1.4));
 assert.equal(new Set(newLayouts.values()).size, newLayouts.size);
 console.log('Validated ' + routes + ' routes and ' + newLayouts.size + ' new city layouts.');

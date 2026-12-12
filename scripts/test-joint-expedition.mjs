@@ -63,6 +63,28 @@ test('合围守军按可出战人数分队，每队最多十将，共享粮草�
   }
 });
 
+test('战斗中途读档保留当时的地图，方形旧图和新图均不重布阵', () => {
+  const game = fixture(3, 2, 1);
+  game.endMonth();
+  const { map, units } = game.battle;
+  assert.equal(map.width, 39);
+  assert.ok(map.tiles.flat().includes('ford'));
+  const load = () => GameModel.restore(JSON.parse(JSON.stringify(game.state))).battle;
+  assert.deepEqual(load().map, map);
+  // Simulate a pre-region save with neither local landmarks nor a tactic.
+  map.width = map.height = 32;
+  map.tiles = Array.from({length:32}, () => Array(32).fill('plain'));
+  map.objective = { x:16, y:15 };
+  map.tiles[15][16] = 'city';
+  map.tiles[15].fill('bridge', 23, 26);
+  delete map.routes;
+  delete map.tactic;
+  const restored = load();
+  assert.deepEqual(restored.map, map);
+  const positions = army => army.map(({x,y})=>[x,y]);
+  assert.deepEqual(positions(restored.units), positions(units));
+});
+
 test('单路攻城仍只出战一队守军，最多十将', () => {
   const game = fixture(2, 20, 1);
   game.endMonth();

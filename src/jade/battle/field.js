@@ -231,13 +231,32 @@ async function initialize(view,battle,month) {
       army.setStyle(state.names);
       world.style(z,state.grid,state.names!==0);
       const shell=state.shell;
-      conceal($(shell,'.jade-overview-hint'),!(camera.inOverview||z<.47));
       conceal($(shell,'.battle-minimap-button'),camera.inOverview);
       // Measure stationary HUD elements only on layout or visibility changes.
       // A pan can then move the map labels without reading back DOM layout.
-      const display = camera.inOverview ? 'overview' : z<.47 ? 'wide' : 'near';
+      const display = camera.inOverview ? 'overview'+camera.plane.degrees : z<.47 ? 'wide' : 'near';
       if (state.labelLayout!==display) {
         const origin=state.view.getBoundingClientRect();
+        const tray=$(shell,'.jade-camera'),hint=$(shell,'.jade-overview-hint');
+        tray.classList.remove('jade-camera-row');
+        tray.style.left='';
+        conceal(hint,!(camera.inOverview||z<.47));
+        if(camera.inOverview){
+          // Keep the full map scale. Move the controls only if their normal
+          // position would cover a corner relief on this bearing.
+          const corners=[[0,0],[map.width,0],[map.width,map.height],[0,map.height]]
+            .map(([x,y])=>camera.project(point(x-.5,y-.5)));
+          const gap=70*z;
+          const covered=({left,top,width,height},x=left-origin.left,y=top-origin.top)=>
+            corners.some(p=>p.x>=x-gap&&p.x<=x+width+gap&&p.y>=y-gap&&p.y<=y+height+gap);
+          if(covered(hint.getBoundingClientRect()))conceal(hint,true);
+          if(covered(tray.getBoundingClientRect())){
+            tray.classList.add('jade-camera-row');
+            const row=tray.getBoundingClientRect(),room=origin.width-row.width;
+            const left=[room/2,room-7,7].find(x=>!covered(row,x));
+            tray.style.left=(left??room/2)+'px';
+          }
+        }
         state.obstacles=[];
         for(const control of shell.querySelectorAll('.jade-camera,.battle-minimap-button,.jade-overview-hint')){
           const r=control.getBoundingClientRect();

@@ -1,4 +1,5 @@
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
+import { isRiverTile, isWaterway } from './TerrainKinds.js';
 import {
   ARMY_ORDER, ARMY_SKILL_IDS, TERRAIN_ORDER, ARMY_MOVES, MOVEMENT_COSTS, TERRAIN_DEFENSE, TERRAIN_COMBAT,
   ATTACK_COEFFICIENTS, DEFENSE_COEFFICIENTS, MATCHUPS, ATTACK_MASKS,
@@ -15,13 +16,15 @@ const armyIndex = unit => {
   return index < 0 ? DEFAULT_ARMY : index;
 };
 const PLAIN = TERRAIN_ORDER.indexOf('plain');
+// Keep the original eight terrain columns in the combat and skill tables.
+const combatTile = tile => tile === 'ford' ? 'river' : tile;
 const terrainIndex = tile => {
-  const index = TERRAIN_ORDER.indexOf(tile);
+  const index = TERRAIN_ORDER.indexOf(combatTile(tile));
   return index < 0 ? PLAIN : index;
 };
 const terrainNames = {
   plain: '平原', grass: '草地', mountain: '山地', forest: '森林', village: '村庄',
-  city: '城池', camp: '营寨', river: '河流', bridge: '桥梁', wall: '城墙', gate: '城门'
+  city: '城池', camp: '营寨', river: '河流', ford: '浅滩', bridge: '桥梁', wall: '城墙', gate: '城门'
 };
 export const TERRAIN = Object.fromEntries(Object.entries(terrainNames)
   .map(([id, name]) => [id, { name, defense: TERRAIN_DEFENSE[terrainIndex(id)] }]));
@@ -80,13 +83,13 @@ export function makeBattleMap(fromId, toId, attackColumns, defenseColumns) {
 }
 
 export function riverStance(unit, terrain) {
-  if (terrain !== 'river') return '';
+  if (!isRiverTile(terrain)) return '';
   return unit.armsType === '水军' || unit.armsType === '水兵' ? 'aboard' : 'wading';
 }
 
 export function movementCost(unit, tile) {
   if (!tile || tile === 'wall') return Infinity;
-  if (tile === 'bridge') return armyIndex(unit) === WATER_ARMY ? 1 : 2;
+  if (tile === 'bridge' || tile === 'ford') return armyIndex(unit) === WATER_ARMY ? 1 : 2;
   return MOVEMENT_COSTS[armyIndex(unit)][terrainIndex(tile)];
 }
 
@@ -186,13 +189,13 @@ function modernAttackRange(battle, unit, target) {
   if (unit.armsType === '弓兵') return d >= 1 && d <= 3;
   if (unit.armsType === '玄兵') return d >= 1 && d <= 2;
   if (unit.armsType === '极兵') return d === 1 || d === 2 && (unit.x === target.x || unit.y === target.y);
-  if (unit.armsType === '水军') return d === 1 || d === 2 && ['river', 'bridge'].includes(tileAt(battle, unit.x, unit.y));
+  if (unit.armsType === '水军') return d === 1 || d === 2 && isWaterway(tileAt(battle, unit.x, unit.y));
   return d === 1;
 }
 
 function standardAttackMasks(unit, tile) {
   const army = armyIndex(unit);
-  const terrainMask = TERRAIN_ATTACK_MASKS[tile]?.[ARMY_ORDER[army]];
+  const terrainMask = TERRAIN_ATTACK_MASKS[combatTile(tile)]?.[ARMY_ORDER[army]];
   if (terrainMask) return [terrainMask];
   const equipmentMasks = (unit.equipmentNames || []).map(name => EQUIPMENT_ATTACK_MASKS[name]).filter(Boolean);
   return equipmentMasks.length ? equipmentMasks : [ATTACK_MASKS[army]];
@@ -329,9 +332,9 @@ export function battleTerrainEffects(battle, unit) {
   const combat = terrainCombatModifiers(unit, tile);
   const rangeRule = battleRangeRule(battle);
   let rangeChange = 0;
-  if (rangeRule === 'balance16' && TERRAIN_ATTACK_MASKS[tile]?.[ARMY_ORDER[armyIndex(unit)]]) {
+  if (rangeRule === 'balance16' && TERRAIN_ATTACK_MASKS[combatTile(tile)]?.[ARMY_ORDER[armyIndex(unit)]]) {
     rangeChange = Math.sign(attackMaskArea(standardAttackMasks(unit, tile)) - attackMaskArea(standardAttackMasks(unit, 'plain')));
-  } else if (rangeRule === 'modern' && armyIndex(unit) === WATER_ARMY && (tile === 'river' || tile === 'bridge')) {
+  } else if (rangeRule === 'modern' && armyIndex(unit) === WATER_ARMY && isWaterway(tile)) {
     rangeChange = 1;
   }
   return {

@@ -5,9 +5,20 @@ function drawSprite(context,texture,x,y,size) {
   context.drawImage(source.resource,frame.x,frame.y,frame.width,frame.height,x,y,size,size);
 }
 
-const kinds={city:8,mountain:5,forest:0,camp:11,village:9};
+const kinds={city:8,mountain:4,forest:3,camp:11,village:9};
 const key={city:'#f1c066',mountain:'#6b9180',forest:'#427449',camp:'#bd7433',village:'#c69043',
-  bridge:'#bc7d45',wall:'#685447',gate:'#fbca64',river:'#217d8c',grass:'#9bb565',plain:'#d6b870'};
+  bridge:'#bc7d45',wall:'#685447',gate:'#fbca64',river:'#217d8c',ford:'#7bc0a8',grass:'#9bb565',plain:'#d6b870'};
+
+// Use the painted canvas, excluding the touch button's frame and padding.
+// Keyboard activation has no pointer location and focuses the centre.
+export function insetTile(map, bounds, event) {
+  const tile = (offset, size, cells) => Math.max(0, Math.min(cells - 1,
+    Math.floor((event.detail && size ? offset / size : .5) * cells)));
+  return {
+    x: tile(event.clientX - bounds.left, bounds.width, map.width),
+    y: tile(event.clientY - bounds.top, bounds.height, map.height)
+  };
+}
 
 export function mapInset(map,ground,atlas) {
   // Both inset sizes reuse this north-up painting; only units and the
@@ -19,14 +30,22 @@ export function mapInset(map,ground,atlas) {
   const c=background.getContext('2d');
   c.imageSmoothingQuality='high';
   c.drawImage(ground,0,0,background.width,background.height);
+  // Keep the regional peak and tree art in the survey view too. Vary each
+  // outline within its cell so dense ridges do not form a checkerboard.
+  const seed=(map.cityName||'').codePointAt(0)||17;
+  const variation=(x,y)=>Math.abs(Math.sin((x+seed)*43.082+y*13.51)*413.62)%1;
   for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
     const tile=map.tiles[y][x];
-    const slot=kinds[tile];
-    if(slot!==undefined){
-      const id=slot+(tile==='forest'?(x+5*y)%4:tile==='mountain'?(x+y)%2:0);
-      const k=tile==='city'?2.05:tile==='mountain'?1.6:1.3;
-      drawSprite(c,atlas.terrain[id],(x+.5-k*.5)*cell,(y+.79-k*.8)*cell,cell*k);
+    let id=kinds[tile];
+    if(id===undefined)continue;
+    let k=tile==='city'?2.05:1.35, shift=0;
+    if(tile==='forest'||tile==='mountain'){
+      const v=variation(x,y);
+      id=tile==='forest' ? (v<.65?3:v<.86?0:1) : (v<.58?4:v<.8?5:6);
+      k=(tile==='mountain'?1.28:1.05)+variation(y+11,x)*.49;
+      shift=(variation(x+7,y)-.5)*.25;
     }
+    drawSprite(c,atlas.terrain[id],(x+.5+shift-k*.5)*cell,(y+.79-k*.8)*cell,cell*k);
   }
   function legend(shell) {
     for(const sample of shell.querySelectorAll('[data-terrain-legend]')){

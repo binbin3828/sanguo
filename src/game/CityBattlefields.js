@@ -1,4 +1,5 @@
-// Coordinates describe whole features on a 32 × 32 board. Layer order matters:
+// Source grid for the hand-drawn features, prior to setting the playable
+// boundary and entry formations for each destination. Layer order matters:
 // waterways cut through terrain, and bridges cross only at the listed banks.
 const SIZE = 32;
 
@@ -81,6 +82,15 @@ const layouts = {
     ridge([21, 1], [32, 4], [32, 32], [21, 30], [24, 22], [20, 15]),
     meadow([13, 0], [20, 0], [19, 14], [22, 23], [18, 32], [12, 32], [11, 20]),
     camps([15, 7], [17, 27]), villages([19, 16])
+  ]],
+  晋阳: ['汾水双岭', [15, 18], [
+    ridge([0, 3], [15, 0], [22, 8], [17, 12], [9, 8], [0, 11]),
+    ridge([8, 32], [13, 24], [18, 22], [22, 24], [20, 30], [17, 32]),
+    meadow([8, 12], [23, 10], [27, 17], [18, 22], [10, 20]),
+    forest([0, 13], [8, 16], [10, 24], [3, 27], [0, 21]),
+    field([14, 32], [11, 26], [15, 20], [17, 21], [14, 26], [17, 32]),
+    stream('y', 2, [[0, 18], [10, 23], [15, 24], [24, 21], [31, 24]], [9, 15, 25]),
+    camps([20, 13]), villages([9, 13], [13, 23], [28, 18])
   ]],
   平原: ['河湾田野', [19, 17], [
     meadow([0, 3], [11, 2], [15, 10], [15, 21], [8, 27], [0, 24]),

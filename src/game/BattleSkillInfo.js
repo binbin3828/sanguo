@@ -10,7 +10,8 @@ const specialEffects = {
 
 export function battleSkillInfo(id, level) {
   const skill = SKILLS[id];
-  const terrainNames = TERRAIN_ORDER.map(terrain => TERRAIN[terrain].name);
+  const terrainNames = TERRAIN_ORDER.map(terrain => terrain === 'river'
+    ? TERRAIN.river.name + '、' + TERRAIN.ford.name : TERRAIN[terrain].name);
   const list = (names, values, allowed) => names.filter((_, index) => Boolean(values[index]) === allowed).join('、');
   const effects = [];
   if (specialEffects[id]) effects.push(specialEffects[id]);

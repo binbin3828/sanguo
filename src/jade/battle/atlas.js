@@ -123,16 +123,17 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     source.autoGenerateMipmaps = true;
     return frames.map((_, i) => slice(PIXI, source, i*side+8,8,320,320));
   }
-  let terrainPage, unitPage, regional;
+  let terrainPage, unitPage, regional, guardianPage;
   const dispose = () => {
     for (const page of owned) page.destroy(true);
     owned.clear();
   };
   try {
     const pages = await Promise.allSettled([page(asset('terrain.png')),page(asset('units.png')),
-      district().catch(error => { console.warn('城楼画卷未载入，使用通用城楼',error); return []; }), castAtlas()]);
+      district().catch(error => { console.warn('城楼画卷未载入，使用通用城楼',error); return []; }),
+      page(asset('guardians.webp')).catch(() => null), castAtlas()]);
     for(const p of pages)if(p.status==='rejected')throw p.reason;
-    [terrainPage,unitPage,regional]=pages.map(p=>p.value);
+    [terrainPage,unitPage,regional,guardianPage]=pages.map(p=>p.value);
   } catch (error) { dispose(); throw error; }
   const w = terrainPage.width / 4, h = terrainPage.height / 3;
   const terrain = Array.from({ length:12 }, (_,i) =>
@@ -193,5 +194,9 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     sprite.scale.set(1/textScale);
     return sprite;
   }
-  return { terrain, soldier, tag, textScale, from, dispose };
+  const guardians = guardianPage ? [0,1,2,3].map(i => {
+    const w = guardianPage.width / 2, h = guardianPage.height / 2;
+    return slice(PIXI, guardianPage, i%2*w, (i>>1)*h, w, h);
+  }) : [];
+  return { terrain, soldier, tag, textScale, from, guardians, dispose };
 }

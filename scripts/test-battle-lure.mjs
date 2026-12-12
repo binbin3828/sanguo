@@ -1,4 +1,5 @@
 // Run with node --experimental-default-type=module scripts/test-battle-lure.mjs
+import { battleRegion } from '../src/game/BattleRegions.js';
 import { createAdvancedBattlePlanner } from '../src/game/BattleLure.js';
 import assert from 'node:assert/strict';
 import { advancedCommanderAtRisk, planAdvancedAutoBattleAction } from '../src/game/AdvancedAutoBattle.js';
@@ -60,8 +61,10 @@ function makeBattle(fixture, seed, opening) {
   const mode = fixture.mode || 'attack';
   const playerSpawns = mode === 'attack' ? map.attackerSpawns : map.defenderSpawns;
   const enemySpawns = mode === 'attack' ? map.defenderSpawns : map.attackerSpawns;
+  const { left, top } = battleRegion(fixture.route[1]);
   const lay = (side, units, spawns, stats) => units.map((setup, index) => makeUnit(side, index,
-    opening ? [spawns[index].x, spawns[index].y, ...setup.slice(2)] : setup, stats));
+    opening ? [spawns[index].x, spawns[index].y, ...setup.slice(2)] :
+      [setup[0]-left, setup[1]-top, ...setup.slice(2)], stats));
   const units = [...lay('player', fixture.players, playerSpawns, landAllies), ...lay('enemy', fixture.enemies, enemySpawns, opponents)];
   assert.equal(new Set(units.map(key)).size, units.length);
   return { mode, map, units, rangeRule: 'balance16', turn: 1, turnLimit: 30, rngState: seed,

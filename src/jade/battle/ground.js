@@ -1,4 +1,5 @@
 import { visualRoadCells, terrainVisual } from '../../game/TerrainVisuals.js'
+import { isWaterway as wet } from '../../game/TerrainKinds.js'
 import { battleTerrainStyle, battleSeason, terrainClimates } from '../../game/BattleTerrainStyles.js'
 import { paintCityWalls } from '../../game/PaintedBattleTerrain.js?v=20261212-joint-expedition'
 
@@ -13,7 +14,6 @@ const mineral = {
   forest: [93,151,93], village: [214,183,122], camp: [208,177,120],
   city: [198,166,109], river: [193,194,119], bridge: [212,193,121]
 }
-const wet = kind => kind === 'river' || kind === 'bridge'
 const S = 32
 
 function brushes(map) {
@@ -461,6 +461,36 @@ function court(c,map,bank,rand) {
   c.globalAlpha=1
 }
 
+// A ford is still water. Low bars of sand, wet stones and moving highlights
+// mark its shallow centre without turning it into another timber bridge.
+function shallows(c, map, rand) {
+  for (let y=0; y<map.height; y++) for (let x=0; x<map.width; x++) {
+    if (map.tiles[y][x] !== 'ford') continue
+    const vertical = map.tiles[y-1]?.[x]==='ford' || map.tiles[y+1]?.[x]==='ford'
+    c.save()
+    c.translate(x*64+32,y*64+32)
+    if (vertical) c.rotate(Math.PI/2)
+    const sand=c.createLinearGradient(0,-31,0,31)
+    for (const [p,color] of [[0,'#9dffed00'],[.22,'#75ead3ac'],[.5,'#ebd290cb'],[.78,'#a5ead0c2'],[1,'#5fdcd200']])
+      sand.addColorStop(p,color)
+    c.fillStyle=sand
+    c.fillRect(-32,-31,64,62)
+    for(let j=0;j<64;j++) {
+      const u=rand()*60-30, v=rand()*42-21
+      spot(c,u,v,rand()*2.4+.5,.6,rand()<.4?'#387d7f82':'#fcfbd685')
+    }
+    for (let j=0;j<4;j++) {
+      const u=j*16-24, v=6*Math.sin(j*2+x+y)+rand()*6-3
+      const r=3.3+rand()*2
+      spot(c,u+1,v+2,r+2,r*.85,'#307671aa')
+      spot(c,u,v,r+1,r*.82,'#87694f')
+      spot(c,u-.2,v-1,r,r*.61,'#ffebae')
+      spot(c,u,v+6,r+2,.85,'#fbffe9cc')
+    }
+    c.restore()
+  }
+}
+
 function span(c, length, rand) {
   // The three bridge cells share one deck and one continuous handrail.
   const box = (x,y,w,h,color) => { c.fillStyle=color; c.fillRect(x,y,w,h) }
@@ -549,6 +579,7 @@ export function paintGround(map,month,cell=64,canvas=document.createElement('can
   terraces(c,map,field.bank,rand,wash,profile,battleSeason(month))
   pathways(c,map,rand)
   court(c,map,field.bank,rand)
+  shallows(c,map,rand)
   bridges(c,map,rand)
   c.scale(64,64)
   paintCityWalls(c,map)

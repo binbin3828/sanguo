@@ -9,6 +9,8 @@ export const clamp = (min, max, v) => Math.max(min, Math.min(max, v));
 
 const tileWidth = 62;
 const tileHeight = 45;
+// The gilded corner reliefs reach up to 70 world pixels outside the tiles.
+const rim = 70;
 
 // A linear map allows the HTML tile buttons, GPU ground and Canvas effects
 // to share the same coordinate system at every zoom and bearing.
@@ -28,11 +30,15 @@ export function projection(width, height, degrees) {
 export function cameraFor(map, width, height) {
   const { width: columns, height: rows } = map;
   const middle = point((columns - 1) / 2, (rows - 1) / 2);
+  // Align the longer map axis with the available view. A narrow north-south
+  // pass should open along the phone, as a broad river does in landscape.
+  const turn = (columns >= rows) !== (width / height > 1.24);
   const cam = {
     width, height, middle, center: middle, zoom: 1,
-    plane: projection(columns, rows, width / height > 1.24 ? 19 : 66),
+    plane: projection(columns, rows, turn ? 66 : 19),
     get fit() {
-      return Math.min((cam.width - 14) / cam.plane.bounds.x, (cam.height - 18) / (cam.plane.bounds.y + 90));
+      return Math.min((cam.width - 14) / (cam.plane.bounds.x + rim * 2),
+        (cam.height - 18) / (cam.plane.bounds.y + rim * 2));
     },
     get scale() {
       return clamp(.76, 1.3, cam.width / cam.height > 1.24 ?
@@ -41,7 +47,7 @@ export function cameraFor(map, width, height) {
     get offset() {
       return delta(point(cam.width / 2, cam.height / 2), scale(cam.plane.at(cam.center), cam.zoom));
     },
-    get inOverview() { return cam.zoom <= Math.min(.58, cam.fit * 1.03); },
+    get inOverview() { return cam.zoom <= cam.fit * 1.03; },
     project(p) { return add(cam.offset, scale(cam.plane.at(p), cam.zoom)); },
     unproject(p) { return cam.plane.inverse(scale(delta(p, cam.offset), 1 / cam.zoom)); },
     matrix(cellSize) {

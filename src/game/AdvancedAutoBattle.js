@@ -4,6 +4,7 @@ import {
   reachableTiles, SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
+import { isRiverTile } from './TerrainKinds.js';
 
 const positionKey = point => `${point.x},${point.y}`;
 const samePosition = (a, b) => a.x === b.x && a.y === b.y;
@@ -299,7 +300,7 @@ function positionValue(battle, origin, unit, context) {
   const near = closestEnemy ? distance(unit, closestEnemy) : Infinity;
   if (near <= 8) {
     score += terrain.defense * .52 + terrain.attack * .43 + terrain.rangeChange * 18;
-    if (terrain.tile === 'river' && !isNavy(unit)) score -= 42;
+    if (isRiverTile(terrain.tile) && !isNavy(unit)) score -= 42;
     if (retreatingCommander && near < 4) score -= (4 - near) * 25;
     const ally = closest(unit, players.filter(other => other.id !== unit.id));
     if (ally) score += near <= 5 ? 27 - Math.min(7, distance(unit, ally)) * 8 : 0;

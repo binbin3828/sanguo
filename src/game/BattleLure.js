@@ -153,7 +153,7 @@ function isChokepoint(battle, start, end) {
   for (let y = Math.min(start.y, end.y) - 1; y <= Math.max(start.y, end.y) + 1; y++) {
     for (let x = Math.min(start.x, end.x) - 1; x <= Math.max(start.x, end.x) + 1; x++) {
       const terrain = tileAt(battle, x, y);
-      if (terrain === 'bridge') return true;
+      if (terrain === 'bridge' || terrain === 'ford') return true;
       if (terrain === 'mountain') mountains++;
     }
   }
