@@ -1955,7 +1955,7 @@ function battleEquipment(game, unit, disabled) {
   return `<div class="battle-equipment" role="group" aria-label="已装备道具">
     <div class="battle-equipment-items">${equipment.map(trigger).join('')}</div>
     <div class="battle-equipment-summary">${trigger(`装备 ${equipment.length}`, 'all')}</div>
-    <section class="battle-equipment-panel" id="battle-equipment-panel" aria-labelledby="battle-equipment-title" hidden>
+    <section class="battle-detail-panel" id="battle-equipment-panel" aria-labelledby="battle-equipment-title" hidden>
       <header><h3 id="battle-equipment-title">已装备道具</h3><button type="button" data-action="battle-equipment-close" aria-label="关闭装备详情">×</button></header>
       <dl>${equipment.map((name, index) => `<div data-equipment-effect="${index}"><dt>${safe(name)}</dt><dd>${safe(equipmentEffects(game, name).join(' · ') || game.good(name)?.description || '暂无数值加成')}</dd></div>`).join('')}</dl>
     </section>
@@ -1972,11 +1972,10 @@ function fitBattleEquipment() {
     parseFloat(getComputedStyle(row).columnGap) > row.clientWidth);
 }
 
-function toggleBattleEquipment(trigger, restoreFocus = false) {
-  const equipment = app.querySelector('.battle-equipment');
-  if (!equipment) return false;
-  const panel = equipment.querySelector('.battle-equipment-panel');
-  const previous = equipment.querySelector('[aria-expanded="true"]');
+function toggleBattleDetailPanel(panelId, trigger, restoreFocus = false) {
+  const panel = app.querySelector(`#${panelId}`);
+  if (!panel) return false;
+  const previous = app.querySelector(`[aria-controls="${panelId}"][aria-expanded="true"]`);
   previous?.setAttribute('aria-expanded', 'false');
   if (!trigger || previous === trigger) {
     panel.hidden = true;
@@ -2018,6 +2017,17 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
         <span class="battle-detail-arms">${safe(unit.armsType || '步兵')}</span>
         <span class="battle-level">LV.${safe(unit.level || 1)}</span>
+        ${states.length ? `<div class="battle-status-control">
+          <button type="button" class="battle-status-trigger" data-action="battle-status-info" aria-controls="battle-status-panel"
+            aria-expanded="false" aria-label="持续状态：${safe(states.map(({ name }) => name).join('、'))}"${equipmentDisabled ? ' disabled' : ''}>
+            <span class="battle-status-labels" aria-hidden="true">${states.map(({ key, name }) =>
+              `<span class="battle-state-${key}">${name}</span>`).join('')}</span>
+          </button>
+          <section class="battle-detail-panel" id="battle-status-panel" aria-labelledby="battle-status-title" hidden>
+            <header><h3 id="battle-status-title">持续状态</h3><button type="button" data-action="battle-status-close" aria-label="关闭状态详情">×</button></header>
+            <dl>${states.map(({ key, name }) => `<div><dt class="battle-state-${key}">${name}</dt><dd>${safe(SKILL_CONDITION_TEXT[key])}</dd></div>`).join('')}</dl>
+          </section>
+        </div>` : ''}
       </div>
       <dl class="battle-detail-attributes">
         <div><dt aria-label="武力">武</dt><dd>${fmt(unit.force)}</dd></div>
@@ -2035,8 +2045,6 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         <strong>${atMaxLevel ? '已满级' : `${experience} / ${GENERAL_LEVEL_EXPERIENCE}`}</strong>
         <progress id="battle-detail-experience" max="${GENERAL_LEVEL_EXPERIENCE}" value="${atMaxLevel ? GENERAL_LEVEL_EXPERIENCE : experience}"></progress></div>
     </div>
-    ${states.length ? `<div class="battle-state-readout" tabindex="0" role="group" aria-label="持续状态">${states.map(({ key, name }) =>
-      `<span class="battle-state-${key}"><strong>${name}</strong><span>${safe(SKILL_CONDITION_TEXT[key])}</span></span>`).join('')}</div>` : ''}
     ${terrain || notes.length || unit.equipmentNames?.some(Boolean) ? `<div class="battle-detail-notes">
       <div class="battle-detail-context"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
         ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
@@ -3164,7 +3172,8 @@ function runAutoBattleStep() {
 
 app.addEventListener('click', event => {
   if (battleLoading) return;
-  if (!event.target.closest('.battle-equipment')) toggleBattleEquipment(null);
+  if (!event.target.closest('.battle-equipment')) toggleBattleDetailPanel('battle-equipment-panel', null);
+  if (!event.target.closest('.battle-status-control')) toggleBattleDetailPanel('battle-status-panel', null);
   if (event.target.matches('.world-map-dialog')) {
     ui.mapPanel = null;
     render();
@@ -3656,7 +3665,11 @@ app.addEventListener('click', event => {
       ui.battleSkillInfoId = null;
     }
     else if (a === 'battle-equipment' || a === 'battle-equipment-close') {
-      toggleBattleEquipment(a === 'battle-equipment' ? t : null, a === 'battle-equipment-close');
+      toggleBattleDetailPanel('battle-equipment-panel', a === 'battle-equipment' ? t : null, a === 'battle-equipment-close');
+      return;
+    }
+    else if (a === 'battle-status-info' || a === 'battle-status-close') {
+      toggleBattleDetailPanel('battle-status-panel', a === 'battle-status-info' ? t : null, a === 'battle-status-close');
       return;
     }
     else if (a === 'battle-log') {
@@ -3736,7 +3749,8 @@ window.addEventListener('keydown', event => {
     event.preventDefault();
     return;
   }
-  if (closeBattleWeatherHint() || toggleBattleEquipment(null, true)) {
+  if (closeBattleWeatherHint() || toggleBattleDetailPanel('battle-status-panel', null, true) ||
+      toggleBattleDetailPanel('battle-equipment-panel', null, true)) {
     event.preventDefault();
     return;
   }
