@@ -4366,6 +4366,11 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   .strategy-order-overlay:has(#defense-title) { padding-inline:0 }
 }
 .succession-officer-list { max-height:55dvh; overflow:auto; overscroll-behavior:contain }
+.officer-roster-heading {
+  display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:3px 10px;
+  padding:3px 2px 0; color:var(--strategy-muted,#e0c9a6); font-size:12px; line-height:1.35;
+}
+.officer-roster-heading strong { color:var(--strategy-ink,#f6e6c9); font-size:13px; }
 .officer-roster .order-rank-heading { color:var(--strategy-muted,#e0c9a6); font-size:13px }
 .officer-roster-row {
   --portrait-size:46px;
@@ -4442,19 +4447,23 @@ button.officer-roster-row:active { background:#60432e }
 .officer-roster-reason-text { display:none }
 .officer-roster-reason-mark { color:#ffb18e; font-size:13px; font-weight:700 }
 .officer-roster-row[data-action="review-give-item"]:disabled {
-  grid-template-rows:24px 19px auto;
+  --action-size:min(27%,86px);
 }
 .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-action {
-  grid-area:3 / 2 / 4 / -1;
-  justify-items:start;
+  grid-area:1 / 3 / 3 / -1;
+  justify-items:end;
+}
+.officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-stats {
+  grid-column:2;
 }
 .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-reason-text {
   display:block;
   color:#ffb18e;
-  font-size:12px;
+  font-size:11px;
+  line-height:1.2;
+  text-align:end;
   white-space:normal;
   overflow-wrap:anywhere;
-  text-overflow:clip;
 }
 .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-reason-mark { display:none }
 .officer-roster-row[aria-pressed] .officer-roster-reason-mark {

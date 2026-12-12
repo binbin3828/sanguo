@@ -18,6 +18,7 @@ import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { treasureRumour } from './game/TreasureClues.js';
+import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
 
@@ -280,9 +281,6 @@ function meter(label, value, max) {
   return `<div class="meter"><div><span>${label}</span><strong>${fmt(value)} <small>/ ${fmt(max)}</small></strong></div><i><b style="width:${Math.min(100, Math.max(0, value / (max || 1) * 100))}%"></b></i></div>`;
 }
 
-function generalCombatScore(game, general) {
-  return game.force(general) + game.intelligence(general) + (general.level || 1) * 5;
-}
 function preferredCommandCity(game, currentCityId) {
   let preferred = null;
   let highestScore = -Infinity;
@@ -297,7 +295,7 @@ function preferredCommandCity(game, currentCityId) {
   return preferred;
 }
 function sortGenerals(game, generals) {
-  return [...generals].sort((a, b) => generalCombatScore(game, b) - generalCombatScore(game, a) || a.name.localeCompare(b.name, 'zh-CN'));
+  return [...generals].sort((a, b) => compareOfficerCombat(game, a, b));
 }
 function officerItemType(game, item) {
   const good = game.good(item.name);
@@ -316,8 +314,9 @@ function officerItemBadge(item, type) {
 }
 
 const officerStat = (label, short, value) => `<span class="officer-roster-stat" title="${label}"><span aria-hidden="true">${short}</span><span class="officer-roster-a11y">${label} </span><b>${Number.isFinite(value) ? fmt(value) : '—'}</b></span>`;
-const officerRoster = (rows, label = '武将列表', classes = '') =>
-  rows ? `<div class="officer-roster${classes ? ` ${classes}` : ''}" role="group" aria-label="${safe(label)}">${rows}</div>` : '';
+const officerRoster = (rows, label, { classes = '', hint = COMBAT_ORDER_HINT, heading = label } = {}) =>
+  rows ? `<div class="officer-roster${classes ? ` ${classes}` : ''}" role="group" aria-label="${safe(label)}">
+    <div class="officer-roster-heading"><strong>${safe(heading)}</strong><span>${safe(hint)}</span></div>${rows}</div>` : '';
 const captiveOrigin = person => person.status === 'captive' ? `俘虏 · 原属 ${person.formerOwner || '未知'}` : '';
 
 function officerRow(game, person, {
@@ -374,7 +373,7 @@ function fitOfficerEquipment() {
   for (const { row } of needsSecondLine) row.classList.add('has-second-item-on-stats');
 }
 
-function orderPeople(game, ranked, pending, group = '可接令', action = 'choose-general', unavailableGroup = '不可接令') {
+function orderPeople(game, ranked, pending, hint, group = '可接令', action = 'choose-general', unavailableGroup = '不可接令') {
   const availableCount = ranked.filter(item => item.available).length;
   const rows = ranked.map(({ general, available, reason, detail }, index) => {
     const heading = index === availableCount ? `<div class="order-rank-heading unavailable">${unavailableGroup} ${ranked.length - availableCount} 人</div>` : '';
@@ -383,11 +382,12 @@ function orderPeople(game, ranked, pending, group = '可接令', action = 'choos
       reason: available ? '' : reason || '当前不可选', detail: available ? detail || reason : detail
     });
   }).join('');
-  return officerRoster(`<div class="order-rank-heading">${group} ${availableCount} 人</div>
-    ${rows || '<p class="command-empty">本城没有武将。</p>'}`, pending ? '选择执行武将' : '可接令武将', 'order-person-list');
+  return officerRoster(rows || '<p class="command-empty">本城没有武将。</p>', '选择武将', {
+    heading: `${group} ${availableCount} 人`, hint, classes: 'order-person-list'
+  });
 }
 
-function expeditionPicker(game, pending, city, ranked) {
+function expeditionPicker(game, pending, city, ranked, hint) {
   const cargo = battleCargoPlan(game, pending);
   const destination = game.city(pending.targetId)?.name || '';
   const fields = [['food', '携带粮食', city.food, 1], ['money', '携带金钱', city.money, 0]];
@@ -399,7 +399,7 @@ function expeditionPicker(game, pending, city, ranked) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>月底开战 · 金粮下令时扣除</span></div>
-      ${orderPeople(game, ranked, pending, '可出征')}
+      ${orderPeople(game, ranked, pending, hint, '可出征')}
       ${selectedCount ? `<div class="commander-choice"><strong>选择主帅</strong><small>主帅阵亡则出征失败</small><div>${pending.selectedIds.map(id => { const person = city.generals.find(g => g.id === id); return `<button data-action="choose-commander" data-id="${safe(id)}" aria-pressed="${id === pending.selectedIds[0]}">${safe(person?.name || '')}${id === pending.selectedIds[0] ? ' · 主帅' : ''}</button>`; }).join('')}</div></div>` : ''}
     </div>
     <footer class="strategy-order-dock expedition-dock">
@@ -488,12 +488,11 @@ function treasureLeadPanel(game, city, type) {
 function orderPicker(game) {
   const pending = ui.pendingOrder;
   if (!pending) return '';
-  const { type, cityId, targetId, targetCityId, targetOwner, targetName } = pending;
+  const { type, cityId, targetId, targetName } = pending;
   const city = game.city(cityId);
   const rule = ORDER_RULES[type];
-  const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner });
-  if (type !== 'investigate') ranked.sort((a, b) => Number(b.available) - Number(a.available) || generalCombatScore(game, b.general) - generalCombatScore(game, a.general) || a.general.name.localeCompare(b.general.name, 'zh-CN'));
-  if (type === 'battle') return expeditionPicker(game, pending, city, ranked);
+  const { ranked, hint } = rankOfficerOrder(game, pending);
+  if (type === 'battle') return expeditionPicker(game, pending, city, ranked, `可出征优先 · ${hint}`);
 
   const destination = ['transport', 'move', 'scout'].includes(type) ? game.city(targetId)?.name
     : type === 'surrender' ? city.generals.find(person => person.id === targetId)?.name : targetName || '';
@@ -512,7 +511,7 @@ function orderPicker(game) {
       ${treasureLeadPanel(game, city, type)}
       ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
         <small>当前最多 ${fmt(maxRecruit)} 人，每 10 兵花 1 金。</small><div>${presets.map(value => `<button data-action="recruit-amount" data-amount="${value}" aria-pressed="${amount === value}" class="${amount === value ? 'selected' : ''}">${value === maxRecruit ? `最多 ${fmt(value)}` : fmt(value)}</button>`).join('')}</div></div>` : ''}
-      ${orderPeople(game, ranked, pending)}
+      ${orderPeople(game, ranked, pending, `可接令优先 · ${hint}`)}
     </div>
     <footer class="strategy-order-dock">
       <div class="strategy-order-summary" aria-live="polite"><div><strong>已选 ${summary.count} 将</strong><span class="strategy-order-amount">${safe(summary.cost)}</span></div>
@@ -537,9 +536,9 @@ function scoutReportDialog(game, report, target, intel) {
       <section class="scout-report-section" aria-labelledby="scout-city-heading"><h3 id="scout-city-heading">城政</h3>
         <dl class="scout-development">${stats(development)}</dl>
       </section>
-      <section class="scout-report-section" aria-labelledby="scout-roster-heading">
-        <div class="scout-roster-heading"><h3 id="scout-roster-heading">驻城武将 <small>${intel.defenders.length} 人</small></h3><small>太守 ${safe(intel.governor || '无')}</small></div>
-        ${roster ? officerRoster(roster, '驻城武将') : '<p class="scout-empty">侦察时无驻将</p>'}
+      <section class="scout-report-section" aria-label="驻城武将">
+        <div class="scout-roster-heading"><small>太守 ${safe(intel.governor || '无')}</small></div>
+        ${roster ? officerRoster(roster, '驻城武将', { heading: `驻城武将 ${intel.defenders.length} 人`, hint: '按侦察时名单' }) : '<p class="scout-empty">侦察时无驻将</p>'}
       </section>
     </div>
     ${orderDispatchFooter('close-report', '返回地图')}
@@ -829,7 +828,7 @@ function successionDialog(game) {
   return `<div class="report-overlay"><div class="report-dialog" role="dialog" aria-modal="true" aria-labelledby="succession-title">
     <h2 id="succession-title">拥立新君</h2>
     <p>${safe(game.state.succession)}已失去君位，请从在职武将中选择继任者。</p>
-    ${officerRoster(rows, '继任武将', 'succession-officer-list')}
+    ${officerRoster(rows, '继任武将', { classes: 'succession-officer-list', hint: '按城池分组 · 沿用本城名单' })}
   </div></div>`;
 }
 
@@ -993,7 +992,8 @@ function disposalPicker(game, city, kind, selectedIds) {
   const rows = groups.filter(({ people }) => people.length).map(({ label, people }) =>
     `${label ? `<div class="order-rank-heading" role="heading" aria-level="3">${label} ${people.length} 人</div>` : ''}${people.map(row).join('')}`
   ).join('');
-  const body = officerRoster(rows, `选择要${label}的武将`, 'order-person-list') || `<p class="command-empty">${empty}</p>`;
+  const hint = kind === 'banish' ? '俘虏在前 · 组内按综合分' : COMBAT_ORDER_HINT;
+  const body = officerRoster(rows, `选择要${label}的武将`, { classes: 'order-person-list', hint }) || `<p class="command-empty">${empty}</p>`;
   return commandSheet(city, label + ' · 选武将', body, {
     group: kind, backAction: 'command-back', backLabel: '上一步',
     primary: btn(count ? `核对${label}（${count} 人）` : '请选择武将', 'review-dispose', 'primary', !count)
@@ -1024,15 +1024,17 @@ function treatBenefit(game, person) {
 }
 
 function treatPicker(game, city, selectedIds) {
-  const ranked = sortGenerals(game, game.generals(city.id))
+  const ranked = game.generals(city.id)
     .map(general => {
       const reason = game.treatTargetReason(city, general);
       return { general, available: !reason, reason, detail: treatBenefit(game, general) };
     })
-    .sort((a, b) => Number(b.available) - Number(a.available));
+    .sort((a, b) => Number(b.available) - Number(a.available) ||
+      Math.min(50, 100 - b.general.stamina) - Math.min(50, 100 - a.general.stamina) ||
+      a.general.loyalty - b.general.loyalty || compareOfficerNames(a.general, b.general));
   const count = selectedIds.length;
   const body = ranked.length ? `<div class="strategy-order-instructions"><strong>每人 100 金</strong><span>本城 ${fmt(city.money)} 金</span></div>
-    ${orderPeople(game, ranked, { selectedIds }, '可宴请', 'choose-treat', '不可宴请')}` : '<p class="command-empty">无可宴请武将</p>';
+    ${orderPeople(game, ranked, { selectedIds }, '可宴请优先 · 按可恢复体力', '可宴请', 'choose-treat', '不可宴请')}` : '<p class="command-empty">无可宴请武将</p>';
   return commandSheet(city, '宴请 · 选武将', body, {
     group: 'treat-people', backAction: 'command-back', backLabel: '上一步',
     primary: btn(count ? `核对宴请（${count} 人 · ${fmt(count * 100)} 金）` : '请选择武将', 'review-treat-batch', 'primary', !count)
@@ -1095,25 +1097,31 @@ function cityDevelopment(city) {
   return `<div class="command-stats">${meter('农业', city.farming, city.farmingLimit)}${meter('商业', city.commerce, city.commerceLimit)}${meter('人口', city.population, city.populationLimit)}${meter('民忠', city.loyalty, 100)}${meter('防灾', city.disaster, 100)}</div>`;
 }
 
-function diplomacyOfficerRoster(game, targets) {
+function diplomacyOfficerRoster(game, cityId, type, targets) {
+  const officers = game.availableGenerals(cityId, type);
   const cities = new Map();
-  for (const { person, city, owner } of targets) {
-    if (!cities.has(city.id)) cities.set(city.id, { city, rows: [] });
-    cities.get(city.id).rows.push(officerRow(game, person, {
-      action: 'diplomacy-target', scouted: true, detail: city.name,
-      data: { 'target-city': city.id, 'target-owner': owner, 'target-name': person.name }
-    }));
+  for (const target of targets) {
+    if (!cities.has(target.city.id)) cities.set(target.city.id, []);
+    const chance = bestOfficerChance(officers, officer => game.diplomacyChance(officer, target.person, type));
+    cities.get(target.city.id).push({ ...target, chance });
   }
-  const rows = [...cities.values()].map(({ city, rows }) =>
-    `<div class="order-rank-heading" role="heading" aria-level="3">${safe(city.name)} · ${safe(city.owner)}</div>${rows.join('')}`).join('');
-  return officerRoster(rows, '外交目标武将');
+  const rows = [...cities.values()].map(targetsInCity => {
+    const { city } = targetsInCity[0];
+    const targetRows = targetsInCity.sort((a, b) => b.chance - a.chance || compareOfficerNames(a.person, b.person))
+      .map(({ person, owner, chance }) => officerRow(game, person, {
+        action: 'diplomacy-target', scouted: true, detail: `${city.name} · 最高预计成功率 ${chance}%`,
+        data: { 'target-city': city.id, 'target-owner': owner, 'target-name': person.name }
+      })).join('');
+    return `<div class="order-rank-heading" role="heading" aria-level="3">${safe(city.name)} · ${safe(city.owner)}</div>${targetRows}`;
+  }).join('');
+  return officerRoster(rows, '外交目标武将', { hint: '按城池分组 · 城内按最高预计成功率' });
 }
 
 function foreignCityDetails(game, city) {
   const intel = game.cityIntel(city);
   if (!intel) return '<p class="command-empty">尚未侦察。派武将侦察后可查看兵力、金粮、城政和驻将。</p>';
-  const roster = officerRoster(intel.defenders.map(person => officerRow(game, person, { scouted: true })).join(''), '驻城武将');
-  return `<p class="command-log"><strong>${intel.year} 年 ${intel.month} 月侦察</strong>${game.currentCityIntel(city) ? '以下为侦察时的记录' : '情报已过月，下令前可重新侦察'}<br>守军 ${fmt(intel.totalTroops)} · 后备兵 ${fmt(intel.troops)}<br>金 ${fmt(intel.money)} · 粮 ${fmt(intel.food)}<br>太守 ${safe(intel.governor || '无')}</p>${cityDevelopment(intel)}<div class="command-detail-title">驻城武将</div>${roster || '<p class="command-empty">侦察时无驻将</p>'}`;
+  const roster = officerRoster(intel.defenders.map(person => officerRow(game, person, { scouted: true })).join(''), '驻城武将', { hint: '按侦察时名单' });
+  return `<p class="command-log"><strong>${intel.year} 年 ${intel.month} 月侦察</strong>${game.currentCityIntel(city) ? '以下为侦察时的记录' : '情报已过月，下令前可重新侦察'}<br>守军 ${fmt(intel.totalTroops)} · 后备兵 ${fmt(intel.troops)}<br>金 ${fmt(intel.money)} · 粮 ${fmt(intel.food)}<br>太守 ${safe(intel.governor || '无')}</p>${cityDevelopment(intel)}${roster || '<p class="command-empty">侦察时无驻将</p>'}`;
 }
 
 function scoutingSource(game, target) {
@@ -1167,35 +1175,37 @@ function commandDialog(game) {
       ${entry('道具 · 赏赐 / 没收', `库中 ${city.items.filter(item => item.found).length} 件 · 武将装备 ${city.generals.reduce((sum, person) => sum + person.equipment.length, 0)} 件`, 'open-command', 'items', ownReason)}`;
   }
   else if (group === 'items') {
-    const equipped = game.itemTargets(city, 'confiscate').filter(person => person.equipment.length);
+    const equipped = sortGenerals(game, game.itemTargets(city, 'confiscate').filter(person => person.equipment.length));
     const confiscateReason = city.acted ? '本月已行动'
       : equipped.some(person => !personOrderReason(game, city, person)) ? '' : '无可没收装备';
     body = `${entry('赏赐道具', `从${safe(city.name)}库中选择道具，再选武将`, 'open-command', 'give', reasons(!city.items.some(item => item.found) ? '无可用道具' : '', !game.itemTargets(city, 'give').length ? '无可受赏武将' : ''))}
       ${entry('没收装备', '收取己方武将或俘虏的装备', 'open-command', 'confiscate', confiscateReason)}
       <div class="command-detail-title">城中道具</div>
       ${city.items.filter(item => item.found).map(item => `<p class="command-log"><strong>${safe(item.name)}</strong>${goodDetail(item)}</p>`).join('') || '<p class="command-empty">道具库为空，寻访可能发现城中隐藏道具。</p>'}
-      <div class="command-detail-title">武将装备</div>
       ${officerRoster(equipped.map(person => officerRow(game, person)).join(''), '武将装备') || '<p class="command-empty">本城武将没有装备道具。</p>'}`;
   }
   else if (group === 'give') body = city.items.filter(item => item.found).map(item => entry(safe(item.name), goodDetail(item), 'select-give-item', item.id)).join('') || '<p class="command-empty">无可用道具</p>';
   else if (group === 'item-people') {
     const item = city.items.find(candidate => candidate.id === ui.pendingItem?.itemId);
     const good = item && game.good(item.name);
-    const rows = game.itemTargets(city, 'give').map(person => officerRow(game, person, {
-      action: 'review-give-item', reason: game.itemUseError(person, good)
-    })).join('');
-    body = `<p class="command-log">${safe(item?.name || '道具')} · ${item ? goodDetail(item) : ''}<br>装备最多两件，消耗型道具赏赐后立即生效。</p>${officerRoster(rows, '受赏武将') || '<p class="command-empty">无可受赏武将</p>'}`;
+    const rows = sortGenerals(game, game.itemTargets(city, 'give'))
+      .map(person => ({ person, reason: game.itemUseError(person, good) }))
+      .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)))
+      .map(({ person, reason }) => officerRow(game, person, { action: 'review-give-item', reason })).join('');
+    body = `<p class="command-log">${safe(item?.name || '道具')} · ${item ? goodDetail(item) : ''}<br>装备最多两件，消耗型道具赏赐后立即生效。</p>${officerRoster(rows, '受赏武将', { hint: '可受赏优先 · 按综合分' }) || '<p class="command-empty">无可受赏武将</p>'}`;
   }
   else if (group === 'confiscate') {
-    const rows = game.itemTargets(city, 'confiscate').flatMap(person => {
-      const reason = personOrderReason(game, city, person);
+    const choices = sortGenerals(game, game.itemTargets(city, 'confiscate'))
+      .map(person => ({ person, reason: personOrderReason(game, city, person) }))
+      .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)));
+    const rows = choices.flatMap(({ person, reason }) => {
       const loyalty = person.name === game.player ? person.loyalty : Math.max(0, person.loyalty - 20);
       return person.equipment.map(item => officerRow(game, person, {
         action: 'review-confiscate-item', id: item.id, data: { person: person.id }, item, reason,
         detail: person.loyalty === loyalty ? '' : `没收后忠诚 ${loyalty}`
       }));
     }).join('');
-    body = officerRoster(rows, '选择要没收的装备') || '<p class="command-empty">无可没收装备</p>';
+    body = officerRoster(rows, '选择要没收的装备', { hint: '可没收优先 · 按综合分' }) || '<p class="command-empty">无可没收装备</p>';
   }
   else if (group === 'military') {
     const enemyNeighbors = expeditionTargets(game, city);
@@ -1213,7 +1223,7 @@ function commandDialog(game) {
     const targets = knownDiplomacyTargets(game, type);
     body = (type === 'induce' ? targets.map(({ owner }) =>
       `<button class="command-entry" data-action="diplomacy-target" data-id="${safe(owner)}" data-target-owner="${safe(owner)}" data-target-name="${safe(owner)}"><span><strong>${safe(owner)}</strong><small>辖城 ${game.cities.filter(city => city.owner === owner).length} 座</small></span><b aria-hidden="true">›</b></button>`).join('')
-      : diplomacyOfficerRoster(game, targets)) || '<p class="command-empty">暂无本月目标情报，可先侦察敌城。</p>';
+      : diplomacyOfficerRoster(game, city.id, type, targets)) || '<p class="command-empty">暂无本月目标情报，可先侦察敌城。</p>';
   }
   else if (group === 'city' && !friendly) {
     body = foreignCityDetails(game, city);
@@ -1225,7 +1235,7 @@ function commandDialog(game) {
     const roster = officerRoster(officers.map(person => officerRow(game, person, { action: 'view-general' })).join(''), '驻城武将');
     body = `${city.famine || city.calamity ? `<p class="command-log">${safe(city.famine ? '饥荒' : CALAMITY_NAMES[city.calamity])}</p>` : ''}
       <p class="city-governor">太守<strong>${safe(governor?.name || '暂无')}</strong></p>
-      ${cityDevelopment(city)}<div class="command-detail-title">驻城武将</div>${roster || '<p class="command-empty">暂无驻城武将</p>'}
+      ${cityDevelopment(city)}${roster || '<p class="command-empty">暂无驻城武将</p>'}
       <div class="command-detail-title">本月已下令</div>
       ${game.orders.filter(o => o.cityId === city.id).map(o => `<p class="command-log">${safe(o.personName)} · ${safe(ORDER_RULES[o.type]?.label || o.type)}：${safe(o.result || '月末结算')}</p>`).join('') || '<p class="command-empty">还没有下令</p>'}`;
   }
@@ -1248,16 +1258,30 @@ function commandDialog(game) {
     <div class="command-detail-title">最新武将回报</div>${game.reports.length ? `<ul class="order-report-rows order-report-history">${game.reports.slice(0, 12).map(report => orderReportRow(game, report, { dated: true })).join('')}</ul>` : '<p class="command-empty">暂无回报</p>'}
     <div class="command-detail-title">近期军情</div>${game.state.messages.map(m => `<p class="command-log">${safe(m)}</p>`).join('')}`;
   else if (group === 'captives') {
-    const rows = sortGenerals(game, city.generals.filter(person => person.status === 'captive')).map(person => officerRow(game, person, {
-      action: 'menu-surrender-target',
-      reason: game.orders.some(order => order.type === 'surrender' && order.targetId === person.id && !order.resolved) ? '已有待结算的招降政令' : ''
-    })).join('');
-    body = officerRoster(rows, '招降对象') || '<p class="command-empty">无俘虏</p>';
+    const officers = game.availableGenerals(city.id, 'surrender');
+    const rows = city.generals.filter(person => person.status === 'captive')
+      .map(person => ({
+        person, chance: bestOfficerChance(officers, officer => game.surrenderChance(officer, person)),
+        reason: game.orders.some(order => order.type === 'surrender' && order.targetId === person.id && !order.resolved) ? '已有待结算的招降政令' : ''
+      }))
+      .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)) || b.chance - a.chance ||
+        (a.chance === 0 ? a.person.loyalty - b.person.loyalty : 0) || compareOfficerNames(a.person, b.person))
+      .map(({ person, chance, reason }) => officerRow(game, person, {
+        action: 'menu-surrender-target', reason, detail: `最高预计招降成功率 ${chance}%`
+      })).join('');
+    body = officerRoster(rows, '招降对象', { hint: '可选优先 · 按最高预计成功率' }) || '<p class="command-empty">无俘虏</p>';
   }
   else if (group === 'distribution') {
-    const rows = sortGenerals(game, city.generals.filter(person => person.owner === game.player && person.status === 'active')).map(person =>
-      officerRow(game, person, { action: 'menu-distribute-general', reason: reasons(ownReason, game.onExpedition(person.id) ? '已出征' : '') })).join('');
-    body = officerRoster(rows, '分配兵力') || '<p class="command-empty">无可分配武将</p>';
+    const rows = game.generals(city.id).filter(person => person.owner === game.player)
+      .map(person => ({
+        person, vacancy: Math.max(0, game.maxTroops(person) - person.troops),
+        reason: reasons(ownReason, game.onExpedition(person.id) ? '已出征' : '')
+      }))
+      .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)) || b.vacancy - a.vacancy || compareOfficerNames(a.person, b.person))
+      .map(({ person, reason, vacancy }) => officerRow(game, person, {
+        action: 'menu-distribute-general', reason, detail: vacancy ? `尚可补 ${fmt(vacancy)} 兵` : '已满编'
+      })).join('');
+    body = officerRoster(rows, '分配兵力', { hint: '可分配优先 · 兵力缺额多者在前' }) || '<p class="command-empty">无可分配武将</p>';
   }
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
   return commandSheet(city, title, body, {
@@ -1344,9 +1368,9 @@ function mapPanel(game, city, order) {
       <p>进入 6、10 月收粮，驻军每月耗粮。粮草耗尽时，武将带兵减半。</p>
       <button class="world-panel-primary" data-action="open-economy" data-id="exchange" ${buyReason ? 'disabled' : ''}>买粮${buyReason ? ` · ${safe(buyReason)}` : ''}</button>`;
   } else if (panel === 'ready') {
-    const ready = game.availableGenerals(city.id);
+    const ready = sortGenerals(game, game.availableGenerals(city.id));
     summary = city.name;
-    body = ready.length ? orderPeople(game, ready.map(general => ({ general, available: true })), null, '可接令', 'view-general')
+    body = ready.length ? orderPeople(game, ready.map(general => ({ general, available: true })), null, COMBAT_ORDER_HINT, '可接令', 'view-general')
       : '<p>本城暂无可接令武将。结束本月后可再查看。</p>';
   } else {
     const lists = {
@@ -1982,7 +2006,7 @@ async function revealBattle(terrain) {
 function defenseDeployment(game, battle) {
   const city = game.city(battle.toId);
   const { selectedIds } = battle.deployment;
-  const candidates = game.battleDefenders(city);
+  const candidates = game.battleDefenders(city).sort((a, b) => compareOfficerTroops(game, a, b));
   const ranked = candidates.map(general => ({
     general, available: true, reason: selectedIds[0] === general.id ? '首位入阵' : ''
   }));
@@ -1992,7 +2016,7 @@ function defenseDeployment(game, battle) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>按选择顺序入阵</span></div>
-      ${orderPeople(game, ranked, battle.deployment, '可守城', 'choose-defender')}
+      ${orderPeople(game, ranked, battle.deployment, '按当前兵力', '可守城', 'choose-defender')}
     </div>
     <footer class="strategy-order-dock">
       <div class="expedition-summary"><strong>已选 ${selectedIds.length} 将</strong><span>城中军粮 ${fmt(battle.supplies.player)}</span></div>
