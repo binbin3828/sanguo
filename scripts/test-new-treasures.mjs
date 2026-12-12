@@ -159,6 +159,29 @@ test('白羽扇在成功施计后返还计谋点，失败时照常消耗', () =>
   assert.throws(() => game.battleSkill(player.id, 'recon'), /计谋点不足/);
 });
 
+test('敌粮情报仅在我军谍报成功时更新，换日和读档保留上次查明的数字', () => {
+  const player = unit('player', 1, 1, { isRuler: true });
+  const enemy = unit('enemy', 6, 5, { isRuler: true });
+  let game = gameWithBattle(player, enemy);
+  assert.equal(game.battle.enemySupplyIntel, undefined);
+
+  game.battleSkillForSide(enemy.id, 'recon', null, 'enemy', () => 0);
+  assert.equal(game.battle.enemySupplyIntel, undefined);
+  game.beginBattleEffects();
+  game.battleSkillForSide(player.id, 'recon', null, 'player', () => 0);
+  assert.deepEqual(game.battle.enemySupplyIntel, { amount: 100, round: 1 });
+  assert.deepEqual(game.takeBattleEffects()[0].recon, { side: 'enemy', amount: 100, round: 1 });
+  game.endBattleTurn();
+  assert.ok(game.battle.supplies.enemy < 100);
+  assert.ok(!game.battle.log.some(entry => entry.text.startsWith('敌军消耗')));
+  game.battleSkillForSide(player.id, 'recon', null, 'player', () => .99);
+  game = GameModel.restore(game.state);
+  assert.deepEqual(game.battle.enemySupplyIntel, { amount: 100, round: 1 });
+  game.endBattleTurn();
+  game.battleSkillForSide(player.id, 'recon', null, 'player', () => 0);
+  assert.deepEqual(game.battle.enemySupplyIntel, { amount: game.battle.supplies.enemy, round: 3 });
+});
+
 test('青囊书在月末多恢复四点体力，且不会突破上限', () => {
   const equipment = [{ id: 'medical-book', name: medicalBook.name }];
   const home = city(0, '蜀', [

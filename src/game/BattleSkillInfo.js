@@ -3,7 +3,7 @@ import { SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER } from './BattleCore.js?
 
 const specialEffects = {
   change: '改变战场天气。',
-  recon: '查明敌军当前剩余粮草。',
+  recon: '查明敌军当前剩余粮草，并在战场上记录查明时的回合。再次成功施展才会更新。',
   surround: '让目标相邻格内的我军依次攻击该敌军。',
   duel: '单挑获胜后，目标立即退场。'
 };

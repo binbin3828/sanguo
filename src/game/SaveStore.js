@@ -1,4 +1,4 @@
-import { GameModel } from './GameModel.js?v=20261212-boat';
+import { GameModel } from './GameModel.js?v=20261212-recon-intel';
 import { treasureRumour } from './TreasureClues.js';
 import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';

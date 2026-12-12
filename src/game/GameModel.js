@@ -1958,8 +1958,10 @@ export class GameModel {
       this.battleExperience(unit, 8, effect);
     } else if (skillId === 'recon') {
       const opponent = side === 'player' ? 'enemy' : 'player';
-      if (effect) effect.recon = { side: opponent, amount: battle.supplies[opponent] };
-      this.battleLog(`${unit.name}使用谍报，查明对方剩余 ${battle.supplies[opponent]} 粮。`);
+      const intel = { amount: battle.supplies[opponent], round: battle.turn };
+      if (side === 'player') battle.enemySupplyIntel = intel;
+      if (effect) effect.recon = { side: opponent, ...intel };
+      this.battleLog(`${unit.name}使用谍报，查明${side === 'player' ? '敌军' : '我军'}剩余 ${intel.amount} 粮。`);
       this.battleExperience(unit, 8, effect);
     } else {
       if (skill.supplies) {
@@ -2122,7 +2124,7 @@ export class GameModel {
       const need = battleFoodConsumption(battle.units.filter(unit => unit.side === side && alive(unit)).reduce((sum, unit) => sum + unit.troops, 0));
       const used = Math.min(battle.supplies[side], need);
       battle.supplies[side] = Math.max(0, battle.supplies[side] - need);
-      this.battleLog(`${side === 'player' ? '我军' : '敌军'}消耗 ${used} 粮，剩余 ${battle.supplies[side]} 粮。`);
+      if (side === 'player') this.battleLog(`我军消耗 ${used} 粮，剩余 ${battle.supplies[side]} 粮。`);
     }
     if (battle.turn >= (battle.turnLimit || 12)) { this.finishBattle(battle.mode === 'defend' ? 'player' : 'enemy', `守军坚守${battle.turnLimit || 12}回合`); return; }
     if (!battle.supplies.player) { this.finishBattle('enemy', '我军粮草耗尽'); return; }

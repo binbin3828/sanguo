@@ -1,7 +1,7 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-boat';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-recon-intel';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
-import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-boat';
+import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-recon-intel';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
@@ -18,7 +18,7 @@ import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { treasureRumour } from './game/TreasureClues.js';
-import { battleSkillInfo } from './game/BattleSkillInfo.js';
+import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
@@ -1783,40 +1783,41 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
     unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动'
   ].filter(Boolean);
   const states = activeBattleStatuses(unit.status);
-  return `<section class="battle-unit-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
-    <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
-    <div class="battle-detail-copy">
-      <div class="battle-detail-head">
-        <div class="battle-detail-name">
-          <h2>${safe(unit.name)}</h2>
-          ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
-          <span class="battle-detail-arms">${safe(unit.armsType || '步兵')}</span>
-        </div>
-        <dl class="battle-detail-attributes">
-          <div><dt>武力</dt><dd>${fmt(unit.force)}</dd></div>
-          <div><dt>智力</dt><dd>${fmt(unit.intelligence)}</dd></div>
-        </dl>
+  return `<section class="battle-unit-detail battle-combatant-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
+    <div class="battle-detail-head">
+      <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
+      <div class="battle-detail-name">
+        <h2>${safe(unit.name)}</h2>
+        ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
+        <span class="battle-detail-arms">${safe(unit.armsType || '步兵')}</span>
+        <span class="battle-level">LV.${safe(unit.level || 1)}</span>
       </div>
-      <div class="battle-detail-meters">
-        <div class="battle-detail-stat"><div class="battle-detail-experience-label"><span class="battle-level">LV.${safe(unit.level || 1)}</span><label for="battle-detail-experience">经验</label></div>
-          <strong>${atMaxLevel ? '已满级' : `${experience} / ${GENERAL_LEVEL_EXPERIENCE}`}</strong>
-          <progress id="battle-detail-experience" max="${GENERAL_LEVEL_EXPERIENCE}" value="${atMaxLevel ? GENERAL_LEVEL_EXPERIENCE : experience}"></progress></div>
-        <div class="battle-detail-stat"><label for="battle-detail-troops">兵力</label>
-          <strong>${fmt(unit.troops)} / ${fmt(capacity)}</strong>
-          <progress id="battle-detail-troops" class="battle-detail-troops" max="${capacity || 1}" value="${unit.troops}"></progress></div>
-        <div class="battle-detail-stat battle-detail-mp"><span>计谋点</span><strong>${fmt(unit.mp)} / ${fmt(unit.maxMp)}</strong></div>
-      </div>
+      <dl class="battle-detail-attributes">
+        <div><dt aria-label="武力">武</dt><dd>${fmt(unit.force)}</dd></div>
+        <div><dt aria-label="智力">智</dt><dd>${fmt(unit.intelligence)}</dd></div>
+      </dl>
     </div>
-    ${states.length ? `<div class="battle-state-readout" aria-label="持续状态">${states.map(({ key, name }) =>
+    <div class="battle-detail-meters">
+      <div class="battle-detail-stat"><label for="battle-detail-troops">兵力</label>
+        <strong>${fmt(unit.troops)} / ${fmt(capacity)}</strong>
+        <progress id="battle-detail-troops" class="battle-detail-troops" max="${capacity || 1}" value="${unit.troops}"></progress></div>
+      <div class="battle-detail-stat"><label for="battle-detail-mp">计谋点</label>
+        <strong>${fmt(unit.mp)} / ${fmt(unit.maxMp)}</strong>
+        <progress id="battle-detail-mp" class="battle-detail-mp" max="${unit.maxMp || 1}" value="${unit.mp}"></progress></div>
+      <div class="battle-detail-stat"><label for="battle-detail-experience">等级经验</label>
+        <strong>${atMaxLevel ? '已满级' : `${experience} / ${GENERAL_LEVEL_EXPERIENCE}`}</strong>
+        <progress id="battle-detail-experience" max="${GENERAL_LEVEL_EXPERIENCE}" value="${atMaxLevel ? GENERAL_LEVEL_EXPERIENCE : experience}"></progress></div>
+    </div>
+    ${states.length ? `<div class="battle-state-readout" tabindex="0" role="group" aria-label="持续状态">${states.map(({ key, name }) =>
       `<span class="battle-state-${key}"><strong>${name}</strong><span>${safe(SKILL_CONDITION_TEXT[key])}</span></span>`).join('')}</div>` : ''}
-    <div class="battle-detail-notes">
+    ${terrain || notes.length || unit.equipmentNames?.some(Boolean) ? `<div class="battle-detail-notes">
       <div class="battle-detail-context"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
         ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
         `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-change="${effect.direction}">${safe(effect.value)}</b></span>`).join('')}` : ''}
         ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
       </div>
       ${battleEquipment(game, unit, equipmentDisabled)}
-    </div>
+    </div>` : ''}
   </section>`;
 }
 
@@ -2015,6 +2016,11 @@ function battleMoveGrid(tiles, { width, height }) {
   </svg>`;
 }
 
+function enemySupplyDisplay(intel) {
+  if (!intel) return '敌粮未知';
+  return `<b>敌粮 ${fmt(intel.amount)}</b> <small>第 ${fmt(intel.round)} 回合查明</small>`;
+}
+
 function battleScreen() {
   const g = ui.game, b = ui.battleReplay || g.battle;
   if (!b) { ui.screen = 'game'; return gameScreen(); }
@@ -2108,7 +2114,7 @@ function battleScreen() {
     <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
       <div class="battle-main">
         <div class="battle-map-toolbar">
-          ${battleWeatherControl(b.weather)}<span class="battle-enemy-supplies">敌粮 <b>${fmt(b.supplies.enemy)}</b></span>
+          ${battleWeatherControl(b.weather)}<span class="battle-enemy-supplies" role="status">${enemySupplyDisplay(b.enemySupplyIntel)}</span>
           <button data-action="battle-overview" aria-label="查看全图" ${ui.battleAnimating || autoBattleEnabled ? 'disabled' : ''}>全图</button>
           <button data-action="battle-focus-player" aria-label="定位我军" ${ui.battleAnimating ? 'disabled' : ''}>我军</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
@@ -2186,7 +2192,8 @@ function battlePanels(game, battle) {
     </div></div>`);
   }
   if (ui.battleLogOpen) {
-    const describe = text => safe(text?.replace(/^(.+?)攻击([^；]+)；[^；]+反击伤兵 (\d+)。$/u, '$1攻击$2；$1损失 $3 兵。'));
+    const describe = text => safe(text?.replace(/^敌军消耗 \d+ 粮，剩余 \d+ 粮。$/u, '敌军完成粮草结算。')
+      .replace(/^(.+?)攻击([^；]+)；[^；]+反击伤兵 (\d+)。$/u, '$1攻击$2；$1损失 $3 兵。'));
     const entries = (battle.log || []).map(entry => `<p><b>第 ${entry.round} 回合</b> ${describe(entry.text)}</p>`).join('');
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-log-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-log-title">
       <h2 id="battle-log-title">战场纪事</h2>
@@ -2678,8 +2685,14 @@ function playBattleExchange(effect, quick) {
       if (effect.supplies) {
         const { side, after } = effect.supplies;
         ui.battleReplay.supplies[side] = after;
-        const counter = app.querySelector(side === 'enemy' ? '.battle-enemy-supplies b' : '.battle-player-supplies');
+        const counter = side === 'player' && app.querySelector('.battle-player-supplies');
         if (counter) counter.textContent = fmt(after);
+      }
+      if (effect.recon?.side === 'enemy') {
+        const { amount, round } = effect.recon;
+        ui.battleReplay.enemySupplyIntel = { amount, round };
+        const counter = app.querySelector('.battle-enemy-supplies');
+        if (counter) counter.innerHTML = enemySupplyDisplay(ui.battleReplay.enemySupplyIntel);
       }
       for (const impact of impacts) applyBattleImpact(impact);
       if (effect.skillPoints) {
