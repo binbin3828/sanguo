@@ -1784,8 +1784,8 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   ].filter(Boolean);
   const states = activeBattleStatuses(unit.status);
   return `<section class="battle-unit-detail battle-combatant-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
+    <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
     <div class="battle-detail-head">
-      <span class="battle-detail-portrait" aria-hidden="true">${battleFigure(unit.armsType, unit.side, stance, unit.name)}</span>
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
