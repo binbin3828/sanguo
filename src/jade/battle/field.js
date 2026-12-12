@@ -2,7 +2,7 @@ import { loadPixi } from '../pixi.js';
 import { observeSize } from '../webview.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
 import { cameraFor, add, delta, interpolate, point, scale } from './projection.js';
-import { paintGround } from './ground.js';
+import { prepareGround } from './ground.js';
 import { landscape, hull } from './landscape.js';
 import { armyLayers } from './units.js';
 import { battlefieldAtlas } from './atlas.js';
@@ -158,7 +158,7 @@ async function initialize(view,battle,month) {
   const {map}=battle;
   const renderer=new PIXI.Application();
   const camera=cameraFor(map,...size(view));
-  const textureJob=battlefieldAtlas(PIXI,battle.units);
+  const textureJob=battlefieldAtlas(PIXI,battle.units,map,month);
   const options={
     width:camera.width,height:camera.height,autoStart:false,backgroundAlpha:0,
     antialias:true,autoDensity:true,resolution:resolution(camera.width,camera.height)
@@ -166,12 +166,13 @@ async function initialize(view,battle,month) {
   const surface=renderer.init({...options, preference:'webgl'}).catch(async () => {
     await renderer.init({...options,preference:'canvas'});
   });
-  const [loaded,ready]=await Promise.allSettled([textureJob,surface]);
+  const [loaded,ready,painted]=await Promise.allSettled([textureJob,surface,prepareGround(map,month)]);
   if(ready.status==='rejected'){
     if(loaded.status==='fulfilled')loaded.value.dispose();
     throw ready.reason;
   }
   if(loaded.status==='rejected'){renderer.destroy(true);throw loaded.reason;}
+  if(painted.status==='rejected'){renderer.destroy(true);loaded.value.dispose();throw painted.reason;}
   const atlas=loaded.value;
   const stage=renderer.stage.addChild(new PIXI.Container());
   const layers = {};
@@ -180,9 +181,9 @@ async function initialize(view,battle,month) {
   }
   renderer.canvas.className='jade-war-canvas';
   renderer.canvas.setAttribute('aria-hidden','true');
-  let world,army,ground,sky,inset;
+  const ground=painted.value;
+  let world,army,sky,inset;
   try {
-    ground=paintGround(map,month,64);
     inset=mapInset(map,ground,atlas);
     sky=atmosphere(PIXI,atlas,renderer.stage,layers.shade,map,month);
     world=landscape(PIXI,atlas,layers,map,month,ground,battle.mode==='defend');
@@ -232,10 +233,26 @@ async function initialize(view,battle,month) {
       const shell=state.shell;
       conceal($(shell,'.jade-overview-hint'),!(camera.inOverview||z<.47));
       conceal($(shell,'.battle-minimap-button'),camera.inOverview);
+      // Measure stationary HUD elements only on layout or visibility changes.
+      // A pan can then move the map labels without reading back DOM layout.
+      const display = camera.inOverview ? 'overview' : z<.47 ? 'wide' : 'near';
+      if (state.labelLayout!==display) {
+        const origin=state.view.getBoundingClientRect();
+        state.obstacles=[];
+        for(const control of shell.querySelectorAll('.jade-camera,.battle-minimap-button,.jade-overview-hint')){
+          const r=control.getBoundingClientRect();
+          if (r.width) state.obstacles.push({
+            x:r.left-origin.left-4,y:r.top-origin.top-4,
+            right:r.right-origin.left+4,bottom:r.bottom-origin.top+4
+          });
+        }
+        state.labelLayout=display;
+      }
       $(shell,'[data-lens=names]').textContent=['简名','全名','隐名'][state.names];
       $(shell,'[data-lens=grid]').textContent=state.grid?'隐格':'显格';
       state.lastZoom=z;state.lastNames=state.names;state.lastGrid=state.grid;
     }
+    world.placeLabels(camera, state.obstacles);
     state.minimap();
     dirty=true;
   }
@@ -279,6 +296,7 @@ async function initialize(view,battle,month) {
     state.buttons=$(viewport,'.battle-grid');
     state.content=$(viewport,'.battle-map-content');
     state.lastZoom=null;
+    state.labelLayout=null;
     viewport.classList.add('jade-viewport');
     viewport.scrollLeft=viewport.scrollTop=0;
     viewport.jadeLayer=state;
@@ -289,6 +307,8 @@ async function initialize(view,battle,month) {
       if(camera.width===width&&camera.height===height&&Math.abs(ratio-renderer.renderer.resolution)<.001)return;
       camera.resize(width,height);
       renderer.renderer.resize(width,height,ratio);
+      state.labelLayout=null;
+      state.lastZoom=null;
       redraw();
     };
     cameraUI(state,viewport);

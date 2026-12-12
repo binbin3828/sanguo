@@ -159,6 +159,18 @@ function labelElement(frame, label, point) {
   const element = document.createElement('span');
   element.className = 'battle-effect-label ' + label.tone;
   element.textContent = label.text;
+  if (frame.querySelector('.jade-viewport')) {
+    // A dry ink edge keeps large figures legible against foam, snow and fire.
+    const ink = {
+      'own-loss':['#732b16','#fff0de'], 'opposing-loss':['#173248','#ffe9aa'],
+      'gain':['#155448','#ebffd6'], 'promotion':['#81430d','#ffef9b']
+    }[label.tone] || ['#26332e','#fff4d6'];
+    Object.assign(element.style, {
+      background: 'linear-gradient(96deg,transparent,' + ink[0] + 'ee 8% 92%,transparent)',
+      padding: '3px 12px', color: ink[1], webkitTextStroke: '0', textShadow:'0 1px 2px #160d08',
+      clipPath:'polygon(1% 11%,55% 0,99% 7%,96% 39%,100% 83%,82% 91%,3% 100%,6% 67%)'
+    });
+  }
   element.setAttribute('aria-hidden', 'true');
   frame.append(element);
   const { width, height } = element.getBoundingClientRect();
@@ -179,23 +191,25 @@ function showSkillTitle(frame, effect, cue) {
 
 function moveLabels(labels, viewport, project, target, heading, time, contact, reduced, cell) {
   const taken = [];
+  const width = viewport.clientWidth, height = viewport.clientHeight;
   for (const {element, point, tone, centered, start = contact, duration = impactLabelDuration, halfWidth: w, halfHeight: h} of labels) {
     const promotion = tone === 'promotion';
     const progress = phase(time, start, start + duration);
     if (time < start || progress >= 1) { element.style.opacity = '0'; continue; }
-    element.style.opacity = String(reduced ? 1 : clamp(Math.min(progress * 11, (1 - progress) * 5)));
+    element.style.opacity = String(reduced ? 1 : clamp(Math.min(.58 + progress * 8, (1 - progress) * 7)));
     const p = project(point);
-    if (p.x < -cell / 2 || p.x > viewport.clientWidth + cell / 2 || p.y < -cell || p.y > viewport.clientHeight + cell) {
+    if (p.x < -cell / 2 || p.x > width + cell / 2 || p.y < -cell || p.y > height + cell) {
       element.style.opacity = '0';
       continue;
     }
     const offsetX = centered ? 0 : (p.x < target.x ? -1 : heading.x < 0 ? -1 : 1) * cell * .38;
-    const x = clamp(p.x + offsetX, w, Math.max(w, viewport.clientWidth - w));
+    const x = clamp(p.x + offsetX, w, Math.max(w, width - w));
     const base = p.y - cell * 1.18 - (reduced ? 0 : easeOut(progress) * (promotion ? 19 : 14));
-    const positions = [0, -1, 1, -2, 2].map(step => clamp(base + step * h * 2, h, viewport.clientHeight - h));
+    const positions = [0, -1, 1, -2, 2, -3, 3, -4, 4].map(step => clamp(base + step * (h * 2 + 1), h, height - h));
     const y = positions.find(py => taken.every(other => Math.abs(other.x - x) >= w + other.w || Math.abs(other.y - py) >= h + other.h)) ?? positions[0];
     taken.push({x,y,w,h});
-    element.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+    const pop = reduced || !tone.endsWith('loss') ? 1 : 1 + .095 * Math.sin(Math.PI * clamp(progress * 4));
+    element.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + pop + ')';
   }
 }
 
@@ -423,9 +437,16 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       const heading = direction(from, to);
       if (!reduced && ctx) {
         ctx.clearRect(0, 0, span.width, span.height);
-        if (camera) decorateImpact(ctx, { attack, cue, from, to, hits: entries.map(e => project(e.to)),
-          cell, time, contact, failed: effect.failed });
-        const pose = attack && attackPose(attack, time, cell, heading, facing);
+        const hits = entries.map(entry => project(entry.to));
+        if (camera) decorateImpact(ctx, { attack, cue, from, to, hits, cell, time, contact,
+          failed: effect.failed, scout: !!(effect.recon || effect.weather) });
+        // A foreshortened lane may leave less than one cell between figures.
+        // Shorten the lunge while keeping the tip, impact and timing on target.
+        const melee = attack && (attack.shape === 'lance' || attack.shape === 'sword' || attack.shape === 'halberd');
+        const travelCell = camera && melee
+          ? clamp(Math.hypot(to.x - from.x, to.y - from.y) - cell * .55, cell * .39, cell * .71)
+          : cell;
+        const pose = attack && attackPose(attack, time, travelCell, heading, facing);
         const showEliteWeapon = Boolean(attackFigure && time < attack.weaponEnd);
         const painted = attack && paintAttackFrames(ctx, attack, from, to, heading, pose, time, cell, facing, showEliteWeapon);
         if (painted && showEliteWeapon) {
@@ -434,7 +455,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
           source.figure.style.removeProperty('--battle-attack-figure');
         }
         if (cue) {
-          paintSkillCue(ctx, cue, from, to, entries.map(entry => project(entry.to)), cell, time, contact,
+          paintSkillCue(ctx, cue, from, to, hits, cell, time, contact,
             cue.tail, effect.failed, effect.origins?.map(project), effect.weather);
         } else if (!painted) paintBasicCue(ctx, shape, from, to, time, contact, cell);
         source?.figure?.classList.toggle('battle-bow-draw', painted && attack.shape === 'bow' && time < attack.release + 160);

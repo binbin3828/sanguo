@@ -156,7 +156,19 @@
 .jade-campaign .many-targets .jw-target { fill: none; animation: none; stroke-width: 2 }
 .jade-campaign .jw-name {
   font-family: var(--jw-font); font-weight: 400; text-rendering: geometricPrecision;
-  fill: #fff9e9; stroke: #fff9e9; stroke-width: 1.05; paint-order: stroke;
+  letter-spacing: .03em; fill: #fff9e9; stroke: #fff9e9; stroke-width: .62; paint-order: stroke;
+}
+.jade-campaign .map-city.selected .jw-name { fill: #fff6d2; stroke: #fff6d2 }
+.jade-campaign .jw-pennon { transform-box: fill-box; transform-origin: left center }
+.jade-campaign .jw-selection { transform-box: fill-box; transform-origin: center }
+/* In a short viewport the fort above and the flag below share a narrow
+   gap. Lower the flag first and keep the full-sized Chinese labels. */
+@container (min-aspect-ratio: 9/10) {
+  .jade-campaign .map-city .jw-standard { transform: translate(-7px,-42px) }
+  .jade-campaign .map-city.selected .jw-standard { transform: translate(-7px,-41px) scale(1.27) }
+  .jade-campaign .map-city.selected .jw-town { transform: scale(1.13,1.01) }
+  .jade-campaign .map-city .jw-label { transform: translateY(25px) }
+  .jade-campaign .map-city.selected .jw-label { transform: translateY(28px) scale(1.15) }
 }
 .jade-campaign .map-city:is(.jw-highlight,:focus-visible):not(:disabled,:active) .jw-plaque { fill: #a04018 }
 @media (hover:hover) {
@@ -164,19 +176,26 @@
 }
 .jade-campaign .map-city:active:not(:disabled) svg { filter: brightness(1.26) }
 @keyframes jw-flutter {
-  0%,100% { transform: scaleX(.95) skewY(0) }
-  35% { transform: scaleX(1.06) skewY(6deg) }
-  75% { transform: scaleX(.9) skewY(-5deg) }
+  0%,100% { transform: scaleX(.94) skewY(1deg) }
+  24% { transform: scaleX(1.03) skewY(-6deg) }
+  42% { transform: scaleX(.97) skewY(2deg) }
+  55% { transform: scaleX(1) skewY(-1deg) }
+  78% { transform: scaleX(.89) skewY(7deg) }
 }
 @keyframes jw-target-glow { 50% { fill: #fef3a845; stroke: #bc5011 } }
 @keyframes jw-ink {
-  from { transform: scale(.88); opacity: .52 }
-  65% { transform: scale(1.1); opacity: 1 }
+  from { transform: scale(1.25) rotate(-8deg); opacity: 0 }
+  60% { transform: scale(.97); opacity: 1 }
+}
+@keyframes jw-rim {
+  from { stroke-dashoffset: 135 }
+  to { stroke-dashoffset: 0 }
 }
 @media (prefers-reduced-motion:no-preference) {
   .jade-atlas.jw-transition { transition: transform .38s cubic-bezier(.2,.7,.25,1) }
   .jade-campaign .jw-pennon { animation: jw-flutter var(--period) ease-in-out var(--delay) infinite }
-  .jade-campaign .jw-landing .jw-selection ellipse { animation: jw-ink .44s ease-out }
+  .jade-campaign .jw-landing .jw-selection { animation: jw-ink .37s ease-out }
+  .jade-campaign .jw-landing .jw-rim { animation: jw-rim .54s ease-out; stroke-dasharray: 136 }
   .jade-campaign .jw-target { animation: jw-target-glow 1.6s ease-in-out infinite }
   .jade-campaign:has(dialog[open],.command-overlay,.strategy-order-overlay,.month-overlay,.save-overlay,.report-overlay) .jw-pennon { animation-play-state: paused }
 }

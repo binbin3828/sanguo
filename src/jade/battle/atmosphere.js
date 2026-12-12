@@ -180,17 +180,19 @@ export function atmosphere(PIXI, atlas, root, base, map, month) {
       const inc=(wind?w*.72:w*.25)*phase;
       const x=(w+40)*wrap(pick(i)+(inc+Math.sin(i+t)*9)/(w+40)) - 20;
       const y=(h+20)*wrap(pick(i+61)+phase*(snow?.35:.21)) - 10 +12*Math.cos(t*1.6+i);
-      const leaf=wind&&i%3===0&&!snow;
-      const tone=snow?0xebf5ff:leaf&&season==='autumn'?0xa54923:leaf?0x61702b:i%4?0xffef9a:0xfff8de;
+      const petal=season==='spring'&&i%3===0&&profile.climate!=='dry';
+      const leaf=(wind||season==='autumn'||petal)&&i%3===0&&!snow;
+      const tone=snow?0xebf5ff:petal?0xffb2a8:leaf&&season==='autumn'?0xb84c1d:leaf?0x61702b:i%4?0xffef9a:0xfff8de;
       if (glow.visible) {
         glow.position.set(x,y);glow.tint=tone;
         glow.alpha=life*(.19+.31*v);
         glow.width=glow.height=5+9*depth;
       }
       if(leaf) {
-        const shift=2*Math.cos(i+t*6);
-        spots.moveTo(x-4,y+shift).quadraticCurveTo(x,y-3,x+4,y-shift)
-          .quadraticCurveTo(x,y+3,x-4,y+shift).fill({color:tone,alpha:life*.78});
+        const shift=(1+depth*2)*Math.cos(i+t*5), wide=(1.9+depth*2.5)*Math.sin(t*3+seed+i);
+        spots.moveTo(x-wide,y+shift).quadraticCurveTo(x-1,y-3,x+wide,y-shift)
+          .quadraticCurveTo(x+1,y+4,x-wide,y+shift).fill({color:tone,alpha:life*.83});
+        if(petal)spots.circle(x+wide*.3,y-.6,1.1).fill({color:0xfff5e4,alpha:.92*life});
       } else spots.circle(x,y,.54+depth*1.3).fill({color:tone,alpha:life*(.5+.46*v)});
     }
     if(fall&&!still){

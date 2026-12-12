@@ -55,16 +55,19 @@ function underpaint(map, wash, ink) {
     const river = mix(mix(+wet(a),+wet(b),wx),mix(+wet(c),+wet(d),wx),wy)
     edge[index] = (.566-river)*S/1.5
     const t = 4*index
-    const tone = 9*light + 12*broad + 8*mid + 5*fine + 5*fleck
+    const tone = 10*light + 16*broad + 8*mid + 5*fine + 5*fleck
     base[t+3] = 128 + tone
     if (river > .71) continue
-    const px = smooth(clamp((fx-.17)/.66)), py = smooth(clamp((fy-.17)/.66))
+    // Soften the edge of each land wash independently from the tactical
+    // shoreline. Streaks follow the fibres rather than the tile borders.
+    const px = clamp(fx + .19*mid + .084*fine), py = clamp(fy - .15*fine + .065*fleck)
     const an = ink[a] || ink.plain, bn = ink[b] || ink.plain
     const cn = ink[c] || ink.plain, dn = ink[d] || ink.plain
-    const glaze = wash((x-y)*1.7,(x+y)*9) * 4
+    const glaze = wash((x-y)*1.7,(x+y)*9) * 5
+    const dapple = smooth(clamp(.24 - .77*broad - .43*mid - .42*fine + .2*fleck))
     for (let k=0;k<3;k++) {
       base[t+k] = mix(mix(an[k],bn[k],px),mix(cn[k],dn[k],px),py) +
-        tone + glaze + (k===0 ? 13*broad + 8*mid : k===2 ? -6*light : 0)
+        tone + glaze + (k===0 ? 11*broad + 8*mid - 14*dapple : k===2 ? -6*light + 10*dapple : 0)
     }
   }
   // Recover bank distances beyond the narrow transition above. Two chamfer
@@ -162,7 +165,7 @@ function pebble(c,rand,x,y,r) {
   spot(c,x-h*.56,y-h*.68,r*.68,h*.39,'#f4e4b5bf')
 }
 
-function meadow(c,map,bank,rand) {
+function meadow(c,map,bank,rand,wash,profile,season) {
   const colors = {
     grass: ['#446633a6','#709338','#d9e673','#fff7aa'],
     plain: ['#9e7c3e8a','#ac923f','#d6ad58','#fff3a3'],
@@ -170,13 +173,15 @@ function meadow(c,map,bank,rand) {
   }
   for (let y=0;y<map.height;y++) for (let x=0;x<map.width;x++) {
     const kind = map.tiles[y][x]
-    if (wet(kind)) continue
-    const palette = colors[kind] || colors.plain
+    if (wet(kind) || ['city','wall','gate'].includes(kind)) continue
+    const palette = profile.climate==='dry' ? colors.plain : colors[kind] || colors.plain
     for(let i=0;i<(kind==='grass'?9:5);i++) {
       const px = x*64+rand()*64, py=y*64+rand()*64
       if (bank(px,py)<4) continue
-      const scale = .4 + rand()*.75
-      const flower = kind==='grass' && rand()<.17
+      const tuft = wash(px/63,py/63)
+      if (tuft<-.35) continue
+      const scale = .46 + rand()*.71 + .46*tuft
+      const flower = kind==='grass' && rand()<(season==='spring'?.38:.1)
       if(rand()<.12 || (kind==='mountain' && rand()<.6)) {
         for(let n=0;n<3;n++) pebble(c,rand,px+rand()*6,py+rand()*6,scale*(1+rand()*2.7))
         continue
@@ -204,7 +209,7 @@ function meadow(c,map,bank,rand) {
       }
       c.restore()
     }
-    for(let i=0;i<27;i++) {
+    for(let i=0;i<21;i++) {
       const a = x*64+rand()*64, b = y*64+rand()*64
       if (bank(a,b)>5) spot(c,a,b,.7+rand()*2.6,.35+rand()*.52,i%2 ? '#60462538' : '#ffef9c69')
     }
@@ -223,16 +228,17 @@ function stream(c,map,bank,rand,wash) {
     }
     if(e>=-1.5) continue
     const foam = e> -4.8
-    if(!foam && rand()<.62) continue
-    const half = Math.min(-e*1.1,1.2+rand()**2*9)
-    if(bank(x-half,y+half)>-1 || bank(x+half,y-half)>-1) continue
+    if(!foam && rand()<.77) continue
+    const half = Math.min(-e*1.1,1.2+rand()**2*8)
+    const tilt = (wash(x/126,y/146)*.62 + .48)*half
+    if(bank(x-tilt,y+half)>-1 || bank(x+tilt,y-half)>-1) continue
     const gold = wash(x/135,y/135)>.36
     c.strokeStyle = foam ? '#fffadaab' :
-      (rand()<.34 ? '#074a662b' : gold ? '#fff09ca8' : '#ccffef69')
+      (rand()<.34 ? '#074a662b' : gold ? '#fff09c86' : '#ccffef59')
     c.lineWidth=.5+rand()*(gold?1.25:.86)
     c.beginPath()
-    c.moveTo(x-half,y+half)
-    c.quadraticCurveTo(x+1,y+1,x+half,y-half)
+    c.moveTo(x-tilt,y+half)
+    c.quadraticCurveTo(x+1.1,y+.5,x+tilt,y-half)
     c.stroke()
     if(rand()<.1) spot(c,x+1.6,y+1.6,half*.45,.75,gold?'#fff7c9':'#e4fef6b8')
   }
@@ -268,10 +274,10 @@ function pathways(c,map,rand) {
   const roads = visualRoadCells(map), paths = new Path2D(), sett = [], endsOfRoad = []
   for(const value of roads) {
     const [x,y] = value.split(',').map(Number)
-    if(!['grass','plain'].includes(map.tiles[y][x])) continue
+    if(!['grass','plain','forest','village','camp'].includes(map.tiles[y][x])) continue
     const links = [[1,0],[0,-1],[-1,0],[0,1]].filter(([a,b])=>roads.has((x+a)+','+(y+b)))
     const px = x*64+32, py = y*64+32
-    const here = [px+rand()*15-7.5,py+rand()*15-7.5]
+    const here = [px+rand()*23-11.5,py+rand()*23-11.5]
     const ends = links.map(([a,b]) => [px+a*32,py+b*32])
     if(ends.length===1) endsOfRoad.push(here)
     if(ends.length===2) {
@@ -288,7 +294,7 @@ function pathways(c,map,rand) {
     }
   }
   c.lineCap='round'
-  for(const [width,color] of [[35,'#a2753a38'],[29,'#95763a68'],[26,'#f1d694b8'],[22,'#c99c60b8'],[20,'#edc988ce'],[14,'#b78950ba'],[9,'#edc78ea8'],[3,'#f9d79e99']]) {
+  for(const [width,color] of [[37,'#a2753a1c'],[30,'#95763a42'],[25,'#98754477'],[22,'#dcb577cf'],[18,'#f3d493a0'],[14,'#ac79467c'],[10,'#eab977ae'],[4,'#ebdb948c']]) {
     c.lineWidth=width
     c.strokeStyle=color
     c.stroke(paths)
@@ -315,7 +321,7 @@ function regionalDetails(c,map,bank,rand,profile,season) {
   const lily = profile.climate==='humid'&&season!=='winter'
   const scrub = profile.climate==='dry'
   const shore = profile.climate==='maritime'
-  const harvest = season==='autumn'
+
   for(let y=0;y<map.height;y++) for(let x=0;x<map.width;x++){
     const tile=map.tiles[y][x]
     if(roads.has(x+','+y))continue
@@ -359,29 +365,103 @@ function regionalDetails(c,map,bank,rand,profile,season) {
         if(bank(a,b)>4)pebble(c,rand,a,b,1+rand()*2.5)
       }
     }
-    const farmZone = ['fields','reeds'].includes(profile.details)
-    if(tile!=='plain'||bank(u,v)<22||rand()>(farmZone?.29:.1))continue
-    c.save()
-    c.translate(u+rand()*7-3,v+rand()*7-3)
-    c.rotate(rand()*.25+(rand()>.5?.05:1.63))
-    c.fillStyle=harvest?'#bc7d2c40':'#a3a73c41'
-    c.fillRect(-25,-21,50,42)
-    for(let j=-3;j<=3;j++) {
-      const y=j*5.6
-      c.fillStyle=harvest?'#85542f6b':'#82733763'
-      c.fillRect(-23,y,46,1.6)
-      c.fillStyle='#ffecab98'
-      c.fillRect(-23,y-1,46,1.1)
-      for(let i=-21;i<23;i+=3) {
-        const scale=.65+rand()*.8
-        spot(c,i,y-1.4,1.6*scale,scale,harvest?'#e5a6489c':'#8e9f4496')
-      }
-    }
-    c.restore()
   }
 }
 
-function span(c, length, rand, vertical) {
+// Adjoining fields share contour lines. Work in terrain pixels, and turn
+// the painter's brush before it reaches a road, a stream or a different tile.
+function terraces(c,map,bank,rand,wash,profile,season) {
+  if(profile.climate==='dry') return
+  const roads=visualRoadCells(map)
+  const paddies=profile.climate==='humid'||profile.details==='reeds'
+  const autumn=season==='autumn'
+  const winter=season==='winter'&&profile.climate==='continental'
+  const pigments=autumn ? ['#d68e2c','#dea839','#dda654','#e4c862'] :
+    winter ? ['#ab8955','#b39a66','#cdaf78','#dbbc8c'] :
+    paddies ? ['#84a548','#aaaf42','#aaca64','#b7bd54'] : ['#b19a45','#c4ab47','#a4ab4f','#ccbc6a']
+  // A parcel occupies one continuous strip spanning up to three native cells.
+  const reserved = new Set()
+  const free=(x,y)=>map.tiles[y]?.[x]==='plain' && !roads.has(x+','+y) &&
+    !reserved.has(x+','+y) && bank(64*x+32,64*y+32)>18
+  c.save()
+  c.lineJoin='round'
+  for(let y=0;y<map.height;y++) for(let x=0;x<map.width;x++) {
+    if(!free(x,y) || wash(x*.33+8,y*.33) < (paddies?-.19:.08) || rand()>.46)continue
+    const vertical=free(x,y+1)&&(!free(x+1,y)||rand()<.43)
+    const dx=vertical?0:1,dy=vertical?1:0
+    let count=1
+    while(count<3 && free(x+dx*count,y+dy*count))count++
+    if(count===1 && rand()<.8)continue
+    for(let i=0;i<count;i++)reserved.add((x+dx*i)+','+(y+dy*i))
+    c.save()
+    c.translate(x*64+(vertical?64:0),y*64)
+    if(vertical)c.rotate(Math.PI/2)
+    const span=count*64, left=rand()*12+1,right=span-3-rand()*10
+    const phase=rand()*TAU, drift=rand()*.15-.075
+    const contour=(u,v)=>v+5.3*Math.sin(phase+u*.041)+2.3*Math.cos(phase+u*.095)+(u-span/2)*drift
+    const slices=2+Math.floor(rand()*2)
+    const size=44/slices
+    const lean=rand()*13-6
+    for(let i=0;i<slices;i++) {
+      const y0=9+i*size, y1=y0+size
+      const a=left+lean*i+rand()*5,b=right-lean*i-rand()*8
+      const parcel=new Path2D()
+      for(let k=0;k<=18;k++){
+        const u=mix(a,b,k/18)
+        parcel.lineTo(u,contour(u,y0))
+      }
+      for(let k=18;k>=0;k--){
+        const u=mix(a+3,b-5,k/18)
+        parcel.lineTo(u,contour(u,y1))
+      }
+      parcel.closePath()
+      c.fillStyle=pigments[Math.floor(rand()*4)]+'8a'
+      c.fill(parcel)
+      c.strokeStyle='#77542687';c.lineWidth=2.2;c.stroke(parcel)
+      c.save();c.clip(parcel)
+      for(let j=1;j<size;j+=3.7){
+        const path=new Path2D()
+        for(let u=a;u<b;u+=4)path.lineTo(u,contour(u,y0+j)+rand()*.7)
+        c.strokeStyle=j===1?'#fff4adcf':'#ffe49a7a';c.lineWidth=j===1?1.8:1;c.stroke(path)
+        for(let u=a+rand()*5;u<b;u+=3+rand()*3){
+          const h=contour(u,y0+j)
+          spot(c,u,h+1,1.3,.8,'#73592d62')
+          spot(c,u-.35,h,1.7,1.13,autumn?'#fff28dac':'#efe79aa3')
+        }
+      }
+      c.restore()
+    }
+    c.restore()
+  }
+  c.restore()
+}
+
+// Paved command court is a surface motif, bounded to the stronghold and
+// adjacent open ground. It never overwrites a bridge, a bank or a wall.
+function court(c,map,bank,rand) {
+  const core=map.objective
+  if(!core)return
+  const cx=core.x*64+32,cy=core.y*64+32
+  const amber=['#958670','#aea181','#d7c39e','#c3b394','#b9ac91']
+  for(let row=-14;row<=14;row++){
+    const y=cy+row*7
+    for(let col=-7;col<=7;col++){
+      const x=cx+col*14+(row%2)*7
+      const tile=map.tiles[Math.floor(y/64)]?.[Math.floor(x/64)]
+      if(!['city','plain','grass'].includes(tile)||bank(x,y)<9)continue
+      const f=clamp((107-Math.hypot(x-cx,y-cy)-rand()*14)/44)
+      if(!f)continue
+      c.globalAlpha=f*.91
+      c.fillStyle='#645237';c.fillRect(x-7,y-3.5,14,7)
+      c.fillStyle=amber[Math.floor(rand()*amber.length)];c.fillRect(x-6.6,y-3.25,13.6,6.6)
+      c.fillStyle='#f6ddaca1';c.fillRect(x-6.6,y-3.3,13,.91)
+      for(let k=0;k<4;k++)spot(c,x+rand()*10-5,y+rand()*4-2,1.3,.58,'#66563952')
+    }
+  }
+  c.globalAlpha=1
+}
+
+function span(c, length, rand) {
   // The three bridge cells share one deck and one continuous handrail.
   const box = (x,y,w,h,color) => { c.fillStyle=color; c.fillRect(x,y,w,h) }
   const a=-12, b=length+12
@@ -389,29 +469,6 @@ function span(c, length, rand, vertical) {
   box(a+4,-17,b-a+1,50,'#12363ab8')
   box(a-1,-23,b-a+2,48,'#482f21')
   box(a,-22,b-a,45,'#714324')
-  const rail = side => {
-    const offset = vertical ? 7 : -7, edge=side*21
-    const count = Math.ceil(length/28)
-    box(a,edge-2,b-a,5,'#4c2c17')
-    box(a,edge-1.6,b-a,2,'#ebaf69')
-    box(a+offset,edge-8,b-a,4,'#482b21')
-    box(a+offset,edge-8,b-a,1.6,'#f9d893')
-    for(let i=0;i<=count;i++) {
-      const x = mix(a,b,i/count)
-      c.beginPath()
-      c.moveTo(x,edge+3)
-      c.lineTo(x+offset,edge-7)
-      c.lineWidth=5.6
-      c.strokeStyle='#492819'
-      c.stroke()
-      c.lineWidth=2.4
-      c.strokeStyle='#ae6331'
-      c.stroke()
-      box(x+offset-3.2,edge-11,6.4,5,'#5b321a')
-      box(x+offset-2.1,edge-10,4.2,2.5,'#ffda89')
-    }
-  }
-  rail(-1)
   const count = Math.floor((b-a)/6.5), width=(b-a)/count
   const wood = ['#bb7e45','#dd9d57','#d09149','#dca266','#cb914e']
   for(let i=0;i<count;i++) {
@@ -426,7 +483,7 @@ function span(c, length, rand, vertical) {
     box(a,side*17-1.6,b-a,1.4,'#ffdf8c')
     box(a,side*10,b-a,2.6,'#70432242')
   }
-  rail(1)
+
 }
 
 export function bridgeRuns(map) {
@@ -449,7 +506,7 @@ function bridges(c,map,rand) {
     c.save()
     c.translate((x+dy*.5)*64,(y+dx*.5)*64)
     if(vertical) c.rotate(Math.PI/2)
-    span(c,n*64,rand,vertical)
+    span(c,n*64,rand)
     c.restore()
   }
 }
@@ -461,10 +518,11 @@ function regionalInk(map,month){
   const warmth = rgb(season)
   const ink = {...mineral}
   const local={
-    dry:{plain:[244,197,122], grass:[207,187,99], mountain:[209,150,92], forest:[148,157,82]},
-    continental:{plain:[233,198,136], grass:[168,190,118], mountain:[165,153,128]},
-    maritime:{plain:[241,215,156], grass:[163,205,136], mountain:[169,183,157]},
-    humid:{plain:[220,207,130], grass:[150,197,103], forest:[68,144,91], mountain:[128,165,127]}
+    dry:{plain:[251,188,104], grass:[218,173,87], mountain:[215,126,73], forest:[160,152,66]},
+    continental:{plain:[232,195,128], grass:[164,184,108], mountain:[156,153,141]},
+    maritime:{plain:[242,217,165], grass:[141,202,138], forest:[79,144,118], mountain:[159,175,153]},
+    humid:{plain:[229,210,127], grass:[131,195,96], forest:[46,128,93], mountain:[106,155,120]},
+    temperate:{plain:[232,203,139], grass:[162,194,102], forest:[73,143,92]}
   }[profile.climate]||{}
   for(const [tile,name] of Object.entries({plain:'ground',grass:'grass',forest:'wood',mountain:'rock'})){
     const tint=rgb(profile[name])
@@ -476,8 +534,7 @@ function regionalInk(map,month){
   return {ink, profile, water: delta[profile.climate] || [0,0,0]}
 }
 
-export function paintGround(map,month,cell=64) {
-  const canvas=document.createElement('canvas')
+export function paintGround(map,month,cell=64,canvas=document.createElement('canvas')) {
   canvas.width=map.width*cell
   canvas.height=map.height*cell
   const c=canvas.getContext('2d',{alpha:false})
@@ -486,12 +543,47 @@ export function paintGround(map,month,cell=64) {
   const field=underpaint(map,wash,ink)
   paper(c,field,rand,wash,water)
   c.scale(cell/64,cell/64)
-  meadow(c,map,field.bank,rand)
+  meadow(c,map,field.bank,rand,wash,profile,battleSeason(month))
   stream(c,map,field.bank,rand,wash)
   regionalDetails(c,map,field.bank,rand,profile,battleSeason(month))
+  terraces(c,map,field.bank,rand,wash,profile,battleSeason(month))
   pathways(c,map,rand)
+  court(c,map,field.bank,rand)
   bridges(c,map,rand)
   c.scale(64,64)
   paintCityWalls(c,map)
   return canvas
+}
+
+// Let the browser paint the entrance and decode uniform sheets while the
+// large, deterministic terrain wash runs on a single disposable worker.
+export async function prepareGround(map, month) {
+  if (typeof Worker === 'undefined' || !globalThis.OffscreenCanvas?.prototype.transferToImageBitmap) {
+    return paintGround(map,month)
+  }
+  let worker, timeout, result
+  try {
+    worker=new Worker(new URL('./groundWorker.js', import.meta.url),{type:'module'})
+    result=await new Promise((resolve,reject)=>{
+      worker.onmessage=event=>resolve(event.data)
+      worker.onerror=event=>{ event.preventDefault(); reject(new Error(event.message)) }
+      worker.onmessageerror=reject
+      timeout=setTimeout(()=>reject(new Error('战场画卷生成超时')),10000)
+      worker.postMessage({map,month})
+    })
+    const canvas=document.createElement('canvas')
+    canvas.width=result.width
+    canvas.height=result.height
+    const bitmap=canvas.getContext('bitmaprenderer')
+    if(bitmap) bitmap.transferFromImageBitmap(result)
+    else canvas.getContext('2d',{alpha:false}).drawImage(result,0,0)
+    return canvas
+  } catch(error) {
+    console.warn('当前浏览器改用前台绘制战场',error)
+  } finally {
+    clearTimeout(timeout)
+    worker?.terminate()
+    result?.close()
+  }
+  return paintGround(map,month)
 }

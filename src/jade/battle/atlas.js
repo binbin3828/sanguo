@@ -1,4 +1,5 @@
 import { battleArt } from '../art.js';
+import { citadels, nativeTerrain, regionFrame } from './regions.js';
 
 const officerTypes = { 骑兵:0, 步兵:1, 弓兵:2, 水兵:3, 水军:3, 极兵:5, 玄兵:6 };
 
@@ -10,7 +11,7 @@ function slice(PIXI, source, x, y, w, h) {
 
 // Each battlefield owns its GPU textures. A long campaign must release the
 // previous map's pages when the next battle starts, including replay sheets.
-export async function battlefieldAtlas(PIXI, units) {
+export async function battlefieldAtlas(PIXI, units, map, month) {
   const labels = new Map(), people = new Map();
   const owned = new Set();
   const from = media => {
@@ -84,19 +85,61 @@ export async function battlefieldAtlas(PIXI, units) {
       texture:slice(PIXI,sources[f.sheet],f.u,f.v,f.w,f.h),armsType:f.armsType
     });
   }
-  let terrainPage, unitPage;
+  // Decode the relevant sheets only, then pack the city's three small
+  // frames into one texture. Do not retain unused regional pages on the GPU.
+  async function district() {
+    const city = citadels.get(map?.cityName);
+    if (!city) return [];
+    const { tree, crags } = nativeTerrain(map, month);
+    const frames = [city, {page:'coast',index:tree}];
+    if (crags !== null) frames.push({page:'coast',index:crags});
+    const surface = document.createElement('canvas');
+    const side = 336;
+    surface.width = side * frames.length;
+    surface.height = side;
+    const ctx = surface.getContext('2d');
+    for (const key of new Set(frames.map(item => item.page))) {
+      const image = await imageFor(asset(key + '.webp'));
+      frames.forEach(({page,index}, i) => {
+        if (page !== key) return;
+        const [x,y,w,h] = regionFrame(page,index);
+        ctx.drawImage(image,x,y,w,h,i*side+8,8,320,320);
+        // Break the rectangular foot of the illustrated peaks into the
+        // ground wash. Buildings keep a solid sill and flagpole sockets.
+        if (i === 2) {
+          ctx.save();
+          const fade=ctx.createLinearGradient(0,269,0,327);
+          fade.addColorStop(0,'#ffffff00');
+          fade.addColorStop(.68,'#ffffff5f');
+          fade.addColorStop(1,'#fff');
+          ctx.globalCompositeOperation='destination-out';
+          ctx.fillStyle=fade;
+          ctx.fillRect(i*side+8,269,320,59);
+          ctx.restore();
+        }
+      });
+    }
+    const {source} = from(surface);
+    source.autoGenerateMipmaps = true;
+    return frames.map((_, i) => slice(PIXI, source, i*side+8,8,320,320));
+  }
+  let terrainPage, unitPage, regional;
   const dispose = () => {
     for (const page of owned) page.destroy(true);
     owned.clear();
   };
   try {
-    const pages = await Promise.allSettled([page(asset('terrain.png')),page(asset('units.png')),castAtlas()]);
+    const pages = await Promise.allSettled([page(asset('terrain.png')),page(asset('units.png')),
+      district().catch(error => { console.warn('城楼画卷未载入，使用通用城楼',error); return []; }), castAtlas()]);
     for(const p of pages)if(p.status==='rejected')throw p.reason;
-    [terrainPage,unitPage]=pages.map(p=>p.value);
+    [terrainPage,unitPage,regional]=pages.map(p=>p.value);
   } catch (error) { dispose(); throw error; }
   const w = terrainPage.width / 4, h = terrainPage.height / 3;
   const terrain = Array.from({ length:12 }, (_,i) =>
     slice(PIXI, terrainPage, i % 4 * w, Math.floor(i / 4) * h, w, h));
+  if (regional[0]) terrain[8] = regional[0];
+  if (regional[1]) terrain[3] = regional[1];
+  if (regional[2]) terrain[4] = regional[2];
   const x = [0,313,634,937,unitPage.width], y = [0,307,622,933,unitPage.height];
   const troops = Array.from({ length:16 }, (_,i) => {
     const c = i % 4, r = Math.floor(i / 4);

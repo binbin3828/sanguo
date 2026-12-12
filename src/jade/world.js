@@ -5,11 +5,11 @@ import { attachAtmosphere } from './worldMist.js';
 // the strategy board. Nudges space crests and seals without changing roads.
 const width = 853, height = 1050;
 const offsets = {
-  寿春: [-15, 6], 晋阳: [-6, -22], 河内: [-26, 9], 长安: [1, -2], 汉中: [-6, -9],
-  梓潼: [-2, -1], 棉竹: [4, -10], 襄阳: [-6, -18], 庐江: [7, -12], 江夏: [0, -13],
-  武陵: [-3, 0], 建业: [-1, -10], 吴: [0, -8], 北平: [-7, 2], 襄平: [-1, 25],
-  长沙: [1, 6], 平原: [-4, 2], 南皮: [4, 0], 下邳: [0, 3], 小沛: [-3, 2],
-  桂阳: [4, -5], 许昌: [0, 8], 洛阳: [-3, 1], 云南: [24, -10], 零陵: [-1, -3], 豫章: [0, -3]
+  寿春: [-15, 6], 晋阳: [-6, -26], 河内: [-26, 8], 长安: [1, 1], 汉中: [-6, -12],
+  梓潼: [-2, -1], 棉竹: [4, -5], 襄阳: [-6, -18], 庐江: [7, -12], 江夏: [0, -8],
+  武陵: [-3, -1], 建业: [-1, -10], 吴: [0, -8], 北平: [-7, 2], 襄平: [-1, 25],
+  长沙: [1, 2], 平原: [-4, 0], 南皮: [4, 0], 下邳: [0, 3], 小沛: [-3, 2],
+  桂阳: [4, 1], 许昌: [0, 8], 洛阳: [-3, 1], 云南: [24, -10], 零陵: [-1, 5], 豫章: [0, -3]
 };
 const points = Object.fromEntries(Object.entries(WORLD_MAP_POSITIONS).map(([name, [x, y]]) => {
   const [dx, dy] = offsets[name] || [0, 0];
@@ -33,7 +33,8 @@ const seal = owner => /^(公孙|诸葛|司马|夏侯)/.test(owner) ? owner.slice
 const art = `<defs>
 <linearGradient id="jw-facade" x2=".1" y2="1"><stop stop-color="#ffe3a8"/><stop offset=".55" stop-color="#e1c290"/><stop offset="1" stop-color="#907453"/></linearGradient>
 <linearGradient id="jw-tiles" x2="0" y2="1"><stop stop-color="#162b32"/><stop offset=".7" stop-color="#43656b"/><stop offset=".8" stop-color="#14282b"/><stop offset="1" stop-color="#071f2a"/></linearGradient>
-<linearGradient id="jw-fold"><stop stop-color="#130d0b" stop-opacity=".36"/><stop offset=".37" stop-color="#fffcda" stop-opacity=".15"/><stop offset=".73" stop-color="#150500" stop-opacity=".24"/><stop offset="1" stop-color="#181305" stop-opacity=".06"/></linearGradient>
+<linearGradient id="jw-fold"><stop stop-color="#170f04" stop-opacity=".4"/><stop offset=".13" stop-color="#fff0ab" stop-opacity=".32"/><stop offset=".35" stop-color="#fffcd1" stop-opacity=".04"/><stop offset=".65" stop-color="#260b07" stop-opacity=".27"/><stop offset=".84" stop-color="#fff0c4" stop-opacity=".15"/><stop offset="1" stop-color="#341d07" stop-opacity=".26"/></linearGradient>
+<linearGradient id="jw-wash" x2=".08" y2="1"><stop stop-color="#f5dc95" stop-opacity=".17"/><stop offset=".38" stop-color="#fff8e2" stop-opacity="0"/><stop offset=".94" stop-color="#170e01" stop-opacity=".32"/></linearGradient>
 <radialGradient id="jw-ground"><stop stop-color="#242713" stop-opacity=".78"/><stop offset="1" stop-color="#34260e" stop-opacity="0"/></radialGradient>
 <g id="jw-roof">
 <path d="M-13 -10 Q-12 -8 -6 -8 H7 Q13 -8 13 -10 Q11 -7 18 -4 Q23 -2 26 -5 Q24 1 18 1 H-17 Q-25 0 -26 -5 Q-18 0 -13 -10" fill="url(#jw-tiles)" stroke="#191f1b" stroke-width="1.25"/>
@@ -60,14 +61,19 @@ const art = `<defs>
 <path d="M-4 12V7A4 4 0 0 1 4 7V12Z" fill="#201b16"/>
 <path d="M-12 -1H12M-31 -2L-10 0M31 -2L10 0" stroke="#191e1b" stroke-width="2"/>
 </g>
-<path id="jw-cloth" d="M0 0 C13 -6 18 7 31 1 L25 8 L31 14 C19 21 11 7 0 14Z"/>
-<path id="jw-patch" d="M-37 -8L-33 -11L-35 -12L-23 -13L-29 -14L-7 -14L3 -15L30 -14L25 -13L36 -11L33 -10L38 -8L35 -4L39 -3L36 2L40 6L34 6L37 10L28 11L31 12L13 13L24 14L1 14L-18 15L-32 13L-25 12L-38 11L-36 7L-40 8L-35 3L-39 2L-36 -3L-40 -2L-35 -7Z"/>
+<path id="jw-cloth" d="M0 0C12 -6 19 6 34 0L28 8L34 15C21 21 13 10 0 16Z"/>
+<path id="jw-patch" d="M-38 -10L-33 -11L-37 -13Q-14 -16 23 -15L34 -14L29 -13L39 -13L36 -10L41 -9L36 -7L38 -6L35 -3L40 -4L36 2L38 1L36 7L41 8L34 10L38 12L26 13L34 14Q2 14 -18 16L-35 15L-28 13L-40 13L-36 9L-41 10L-36 5L-37 2L-41 2L-37 -2L-38 -5L-34 -8L-41 -7Z"/>
 </defs>`;
 
-const selectBrush = `<g class="jw-selection" transform="translate(0 -1) rotate(-6)" fill="none">
-  <ellipse rx="53" ry="32" stroke="#fff2c7" stroke-width="6"/>
-  <ellipse rx="52" ry="31" stroke="#bb2b12" stroke-width="4" stroke-dasharray="51 2 3 1 67 4 30 8 7 1 50 2 13 1"/>
-  <ellipse rx="56" ry="34" stroke="#d5491e" stroke-width="1.6" stroke-dasharray="68 18 8 24"/></g>`;
+// The wet end leaves a pool of red pigment. The two fine arcs run out of ink
+// before they reach the starting point, like the edge of a brush.
+const selectBrush = `<g transform="translate(0 -1) rotate(-7)"><g class="jw-selection">
+  <ellipse rx="53" ry="32" fill="#ffdf83" fill-opacity=".48" stroke="#fff5d2" stroke-width="7"/>
+  <path d="M-29 28C-67 16 -65 -18 -20 -31C18 -42 59 -23 56 3C54 20 32 32 6 33C38 28 53 10 49 -4C44 -26 10 -34 -20 -27C-60 -18 -58 11 -29 28Z" fill="#b52e14"/>
+  <path d="M-43 24C-71 7 -57 -23 -20 -32M-17 -34Q14 -41 39 -26M57 -4Q63 14 34 28" fill="none" stroke="#df6b23" stroke-width="1.6"/>
+  <path d="M-52 6C-57 -13 -30 -29 0 -29C27 -29 52 -16 52 1" class="jw-rim" fill="none" stroke="#ffd97a" stroke-width="1.8"/>
+  <circle cx="-50" cy="21" r="2" fill="#ae3312"/><circle cx="-54" cy="17" r="1.2" fill="#ae3312"/>
+</g></g>`;
 
 const alertIcon = `<g transform="translate(-26 -24)">
   <path d="M-3 -11Q0 -16 3 -11L14 9Q16 13 10 13H-10Q-16 13 -14 9Z" fill="#aa2714" stroke="#fff2b4" stroke-width="2.4"/>
@@ -87,13 +93,14 @@ function cityFlag(c, color, active, escape, now) {
   const phase = (c.id * 29 + 11) % 67 / 67;
   const delay = -Math.floor((now + period * phase) % period);
   const name = seal(c.owner);
-  return `<g transform="translate(-6 -45) scale(${active ? 1.48 : 1})">
+  return `<g class="jw-standard" transform="translate(-7 -46) scale(${active ? 1.42 : 1})">
     <path d="M0 -2V26" stroke="#1e140d" stroke-width="3"/><path d="M0 -2V26" stroke="#e5ae58" stroke-width="1.3"/>
     <circle r="2.3" cy="-3" fill="#ffe3a1" stroke="#74410d"/>
     <g class="jw-pennon" style="--period:${period}ms;--delay:${delay}ms">
-      <use href="#jw-cloth" fill="${color}" stroke="#fff1be" stroke-width="1.4"/>
+      <use href="#jw-cloth" fill="${color}" stroke="#fff1be" stroke-width="1.6"/>
       <use href="#jw-cloth" fill="url(#jw-fold)"/>
-      ${active ? `<text x="12" y="11" text-anchor="middle" fill="#fffbe7" font-size="${name.length === 1 ? 12 : 10}">${escape(name)}</text>` : ''}
+      <path d="M3 .4V14.3" stroke="#ffd282" stroke-width="1" opacity=".85"/>
+      ${active ? `<text x="14" y="12" text-anchor="middle" fill="#fffbe7" font-size="${name.length === 1 ? 13 : 10}">${escape(name)}</text>` : ''}
     </g></g>`;
 }
 
@@ -141,11 +148,15 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
       ${order ? (!available ? 'disabled' : '') : `aria-pressed="${active}"`}>
       <svg viewBox="-50 -50 100 100" aria-hidden="true">
         ${active ? selectBrush : available ? '<ellipse class="jw-target" rx="47" ry="30"/>' : ''}
-        <g transform="scale(${active ? 1.21 : neutral ? .82 : .91})">${flag}<use href="#jw-fort"/></g>
+        <g class="jw-town" transform="scale(${active ? 1.21 : neutral ? .82 : .91})">${flag}<use href="#jw-fort"/></g>
         ${warning ? alertIcon : ''}
-        <g transform="translate(0 ${active ? 32 : 27}) scale(${scale})">
-          <use class="jw-plaque" href="#jw-patch" transform="scale(${c.name.length === 1 ? .65 : 1} 1.12)" fill="${ink}" />
-          <text class="jw-name" y="9" text-anchor="middle" font-size="28">${escape(c.name)}</text></g>
+        <g class="jw-label" transform="translate(0 ${active ? 33 : 28}) scale(${scale})">
+          <g transform="scale(${c.name.length === 1 ? .65 : 1} 1.12)">
+            <use class="jw-plaque" href="#jw-patch" fill="${ink}"/>
+            <use href="#jw-patch" fill="url(#jw-wash)"/>
+            <path d="M-36 -14Q-19 -16 28 -15L18 -14L31 -14L-25 -13ZM-29 15L34 12L24 14L-21 16Z" fill="#ffdfa0" opacity="${active ? .95 : .5}"/>
+          </g>
+          <text class="jw-name" y="9" text-anchor="middle" font-size="28.5">${escape(c.name)}</text></g>
       </svg></button>`;
   }).join('');
   return `<div class="jade-map-window"><div class="map-surface jade-atlas${order ? ' choosing-move-target' : ''}${targets.size > 6 ? ' many-targets' : ''}"

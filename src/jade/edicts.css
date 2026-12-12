@@ -1220,3 +1220,49 @@
   .scout-scene::before { background-size: 200% auto; background-position: 100% 84% }
   #scout-dialogue { font-size: 16px; padding-block: .2em .65em }
 }
+
+
+/* Orders share the roster's paper and rules. Keep long reports folded until requested. */
+#app .city-ledger { margin: 1.15em 0 .75em; font-variant-numeric: tabular-nums }
+#app .city-ledger > .officer-roster-heading { padding-inline: 1.5%; margin-bottom: .15em }
+#app .city-ledger .ledger-entry, #app .city-ledger > .ledger-line { border-bottom: 1px solid var(--leaf-stroke) }
+#app .city-ledger .ledger-line {
+  display: grid;
+  grid-template-columns: minmax(4.3em,auto) 1fr max-content .7em;
+  gap: .4em;
+  padding: .75em 1.5%;
+  align-items: baseline;
+  color: var(--leaf-ink);
+  font: 400 clamp(14px,3.8cqw,18px)/1.4 var(--leaf-type);
+  min-height: 46px;
+  list-style: none;
+}
+#app .ledger-line strong { max-width: 7em; font-weight: 700 }
+#app .ledger-line b { font-weight: 600; color: var(--leaf-green); white-space: nowrap }
+#app summary.ledger-line { cursor: pointer }
+#app summary.ledger-line::-webkit-details-marker { display:none }
+#app summary.ledger-line::after {
+  content:''; width:.39em; height:.39em; align-self:center; justify-self:center;
+  border: solid #896333; border-width:0 1.5px 1.5px 0;
+  transform: translateY(-.11em) rotate(45deg);
+}
+#app .ledger-entry[open] > summary { color: var(--leaf-green); background:#23705b0f }
+#app .ledger-entry[open] > summary::after { transform:translateY(.11em) rotate(-135deg) }
+#app .ledger-entry > summary:focus-visible { outline-offset: -2px }
+#app .ledger-note {
+  margin:0; padding:.7em 1.5% 1em; text-align:left; font-size:clamp(14px,3.7cqw,17px);
+  line-height:1.65; white-space:pre-line; overflow-wrap:anywhere; color:var(--leaf-dim);
+}
+#app .ledger-place { display:flex; align-items:center; padding:.85em 1.5% .5em; flex-wrap:wrap; gap:.3em 1em; color:var(--leaf-dim); font-size:clamp(13px,3.5cqw,16px) }
+#app .ledger-place strong { color:#803a24; font-size:1.1em }
+#app .ledger-place span:last-child { margin-left:auto }
+#app .ledger-numbers { display:grid; grid-template-columns:repeat(4,1fr); margin:0 1.5% .5em; padding:.45em 0 .72em; row-gap:.48em; border-block:1px solid var(--leaf-stroke) }
+#app .ledger-numbers div { border-left:1px solid #94703b42; padding-left:12% }
+#app .ledger-numbers div:nth-child(4n + 1) { border:none; padding-left:0 }
+#app .ledger-numbers dt { font-size:clamp(13px,3.45cqw,16px); color:var(--leaf-dim) }
+#app .ledger-numbers dd { font-size:clamp(15px,4.1cqw,19px); margin:0; color:var(--leaf-ink); font-weight:700 }
+#app .ledger-scout .officer-roster-heading strong { font: 600 clamp(15px,3.9cqw,18px)/1.35 var(--leaf-type) }
+#app .ledger-scout .officer-roster-row:last-child { border-bottom:0 }
+#app .ledger-scout .officer-roster-stat:nth-child(3) { display:none }
+#app .ledger-scout .officer-roster-stats { grid-template-columns:repeat(3,minmax(0,1fr)) minmax(7.2em,2.25fr) }
+#app .ledger-numbers dd { font-family:Georgia, "Times New Roman", serif }

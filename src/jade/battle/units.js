@@ -26,21 +26,27 @@ function hullAndWake(container,PIXI,team) {
 
 // Traces use interpolated world coordinates so spray and dust remain on
 // the route even while the replay camera pans to follow the officer.
-function movementTrace(brush,path,progress,wet) {
+function movementTrace(brush,path,progress,wet,hoof) {
   brush.clear();
-  for (let i=1;i<=16;i++){
-    const age=i/17, t=progress-age*1.18;
-    if (t<0)continue;
+  // Anchor each mark to the moment the foot touched the path. Wind drags
+  // dust away from the print while a wake grows outwards along both gunwales.
+  const newest=Math.floor(progress*12);
+  for (let i=Math.max(0,newest-17);i<=newest;i++){
+    const t=i/12, age=(progress-t)/1.5;
+    if(t>=path.length-1)continue;
     const a=Math.floor(t), p=interpolate(path[a],path[a+1],t-a);
-    const dx=Math.sin(t*13+i*.154)*age*10;
-    const rise=Math.sin(age*2.7)*(wet?6:12);
+    const dx=Math.sin(i*13.51)*(4+age*11)+age*6;
+    const rise=Math.sin(age*2.7)*(wet?7:hoof?16:10),life=1-age;
     if(wet) {
-      if(i%5===0)brush.ellipse(p.x,p.y+1,10+age*13,4+age*6)
-        .stroke({color:0xe0fff0,width:1.3,alpha:1-age});
-      brush.circle(p.x+dx,p.y-rise,1.25).fill({color:0xeeffff,alpha:1-age});
+      if(i%5===0)brush.ellipse(p.x,p.y+1,10+age*16,4+age*7)
+        .stroke({color:0x185169,width:2.3,alpha:.48*life})
+        .stroke({color:0xe0fff0,width:1.2,alpha:life});
+      brush.circle(p.x+dx,p.y-rise,1.25).fill({color:0xeeffff,alpha:life});
     }else{
-      brush.ellipse(p.x+dx,p.y-rise,4+age*4,2+age*2.3).fill({color:0xf6d891,alpha:.46*(1-age)});
-      brush.circle(p.x-dx,p.y-rise-3,1.25).fill({color:0xffefc1,alpha:1-age});
+      if(i%3===0)brush.ellipse(p.x+(i%2?3:-3),p.y,2.1,1.3).fill({color:0x543717,alpha:life*.78});
+      brush.ellipse(p.x+dx,p.y-rise+2,4+age*5,2+age*3).fill({color:0x92502b,alpha:.31*life});
+      brush.ellipse(p.x+dx,p.y-rise,4+age*4,2+age*2.3).fill({color:0xf6d891,alpha:.61*life});
+      brush.circle(p.x-dx,p.y-rise-3,1.25).fill({color:0xffefc1,alpha:life});
     }
   }
 }
@@ -63,6 +69,9 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const art=atlas.soldier(unit,stance==='aboard');
     sprite.texture=art.texture;
     sprite.anchor.set(.5,art.vessel?1.05:.94);
+    entry.shadow.texture=art.texture;
+    entry.shadow.anchor.copyFrom(sprite.anchor);
+    entry.shadow.visible=!stance;
     entry.aboard.visible=art.vessel;
     entry.waterline.visible=!!stance;
     const ratio=art.size/Math.max(art.texture.width,art.texture.height);
@@ -71,6 +80,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   }
   function face(entry,direction) {
     entry.sprite.scale.set(entry.scale*((direction==='right')===entry.naturalRight ? 1 : -1),entry.scale);
+    entry.shadow.scale.set(entry.sprite.scale.x*.98,entry.scale*.39);
     entry.aboard.scale.x=direction==='right'?-1:1;
   }
 
@@ -80,11 +90,22 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const selected=tile.classList.contains('selected') && !busy;
     const target=tile.classList.contains('targetable'), inspected=tile.classList.contains('is-inspected');
     const commander=tile.querySelector('.battle-commander-mark');
+    const shadow=node.addChild(new PIXI.Sprite());
+    shadow.position.set(5,3);
+    shadow.skew.x=.58;
+    shadow.tint=0x271b16;shadow.alpha=.31;
     const pad=node.addChild(new PIXI.Graphics());
     pad.ellipse(2,3.6,22,9.3).fill({color:0x17231d,alpha:.48})
       .ellipse(0,2,20.5,8.6).fill(0x4c2e1a)
       .ellipse(0,0,20,8.4).fill(color).stroke({color:selected?0xffed64:0xffe4ad,width:selected?2.4:1.25})
-      .ellipse(0,0,17,6.7).fill({color:0x191619,alpha:.19}).stroke({color:0xffe7a8,width:.7,alpha:.6});
+      .ellipse(0,0,17,6.7).fill({color:0x191619,alpha:.23}).stroke({color:0xffe7a8,width:.7,alpha:.6})
+      .moveTo(-17,4).quadraticCurveTo(-3,11,17,4).stroke({color:isAlly?0xff7549:0x6dbafb,width:2})
+      .moveTo(-10,7).quadraticCurveTo(-3,9,3,8.4).stroke({color:0xffeda8,width:1.4});
+    // Even under colour blindness, allied bases have a round gold pin
+    // and enemy bases have the diamond used in the overview legend.
+    if(isAlly)pad.circle(0,8,2.2);
+    else pad.poly([-3,8,0,5,3,8,0,11]);
+    pad.fill(0xffe8a5).stroke({color:0x4f3419,width:.85});
     const motion=node.addChild(new PIXI.Container());
     const sprite=motion.addChild(new PIXI.Sprite());
     const aboard=hullAndWake(motion,PIXI,color);
@@ -95,7 +116,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       .stroke({color:0xeaffff,width:1.4});
     const hp=node.addChild(new PIXI.Graphics());
     const label=xy(signs.addChild(atlas.tag(unit.name, selected?'#ffdc86':isAlly?'#98291a':'#123c72',selected?'#5c270f':'#fff8e2')),add(position,point(0,9)));
-    const entry={node,pad,motion,sprite,hp,unit,label,tile,selected,inspected,target,commander,aboard,waterline,
+    const entry={node,pad,motion,sprite,shadow,hp,unit,label,tile,selected,inspected,target,commander,aboard,waterline,
+      beat:(unit.x*11.73+unit.y*3.7)%6.28,
       figure:tile.querySelector('.battle-figure'),logo:tile.querySelector('.battle-unit-logo')};
     const stance=riverStance(unit,battle.map.tiles[unit.y][unit.x]);
     spriteFor(entry,stance);
@@ -110,7 +132,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       pointer=node.addChild(new PIXI.Graphics());
       pointer.poly([-8,-60,0,-50,8,-60,0,-57]).fill(0xffe773).stroke({color:0x8f3517,width:1.8});
     }
-    if (entry.changed) xy(node.addChild(atlas.tag(unit.armsType[0],isAlly?'#922f18':'#123e71','#fff6d5',11)),point(18,-10));
+    if (entry.changed) entry.role=xy(node.addChild(atlas.tag(unit.armsType[0],isAlly?'#922f18':'#123e71','#fff6d5',11)),point(18,-10));
     if (target) {
       const mark=node.addChild(new PIXI.Graphics());
       const ink = tile.classList.contains('skill-target') ? 0xb2fafe : 0xffdf76;
@@ -126,7 +148,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const {unit,hp,node} = entry;
     const life=clamp(0,1,unit.troops/Math.max(1,battleTroopCapacity(unit)));
     hp.clear().rect(-23.5,-31,4.6,29).fill(0x282319).stroke({color:0xffedc7,width:1});
-    if(life>0)hp.rect(-22.45,-3-27*life,2.6,27*life).fill(unit.side==='player'?0xff7955:0x72ceff);
+    if(life>0)hp.rect(-22.45,-3-27*life,2.6,27*life).fill(unit.side==='player'?0xff6749:0x5fbdff)
+      .rect(-22.45,-3-27*life,2.6,Math.min(1.3,27*life)).fill(0xffefc4);
     if(entry.effects){entry.effects.destroy({children:true});entry.effects=null;}
     const status=activeBattleStatuses(unit.status);
     if(status.length) {
@@ -202,7 +225,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     }
   }
   function updatePoses() {
-    for(const {node,tile,motion,sprite,figure,logo,label} of entries){
+    for(const entry of entries){
+      const {node,tile,motion,sprite,figure,logo,label}=entry;
       // BattleEffects supplies CSS-pixel offsets, including its frame-by-frame
       // hit recoil. Only read authored inline values; never force a reflow.
       const transform=figure?.style.getPropertyValue('--battle-figure-motion');
@@ -214,8 +238,32 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       } else {motion.position.set(0,0);motion.rotation=0;motion.scale.set(1);}
       const brightness=Number(figure?.style.getPropertyValue('--battle-impact-brightness')||1);
       sprite.alpha=Math.max(.4,1-(brightness-1)*.66);
+      // A cavalry charge can cross an entire cell. Fade its start badge
+      // and use one instance of the existing texture as an ink afterimage.
+      const travel=Math.hypot(motion.x,motion.y);
+      if(travel>8&&!entry.echo&&!entry.stance){
+        const echo=entry.echo=new PIXI.Sprite(sprite.texture);
+        echo.anchor.copyFrom(sprite.anchor);
+        echo.tint=entry.unit.side==='player'?0xffcc91:0x9fdabb;
+        node.addChildAt(echo,node.getChildIndex(motion));
+      }
+      if(entry.echo){
+        const echo=entry.echo;
+        echo.visible=travel>8;
+        if(echo.visible){
+          echo.scale.copyFrom(sprite.scale);
+          echo.position.set(motion.x*.53,motion.y*.53);
+          echo.rotation=motion.rotation*.72;
+          echo.alpha=clamp(0,.32,(travel-8)/64);
+        }
+      }
+      const base=clamp(.16,1,1-(travel-6)/22);
+      if(entry.crest)entry.crest.alpha=base;
+      if(entry.role)entry.role.alpha=base;
+      entry.hp.alpha=base;
+      entry.shadow.position.set(motion.x+5,motion.y+3);
       node.alpha=Number(tile.style.getPropertyValue('--battle-retreat-opacity')||logo?.style.opacity||1);
-      label.alpha=node.alpha;
+      label.alpha=node.alpha*base;
     }
   }
 
@@ -223,12 +271,24 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     if(ring)ring.alpha=.88+.12*Math.sin(time*.0045);
     if(pointer)pointer.y=2.7*Math.sin(time*.005);
     for (const ring of targetRings) ring.alpha=.86+.14*Math.cos(time*.006);
+    if(camera.zoom<.58)return;
+    for(const e of entries){
+      if(e.walking||e.unit.status?.stone||e.unit.acted)continue;
+      const beat=Math.sin(time*(e.stance?.0038:.0028)+e.beat);
+      e.sprite.y=(beat-1)*(e.stance?.73:.4);
+      if(e.stance){
+        e.aboard.y=e.sprite.y;
+        e.waterline.alpha=.77+.22*beat;
+      }
+    }
   }
 
   async function march(unit,path,ms,view,onDraw) {
     const entry=entries.find(e=>e.unit.id===unit.id);
-    if(!entry||!path?.length)return;
+    if(!entry||!path||path.length<2)return;
     const {node,label,sprite}=entry;
+    const hoof=unit.armsType==='骑兵';
+    entry.walking=true;
     const trail=fx.addChild(new PIXI.Graphics());
     const trace=fx.addChild(new PIXI.Graphics());
     pieces.setChildIndex(node,pieces.children.length-1);
@@ -247,13 +307,28 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
             const amount=clamp(0,path.length-1,(now-start)/ms);
             const index=Math.min(path.length-2,Math.floor(amount)), phase=amount-index;
             const a=xyPath[index],b=xyPath[index+1];
-            const pos=interpolate(a,b,phase);
+            // One hoof beat per tile, with the last fraction absorbing the
+            // landing. Segment duration and arrival time stay unchanged.
+            const stride=phase-.034*Math.sin(phase*Math.PI*2);
+            const pos=interpolate(a,b,stride);
             const p=path[index+(phase>.5?1:0)];
             const stance=riverStance(unit,view.jadeLayer.map.tiles[p.y][p.x]);
             if(stance!==entry.stance)spriteFor(entry,stance);
             if(Math.abs(a.x-b.x)>3)face(entry,b.x>a.x?'right':'left');
-            sprite.y= -Math.sin(phase*Math.PI)*(stance==='aboard'?1.2:4.3);
-            movementTrace(trace,xyPath,amount,!!stance);
+            const lift=Math.sin(phase*Math.PI),kick=Math.sin(phase*Math.PI*2);
+            const lean=Math.sign(b.x-a.x);
+            const land=phase>.72?Math.sin((phase-.72)/.28*Math.PI):0;
+            sprite.y= -lift*(stance?1.3:hoof?6.5:3.8)+land*.77;
+            sprite.rotation=lean*(stance?.025*kick:hoof?-.084*kick:.082*lift);
+            entry.aboard.y=stance?sprite.y:0;
+            entry.shadow.alpha=.33-.16*lift;
+            entry.shadow.x=5-lift*2.4*lean;
+            movementTrace(trace,xyPath,index+stride,!!stance,hoof);
+            if(phase>.65) {
+              const r=(phase-.65)/.35;
+              trace.ellipse(pos.x,pos.y+1,16+17*r,6+8*r)
+                .stroke({color:stance?0xf0ffff:0xffe89e,width:2,alpha:.88*(1-r)});
+            }
             xy(node,pos);xy(label,add(pos,point(0,9)));
             const cell=camera.plane.inverse(pos),screen=camera.project(cell);
             const dx=screen.x-clamp(53,camera.width-57,screen.x);
@@ -266,6 +341,9 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
         requestAnimationFrame(step);
       });
     } finally {
+      entry.walking=false;
+      sprite.y=sprite.rotation=entry.aboard.y=0;
+      entry.shadow.x=5;entry.shadow.alpha=.31;
       trail.destroy();
       trace.destroy();
       if(ring)ring.visible=true;

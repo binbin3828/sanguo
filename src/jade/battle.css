@@ -1,20 +1,22 @@
 /* 青绿行军图. The invisible keyboard/touch grid shares the camera matrix
    with Pixi. HUD and the replay canvas stay in screen space. */
 body.battling { margin:0; overflow:hidden; background:#143f36 }
-body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100dvh; overflow:hidden }
+body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100vh; height:100dvh; overflow:hidden }
 .battling #app .battle-shell {
   --battle-ink:#282118; --battle-rule:#ab834d77;
   --battle-player-marker:#a12e1c; --battle-enemy-marker:#245787;
   --battle-brass:#aa752f;
-  --jade-night:linear-gradient(98deg,#0d352e,#1c5248 36%,#0e352e);
+  --jade-night:linear-gradient(103deg,#0e342c,#215749 42%,#113a34);
+  --jb-silk:linear-gradient(0deg,#061f1838 0%,transparent 32%,#93b8850d 82%,#fff0cd0f),var(--jade-night);
+  --jb-mountains:url(../assets/jade/header.webp) 50% 38%/cover;
   --jade-field:url(../assets/jade/world/scroll.png) center 21.285%/100% 175.619% no-repeat;
   --battle-wood:var(--jade-grain),linear-gradient(135deg,#fcf6e9fa,#fff8e6f2 66%,#f6e7cce8),var(--jade-field),#f9f0dc;
   --jb-semibold:700 15px/1.24 KaiTi,STKaiti,'Noto Serif SC',serif;
   --jb-title:KaiTi,STKaiti,Brush,'Noto Serif SC',serif;
-  --jb-numbers:Georgia,'Times New Roman',serif;
+  --jb-numbers:'Times New Roman',Georgia,serif;
   --jb-line:#a8763063;
   --jb-sub:#71502f;
-  width:100%; max-width:none; height:100dvh; min-height:0;
+  width:100%; max-width:none; height:100vh; height:100dvh; min-height:0;
   margin:0; padding:0; overflow:hidden;
   background:#f6ecd4; color:var(--battle-ink);
   font-family:var(--jade-body,KaiTi),STKaiti,'Noto Serif SC',serif;
@@ -57,7 +59,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-minimap-button {
   position:absolute; top:clamp(7px,1.05vw,14px); right:clamp(7px,1.05vw,14px);
   width:clamp(72px,20vw,106px); height:auto; aspect-ratio:1; padding:2px;
-  border-radius:4px; border:1px solid #ffe5a2; background:#143729;
+  border-radius:3px; border:1px solid #f5da92; background:#143729;
   box-shadow:0 0 0 1px #173f32,0 3px 8px #44310d5c;
 }
 .battle-shell .battle-minimap-button canvas { width:100%; height:100%; display:block; border:1px solid #f7c881c0 }
@@ -68,6 +70,9 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 }
 .battle-shell .jade-camera {
   right:clamp(7px,1.05vw,14px); bottom:clamp(9px,1.2vw,14px); display:grid;
+  background:linear-gradient(116deg,#215346ed,#0e372ff7 55%,#122e29ee);
+  border-color:#f6d490; border-radius:3px;
+  box-shadow:0 0 0 1px #17382e,inset 0 0 0 2px #12392e,inset 0 0 0 3px #d7ba7350,0 3px 9px #2a190c55;
 }
 .battle-shell .jade-overview-hint { top:12px; left:10px; padding:5px 10px; font-size:13px; pointer-events:none }
 .battling .battle-shell .jade-camera button {
@@ -75,19 +80,21 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   border-radius:0; background:none; color:inherit; font:400 20px/1 system-ui,sans-serif;
 }
 .battling .battle-shell .jade-camera button+button { border-top:1px solid #d8b96b8f }
-.battling .battle-shell .jade-camera button:active { background:#557556 }
+.battling .battle-shell .jade-camera button:active { color:#153b31; background:#f4ce86 }
 .battle-shell .jade-camera svg { width:21px; height:21px; pointer-events:none }
 .battling .battle-shell .battle-briefing {
   z-index:25; position:relative; flex:none; display:grid; gap:0; grid-template-columns:minmax(0,1fr);
   padding:calc(4px + env(safe-area-inset-top)) .78rem 0; border:0;
-  line-height:1.2; background:var(--jade-grain),linear-gradient(90deg,#faf3e3fc 24%,#fbf3e0f7 56%,#f7ecd6d4),url(../assets/jade/header.webp) center 17%/cover,#f6ead2;
+  line-height:1.2;
+  background:var(--jade-grain),linear-gradient(0deg,#fff6e2f7 0%,#fdf4e5ad 32%,transparent 72%),
+    linear-gradient(93deg,#fcf5e6 7%,#fff6e4db 39%,#fff8e397 60%,#fbf1d9df),var(--jb-mountains),#f6ead2;
 }
 .battling .battle-shell .battle-briefing-title { display:flex; align-items:center; gap:8px }
 .battling .battle-shell .battle-briefing h1 {
-  font:700 clamp(24px,6.6vw,31px)/1.1 var(--jb-title); letter-spacing:.035em;
-  margin:0; color:#241d12; flex:1; min-width:0; white-space:nowrap;
+  font:400 clamp(26px,7.6vw,32px)/1.07 var(--jade-font); letter-spacing:.06em;
+  margin:0; color:#143d33; flex:1; min-width:0; white-space:nowrap;
 }
-.battling .battle-shell .battle-objective { margin:-3px 0 6px; color:#655033; font:var(--jb-semibold); font-size:12px }
+.battling .battle-shell .battle-objective { margin:-2px 0 5px; color:#624421; font:var(--jb-semibold); font-size:12px; letter-spacing:.025em }
 .battling .battle-shell .battle-more { position:relative }
 .battling .battle-shell .battle-more .button[data-action="battle-more"],
 .battling .battle-shell .battle-weather-control summary {
@@ -95,6 +102,8 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   color:var(--battle-ink); border:0; background:none; box-shadow:none; font:var(--jb-semibold); font-size:14px;
 }
 .battling .battle-shell .battle-more .button[data-action="battle-more"] i { border-color:currentColor }
+.battling .battle-shell .battle-more .button[data-action="battle-more"][aria-expanded=true],
+.battling .battle-shell .battle-weather-control[open] summary { color:var(--jade-red); box-shadow:inset 0 -2px var(--jade-gold) }
 .battle-shell .battle-weather-control { padding-right:7px }
 .battling .battle-shell .battle-weather-control::after {
   content:''; position:absolute; top:25%; right:0; width:1px; height:50%; background:var(--jb-line);
@@ -121,27 +130,40 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-more-menu button[data-action="retreat"] { color:#9c331f }
 .battling .battle-shell .battle-briefing-stats {
   border-top:1px solid var(--jb-line); padding:5px 0 6px; font:var(--jb-semibold);
+  grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,.96fr);
 }
 .battling .battle-shell .battle-briefing-stats div { border-color:var(--jb-line); gap:4px; padding:0 }
 .battling .battle-shell .battle-briefing-stats dt,
 .battling .battle-shell .battle-briefing-stats dd small { color:var(--jb-sub); font-size:clamp(11px,3.08vw,14px) }
-.battling .battle-shell .battle-briefing-stats dd { margin:0; color:var(--battle-ink); font:700 clamp(16px,4.3vw,20px)/1.15 var(--jb-numbers) }
+.battling .battle-shell .battle-briefing-stats dd { margin:0; color:#1d3125; font:700 clamp(16px,4.65vw,21px)/1.06 var(--jb-numbers) }
 .battling .battle-shell .battle-briefing-stats .is-low dd { color:var(--battle-player-marker) }
 .battling .battle-shell .battle-map-toolbar,
 .battling .battle-shell .battle-main .battle-instruction {
   display:flex; align-items:center; flex:none; gap:0; padding:0 8px 0 11px;
-  min-height:32px; color:#fff1d0; font:var(--jb-semibold); font-size:14px; background:var(--jade-night);
-  border-top:1px solid #ab854d; border-bottom:1px solid #ab854d;
+  min-height:32px; color:#fff1d0; font:var(--jb-semibold); font-size:14px; background:var(--jb-silk);
+  border-top:1px solid #c19a57; border-bottom:1px solid #b38b4f;
+  box-shadow:inset 0 1px #efce8a24,inset 0 -1px #42260f35;
 }
 .battling .battle-shell .battle-main .battle-instruction { min-height:29px; gap:5px; font-size:13px }
 .battle-shell .jade-turn { display:flex; align-items:center; gap:5px; color:#ffda8b; white-space:nowrap; margin-right:10px }
+.battle-shell .jade-turn[data-side="enemy"] { color:#c6e6ff }
 .jade-turn::before {
-  content:''; width:17px; height:17px; display:inline-block; background:#d2472b;
-  clip-path:polygon(0 0,10% 0,10% 10%,100% 10%,75% 42%,100% 72%,10% 72%,10% 100%,0 100%);
+  content:''; width:17px; height:17px; display:inline-block;
+  background:linear-gradient(90deg,#ffe298 0 10%,#e44824 11%,#f97843 47%,#bf341c 82%);
+  clip-path:polygon(0 0,10% 0,10% 10%,44% 6%,72% 18%,100% 14%,76% 40%,97% 73%,68% 78%,42% 65%,10% 69%,10% 100%,0 100%);
+  transform-origin:left;
 }
-.jade-turn[data-side="enemy"]::before { background:#96c4f7 }
-.battling .battle-shell .battle-enemy-supplies { font-size:13px; gap:0 5px }
+.jade-turn[data-side="enemy"]::before { background:linear-gradient(90deg,#ffe298 0 10%,#609ddd 11%,#a2d8ff 50%,#679bc9 90%) }
+@media(prefers-reduced-motion:no-preference) {
+  .jade-turn::before { animation:jade-field-flag 3.6s ease-in-out infinite }
+  @keyframes jade-field-flag {
+    25%,65% { transform:skewY(-5deg) scaleX(.88) }
+    45%,92% { transform:skewY(4deg) scaleX(.99) }
+  }
+}
+.battling .battle-shell .battle-enemy-supplies { font-size:13px; gap:0 3px }
 .battle-shell .battle-enemy-supplies small { color:#e9d9b7; font-weight:400 }
+.battle-shell .battle-enemy-supplies :is(b,small) { font-family:var(--jb-numbers),var(--jade-body) }
 .battling .battle-shell .battle-map-toolbar button,.battling .battle-shell .battle-main .battle-instruction button {
   position:relative; min-height:31px; min-width:44px; padding:1px 6px;
   border:0; border-radius:0; background:none; color:#fff3d8; font:inherit;
@@ -156,26 +178,46 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battle-shell .battle-instruction button::before {
   content:''; position:absolute; top:28%; left:0; width:1px; height:44%; background:#eac58761;
 }
-.battling .battle-shell .battle-map-toolbar button:active,.battling .battle-shell .battle-main .battle-instruction button:active { background:#f3da801e }
+.battling .battle-shell .battle-map-toolbar button:active,.battling .battle-shell .battle-main .battle-instruction button:active { background:#f3da8036; color:#ffd88b }
+@media(min-width:506px) and (min-height:601px), (min-width:872px) {
+  .battling .battle-shell .battle-map-toolbar button {
+    display:flex; align-items:center; justify-content:center; gap:5px; padding-inline:clamp(9px,1.5vw,22px);
+  }
+  .battling .battle-shell .battle-map-toolbar button::after {
+    content:''; order:-1; width:17px; height:17px;
+    background:url(../assets/jade/battle/tools.svg) 0 50%/300% 100% no-repeat;
+  }
+  .battling .battle-shell .battle-map-toolbar [data-action="battle-focus-player"]::after { background-position:50% 50% }
+  .battling .battle-shell .battle-map-toolbar [data-action="battle-focus-city"]::after { background-position:100% 50% }
+}
 
 /* Officer panel. The same three tracks are reserved with either side
    selected, with a bare tile, or when the officer has no equipment. */
 .battling .battle-shell .battle-side {
   width:100%; flex-direction:column; gap:0; padding:4px 11px max(5px,env(safe-area-inset-bottom));
-  overflow:visible; color:var(--battle-ink); background:var(--battle-wood); border:0;
+  overflow:visible; color:var(--battle-ink); border:0;
+  background:var(--jade-grain),linear-gradient(122deg,#fff8e7 0%,#fff9ebf5 37%,#fff7e4db 78%,#f7ebcfab),var(--jade-field),#fcf2d9;
 }
 .battling .battle-shell .battle-side .battle-unit-detail {
-  --battle-portrait-size:clamp(56px,18.6vw,77px); --battle-troops-fill:#c0442b;
+  --battle-portrait-size:clamp(56px,18.6vw,77px); --battle-troops-fill:linear-gradient(90deg,#982e1e,#d66337); --jb-clan:#aa3822;
   width:100%; height:115px; padding:2px 0 4px;
   display:grid; align-items:center; grid-template-columns:var(--battle-portrait-size) minmax(0,1fr);
   grid-template-rows:30px 45px 27px; gap:3px clamp(7px,2.4vw,14px);
   position:static; background:none; border:0; border-radius:0; box-shadow:none;
 }
-.battling .battle-shell .battle-side .battle-unit-detail[data-side="enemy"] { --battle-troops-fill:#326493 }
+.battling .battle-shell .battle-side .battle-unit-detail[data-side="enemy"] { --battle-troops-fill:linear-gradient(90deg,#244978,#488bad); --jb-clan:#224e7e }
 .battling .battle-side .battle-detail-portrait {
-  grid-row:1 / 3; margin:0; position:relative; padding:1.5px;
-  border:1px solid #b58d4a; border-radius:3px; background:#f8f0d6;
-  box-shadow:inset 0 0 0 1px #fff7e1,0 1px 2px #39190019;
+  grid-row:1 / 3; margin:0; position:relative; padding:2px;
+  border:1px solid #ab7934; border-radius:2px; background:#f8edca;
+  box-shadow:inset 0 0 0 1px #fff7e1,0 1px 3px #39190029;
+}
+.battling .battle-side .battle-detail-portrait::after {
+  content:''; pointer-events:none; position:absolute; inset:-1px; border:2px solid #8a5a22;
+  --corner-mark:linear-gradient(#000 0 0);
+  -webkit-mask:var(--corner-mark) left top,var(--corner-mark) right top,var(--corner-mark) left bottom,var(--corner-mark) right bottom;
+  -webkit-mask-size:8px 8px; -webkit-mask-repeat:no-repeat;
+  mask:var(--corner-mark) left top,var(--corner-mark) right top,var(--corner-mark) left bottom,var(--corner-mark) right bottom;
+  mask-size:8px 8px; mask-repeat:no-repeat;
 }
 .battling .battle-side .battle-detail-portrait .general-arm-frame {
   display:block; margin:0; position:relative; width:100%; height:100%;
@@ -186,43 +228,51 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 }
 .battling .battle-side .battle-detail-head { flex-wrap:nowrap; gap:4px }
 .battling .battle-side .battle-detail-name { flex:auto; min-width:0; gap:clamp(3px,1.4vw,8px); align-items:center }
-.battling .battle-side .battle-detail-name h2 { font:700 clamp(20px,5.9vw,26px)/1.13 var(--jb-title); overflow:visible; color:#231b0e }
+.battling .battle-side .battle-detail-name h2 { font:400 clamp(22px,6.2vw,27px)/1.05 var(--jade-font); overflow:visible; color:#133d33 }
 .battling .battle-side .battle-detail-arms,.battling .battle-side .battle-detail-faction,
 .battling .battle-side .battle-level { font-size:clamp(12px,3.3vw,14px); font-weight:700; white-space:nowrap }
-.battling .battle-side .battle-level { font-family:var(--jb-numbers) }
+.battling .battle-side .battle-level { font-family:var(--jb-numbers); color:var(--jb-clan) }
 .battling .battle-side .battle-detail-arms,.battling .battle-side .battle-detail-attributes dt { color:#654526 }
 .battling .battle-side .battle-detail-attributes { margin-left:auto; font-size:14px; gap:clamp(6px,2.8vw,16px); font-weight:700 }
 .battling .battle-side .battle-detail-attributes div { gap:4px }
-.battling .battle-side .battle-detail-attributes dd { font:700 clamp(15px,4.2vw,18px)/1 var(--jb-numbers); color:#241d13 }
+.battling .battle-side .battle-detail-attributes dd { font:700 clamp(16px,4.6vw,19px)/1 var(--jb-numbers); color:#241d13 }
 .battling .battle-side .battle-detail-meters {
   grid-column:2; gap:clamp(6px,2.5vw,12px);
   grid-template-columns:minmax(max-content,1.42fr) minmax(max-content,1fr) minmax(max-content,.95fr);
 }
 .battling .battle-side .battle-detail-stat { gap:2px; font:var(--jb-semibold); font-size:clamp(12px,3.24vw,14px) }
-.battling .battle-side .battle-detail-stat label { color:#47381f; white-space:nowrap }
-.battling .battle-side .battle-detail-stat strong { color:#211809; font:700 clamp(15px,4.05vw,18px)/1.2 var(--jb-numbers) }
-.battling .battle-side .battle-detail-stat progress { max-inline-size:none; height:4px; border-radius:0; background:#dfd1b4; --battle-progress-fill:#99702b }
+.battling .battle-side .battle-detail-stat label { color:#664929; white-space:nowrap }
+.battling .battle-side .battle-detail-stat strong { color:#211809; font:700 clamp(16px,4.6vw,19px)/1.07 var(--jb-numbers),var(--jade-body) }
+.battling .battle-side .battle-detail-stat progress { max-inline-size:none; height:4px; border-radius:1px; background:#ded0b2; --battle-progress-fill:linear-gradient(90deg,#94611e,#d8a343) }
 .battling .battle-side .battle-detail-stat progress.battle-detail-troops { --battle-progress-fill:var(--battle-troops-fill) }
-.battling .battle-side .battle-detail-stat progress.battle-detail-mp { --battle-progress-fill:#735287 }
-.battling .battle-side .battle-detail-stat progress::-webkit-progress-bar { background:#dfd1b4 }
+.battling .battle-side .battle-detail-stat progress.battle-detail-mp { --battle-progress-fill:linear-gradient(90deg,#52396b,#9471a0) }
+.battling .battle-side .battle-detail-stat progress::-webkit-progress-bar { background:#ded0b2; box-shadow:inset 0 1px #78542c26 }
+.battling .battle-side .battle-detail-stat progress::-webkit-progress-value { box-shadow:inset -1px 0 #fff6cf7a }
 .battling .battle-side .battle-detail-notes {
   grid-area:3 / 1 / 4 / -1; border-top:0; font-size:13px; font-weight:700; color:#61502e; gap:5px;
 }
-.battling .battle-side .battle-detail-context { gap:7px }
+.battling .battle-side .battle-detail-context { gap:6px }
 .battling .battle-side .battle-detail-context .battle-unit-note,
 .battling .battle-side .battle-detail-context .battle-terrain-status {
   background:none; color:#79511d; padding:0;
 }
 .battling .battle-side .battle-detail-context .battle-unit-note { color:#165c52 }
-.battling .battle-side .battle-detail-context .battle-unit-note:not(:only-child)::before { content:'·'; color:#a07531; margin-right:6px }
+.battling .battle-side .battle-detail-context .battle-unit-note:only-child::before {
+  content:''; display:inline-block; width:6px; height:6px; margin:0 7px 2px 2px;
+  transform:rotate(45deg); background:currentColor; box-shadow:0 0 0 1px #fff8e6,0 0 0 2px #ae8c4b9c;
+}
+.battling .battle-side .battle-detail-context .battle-unit-note:not(:only-child)::before { content:'·'; color:#a07531; margin-right:5px }
 .battling .battle-shell .battle-terrain-modifier[data-change="increase"] { color:#b73621 }
 .battling .battle-shell .battle-terrain-modifier[data-change="decrease"] { color:#247555 }
 .battling .battle-side .battle-equipment [data-action="battle-equipment"] span {
-  padding:2px 5px; background:#d7a14a17; border:1px solid #b68841ae;
-  color:#79481b; border-radius:1px; font-size:12px; line-height:1.35;
+  padding:2px 6px; background:linear-gradient(#fffaead6,#f5e2b8b5); border:1px solid #b68841ae;
+  color:#703f13; border-radius:2px; font-size:12px; line-height:1.35; box-shadow:inset 0 0 0 1px #fff7dd;
 }
+.battling .battle-side .battle-equipment [data-action="battle-equipment"]:is([aria-expanded=true],:active) span { color:#ffefc3; background:#164b3f; box-shadow:none }
 .battling .battle-side .battle-status-trigger,.battling .battle-side .battle-status-control { line-height:1 }
-.battling .battle-side .battle-status-labels>span { background:#1d463f; border-radius:2px }
+.battling .battle-side .battle-status-trigger { padding-block:5px }
+.battling .battle-side .battle-status-labels>span { background:#1d463f; border-radius:2px; color:#fff0c6 }
+.battling .battle-side .battle-status-labels>span:is(.battle-state-confusion,.battle-state-bind,.battle-state-silence) { background:#8f3424 }
 .battling .battle-side .battle-tile-detail-copy :is(h2,p),
 .battling .battle-side .battle-unit-detail.is-empty p { color:var(--jade-ink) }
 .battling .battle-side .battle-tile-detail-copy h2 { font:400 24px/1.18 var(--jb-title) }
@@ -238,12 +288,14 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-side .battle-action-bar :is(.battle-order-row,.battle-turn-controls)>button {
   display:flex; position:relative; align-items:center; justify-content:center; flex-direction:column;
   min-width:0; min-height:56px; width:100%; margin:0; padding:0;
-  background:none; border:0; border-radius:0; box-shadow:none; color:#2c2416;
+  background:none; border:0; border-radius:0; box-shadow:none; color:#183c33;
   font:var(--jb-semibold); font-size:clamp(14px,3.95vw,17px); white-space:nowrap;
+  transition:color .15s,transform .12s,box-shadow .15s;
 }
 .battling .battle-side .battle-action-bar button:not(.battle-end-turn)::before {
   content:''; display:block; width:32px; height:32px; background:url(../assets/jade/battle/icons.png) no-repeat;
   background-position:var(--jb-icon,0 0); background-size:300% 300%; mix-blend-mode:multiply;
+  transition:transform .17s;
 }
 .battling .battle-side .battle-action-bar [data-action="battle-attack"] { --jb-icon:50% 0 }
 .battling .battle-side .battle-action-bar [data-action="battle-skill-open"] { --jb-icon:100% 0 }
@@ -254,22 +306,36 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   content:''; position:absolute; top:14%; right:0; height:72%; width:1px; background:var(--jb-line);
 }
 .battling .battle-side .battle-turn-controls .battle-auto-toggle::after { display:none }
-.battling .battle-shell .battle-side .battle-action-bar button:is([aria-pressed=true],.active):not(:disabled) { color:var(--jade-red) }
-.battling .battle-shell .battle-side .battle-action-bar button:is([aria-pressed=true],.active):not(:disabled)::after {
-  display:block; inset:auto 24% 0; height:2px; width:auto; background:#af3424; transform:rotate(-3deg);
+.battling .battle-shell .battle-side .battle-action-bar button:is([aria-pressed=true],.active):not(:disabled) {
+  color:var(--jade-red); background:radial-gradient(ellipse at 50% 42%,#edc67970,transparent 70%);
 }
-.battling .battle-shell .battle-action-bar button:not(.battle-end-turn):disabled { opacity:.4; filter:grayscale(.7) }
+.battling .battle-shell .battle-side .battle-action-bar button:is([aria-pressed=true],.active):not(:disabled)::after {
+  display:block; inset:auto 12% 0; height:3px; width:auto; background:#af3424;
+  clip-path:polygon(0 70%,19% 28%,76% 0,100% 46%,88% 64%,93% 77%,38% 86%,12% 100%,22% 71%);
+}
+.battling .battle-shell .battle-action-bar button:not(.battle-end-turn):disabled { opacity:.52; filter:grayscale(.8); mix-blend-mode:multiply }
 .battling .battle-shell .battle-side .battle-action-bar .battle-turn-controls>button.battle-end-turn {
   --jc-edge:6px;
   --jc-cut:polygon(var(--jc-edge) 0,calc(100% - var(--jc-edge)) 0,100% var(--jc-edge),100% calc(100% - var(--jc-edge)),calc(100% - var(--jc-edge)) 100%,var(--jc-edge) 100%,0 calc(100% - var(--jc-edge)),0 var(--jc-edge));
-  isolation:isolate; color:#ffe8aa; clip-path:var(--jc-cut); background:#123b32;
+  isolation:isolate; color:#ffedba; clip-path:var(--jc-cut); background:#123b32;
+  font:400 clamp(16px,4.7vw,23px)/1.2 var(--jade-font);
+  text-shadow:0 1px 2px #031d15;
 }
 .battling .battle-side button.battle-end-turn::before,.battling .battle-side button.battle-end-turn::after {
   content:''; position:absolute; inset:3px; z-index:-1; --jc-edge:4.25px;
   clip-path:var(--jc-cut); background:linear-gradient(120deg,#ad8b46,#ffdda0,#bd924c);
 }
-.battling .battle-side button.battle-end-turn::after { inset:4px; --jc-edge:3.66px; background:var(--jade-night) }
-.battling .battle-side .battle-action-bar button:not(:disabled):active { transform:translateY(1px); filter:brightness(1.2) }
+.battling .battle-side button.battle-end-turn::after {
+  inset:4px; --jc-edge:3.66px; background:var(--jade-wave) center/100% 100% no-repeat,var(--jb-silk);
+}
+.battling .battle-side .battle-action-bar button:not(:disabled):active { transform:translateY(1px); filter:brightness(1.12) }
+.battling .battle-side .battle-action-bar button:not(.battle-end-turn,:disabled):active::before { transform:scale(.92) }
+@media (hover:hover) and (pointer:fine) {
+  .battling .battle-side .battle-action-bar button:not(.battle-end-turn,:disabled):hover::before { transform:translateY(-2px) scale(1.04) }
+  .battling .battle-side .battle-action-bar button.battle-end-turn:hover:not(:disabled) { filter:brightness(1.13) }
+  .battling .battle-shell :is(.jade-camera,.battle-map-toolbar,.battle-instruction) button:enabled:hover { background-color:#ffdf9a22; color:#ffe499 }
+  .battling .battle-shell :is(.battle-skill-option,.battle-more-menu) button:enabled:hover { background-color:#edc97947 }
+}
 
 /* Position-sensitive tactical sheets share the field's paper and jade. */
 .battling .battle-shell .battle-context-panel,
@@ -289,23 +355,29 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   padding:0; border:0; background:none; box-shadow:none; border-radius:0;
 }
 .battling .battle-shell .battle-command-tray .battle-skill-option {
-  border-radius:3px; background:#fff9e7ad; border-color:var(--battle-rule);
+  border-radius:3px; background:linear-gradient(110deg,#fffef4,#f8f0d9cc); border-color:var(--battle-rule);
   grid-template-columns:minmax(0,1fr) 39px;
+}
+.battling .battle-shell .battle-command-tray .battle-skill-option [data-action="battle-skill-pick"]:enabled {
+  box-shadow:inset 3px 0 #206858;
+}
+.battling .battle-shell :is(.battle-skill-option,.battle-more-menu,.battle-route-picks) button:enabled:active {
+  background-color:#edcb8870; color:#813723;
 }
 .battling .battle-shell .battle-command-tray .battle-skill-option button { color:var(--jade-ink) }
 .battling .battle-shell .battle-command-tray .battle-skill-option [data-action="battle-skill-pick"] {
   padding:6px 3px 6px 9px; min-height:50px; line-height:1.3;
 }
-.battling .battle-shell .battle-command-tray .battle-skill-option strong { display:block; font-size:17px }
+.battling .battle-shell .battle-command-tray .battle-skill-option strong { display:block; font-size:17px; letter-spacing:.04em }
 .battling .battle-shell .battle-command-tray .battle-skill-option button small { color:#695333; font-size:12px }
-.battling .battle-shell .battle-command-tray .battle-skill-option button:disabled { opacity:.76; color:#615c52 }
+.battling .battle-shell .battle-command-tray .battle-skill-option button:disabled { opacity:.9; color:#6b665d }
 .battling .battle-shell .battle-command-tray .battle-skill-option:has(:disabled) { background:#d1cbb648 }
 .battling .battle-shell .battle-command-tray .battle-skill-option [data-action="battle-skill-info"] {
   color:#165343; font-family:system-ui,sans-serif; border-color:var(--battle-rule); font-size:21px;
 }
 .battling .battle-shell .battle-skill-list-reason { color:#993018 }
 .battling .battle-shell .battle-context-head strong,
-.battling .battle-shell .battle-forecast h2 { color:var(--jade-ink); font:400 24px/1.25 var(--jb-title) }
+.battling .battle-shell .battle-forecast h2 { color:var(--jade-ink); font:400 24px/1.25 var(--jade-font) }
 .battling .battle-shell .battle-forecast-matchup,
 .battling .battle-shell .battle-forecast-matchup .battle-level { color:#765127; font:var(--jb-semibold) }
 .battling .battle-shell .battle-forecast dl { margin:4px 0 9px; font-size:15px }
@@ -332,20 +404,21 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-detail-panel [data-equipment-effect] dd { white-space:normal; line-height:1.55; font-weight:400 }
 .battling .battle-shell .battle-detail-panel .jade-item-picture { width:44px; height:44px; border:1px solid #b38648; border-radius:2px }
 .battling .battle-shell .report-overlay { background:#051d18a0 }
-.battling .battle-shell .report-dialog h2 { color:#17392f; font:400 clamp(23px,5.3vw,29px)/1.3 var(--jb-title) }
+.battling .battle-shell .report-dialog h2 { color:#17392f; font:400 clamp(23px,5.3vw,29px)/1.3 var(--jade-font) }
 .battling .battle-shell .battle-overview-dialog { width:min(440px,100%); padding:15px 17px }
 .battling .battle-shell .battle-overview-map { border-color:#a97935; border-radius:1px; image-rendering:auto }
-.battling .battle-shell .jade-map-key { display:flex; justify-content:center; gap:21px; margin:0 0 7px; font-size:13px; color:#493118 }
+.battling .battle-shell .jade-map-key { display:flex; justify-content:center; gap:clamp(10px,4vw,21px); margin:0 0 7px; font-size:13px; color:#493118 }
 .battling .battle-shell .jade-map-key span { display:flex; align-items:center; gap:6px }
 .battling .battle-shell .jade-map-key span::before { content:''; display:block; width:9px; height:9px }
 .battling .battle-shell .jade-map-key span:first-child::before { background:#c53918; border-radius:50% }
 .battling .battle-shell .jade-map-key span:nth-child(2)::before { background:#174e97; transform:rotate(45deg) }
+.battling .battle-shell .jade-map-key span:nth-child(3)::before { border:2px solid #ffdf67; outline:1px solid #63361f; box-shadow:inset 0 0 0 1px #63361f }
 .battling .battle-shell .jade-map-key span:last-child::before { width:14px; height:8px; border:1px solid #fffce9; outline:1px solid #91734c; background:#cfbd91 }
 .battling .battle-shell .battle-route-picks button { font-size:14px; padding-inline:3px }
 .battling .battle-shell .battle-icon-legend>strong { color:#815320; font-size:13px }
 .battling .battle-shell .battle-icon-legend li { color:#35260f; border-color:#bf9f6270; background:#fff9e580; border-radius:1px }
 .battling .battle-shell .battle-icon-legend .jade-legend-piece { width:25px; height:25px; flex:none; vertical-align:middle }
-.battling #app .battle-shell .battle-overview-dialog h2 { font-size:clamp(20px,5.55vw,26px); font-family:var(--jb-title); font-weight:700 }
+.battling #app .battle-shell .battle-overview-dialog h2 { font-size:clamp(22px,6.2vw,27px); letter-spacing:.04em }
 .battling .battle-side .battle-detail-notes>.battle-unit-note { color:#144538; background:transparent }
 .battling .battle-shell .battle-log-context { background:#eee4cd; border-radius:1px; border-color:var(--battle-rule) }
 .battling .battle-shell .battle-log-context :is(p,dl div),
@@ -391,7 +464,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .battle-briefing {
     display:grid; grid-template-columns:minmax(260px,.88fr) minmax(0,1.8fr) 166px;
     padding:calc(8px + env(safe-area-inset-top)) 24px 8px; align-items:center;
-    background:var(--jade-grain),linear-gradient(90deg,#fdf5e2f8 22%,#fbf2e0ed 52%,#faf1dfe8),url(../assets/jade/header.webp) center 17%/cover;
+    background:var(--jade-grain),linear-gradient(90deg,#fdf5e2f9 11%,#fbf3e4b0 30%,#fff6e0dc 71%,#faf1dfb5),var(--jb-mountains);
   }
   .battling .battle-shell .battle-briefing-title { display:contents }
   .battling .battle-shell .battle-briefing h1 { grid-area:1 / 1 }
@@ -399,7 +472,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .battle-weather-control { grid-area:1 / 3 / 3 / 4; justify-self:start; padding-right:13px }
   .battling .battle-shell .battle-more { grid-area:1 / 3 / 3 / 4; justify-self:end; padding-right:6px }
   .battling .battle-shell .battle-briefing-stats { grid-area:1 / 2 / 3 / 3; border:0; max-width:740px; width:100%; justify-self:center }
-  .battling .battle-shell .battle-briefing-stats div { display:grid; justify-items:start; gap:2px; border-left:1px solid var(--jb-line) }
+  .battling .battle-shell .battle-briefing-stats div { display:grid; justify-items:center; gap:2px; border-left:1px solid var(--jb-line) }
   .battling .battle-shell .battle-briefing-stats dd { font-size:23px }
   .battling .battle-shell .battle-map-toolbar,.battling .battle-shell .battle-main .battle-instruction { padding-inline:22px; font-size:15px }
   .battling .battle-shell .battle-map-toolbar button { min-width:62px; min-height:36px }
@@ -414,24 +487,44 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .battle-detail-notes { font-size:14px }
   .battling .battle-shell .battle-side .battle-context-panel { max-block-size:65dvh; left:auto; right:26px; transform:none; width:min(48%,615px) }
 }
+/* Keep a four-character name, enemy badge, level, one tappable status and
+   both three-digit attributes on one baseline, even before fonts load. */
+@media (max-width:499px), (min-width:830px) and (max-width:1020px) and (min-height:601px) {
+  .battling .battle-side .battle-detail-head { gap:3px }
+  .battling .battle-side .battle-detail-name { gap:3px }
+  .battling .battle-side .battle-detail-name h2 { font-size:clamp(17px,5vw,22px) }
+  .battling .battle-side .battle-detail-attributes { gap:6px; font-size:12px }
+  .battling .battle-side .battle-detail-attributes div { gap:2px }
+  .battling .battle-side .battle-detail-attributes dd { font-size:15px }
+  .battling .battle-side :is(.battle-level,.battle-detail-faction,.battle-detail-arms) { font-size:12px }
+  .battling .battle-side .battle-detail-head:not(:has(.battle-status-control)) .battle-detail-name h2 { font-size:clamp(19px,6.15vw,26px) }
+  .battling .battle-side .battle-detail-head:not(:has(.battle-status-control)) .battle-detail-attributes { gap:8px; font-size:13px }
+  .battling .battle-side .battle-detail-head:not(:has(.battle-status-control)) .battle-detail-attributes dd { font-size:clamp(15px,4.5vw,18px) }
+}
+@media (max-width:456px), (max-height:600px) and (orientation:landscape) and (max-width:700px) {
+  .battling .battle-shell .battle-enemy-supplies { gap:0 2px; font-size:12px; letter-spacing:-.025em; word-spacing:-1px }
+  .battling .battle-shell .battle-enemy-supplies small { font-size:11px }
+}
 @media (max-width:380px) {
   .battling .battle-shell .battle-side { padding-inline:7px }
   .battling .battle-shell .battle-side .battle-unit-detail { --battle-portrait-size:58px; column-gap:7px }
-  .battling .battle-side .battle-detail-name { gap:4px }
-  .battling .battle-side .battle-detail-name h2 { font-size:19px }
-  .battling .battle-side .battle-detail-attributes { gap:7px; font-size:12px }
-  .battling .battle-side .battle-detail-stat strong,.battling .battle-side .battle-detail-attributes dd { font-size:14px }
+  .battling .battle-side .battle-detail-stat strong { font-size:16px }
   .battling .battle-side .battle-detail-meters { gap:6px }
   .battling .battle-shell .battle-briefing { padding-inline:7px }
   .battling .battle-shell .battle-map-toolbar,.battling .battle-shell .battle-main .battle-instruction { font-size:12px; padding-inline:6px }
   .battling .battle-shell .battle-map-toolbar button { min-width:39px }
+  .battle-shell .jade-turn { gap:3px; margin-right:6px }
 }
 @media (max-width:349px) {
-  .battling .battle-shell .battle-side .battle-unit-detail { --battle-portrait-size:48px; column-gap:6px }
-  .battling .battle-side .battle-detail-name h2 { font-size:17px }
+  .battling .battle-shell .battle-side .battle-unit-detail { --battle-portrait-size:53px; column-gap:6px }
+  .battling .battle-side .battle-detail-name { gap:2px }
+  .battling .battle-side .battle-detail-name h2 { font-size:16px }
   .battling .battle-side .battle-detail-attributes { gap:4px; font-size:11px }
-  .battling .battle-side .battle-detail-attributes dd { font-size:12px }
+  .battling .battle-side .battle-detail-attributes dd { font-size:13px }
   .battling .battle-side .battle-level,.battling .battle-side .battle-detail-faction,.battling .battle-side .battle-detail-arms { font-size:11px }
+  .battling .battle-side .battle-detail-stat strong { font-size:15px }
+  .battling .battle-shell .battle-briefing-stats div { gap:2px }
+  .battling .battle-shell .battle-map-toolbar button { min-width:35px; padding-inline:4px }
 }
 @media (max-height:665px) and (orientation:portrait) {
   .battling .battle-shell .battle-briefing { padding-top:env(safe-area-inset-top) }
@@ -458,19 +551,38 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .battle-side .battle-unit-detail { --battle-portrait-size:45px; grid-template-rows:46px 42px 26px; height:128px; column-gap:5px }
   .battling .battle-shell .battle-side .battle-detail-portrait { grid-row:1 }
   .battling .battle-shell .battle-detail-head { flex-wrap:wrap; gap:1px }
-  .battling .battle-shell .battle-detail-name { flex-basis:100%; gap:4px }
+  .battling .battle-shell .battle-detail-name { flex-basis:100%; gap:3px }
   .battling .battle-side .battle-detail-attributes { margin-inline-start:0; font-size:12px }
   .battling .battle-side .battle-detail-attributes dd { font-size:14px }
   .battling .battle-side .battle-detail-name h2 { font-size:18px }
+  .battling .battle-side :is(.battle-level,.battle-detail-faction,.battle-detail-arms) { font-size:12px }
   .battling .battle-shell .battle-side .battle-detail-meters { grid-column:1 / -1; gap:4px }
   .battling .battle-side .battle-detail-stat strong { font-size:14px }
   .battling .battle-shell .battle-side .battle-action-bar { width:100%; gap:6px; margin:auto 0 0; grid-template-columns:minmax(0,1fr); padding-block:4px }
   .battling .battle-shell .battle-side .battle-action-bar[inert] { display:none }
   .battling .battle-shell .battle-side .battle-action-bar :is(.battle-order-row,.battle-turn-controls)>button { min-height:53px; font-size:15px }
+  .battling .battle-shell .battle-side .battle-action-bar .battle-turn-controls>button.battle-end-turn { font-size:19px }
   .battling .battle-side .battle-action-bar button:not(.battle-end-turn)::before { width:30px; height:30px }
   .battling .battle-shell .battle-side .battle-context-panel { position:static; width:100%; transform:none; max-block-size:none }
   .battling .battle-shell .battle-command-tray .battle-skill-list { max-height:none }
   .battling .battle-shell .battle-briefing .battle-weather-hint { max-width:65vw }
+}
+@media (max-height:600px) and (orientation:landscape) and (max-width:700px) {
+  .battling .battle-side .battle-detail-name h2 { font-size:15px }
+  .battling .battle-side :is(.battle-level,.battle-detail-faction,.battle-detail-arms) { font-size:11px }
+  .battling .battle-shell .battle-detail-name { gap:2px }
+  .battling .battle-shell .battle-map-toolbar { padding-inline:6px; font-size:12px }
+  .battling .battle-shell .battle-map-toolbar button { min-width:35px; padding-inline:4px }
+  .battle-shell .jade-turn { gap:3px; margin-right:6px }
+  .battling .battle-side .battle-detail-notes { font-size:12px }
+  .battling .battle-side .battle-detail-context { gap:3px }
+  .battling .battle-side .battle-equipment [data-action="battle-equipment"] span { padding-inline:3px }
+}
+@media(max-width:349px), (max-height:600px) and (orientation:landscape) and (max-width:610px) {
+  .battling .battle-shell .battle-enemy-supplies { word-spacing:-2px; letter-spacing:-.035em }
+  .battling .battle-shell .battle-map-toolbar { padding-inline:4px }
+  .battle-shell .jade-turn { margin-right:5px; gap:3px }
+  .battle-shell .jade-turn::before { width:13px }
 }
 @media (max-height:500px) {
   .battling .battle-shell .jade-camera { display:flex; bottom:5px; right:6px }

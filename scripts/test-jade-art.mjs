@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { officers, treasures } from '../src/jade/folio.js';
 import { battleArt, itemPicture, portraitStyle } from '../src/jade/art.js';
+import { CITY_POSITIONS } from '../src/game/MapData.js';
+import { citadels, nativeTerrain, regionFrame } from '../src/jade/battle/regions.js';
 
 const xml = readFileSync(new URL('../data/dat.xml', import.meta.url), 'utf8');
 const names = (source, tag) => new Set([...source.matchAll(new RegExp('<' + tag + '\\s[^>]*?名称="([^"]+)"', 'g'))].map(m => m[1]));
@@ -59,4 +61,35 @@ test('道具清单与图片一一对应', () => {
     assert.ok(itemPicture(name).includes(entry[0] + '.webp'));
   }
   assert.equal(itemPicture('未知物品'), '');
+});
+
+test('38 座城楼互不复用，区域树木和山峰在透明图集范围内', () => {
+  assert.deepEqual(new Set(citadels.keys()), new Set(Object.keys(CITY_POSITIONS)));
+  const regions = new Map(), used = new Set();
+  function check(page, index) {
+    if (!regions.has(page)) {
+      const data = readFileSync(new URL('../src/assets/jade/battle/' + page + '.webp', import.meta.url));
+      assert.equal(data.toString('ascii', 8, 16), 'WEBPVP8X');
+      assert.ok(data[20] & 16, page + ' requires alpha');
+      regions.set(page, [data.readUIntLE(24,3)+1, data.readUIntLE(27,3)+1]);
+    }
+    const [w,h] = regions.get(page);
+    const [x,y,width,height] = regionFrame(page, index);
+    assert.ok(x>=0 && y>=0 && width>270 && height>270 && x+width<=w && y+height<=h, page + '/' + index);
+  }
+  for (const [cityName,{page,index}] of citadels) {
+    check(page,index);
+    const slot = page + '/' + index;
+    assert.ok(!used.has(slot), cityName);
+    used.add(slot);
+    for (const month of [1,4,7,10]) {
+      const {tree,crags} = nativeTerrain({cityName}, month);
+      assert.ok(tree>=6 && tree<=11);
+      check('coast',tree);
+      if (crags !== null) {
+        assert.ok(crags>=12 && crags<=15);
+        check('coast',crags);
+      }
+    }
+  }
 });

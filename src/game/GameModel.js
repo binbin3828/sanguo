@@ -1,4 +1,5 @@
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
+import { scoutTranscript } from './ScoutIntel.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, normalAttackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
@@ -977,7 +978,10 @@ export class GameModel {
         }
         case 'scout': {
           const intel = this.recordCityIntel(scoutTarget);
-          const detail = `${scoutTarget.name}（${intel.owner || '无主'}）\n守军 ${intel.totalTroops} 兵，其中后备 ${intel.troops} 兵\n金 ${intel.money} · 粮 ${intel.food}\n农业 ${intel.farming} · 商业 ${intel.commerce} · 人口 ${intel.population}\n民忠 ${intel.loyalty} · 防灾 ${intel.disaster}\n太守：${intel.governor || '无'}\n守将：${intel.defenders.length ? intel.defenders.map(person => `${person.name}（武 ${person.force} / 智 ${person.intelligence} / 兵 ${person.troops} / 忠诚 ${person.loyalty}）`).join('、') : '无'}。`;
+          // A second visit may replace cityIntel. The original order still
+          // describes what this officer saw at the time of the first visit.
+          order.scoutIntel = intel;
+          const detail = scoutTranscript(scoutTarget.name, intel);
           this.report(order, detail, { status: 'success', summary: `已查明${scoutTarget.name}（${intel.owner || '无主'}）的城防。`,
             metrics: [metric('守军', intel.totalTroops, '兵'), metric('后备兵', intel.troops), metric('粮草', intel.food), metric('金钱', intel.money)],
             fullText: true });

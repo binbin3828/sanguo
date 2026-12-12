@@ -1,4 +1,5 @@
 import './jade/webview.js';
+import { cityOrderBook } from './jade/cityOrders.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { itemPicture, portraitStyle } from './jade/art.js';
 import { mountBattlefield, releaseBattlefield } from './jade/battle/field.js';
@@ -1200,8 +1201,7 @@ function commandDialog(game) {
     body = `${city.famine || city.calamity ? `<p class="command-log">${safe(city.famine ? '饥荒' : CALAMITY_NAMES[city.calamity])}</p>` : ''}
       <p class="city-governor">太守<strong>${safe(governor?.name || '暂无')}</strong></p>
       ${cityDevelopment(city)}${roster || '<p class="command-empty">暂无驻城武将</p>'}
-      <div class="command-detail-title">本月已下令</div>
-      ${game.orders.filter(o => o.cityId === city.id).map(o => `<p class="command-log">${safe(o.personName)} · ${safe(ORDER_RULES[o.type]?.label || o.type)}：${safe(o.result || '月末结算')}</p>`).join('') || '<p class="command-empty">还没有下令</p>'}`;
+      ${cityOrderBook(game, city, { safe, fmt, reportTypeLabel, renderDefender: person => officerRow(game, person, { scouted: true }) })}`;
   }
   else if (group === 'general' || group === 'general-skill') {
     const general = city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');
@@ -1971,7 +1971,7 @@ function battleEquipment(game, unit, disabled) {
 }
 
 function fitBattleEquipment() {
-  const row = app.querySelector('.battle-detail-notes:has(.battle-equipment)');
+  const row = app.querySelector('.battle-detail-notes .battle-equipment')?.closest('.battle-detail-notes');
   if (!row) return;
   const equipment = row.querySelector('.battle-equipment');
   const items = equipment.querySelector('.battle-equipment-items');
@@ -2438,7 +2438,7 @@ function battlePanels(game, battle) {
       `<button data-action="battle-route-focus" data-x="${x}" data-y="${y}">${safe(name)} ›</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
       <h2>${safe(battle.map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2><p>${battle.map.width}×${battle.map.height} 格　点选地图定位战场</p>
-      <div class="jade-map-key"><span>我军</span><span>敌军</span><span>当前视野</span></div>
+      <div class="jade-map-key"><span>我军</span><span>敌军</span><span>核心</span><span>当前视野</span></div>
       <canvas class="battle-overview-map" width="640" height="640" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>${landmarks}${battleIconLegend(battle.map)}${btn('返回战场', 'battle-overview-close', 'primary')}
     </div></div>`);
   }
@@ -2668,6 +2668,15 @@ function render() {
     monthEnd.showModal();
   }
   fitOfficerEquipment();
+  for (const entry of app.querySelectorAll('.ledger-entry')) {
+    entry.addEventListener('toggle', () => {
+      if (!entry.open) return;
+      const pane = entry.closest('.command-body');
+      const gap = entry.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+      const room = entry.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      if (gap > 0 && room > 0) pane.scrollTop += Math.min(room, gap + 8);
+    });
+  }
   let terrain;
   const viewport = app.querySelector('.battle-viewport');
   if (viewport) {

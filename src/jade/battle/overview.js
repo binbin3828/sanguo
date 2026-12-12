@@ -52,7 +52,7 @@ export function mapInset(map,ground,atlas) {
       const small=canvas.classList.contains('battle-minimap');
       const dx=canvas.width/map.width,dy=canvas.height/map.height;
       ctx.drawImage(background,0,0,canvas.width,canvas.height);
-      ctx.fillStyle=small?'#09291ea0':'#082b2638';
+      ctx.fillStyle=small?'#09291e59':'#082b261c';
       ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.beginPath();
       for(const [x,y] of [[0,0],[camera.width,0],[camera.width,camera.height],[0,camera.height]]){
@@ -60,12 +60,12 @@ export function mapInset(map,ground,atlas) {
         ctx.lineTo((p.x+.5)*dx,(p.y+.5)*dy);
       }
       ctx.closePath();ctx.fillStyle='#fff8d932';ctx.fill();
-      ctx.lineWidth=small?5:4;ctx.strokeStyle='#57351491';ctx.stroke();
-      ctx.lineWidth=small?3:2;ctx.strokeStyle='#ffefc0';ctx.stroke();
+      ctx.lineWidth=small?8:5;ctx.strokeStyle='#372712bb';ctx.stroke();
+      ctx.lineWidth=small?4:2.8;ctx.strokeStyle='#fff2cb';ctx.stroke();
       for(const u of battle.units.filter(alive)){
         const x=(u.x+.5)*dx,y=(u.y+.5)*dy;
         ctx.beginPath();
-        const radius=Math.min(dx,dy)*(small?.61:.48);
+        const radius=Math.min(dx,dy)*(small?.65:.44);
         if(u.side==='player')ctx.arc(x,y,radius,0,Math.PI*2);
         else {
           const r=radius*1.1;
@@ -73,6 +73,16 @@ export function mapInset(map,ground,atlas) {
         }
         ctx.fillStyle=u.side==='player'?'#e43711':'#104fb6';ctx.fill();
         ctx.lineWidth=small?1.6:1.25;ctx.strokeStyle='#fff6d6';ctx.stroke();
+      }
+      // Draw the objective last. A defender on that square still needs
+      // its side marker, so leave the centre of the gold outline open.
+      if (map.objective) {
+        const x=(map.objective.x+.5)*dx, y=(map.objective.y+.5)*dy;
+        const half=small ? dx*1.3 : dx*.71;
+        ctx.strokeStyle='#49240e';ctx.lineWidth=small?8:6;
+        ctx.strokeRect(x-half,y-half,half*2,half*2);
+        ctx.strokeStyle='#ffdf67';ctx.lineWidth=small?5:3.5;
+        ctx.strokeRect(x-half,y-half,half*2,half*2);
       }
     }
   }

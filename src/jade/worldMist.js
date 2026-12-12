@@ -73,7 +73,10 @@ const southernRiver = [
 
 function merchantBoat(PIXI, stage) {
   const boat = stage.addChild(new PIXI.Graphics());
-  boat.moveTo(-13, 2).lineTo(6, 2).lineTo(12, -.5).lineTo(8, 4.5)
+  boat.moveTo(-26, 5).quadraticCurveTo(-14, 5, -5, 3)
+    .moveTo(-16, 7).quadraticCurveTo(-8, 6, -1, 5)
+    .moveTo(1, 5).lineTo(16, 3).stroke({ color: 0xfff5ce, width: 1.5, alpha: .86 })
+    .moveTo(-13, 2).lineTo(6, 2).lineTo(12, -.5).lineTo(8, 4.5)
     .lineTo(-9, 5).closePath().fill(0x483521)
     .moveTo(-11, 1).lineTo(7, 1).lineTo(12, -1).stroke({ color: 0xffda84, width: 1.3 })
     .moveTo(-4, -21).lineTo(-4, 1).stroke({ color: 0x483521, width: 1.4 })
@@ -120,10 +123,35 @@ function sparkleTexture(PIXI, water) {
   return PIXI.Texture.from(paper);
 }
 
+// A translucent, tapering brush mark. The same mask serves as petals, leaves
+// and the small gold flecks made when the player touches the scroll.
+function petalTexture(PIXI) {
+  const paper = document.createElement('canvas');
+  paper.width = paper.height = 64;
+  const c = paper.getContext('2d');
+  const ink = c.createLinearGradient(4, 55, 47, 7);
+  ink.addColorStop(0, '#a5927a');
+  ink.addColorStop(.55, '#f8e5d9');
+  ink.addColorStop(1, '#ffffff');
+  c.fillStyle = ink;
+  c.beginPath();
+  c.moveTo(4, 45);
+  c.bezierCurveTo(8, 15, 45, 11, 60, 24);
+  c.bezierCurveTo(44, 47, 24, 51, 4, 45);
+  c.fill();
+  c.strokeStyle = '#fffbeac0';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(6, 45);
+  c.quadraticCurveTo(27, 26, 53, 26);
+  c.stroke();
+  return PIXI.Texture.from(paper);
+}
+
 function createLight(PIXI, stage) {
-  // Only two small shared textures. There are no per-frame filters, canvas
+  // Three small shared textures. There are no per-frame filters, canvas
   // uploads or allocations of Pixi objects when the player taps another city.
-  const glow = sparkleTexture(PIXI, false), gleam = sparkleTexture(PIXI, true);
+  const glow = sparkleTexture(PIXI, false), gleam = sparkleTexture(PIXI, true), petal = petalTexture(PIXI);
   const add = (texture = glow, tint = 0xffffdd) => {
     const s = stage.addChild(new PIXI.Sprite(texture));
     s.anchor.set(.5);
@@ -141,8 +169,8 @@ function createLight(PIXI, stage) {
   const lantern = add(glow, 0xffdf7b), core = add(glow, 0xfff4ad);
   const wake = Array.from({length: 6}, () =>
     Array.from({length: 6}, (_, i) => add(glow, i > 3 ? 0xffcd70 : 0xffffee)));
-  const scatter = Array.from({length: 19}, () => add(glow, 0xffd684));
-  let selected, born, month, season;
+  const scatter = Array.from({length: 19}, (_, i) => i % 3 ? add(glow, 0xffe8a4) : add(petal, 0xffc34e));
+  let selected, born, month, season, flow;
   return (time, scene) => {
     if (selected !== scene.city) {
       selected = scene.city;
@@ -151,8 +179,14 @@ function createLight(PIXI, stage) {
     if (month !== scene.month) {
       month = scene.month;
       season = Math.floor((month % 12) / 3);
+      flow = [12, 8, -5, 10][season];
       const color = [0xf0faff, 0xffddca, 0xfff5a8, 0xffc779][season];
-      dust.forEach((grain, i) => { grain.tint = i % 3 ? color : 0xfff8c6; });
+      dust.forEach((grain, i) => {
+        const leaf = season % 2 && i % 3 === 1;
+        grain.texture = leaf ? petal : glow;
+        if (leaf) grain.tint = season === 1 ? (i % 2 ? 0xffb3ac : 0xffe7d5) : (i % 2 ? 0xe07f2e : 0xffc557);
+        else grain.tint = i % 3 ? color : 0xfff8c6;
+      });
     }
     for (let i = 0; i < tide.length; i++) {
       const arc = i < 16 ? northernRiver : southernRiver;
@@ -171,8 +205,9 @@ function createLight(PIXI, stage) {
     }
     north(time, northernRiver, .32);
     south(time, southernRiver, .54);
-    // Winter flakes, spring fruit blossoms, fireflies and autumn dust.
-    const flow = [12, 8, -5, 10][season];
+    // The near petals slip sideways in a gust and turn edge-on as they fall.
+    // Distant motes remain soft so the roads and banners stay legible.
+    const breeze = Math.sin(time * .47) * 13;
     for (let i = 0; i < dust.length; i++) {
       const f = i * .67, m = i % 9 / 8;
       const pulse = .5 + .5 * Math.sin(time * (.67 + m) + f * 18);
@@ -180,9 +215,14 @@ function createLight(PIXI, stage) {
       const y = ((i * 179.58 + time * (1 + m) * flow) % 1110 + 1110) % 1110 - 30;
       const size = 8 + 9 * m + 6 * pulse;
       const s = dust[i];
-      s.rotation = f + time * (.15 + m);
-      dot(s, x, y + Math.sin(f + time * .83) * 5, size, season % 2 ? size * .54 : size,
-        (.12 + .85 * pulse) * (season === 0 || i % 2 ? .92 : .45));
+      if (s.texture === petal) {
+        const roll = Math.sin(f * 7 + time * (1.32 + m));
+        s.rotation = f + roll * .82;
+        dot(s, x + breeze * (1 + m), y + roll * 7, 9 + m * 6, 3 + Math.abs(roll) * 9, .6 + .28 * pulse);
+      } else {
+        dot(s, x + breeze * m, y + Math.sin(f + time * .83) * 5, size, size,
+          (.12 + .85 * pulse) * (season === 0 || i % 2 ? .92 : .45));
+      }
     }
     const [x, y] = scene.city;
     const age = Math.min(1, (time - born) / .8);
@@ -190,12 +230,20 @@ function createLight(PIXI, stage) {
     dot(lantern, x, y - 3, 218 + 20*pulse, 155, .6 + .16*pulse);
     dot(core, x, y - 6, 169 - 75*age, 111 - 33*age, .62 - .23*age);
     for (let i = 0; i < scatter.length; i++) {
+      const fleck = scatter[i];
+      if (age === 1) {
+        fleck.visible = false;
+        continue;
+      }
+      fleck.visible = true;
       const a = i * 2.4, d = 23 + (54 + i * 7 % 33) * (1 - (1 - age) ** 2);
-      dot(scatter[i], x + d * Math.cos(a), y + d * .68 * Math.sin(a) - 21 * age,
-        15 - 6*age, 11, 1 - age);
+      fleck.rotation = a + .4 + age * 2;
+      dot(fleck, x + d * Math.cos(a), y + d * .68 * Math.sin(a) - 21 * age,
+        17 - 9*age, 12, 1 - age);
     }
     for (let i = 0; i < wake.length; i++) {
       const route = scene.trails[i];
+      if (!route && !wake[i][0].visible) continue;
       for (let j = 0; j < wake[i].length; j++) {
         const s = wake[i][j];
         s.visible = !!route;
