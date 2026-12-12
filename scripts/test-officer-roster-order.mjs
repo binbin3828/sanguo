@@ -52,3 +52,23 @@ test('外交按指定目标的预计成功率，劝降君主使用本月侦察�
   assert.ok(induce.ranked[0].score > 0);
   assert.deepEqual(names(induce), ['军师', '书吏', '猛将', '伤员']);
 });
+
+test('智能分配优先补综合分高的未满编武将，跳过出征和已满编武将', () => {
+  const game = fixture();
+  const city = game.city(0);
+  const [fighter, strategist, clerk, injured] = city.generals;
+  fighter.troops = 100;
+  game.orders.push({ type: 'battle', personIds: [fighter.id], resolved: false });
+  strategist.troops = 1070;
+  city.troops = 500;
+  assert.equal(game.distributionPlan(0).assigned, 500);
+  assert.equal(strategist.troops, 1070);
+
+  assert.deepEqual(game.distributeAll(0), { assigned: 500, count: 1, reserve: 0 });
+  assert.deepEqual([fighter.troops, strategist.troops, clerk.troops, injured.troops], [100, 1570, 500, 3000]);
+  assert.deepEqual(game.distributeAll(0), { assigned: 0, count: 0, reserve: 0 });
+  city.troops = 1000;
+  assert.deepEqual(game.distributeAll(0), { assigned: 930, count: 2, reserve: 70 });
+  assert.equal(clerk.troops, game.maxTroops(clerk));
+  assert.throws(() => game.distributeAll(1), /无法在该城/);
+});

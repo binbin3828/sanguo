@@ -3,6 +3,7 @@ import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFI
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, normalAttackDamage, counterattackChance, skillDamage, surroundAttackers, skillSuccessChance, skillError, SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261204-battle-facing';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { treasureRumour } from './TreasureClues.js';
+import { compareOfficerNames, generalCombatScore } from './OfficerRosterOrder.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -772,6 +773,41 @@ export class GameModel {
     general.troops = amount;
     this.log(`${general.name}在${city.name}调整带兵 ${before} → ${amount}，后备兵 ${city.troops}。`);
     return { before, after: amount, reserve: city.troops };
+  }
+
+  distributionPlan(cityId) {
+    const city = this.city(cityId);
+    if (city?.owner !== this.player) return { rows: [], assigned: 0, count: 0 };
+    const rows = this.generals(cityId).map(person => ({
+      person,
+      vacancy: Math.max(0, this.maxTroops(person) - person.troops),
+      onExpedition: this.onExpedition(person.id),
+      amount: 0
+    })).sort((a, b) => Number(a.onExpedition) - Number(b.onExpedition) ||
+      Number(Boolean(b.vacancy)) - Number(Boolean(a.vacancy)) ||
+      generalCombatScore(this, b.person) - generalCombatScore(this, a.person) ||
+      b.vacancy - a.vacancy || compareOfficerNames(a.person, b.person));
+    let reserve = city.troops;
+    let count = 0;
+    for (const row of rows) {
+      if (row.onExpedition || !row.vacancy || reserve <= 0) continue;
+      row.amount = Math.min(reserve, row.vacancy);
+      reserve -= row.amount;
+      count++;
+    }
+    return { rows, assigned: city.troops - reserve, count };
+  }
+
+  distributeAll(cityId) {
+    const city = this.city(cityId);
+    if (!city || city.owner !== this.player || this.battle || this.state.winner) throw new Error('当前无法在该城分配兵力');
+    const { rows, assigned, count } = this.distributionPlan(cityId);
+    if (assigned) {
+      for (const { person, amount } of rows) person.troops += amount;
+      city.troops -= assigned;
+      this.log(`${city.name}为 ${count} 名武将补充 ${assigned} 兵，后备兵剩余 ${city.troops}。`);
+    }
+    return { assigned, count, reserve: city.troops };
   }
 
   action(cityId, type, personId, options) {

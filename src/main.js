@@ -1,7 +1,7 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-recon-intel';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-distribute-all';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
-import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-recon-intel';
+import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-distribute-all';
 import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
@@ -25,7 +25,7 @@ import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffect
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
 const ui = { screen: 'menu', commandMenu: null, generalId: null, economyDraft: null, pendingItem: null, mapOrderDraft: null, diplomacyAction: null, confirmMonth: false, confirmScenarios: false, pendingOrder: null, pendingDistribution: null, report: null, worldReport: null, pendingSiegeWorldReport: null, worldReportFromHistory: false, saveMenu: false, saveConfirm: null, importPreview: null, importSlot: null, catalog: null, scenario: 0, ruler: null, game: null, cityId: null, unitId: null, battleMode: 'move', battleSkillId: null, battlePreview: null, battleReplay: null, battleAnimating: false, battleMoreOpen: false, retreatConfirm: false, battleLogOpen: false, battleOverviewOpen: false, battleViewport: null, battleFocus: null, toast: '' };
-Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
+Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [], distributionRosterOrder: null, battleInspectId: null, battleInspectTile: null, battleTerrainOpen: false, battleSkillInfoId: null });
 let battleLoading = false;
 const commandScroll = new Map();
 let renderedScreen = null;
@@ -320,7 +320,7 @@ const officerRoster = (rows, label, { classes = '', hint = COMBAT_ORDER_HINT, he
 const captiveOrigin = person => person.status === 'captive' ? `俘虏 · 原属 ${person.formerOwner || '未知'}` : '';
 
 function officerRow(game, person, {
-  action, id = person.id, selected, reason = '', detail = '', scouted = false, item, data = {}
+  action, id = person.id, selected, reason = '', detail = '', scouted = false, item, data = {}, troopVacancy
 } = {}) {
   const savedLevel = Number(person.level);
   const level = Number.isFinite(savedLevel) && savedLevel > 0 ? savedLevel : 1;
@@ -335,14 +335,17 @@ function officerRow(game, person, {
   const pressed = selected === undefined ? '' : ` aria-pressed="${selected}"`;
   const attributes = action
     ? ` type="button" data-action="${action}" data-id="${safe(id)}"${targetAttributes}${pressed}${reason ? ' disabled' : ''}` : '';
-  const indicator = reason
+  const troopState = troopVacancy === undefined ? '' : troopVacancy ? 'short' : 'full';
+  const indicator = troopState
+    ? `<span class="officer-roster-fill-badge">${troopVacancy ? `缺 ${fmt(troopVacancy)}` : '满编'}</span>${reason ? `<span class="officer-roster-a11y">${safe(reason)}</span>` : ''}`
+    : reason
     ? `<span class="officer-roster-reason-text" aria-hidden="true">${safe(reason)}</span><span class="officer-roster-reason-mark" aria-hidden="true">!</span><span class="officer-roster-a11y">${safe(reason)}</span>`
     : selected !== undefined ? '<span class="campaign-pick" aria-hidden="true"></span>'
       : action ? '<span class="officer-roster-arrow" aria-hidden="true">›</span>' : '';
   const gear = equipment.map(owned => ({ owned, type: officerItemType(game, owned) }));
   gear.sort((a, b) => Number(b.type === '武器') - Number(a.type === '武器'));
   const badges = gear.map(({ owned, type }) => officerItemBadge(owned, type));
-  return `<${tag} class="officer-roster-row${scouted ? ' is-scouted' : ''}"${attributes} title="${safe([person.name, hint].filter(Boolean).join(' · '))}">
+  return `<${tag} class="officer-roster-row${scouted ? ' is-scouted' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name, hint].filter(Boolean).join(' · '))}">
     ${generalPortrait(person, side)}
     <span class="officer-roster-identity">
       <span class="officer-roster-person">
@@ -1292,16 +1295,19 @@ function commandDialog(game) {
     body = officerRoster(rows, '招降对象', { hint: '可选优先 · 按最高预计成功率' }) || '<p class="command-empty">无俘虏</p>';
   }
   else if (group === 'distribution') {
-    const rows = game.generals(city.id).filter(person => person.owner === game.player)
-      .map(person => ({
-        person, vacancy: Math.max(0, game.maxTroops(person) - person.troops),
-        reason: reasons(ownReason, game.onExpedition(person.id) ? '已出征' : '')
-      }))
-      .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)) || b.vacancy - a.vacancy || compareOfficerNames(a.person, b.person))
-      .map(({ person, reason, vacancy }) => officerRow(game, person, {
-        action: 'menu-distribute-general', reason, detail: vacancy ? `尚可补 ${fmt(vacancy)} 兵` : '已满编'
-      })).join('');
-    body = officerRoster(rows, '分配兵力', { hint: '可分配优先 · 兵力缺额多者在前' }) || '<p class="command-empty">无可分配武将</p>';
+    const plan = game.distributionPlan(city.id);
+    const order = ui.distributionRosterOrder?.positions;
+    if (order) plan.rows.sort((a, b) => (order.get(a.person.id) ?? order.size) - (order.get(b.person.id) ?? order.size));
+    const rows = plan.rows.map(({ person, vacancy, onExpedition }) => officerRow(game, person, {
+      action: 'menu-distribute-general', reason: onExpedition ? '已出征' : '',
+      detail: vacancy ? `尚可补 ${fmt(vacancy)} 兵` : '已满编', troopVacancy: vacancy
+    })).join('');
+    const preview = plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵` : '';
+    const hint = order ? '保留分配前的顺序' : '未满编优先 · 按综合分';
+    body = `<p class="command-log">后备兵 ${fmt(city.troops)}${preview}</p>${officerRoster(rows, '分配兵力', { hint }) || '<p class="command-empty">无可分配武将</p>'}`;
+    const disabled = reasons(ownReason, !plan.rows.some(row => !row.onExpedition && row.vacancy) ? '无待补兵武将' : '',
+      !city.troops ? '后备兵不足' : '');
+    footerAction = btn('智能分配', 'distribute-all', 'primary', disabled);
   }
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
   return commandSheet(city, title, body, {
@@ -2383,6 +2389,10 @@ function render() {
   const previousAudience = releaseMonthAudience?.();
   releaseMonthAudience = null;
   if (!ui.catalog) return;
+  if (ui.screen !== 'game' || ui.distributionRosterOrder?.cityId !== ui.cityId ||
+      (ui.commandMenu !== 'distribution' && ui.pendingDistribution?.returnMenu !== 'distribution')) {
+    ui.distributionRosterOrder = null;
+  }
   const wasEnding = !!app.querySelector('.campaign-ending');
   const openingList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   const openingScroll = openingList?.scrollTop || 0;
@@ -3236,6 +3246,14 @@ app.addEventListener('click', event => {
     else if (a === 'cancel-order') { ui.commandMenu = ui.pendingOrder?.returnMenu || null; ui.pendingOrder = ui.pendingOrder?.searchDraft || null; }
     else if (a === 'distribution-amount') ui.pendingDistribution.amount = Number(t.dataset.amount);
     else if (a === 'cancel-distribution') { ui.commandMenu = ui.pendingDistribution?.returnMenu || null; ui.pendingDistribution = null; }
+    else if (a === 'distribute-all') {
+      const cityId = ui.cityId;
+      const positions = ui.distributionRosterOrder?.positions ??
+        new Map(ui.game.distributionPlan(cityId).rows.map(({ person }, index) => [person.id, index]));
+      const result = ui.game.distributeAll(cityId);
+      ui.distributionRosterOrder = { cityId, positions };
+      ui.toast = `已为 ${fmt(result.count)} 将补充 ${fmt(result.assigned)} 兵，后备兵剩余 ${fmt(result.reserve)}。`;
+    }
     else if (a === 'save-distribution') {
       const pending = ui.pendingDistribution;
       const general = ui.game.city(pending.cityId).generals.find(person => person.id === pending.personId);
