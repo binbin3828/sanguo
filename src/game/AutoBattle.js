@@ -1,6 +1,6 @@
 import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
-import { GameModel } from './GameModel.js?v=20261204-month-battle-report';
+import { GameModel } from './GameModel.js?v=20261212-chronicle';
 
 const COMMANDER_RESERVE = .25;
 // The largest attack and skill masks fit inside a 9×9 square.
@@ -90,7 +90,7 @@ function planUnit(battle, unit, enemies, alternatives = null) {
 }
 
 function protectCommander(battle, players, enemies, ordinary) {
-  const commander = battle.units.find(unit => unit.id === 'player-0');
+  const commander = battle.units.find(unit => (battle.attackCommanderIds ?? ['player-0']).includes(unit.id) && alive(unit));
   if (!alive(commander) || (ordinary.unitId !== commander.id && canAct(commander) && !commander.moved)) return ordinary;
 
   const strength = Math.max(commander.initialTroops || 0, commander.troops);
@@ -101,7 +101,7 @@ function protectCommander(battle, players, enemies, ordinary) {
     if (!commander.status?.stone && !enemies.some(enemy => distance(enemy, position) < battleMovementBudget(battle, enemy) + MAX_STRIKE_DISTANCE)) {
       return commander.troops;
     }
-    return GameModel.previewCommanderTroops(battle, plan, movementFields);
+    return GameModel.previewCommanderTroops(battle, plan, movementFields, commander.id);
   };
   let best = ordinary;
   let mostTroops = remaining(ordinary);

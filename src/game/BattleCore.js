@@ -4,7 +4,7 @@ import {
   ATTACK_COEFFICIENTS, DEFENSE_COEFFICIENTS, MATCHUPS, ATTACK_MASKS,
   TERRAIN_ATTACK_MASKS, EQUIPMENT_ATTACK_MASKS, SKILL_VALUES, SKILL_MASKS
 } from './Balance16BattleData.js?v=20261202-rules16';
-import { makeLargeBattleMap, MAX_BATTLE_GENERALS } from './BattleMaps.js?v=20260929-expedition-ten';
+import { makeLargeBattleMap, MAX_BATTLE_GENERALS } from './BattleMaps.js?v=20261212-joint-defense';
 
 export { MAX_BATTLE_GENERALS };
 export const WEATHER = ['晴', '阴', '风', '雨', '冰雹'];
@@ -75,8 +75,8 @@ export function battlePathFacing(path, facing) {
   return facing;
 }
 
-export function makeBattleMap(fromId, toId) {
-  return makeLargeBattleMap(fromId, toId);
+export function makeBattleMap(fromId, toId, attackColumns, defenseColumns) {
+  return makeLargeBattleMap(fromId, toId, attackColumns, defenseColumns);
 }
 
 export function riverStance(unit, terrain) {

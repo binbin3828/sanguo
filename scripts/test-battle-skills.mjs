@@ -6,6 +6,7 @@ import { GameModel } from '../src/game/GameModel.js';
 import { SKILL_CUES, battleSkillCue } from '../src/game/BattleSkillVfx.js';
 import { skillAudioCues, skillAudioSampleRate } from '../src/game/BattleSkillAudio.js';
 import { battleStatusMarkup, battleStatusNames } from '../src/game/BattleStatusArt.js';
+import { OFFICER_RETREAT_DIALOGUE } from '../src/game/OfficerDialogue.js';
 import { skillFixture } from './battle-skill-fixtures.mjs';
 
 function gameFor(battle) {
@@ -14,6 +15,30 @@ function gameFor(battle) {
   game.beginBattleEffects();
   return game;
 }
+
+test('女性角色和名将退场时使用专属台词，兵力归零和单挑退场都能触发', () => {
+  for (const [id, name] of [['fire', '黄月英'], ['duel', '文鸯']]) {
+    const { battle, source, targets: [target] } = skillFixture(id);
+    const game = gameFor(battle);
+    target.name = name;
+    if (id === 'fire') target.troops = 1;
+    const initialTroops = target.troops;
+    game.battleSkillForSide(source.id, id, target.id, 'player', () => 0);
+    const [effect] = game.takeBattleEffects();
+    const impact = effect.impacts.find(entry => entry.targetId === target.id);
+    assert.equal(impact.exit, 'rout');
+    if (id === 'duel') assert.ok(impact.after > 0);
+    assert.ok(OFFICER_RETREAT_DIALOGUE[name].includes(impact.retreatLine));
+    assert.ok(battle.log.some(entry => entry.retreatLine === impact.retreatLine));
+    target.troops = initialTroops;
+    target.status = {};
+    source.acted = false;
+    game.beginBattleEffects();
+    game.battleSkillForSide(source.id, id, target.id, 'player', () => 0);
+    const [next] = game.takeBattleEffects();
+    assert.notEqual(next.impacts.find(entry => entry.targetId === target.id).retreatLine, impact.retreatLine);
+  }
+});
 
 test('44 个计谋各有独立演出和起落节奏', () => {
   assert.deepEqual(Object.keys(SKILL_CUES).sort(), Object.keys(SKILLS).sort());

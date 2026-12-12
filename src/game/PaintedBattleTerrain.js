@@ -1,4 +1,4 @@
-import { terrainVisual, visualRoadCells } from './TerrainVisuals.js?v=20260929-seam-fix';
+import { terrainVisual, visualRoadCells } from './TerrainVisuals.js?v=20261212-joint-expedition';
 import { battleSeason, battleTerrainStyle, terrainClimates } from './BattleTerrainStyles.js';
 
 const CELL = 64;

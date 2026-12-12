@@ -18,7 +18,7 @@ const files = new Set([
   '/src/assets/images/battle-commanders-player.png', '/src/assets/images/battle-commanders-enemy.png',
   '/src/assets/images/battle-elite-player.png', '/src/assets/images/battle-elite-enemy.png',
   '/src/assets/images/battle-elite-attack-player.png', '/src/assets/images/battle-elite-attack-enemy.png',
-  '/src/assets/images/battle-female-officers-player.png', '/src/assets/images/battle-female-officers-enemy.png',
+  '/src/assets/images/battle-female-officers-player-faction.png', '/src/assets/images/battle-female-officers-enemy-faction.png',
   '/src/assets/images/attack-target.svg', '/src/assets/images/skill-target.svg', '/src/assets/images/battle-attack-frames.svg',
   '/src/assets/audio/battle/attack-cavalry.mp3', '/src/assets/audio/battle/attack-infantry.mp3',
   '/src/assets/audio/battle/attack-navy.mp3', '/src/assets/audio/battle/attack-archer.mp3',

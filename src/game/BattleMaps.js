@@ -182,14 +182,31 @@ function placeDefenders(tiles, objective) {
   throw new Error('战场没有足够的守城布阵位置');
 }
 
-function placeAttackers(tiles, side, objective, defenders, offshore) {
+function placeFlankDefenders(tiles, objective, entry, count, used) {
+  const anchor = {
+    x: Math.round(objective.x + (entry.x - objective.x) * .45),
+    y: Math.round(objective.y + (entry.y - objective.y) * .45)
+  };
+  const available = point => !used.has(key(point.x, point.y)) && distance(point, objective) >= 4 && isDry(tiles, point);
+  for (const center of closestCenters(anchor, 2)) {
+    if (!available(center)) continue;
+    const candidates = formationBox(center, 2, 2, 2).filter(available);
+    if (candidates.length >= count) return fillFormation(center, [center], DEFENSE_OFFSETS.slice(0, count), candidates);
+  }
+  throw new Error('战场没有足够的侧翼守军布阵位置');
+}
+
+function placeAttackers(tiles, side, objective, used, offshore) {
   if (offshore) {
     // Keep Beihai's deployment centers out to sea.
     const [x, y] = side.startsWith('N') ? [objective.x, 2] : [2, 23];
-    return ATTACK_OFFSETS.map(offset => shift({ x, y }, offset));
+    for (const center of closestCenters({ x, y }, 2)) {
+      const spawns = ATTACK_OFFSETS.map(offset => shift(center, offset));
+      if (spawns.every(point => !used.has(key(point.x, point.y)) && tiles[point.y][point.x] === 'river')) return spawns;
+    }
+    throw new Error('战场没有足够的水上布阵位置');
   }
   const [x, y] = ATTACK_CENTERS[side];
-  const used = new Set(defenders.map(point => key(point.x, point.y)));
   const available = point => !used.has(key(point.x, point.y)) && isDry(tiles, point);
   // Shift the whole group to the nearest patch that can fit it on land.
   for (const center of closestCenters({ x, y }, 2)) {
@@ -201,9 +218,9 @@ function placeAttackers(tiles, side, objective, defenders, offshore) {
   throw new Error('战场没有足够的陆地布阵');
 }
 
-export function makeLargeBattleMap(fromId, toId) {
+export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fromId, count: MAX_BATTLE_GENERALS }], defenseColumns = null) {
   const names = Object.keys(CITY_POSITIONS);
-  const fromName = names[fromId], toName = names[toId];
+  const toName = names[toId];
   const template = Math.max(0, CITY_GROUPS.findIndex(group => group.has(toName)));
   const isBeihai = toName === '北海';
   const layout = buildCityBattlefield(toName);
@@ -219,16 +236,36 @@ export function makeLargeBattleMap(fromId, toId) {
   if (!layout && template === 6) addCapitalDefense(tiles, objective);
   tiles[objective.y][objective.x] = 'city';
   if (showcaseRoutes[toName]) shapeShowcase(toName, tiles, objective);
-  const side = expeditionApproach(fromName, toName)
-    ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
-  const defenderSpawns = placeDefenders(tiles, objective);
-  const attackerSpawns = placeAttackers(tiles, side, objective, defenderSpawns, isBeihai);
+  const mainSpawns = placeDefenders(tiles, objective).slice(0, defenseColumns?.[0].count ?? MAX_BATTLE_GENERALS);
+  const used = new Set(mainSpawns.map(point => key(point.x, point.y)));
+  const deployments = attackColumns.map(({ sourceId, count }) => {
+    const fromName = names[sourceId];
+    const side = expeditionApproach(fromName, toName)
+      ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
+    const spawns = [];
+    while (spawns.length < count) {
+      const next = placeAttackers(tiles, side, objective, used, isBeihai).slice(0, count - spawns.length);
+      for (const point of next) used.add(key(point.x, point.y));
+      spawns.push(...next);
+    }
+    return { sourceId, side, spawns };
+  });
+  const attackerSpawns = deployments.flatMap(({ spawns }) => spawns);
+  let defenderDeployments = [{ spawns: mainSpawns }];
+  if (defenseColumns) {
+    const [main, flank] = defenseColumns;
+    const approach = deployments.find(({ sourceId }) => sourceId === flank.againstSourceId);
+    const flankSpawns = placeFlankDefenders(tiles, objective, approach.spawns[0], flank.count, used);
+    defenderDeployments = [{ ...main, spawns: mainSpawns }, { ...flank, spawns: flankSpawns }];
+  }
+  const defenderSpawns = defenderDeployments.flatMap(({ spawns }) => spawns);
   if (!layout && !showcaseRoutes[toName]) {
     for (const spawn of [...attackerSpawns, ...defenderSpawns]) connectLandRoute(tiles, spawn, objective);
   }
   return {
     width: SIZE, height: SIZE, template, hasWalls: layout?.hasWalls ?? (toName === '洛阳'), showcase: !!showcaseRoutes[toName],
     cityName: toName, name: `${toName}·${layout?.name ?? MAP_NAMES[template]}`,
-    sourceMapId: (layout || isBeihai) ? null : CLASSIC_BASE[template], approach: side, tiles, objective, attackerSpawns, defenderSpawns
+    sourceMapId: (layout || isBeihai) ? null : CLASSIC_BASE[template], approach: deployments[0].side,
+    tiles, objective, attackerSpawns, defenderSpawns, deployments, defenderDeployments
   };
 }

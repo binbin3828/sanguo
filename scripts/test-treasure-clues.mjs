@@ -29,6 +29,99 @@ function month(game, values) {
   return withRolls(values, () => game.endMonth()).reports;
 }
 
+test('寻访入队等级按我方在职武将中位数保底，封顶 15 级并保留更高原等级', () => {
+  for (const [levels, baseLevel, expected] of [
+    [[1, 5, 7], 1, 1],
+    [[8, 12, 18], 1, 8],
+    [[18, 22, 25], 1, 15],
+    [[18, 22, 25], 19, 19]
+  ]) {
+    const game = fixture();
+    const city = game.city(0);
+    city.generals.forEach((general, index) => { general.level = levels[index]; });
+    const candidate = { ...city.generals[0], id: '新人', name: '新人', owner: null, status: 'free', level: baseLevel };
+    city.generals.push(candidate);
+    game.action(0, 'search', '甲');
+    const [report] = month(game, [.3, 0, 0, 0, 0]);
+    assert.equal(candidate.level, expected);
+    assert.deepEqual(report.resultDetail.metrics[0], { label: '入队等级', value: expected, unit: '级' });
+    assert.equal(GameModel.restore(game.state).city(0).generals.find(general => general.id === candidate.id).level, expected);
+  }
+});
+
+test('在途武将计入入队保底，在野和其他势力武将不计入', () => {
+  const game = fixture();
+  const city = game.city(0);
+  const [searcher, second, traveler] = city.generals;
+  searcher.level = 8;
+  second.level = 12;
+  traveler.level = 18;
+  city.generals.pop();
+  game.orders.push({ type: 'move', traveler, resolved: false });
+  const candidate = { ...searcher, id: '新人', name: '新人', owner: null, status: 'free', level: 1 };
+  city.generals.push(candidate, { ...candidate, id: '另一位在野武将', level: 25 });
+  const enemyCity = game.city(1);
+  const enemy = { ...searcher, id: '敌将', name: '敌将', owner: enemyCity.owner, level: 25 };
+  const enemyRecruit = { ...candidate, id: '敌方新人', name: '敌方新人' };
+  enemyCity.generals.push(enemy, enemyRecruit);
+  withRolls([.3, 0, 0, 0, 0], () => game.searchCity(city, searcher));
+  withRolls([.3, 0, 0, 0, 0], () => game.searchCity(enemyCity, enemy));
+  assert.equal(candidate.level, 8);
+  assert.equal(enemyRecruit.level, 1);
+});
+
+test('第 37 月起只略过托管寻访的普通金粮，资源照常入库', () => {
+  for (const [year, turn, expectedReports] of [[227, 12, 3], [228, 1, 1]]) {
+    const initial = fixture().state;
+    Object.assign(initial, { year, month: turn });
+    const catalog = { scenarios: { 3: { year: 225, cities: [] } } };
+    // Older saves get their start date from the catalog when opened.
+    const game = GameModel.restore(GameModel.restore(initial, catalog).state);
+    const city = game.city(0);
+    city.farmingLimit = city.farming;
+    city.commerceLimit = city.commerce;
+    game.monthlyFoodBalance = () => 0;
+    game.setDomesticDelegation(city.id, true);
+    game.action(city.id, 'search', '甲');
+    const reports = month(game, [.6, 0, .6, 0, .8, 0]);
+    assert.equal(city.money, 520);
+    assert.equal(city.food, 5010);
+    assert.equal(game.reports.length, expectedReports);
+    assert.equal(reports.length, expectedReports);
+    assert.equal(reports[0].personId, '甲');
+  }
+});
+
+test('第 37 月起隐藏托管寻访无所得，手动寻访和前期仍有回报', () => {
+  for (const [year, turn, expectedOfficers] of [[227, 12, ['甲', '乙', '丙']], [228, 1, ['甲']]]) {
+    const game = fixture();
+    Object.assign(game.state, { scenarioStartYear: 225, year, month: turn });
+    const city = game.city(0);
+    city.items = [];
+    city.farmingLimit = city.farming;
+    city.commerceLimit = city.commerce;
+    game.setDomesticDelegation(city.id, true);
+    game.action(city.id, 'search', '甲');
+    const reports = month(game, [0, 0, 0]);
+    assert.deepEqual(reports.map(report => report.personId), expectedOfficers);
+    assert.ok(reports.every(report => report.resultDetail.status === 'empty'));
+    assert.equal(game.reports.length, expectedOfficers.length);
+  }
+});
+
+test('后期托管寻访的宝物、招募和线索仍进入月末回报', () => {
+  const game = fixture();
+  Object.assign(game.state, { year: 228, scenarioStartYear: 225 });
+  const city = game.city(0);
+  city.farmingLimit = city.farming;
+  city.commerceLimit = city.commerce;
+  city.items.push({ id: 'clue-book', name: '六韬', found: false });
+  city.generals.push({ ...city.generals[0], id: '新人', name: '新人', owner: null, status: 'free', level: 1 });
+  game.setDomesticDelegation(city.id, true);
+  const reports = month(game, [.3, .02, 0, .3, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(reports.map(report => report.resultDetail.label), ['寻得道具', '武将加入', '访得线索']);
+});
+
 test('同城多人共享一次线索判定，只替换一次空手回报', () => {
   const game = fixture();
   game.issueOrders(0, 'search', ['甲', '乙', '丙']);

@@ -37,9 +37,11 @@ function roadPath(map, start, end) {
 export function visualRoadCells(map) {
   if (roadCache.has(map)) return roadCache.get(map);
   const roads = new Set();
-  const spawns = map.attackerSpawns || [];
-  for (const index of [Math.floor(spawns.length / 4), Math.max(0, spawns.length - 2)]) {
-    for (const position of roadPath(map, spawns[index], map.objective)) roads.add(position);
+  const formations = map.deployments?.map(({ spawns }) => spawns) ?? [map.attackerSpawns || []];
+  for (const spawns of formations) {
+    for (const index of new Set([Math.floor(spawns.length / 4), Math.max(0, spawns.length - 2)])) {
+      for (const position of roadPath(map, spawns[index], map.objective)) roads.add(position);
+    }
   }
   roadCache.set(map, roads);
   return roads;

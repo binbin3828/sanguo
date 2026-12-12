@@ -1,18 +1,19 @@
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
-import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-delegation-rest';
+import { campaignArchive, campaignChronicleUnlocked, campaignCollectionTotals, campaignSummary, saveCampaignSummary, unlockCampaignChronicle } from './game/CampaignChronicle.js?v=20261212-chronicle-unlock';
+import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-chronicle';
 import { EXPEDITION_ROUTES, WORLD_COAST_PATH, WORLD_MAP_POSITIONS, WORLD_MAP_SIZE, WORLD_RIVER_PATHS } from './game/MapData.js?v=20261202-monthly-orders';
-import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-delegation-rest';
-import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261204-battle-facing';
+import { listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
+import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
-import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20260929-seam-fix';
+import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
-import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js';
+import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.js?v=20261212-joint-expedition';
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=20261212-recon-label';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
-import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-auto-skill-benefit';
+import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience, raidReportDetail } from './game/MonthAudience.js?v=20261211-skill-wagang-heal';
@@ -131,6 +132,7 @@ function campaignPrimaryButton(label, action, { className = '', subtitle = '', s
 
 function menu() {
   const slots = listSlots();
+  if (slots.some(item => item.save?.state.winner === 'victory')) unlockCampaignChronicle();
   const latest = slots.filter(item => item.save).sort((a, b) => (b.save.savedAt || 0) - (a.save.savedAt || 0))[0];
   const state = latest?.save.state;
   const mainAction = latest
@@ -147,7 +149,7 @@ function menu() {
         <p>策略复兴版</p>
       </div>
     </header>
-    <div class="campaign-entry-actions">${mainAction}${secondaryActions}</div>
+    <div class="campaign-entry-actions">${mainAction}${secondaryActions}${campaignChronicleUnlocked() ? btn('霸业纪事', 'open-chronicle-archive', 'chronicle-home-link') : ''}</div>
   </main>${saveManager()}`;
 }
 
@@ -299,9 +301,12 @@ function preferredCommandCity(game, currentCityId) {
 function sortGenerals(game, generals) {
   return [...generals].sort((a, b) => compareOfficerCombat(game, a, b));
 }
-function officerItemType(game, item) {
-  const good = game.good(item.name);
+function itemIconType(good) {
   return good?.speed > 0 ? '座驾' : good?.force > 0 ? '武器' : '道具';
+}
+
+function officerItemType(game, item) {
+  return itemIconType(game.good(item.name));
 }
 
 function officerItemIcon(type) {
@@ -399,6 +404,8 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   const destination = game.city(pending.targetId)?.name || '';
   const fields = [['food', '携带粮食', city.food, 1], ['money', '携带金钱', city.money, 0]];
   const selectedCount = pending.selectedIds.length;
+  const joint = game.orders.some(order => order.type === 'battle' && !order.resolved && !order.ai &&
+    order.owner === game.player && order.targetId === pending.targetId && order.cityId !== city.id);
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet expedition-sheet" role="dialog" aria-modal="true" aria-labelledby="order-title">
     <header class="order-dialog-head strategy-order-head"><span class="campaign-seal" aria-hidden="true">令</span>
       <div><small>${safe(city.name)} → ${safe(destination)}</small><h2 id="order-title">出征 · 选武将</h2></div>
@@ -406,8 +413,9 @@ function expeditionPicker(game, pending, city, ranked, hint) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>月底开战 · 金粮下令时扣除</span></div>
+      ${joint ? '<p class="command-log">已有其他城池出兵攻打此城，月底将一同入场。</p>' : ''}
       ${orderPeople(game, ranked, pending, hint, '可出征')}
-      ${selectedCount ? `<div class="commander-choice"><strong>选择主帅</strong><small>主帅阵亡则出征失败</small><div>${pending.selectedIds.map(id => { const person = city.generals.find(g => g.id === id); return `<button data-action="choose-commander" data-id="${safe(id)}" aria-pressed="${id === pending.selectedIds[0]}">${safe(person?.name || '')}${id === pending.selectedIds[0] ? ' · 主帅' : ''}</button>`; }).join('')}</div></div>` : ''}
+      ${selectedCount ? `<div class="commander-choice"><strong>选择主帅</strong><small>${joint ? '各路主帅均失能才判出征失败' : '主帅失能则出征失败'}</small><div>${pending.selectedIds.map(id => { const person = city.generals.find(g => g.id === id); return `<button data-action="choose-commander" data-id="${safe(id)}" aria-pressed="${id === pending.selectedIds[0]}">${safe(person?.name || '')}${id === pending.selectedIds[0] ? ' · 主帅' : ''}</button>`; }).join('')}</div></div>` : ''}
     </div>
     <footer class="strategy-order-dock expedition-dock">
       <div class="battle-cargo"><div class="battle-cargo-fields">${fields.map(([key, label, stock, min]) => `<div class="battle-cargo-item">
@@ -586,6 +594,7 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
     : won ? `攻占${cityName}` : title;
   const context = won && !retreated ? title : cityName;
   const summary = [
+    battle?.attackSourceIds?.length > 1 ? `${battle.attackSourceIds.map(id => game.city(id)?.name).join('、')}合攻` : '',
     Number.isFinite(battle?.round) ? `${fmt(battle.round)} 回合` : '',
     battle?.reason || (!battle ? game.state.messages[0] : '')
   ].filter(Boolean).join(' · ');
@@ -865,7 +874,7 @@ function successionDialog(game) {
 
 function enterQueuedBattle() {
   Object.assign(ui, { worldReport: null, screen: 'battle', unitId: null, battleInspectId: null, battleInspectTile: null, battleMode: 'move', battlePreview: null,
-    battleViewport: null, battleFocus: null, battleSkillId: null, battleMoreOpen: false, battleLogOpen: false,
+    battleViewport: null, battleFocus: null, battleFocusSourceId: null, battleSkillId: null, battleMoreOpen: false, battleLogOpen: false,
     battleOverviewOpen: false, battleTerrainOpen: false, battleSkillInfoId: null, retreatConfirm: false });
   battleLoading = !ui.game.battle.deployment;
   if (battleLoading) unavailableBattleFigureSheets.clear();
@@ -1399,10 +1408,10 @@ function commandDialog(game) {
       action: 'menu-distribute-general', reason: onExpedition ? '已出征' : '',
       detail: vacancy ? `尚可补 ${fmt(vacancy)} 兵` : '已满编', troopVacancy: vacancy
     })).join('');
-    const preview = plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵` : '';
+    const transfer = plan.transferred ? ` · 从其他驻将调拨 ${fmt(plan.transferred)} 兵` : '';
+    const preview = plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵${transfer}` : '';
     body = `<p class="command-log">后备兵 ${fmt(city.troops)}${preview}</p>${officerRoster(rows, '分配兵力', { hint: '按综合战力' }) || '<p class="command-empty">无可分配武将</p>'}`;
-    const disabled = reasons(ownReason, !plan.rows.some(row => !row.onExpedition && row.vacancy) ? '无待补兵武将' : '',
-      !city.troops ? '后备兵不足' : '');
+    const disabled = reasons(ownReason, !plan.assigned ? '当前无需调配' : '');
     footerAction = btn('智能分配', 'distribute-all', 'primary', disabled);
   }
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
@@ -1564,25 +1573,27 @@ function mapPanel(game, city, order) {
 
 function campaignEnding(game) {
   const { winner, scenarioId, endedAt } = game.state;
+  if (winner === 'victory') {
+    unlockCampaignChronicle();
+    return victoryChronicle(campaignSummary(game.state, ui.catalog.scenarios[scenarioId]));
+  }
   const { year, month } = Number.isInteger(endedAt?.year) && Number.isInteger(endedAt?.month) && endedAt.month >= 1 && endedAt.month <= 12
     ? endedAt : game.state;
-  const won = winner === 'victory', ruler = safe(game.player);
-  const title = won ? '一统天下' : '霸业未竟';
-  const artwork = won ? 'campaign-home.webp' : 'campaign-shanchuan.webp';
+  const ruler = safe(game.player);
   const knownRuler = ui.catalog.scenarios.some(scenario => scenario.rulers.includes(game.player));
   const successor = knownRuler ? null : game.cities.flatMap(city => city.generals).find(person => person.name === game.player);
   const portrait = knownRuler ? `<img src="${rulerPortrait(game.player)}" alt="">`
     : successor ? generalPortrait(successor) : `<span aria-hidden="true">${safe(game.player.slice(0, 1))}</span>`;
-  return `<main class="campaign-ending" data-outcome="${won ? 'victory' : 'defeat'}" aria-labelledby="campaign-ending-title">
+  return `<main class="campaign-ending" data-outcome="defeat" aria-labelledby="campaign-ending-title">
     <header class="campaign-ending-scene">
-      <img src="./src/assets/images/${artwork}" alt="">
+      <img src="./src/assets/images/campaign-shanchuan.webp" alt="">
       <div class="campaign-ending-context">
         <span>${safe(NAMES[scenarioId])}</span>
         <time datetime="${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}">${year} 年 ${month} 月</time>
       </div>
       <div class="campaign-ending-outcome">
-        <h1 id="campaign-ending-title" tabindex="-1">${title}</h1>
-        <p>${won ? `天下各城皆归${ruler}。` : `${ruler}麾下已无城池。`}</p>
+        <h1 id="campaign-ending-title" tabindex="-1">霸业未竟</h1>
+        <p>${ruler}麾下已无城池。</p>
       </div>
     </header>
     <section class="campaign-ending-record" aria-label="本局结算">
@@ -1592,6 +1603,147 @@ function campaignEnding(game) {
       </dl>
     </section>
     <footer class="campaign-ending-footer"><button type="button" data-action="menu">返回首页<span aria-hidden="true">→</span></button></footer>
+  </main>`;
+}
+
+const chronicleDate = ({ year, month }) => `${year} 年 ${month} 月`;
+
+function chronicleRoster({ officers }) {
+  const roster = officers.filter(officer => officer.active);
+  if (!roster.length) return '';
+  return `<section class="chronicle-section" aria-labelledby="chronicle-officers">
+    <h2 id="chronicle-officers">终局武将</h2>
+    <ul class="chronicle-list chronicle-collection">${roster.map(officer => `<li>${generalPortrait(officer)}
+      <strong>${safe(officer.name)}</strong><small>LV.${fmt(officer.level)}</small></li>`).join('')}</ul>
+  </section>`;
+}
+
+function chronicleTreasures({ acquiredTreasures, totals }, names) {
+  const title = acquiredTreasures === undefined ? '已记录装备' : totals ? '已获得宝物' : '终局持有宝物';
+  return `<section class="chronicle-section" aria-labelledby="chronicle-treasures">
+    <div class="chronicle-collection-heading"><h2 id="chronicle-treasures">${title}</h2><span>${fmt(names.length)} 个</span></div>
+    ${names.length ? `<ul class="chronicle-list chronicle-collection">${names.map(name => {
+      const good = ui.catalog.goods.find(item => item.name === name);
+      return `<li><span class="chronicle-treasure-art" aria-hidden="true">${officerItemIcon(itemIconType(good))}</span><strong>${safe(name)}</strong></li>`;
+    }).join('')}</ul>` : '<p class="chronicle-empty">这里还没有宝物记录。</p>'}
+  </section>`;
+}
+
+function chronicleTimeline({ firstCapture, firstDefense, firstJoint, firstDiplomacy, lastGain }) {
+  const entries = [
+    [firstCapture, '首克敌城', event => `${event.officer || '我军'}攻取${event.city}`],
+    [firstDefense, '首次守城告捷', event => `${event.officer || '我军'}守住${event.city}`],
+    [firstJoint, '首次合攻得胜', event => `${event.sources.join('、')}合攻${event.city}`],
+    [firstDiplomacy, '首次以外交取城', event => `${event.officer}劝降，${event.cities.join('、')}归附`],
+    [lastGain, '天下归一', event => event.kind === 'diplomacy' ? `${event.cities.join('、')}归附` : event.kind === 'station' ? `进驻${event.city}` : `攻取${event.city}`]
+  ].filter(([event]) => event).sort(([a], [b]) => a.year - b.year || a.month - b.month);
+  if (!entries.length) return '';
+  return `<section class="chronicle-section" aria-labelledby="chronicle-events">
+    <h2 id="chronicle-events">霸业大事记</h2>
+    <ol class="chronicle-list chronicle-events">${entries.map(([event, title, detail]) => `<li>
+      <time>${safe(chronicleDate(event))}</time><div><strong>${title}</strong><p>${safe(detail(event))}</p></div>
+    </li>`).join('')}</ol>
+  </section>`;
+}
+
+function chronicleStats(totals) {
+  if (!totals) return '';
+  const stat = (label, value, unit) => `<div><dt>${label}</dt><dd>${fmt(value)} <small>${unit}</small></dd></div>`;
+  return `<section class="chronicle-section" aria-labelledby="chronicle-stats">
+    <h2 id="chronicle-stats">战绩明细</h2>
+    <details class="chronicle-disclosure"><summary>攻守、外交与寻访</summary>
+      <dl class="chronicle-stats-grid">
+        ${stat('历战胜场', totals.attackWins + totals.defenseWins, '场')}
+        ${stat('攻城获胜', totals.attackWins, '场')}${stat('攻城失利', totals.attackLosses, '场')}
+        ${stat('守城成功', totals.defenseWins, '场')}${stat('城池失守', totals.defenseLosses, '场')}
+        ${stat('合围获胜', totals.jointWins, '场')}${stat('外交归附', totals.diplomacyCities, '城')}
+        ${stat('寻访招将', totals.searchRecruits, '次')}${stat('寻访与追查得宝', totals.searchFinds, '件')}
+      </dl>
+    </details>
+  </section>`;
+}
+
+const chronicleNames = list => `<ul class="chronicle-list chronicle-names">${list.map(name => `<li>${safe(name)}</li>`).join('')}</ul>`;
+
+function chronicleUnfinished({ knownLeads, missedTreasures, missedOfficers, totals, unexploredTreasures, unaffiliatedOfficers, notArrived }) {
+  const legacy = !totals;
+  const wild = unaffiliatedOfficers?.filter(({ status }) => status === 'free');
+  const captives = unaffiliatedOfficers?.filter(({ status }) => status === 'captive');
+  const officerGroup = (group, title) => group?.length ? `<li><h3>${title} <small>${group.length} 将</small></h3>
+    <details class="chronicle-reveal"><summary>查看武将姓名</summary>${chronicleNames(group.map(({ name }) => name))}</details></li>` : '';
+  const lines = [
+    knownLeads.length && `<li><h3>有线索，尚未寻得 <small>${knownLeads.length} 件</small></h3>
+      <ul class="chronicle-list chronicle-leads">${knownLeads.map(({ name, city, clue }) => `<li><strong>${safe(name)} · ${safe(city)}</strong>${clue ? `<p>${safe(clue)}</p>` : ''}</li>`).join('')}</ul></li>`,
+    missedTreasures?.length && `<li><h3>其他未入手宝物 <small>${missedTreasures.length} 件</small></h3>
+      <details class="chronicle-reveal"><summary>揭晓宝物名</summary>${chronicleNames(missedTreasures)}</details></li>`,
+    unexploredTreasures?.length && `<li><h3>其他尚未发现的宝物 <small>${unexploredTreasures.length} 件</small></h3>
+      <details class="chronicle-reveal"><summary>揭晓宝物和所在城池</summary>
+        <ul class="chronicle-list chronicle-leads chronicle-inventory">${unexploredTreasures.map(({ name, city }) => `<li>${safe(name)} · ${safe(city)}</li>`).join('')}</ul>
+      </details></li>`,
+    missedOfficers?.length && `<li><h3>已登场，未曾入麾下 <small>${missedOfficers.length} 将</small></h3>
+      ${missedOfficers.length > 12 ? `<details class="chronicle-reveal"><summary>查看武将姓名</summary>${chronicleNames(missedOfficers)}</details>` : chronicleNames(missedOfficers)}</li>`,
+    officerGroup(wild, '终局在野武将'), officerGroup(captives, '终局在押武将'),
+    notArrived.length && `<li><h3>统一时尚未登场 <small>${fmt(notArrived.length)} 将</small></h3>${chronicleNames(notArrived)}</li>`
+  ].filter(Boolean);
+  if (!lines.length && !legacy) return '';
+  const treasureCount = knownLeads.length + (missedTreasures?.length || 0) + (unexploredTreasures?.length || 0);
+  const treasureLabel = legacy ? (unexploredTreasures ? '尚未发现' : '已知线索') : '宝物';
+  const brief = [treasureCount && `${treasureLabel} ${treasureCount} 件`, missedOfficers?.length && `未招入 ${missedOfficers.length} 将`,
+    unaffiliatedOfficers?.length && `在野／在押 ${unaffiliatedOfficers.length} 将`].filter(Boolean).join(' · ');
+  const legacyNote = unexploredTreasures ? '旧档按终局盘点，曾入手的宝物和曾效力的武将缺少完整记录。' : '此纪事只保存了当时的线索。可从原战局重新保存完整的终局盘点。';
+  return `<section class="chronicle-section" aria-labelledby="chronicle-unfinished">
+    <h2 id="chronicle-unfinished">其他武将与宝物</h2>
+    ${legacy ? `<p class="chronicle-empty">${legacyNote}</p>` : ''}
+    ${lines.length ? `<details class="chronicle-disclosure"><summary>查看详情${brief ? ` <small>${brief}</small>` : ''}</summary>
+      <ul class="chronicle-list chronicle-unfinished-list">${lines.join('')}</ul></details>` : ''}
+  </section>`;
+}
+
+function victoryChronicle(summary, archived = false) {
+  const { startedAt, endedAt, totals } = summary;
+  const treasures = summary.acquiredTreasures ?? [...new Set(summary.officers.filter(officer => officer.active).flatMap(officer => officer.equipment))]
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const collectionTotals = summary.officerTotal == null || summary.treasureTotal == null
+    ? campaignCollectionTotals(ui.catalog.scenarios[summary.scenarioId], summary.officers.map(officer => officer.name), treasures) : summary;
+  const stat = (label, count, total, unit) => `<div><dt>${label}</dt><dd><strong>${fmt(count)}</strong><small> / ${fmt(total)} ${unit}</small></dd></div>`;
+  const months = startedAt ? (endedAt.year - startedAt.year) * 12 + endedAt.month - startedAt.month : null;
+  const duration = months > 0 ? [months >= 12 && `${Math.floor(months / 12)} 年`, months % 12 && `${months % 12} 个月`].filter(Boolean).join(' ') : '当月';
+  const savedRecord = archived ? null : campaignArchive().find(record => record.id === summary.id);
+  const saved = !!savedRecord && savedRecord.acquiredTreasures !== undefined && (totals || savedRecord.unexploredTreasures !== undefined);
+  return `<main class="campaign-ending victory-chronicle" data-outcome="victory" aria-labelledby="campaign-ending-title">
+    <header class="campaign-ending-scene">
+      <img src="./src/assets/images/campaign-home.webp" alt="">
+      <div class="campaign-ending-context"><span>${safe(NAMES[summary.scenarioId])} · ${safe(summary.player)}</span><time>${safe(chronicleDate(endedAt))}</time></div>
+      <div class="campaign-ending-outcome">
+        <h1 id="campaign-ending-title" tabindex="-1">一统天下</h1>
+        <p>${startedAt && months >= 0 ? `自 ${safe(chronicleDate(startedAt))}${summary.founder && summary.founder !== summary.player ? `${safe(summary.founder)}起兵` : '起兵'}，${months ? `历时 ${duration}` : '当月定鼎'}。` : `天下各城皆归${safe(summary.player)}。`}</p>
+      </div>
+    </header>
+    <dl class="chronicle-headline-stats">
+      ${stat('终局城池', summary.cityCount, summary.cityTotal, '座')}
+      ${stat('终局武将', summary.officerCount, collectionTotals.officerTotal, '将')}
+      ${stat('宝物总量', treasures.length, collectionTotals.treasureTotal, '个')}
+    </dl>
+    ${chronicleRoster(summary)}${chronicleTreasures(summary, treasures)}${chronicleTimeline(summary.milestones)}${chronicleStats(totals)}${chronicleUnfinished(summary)}
+    <footer class="campaign-ending-footer chronicle-footer">
+      ${archived ? '<button type="button" data-action="open-chronicle-archive">返回霸业纪事</button>' :
+        `<button type="button" class="chronicle-save" data-action="save-chronicle" ${saved ? 'disabled' : ''}>${saved ? '纪事已保存' : savedRecord ? '更新纪事' : '保存纪事'}</button><button type="button" data-action="menu">返回首页</button>`}
+      <p role="status" class="chronicle-save-status"></p>
+    </footer>
+  </main>`;
+}
+
+function chronicleArchiveScreen() {
+  if (ui.chronicleRecord) return victoryChronicle(ui.chronicleRecord, true);
+  const records = campaignArchive();
+  return `<main class="campaign-ending chronicle-archive" data-outcome="victory" aria-labelledby="campaign-ending-title">
+    <header><h1 id="campaign-ending-title" tabindex="-1">霸业纪事</h1></header>
+    ${records.length ? `<ul class="chronicle-list">${records.map(record => `<li>
+      <button type="button" data-action="view-chronicle" data-id="${safe(record.id)}">
+        <span><strong>${safe(record.player)}</strong><small>${safe(NAMES[record.scenarioId])} · 一统天下</small></span>
+        <time>${safe(chronicleDate(record.endedAt))}</time>
+      </button></li>`).join('')}</ul>` : '<p class="chronicle-empty">暂无纪事。一统天下后，可在结局页点击「保存纪事」。</p>'}
+    <footer class="campaign-ending-footer"><button type="button" data-action="menu">返回首页</button></footer>
   </main>`;
 }
 
@@ -1774,7 +1926,10 @@ function advanceBattleSelection(completedId = null) {
 }
 
 function battleObjective(battle) {
-  return battle.mode === 'defend' ? '守住城池核心直到回合耗尽，或击溃敌军' : '夺取城池核心，或击溃守军';
+  if (battle.mode === 'defend') return '守住城池核心直到回合耗尽，或击溃敌军';
+  const joint = battle.attackSourceIds?.length > 1 ? `${battle.attackSourceIds.length} 路合攻 · ` : '';
+  const defense = battle.map.defenderDeployments?.length > 1 ? '守军分两队 · ' : '';
+  return `${joint}${defense}夺取城池核心，或击溃守军`;
 }
 
 function battleHeader(battle, city, dialogOpen) {
@@ -1829,7 +1984,7 @@ function battleFigure(arms, side = 'player', stance = '', name) {
   const row = Math.floor(slot / 4) * 100;
   const logo = ARMY_LOGOS[stance === 'aboard' ? '水军' : arms] || 'infantry';
   const elite = logo === 'elite';
-  const sheet = hasOfficerArt ? `battle-female-officers-${side}.png` :
+  const sheet = hasOfficerArt ? `battle-female-officers-${side}-faction.png` :
     elite ? `battle-elite-${side}.png` : `battle-commanders-${side}.png`;
   const fallback = unavailableBattleFigureSheets.has(sheet);
   const artUrl = `--figure-art:url(./src/assets/images/${sheet})`;
@@ -2154,7 +2309,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
 }
 
 function battleLoadingScreen(battle) {
-  const from = safe(ui.game.city(battle.fromId)?.name);
+  const from = safe((battle.attackSourceIds ?? [battle.fromId]).map(id => ui.game.city(id)?.name).join('、'));
   const to = safe(ui.game.city(battle.toId)?.name);
   return `<section class="battle-loading" aria-labelledby="battle-loading-title">
     <div class="battle-loading-brief">
@@ -2314,8 +2469,10 @@ function battleScreen() {
     }
     const friendly = unit?.side === 'player';
     const state = friendly && !actionBlocked(unit) ? (unit.acted ? '已行动' : '可行动') : '';
-    const commander = unit && unit.id === `${b.mode === 'attack' ? 'player' : 'enemy'}-0`;
-    const details = unit ? [friendly ? '我方' : '敌方', commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, unit.armsType, `${fmt(unit.troops)}兵`, state,
+    const commander = unit && (b.attackCommanderIds ?? [`${b.mode === 'attack' ? 'player' : 'enemy'}-0`]).includes(unit.id);
+    const origin = b.attackSourceIds?.length > 1 && unit?.originCityId != null ? g.city(unit.originCityId)?.name : '';
+    const defenseGroup = unit?.defenseGroup === 0 ? '城防主队' : unit?.defenseGroup === 1 ? '侧翼守军' : '';
+    const details = unit ? [friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, unit.armsType, `${fmt(unit.troops)}兵`, state,
       battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status)].filter(Boolean) : [];
     const moveHere = moves.has(point);
     const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
@@ -2355,7 +2512,7 @@ function battleScreen() {
         <div class="battle-map-toolbar">
           ${battleWeatherControl(b.weather)}<span class="battle-enemy-supplies" role="status">${enemySupplyDisplay(b.enemySupplyIntel)}</span>
           <button data-action="battle-overview" aria-label="查看全图" ${ui.battleAnimating || autoBattleEnabled ? 'disabled' : ''}>全图</button>
-          <button data-action="battle-focus-player" aria-label="定位我军" ${ui.battleAnimating ? 'disabled' : ''}>我军</button>
+          <button data-action="battle-focus-player" aria-label="${b.attackSourceIds?.length > 1 ? '切换我军路线' : '定位我军'}" ${ui.battleAnimating ? 'disabled' : ''}>${b.attackSourceIds?.length > 1 ? '换路' : '我军'}</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
         </div>
         <div class="battle-map-frame ${showAttackRange || skillCoverage.size ? 'is-targeting' : ''}"><div class="battle-viewport" aria-label="战场地图，可上下左右拖动"><div class="battle-map-content">
@@ -2594,14 +2751,14 @@ function render() {
   const orderScrollY = app.querySelector('.strategy-order-scroll, .order-person-list')?.scrollTop ?? 0;
   const previousCommand = app.querySelector('[data-command-menu]');
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
-  const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen }[ui.screen] || menu;
+  const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen, chronicle: chronicleArchiveScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
   const skillList = app.querySelector('.battle-skill-list');
   if (skillList) skillList.scrollTop = skillScroll;
   if (weatherHintOpen) app.querySelector('.battle-weather-control')?.setAttribute('open', '');
   fitBattleEquipment();
   drawBattleWeatherEdges(app);
-  if (!wasEnding) app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
+  if (!wasEnding || ui.screen === 'chronicle') app.querySelector('#campaign-ending-title')?.focus({ preventScroll: true });
   const nextOpeningList = app.querySelector('.campaign-scenarios .scenario-grid, .campaign-rulers .ruler-grid');
   if (nextOpeningList && ui.screen === renderedScreen) {
     nextOpeningList.scrollTop = openingScroll;
@@ -2718,6 +2875,7 @@ function loadSlot(slot) {
   ui.battleOverviewOpen = false;
   ui.battleViewport = null;
   ui.battleFocus = null;
+  ui.battleFocusSourceId = null;
   ui.screen = ui.game.battle ? 'battle' : 'game';
   ui.toast = '';
   render();
@@ -3221,7 +3379,22 @@ app.addEventListener('click', event => {
       return;
     }
     if (event.isTrusted) playButtonSound(t);
-    if (a === 'menu') { ui.screen = 'menu'; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; }
+    if (a === 'save-chronicle' && ui.game?.state.winner === 'victory') {
+      const state = ui.game.state;
+      const status = app.querySelector('.chronicle-save-status');
+      try {
+        saveCampaignSummary(campaignSummary(state, ui.catalog.scenarios[state.scenarioId]));
+        t.disabled = true;
+        t.textContent = '纪事已保存';
+        status.textContent = '已保存，可从首页「霸业纪事」回看。';
+      } catch {
+        status.textContent = '暂时无法保存纪事，请检查浏览器存储空间。';
+      }
+      return;
+    }
+    if (a === 'open-chronicle-archive') { ui.screen = 'chronicle'; ui.chronicleRecord = null; }
+    else if (a === 'view-chronicle') { ui.chronicleRecord = campaignArchive().find(record => record.id === t.dataset.id); }
+    else if (a === 'menu') { ui.screen = 'menu'; ui.chronicleRecord = null; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; }
     else if (a === 'open-game-help') {
       closePlayMenu(true);
       app.querySelector('.play-help-dialog').showModal();
@@ -3459,7 +3632,8 @@ app.addEventListener('click', event => {
     else if (a === 'cancel-distribution') { ui.commandMenu = ui.pendingDistribution?.returnMenu || null; ui.pendingDistribution = null; }
     else if (a === 'distribute-all') {
       const result = ui.game.distributeAll(ui.cityId);
-      ui.toast = `已为 ${fmt(result.count)} 将补充 ${fmt(result.assigned)} 兵，后备兵剩余 ${fmt(result.reserve)}。`;
+      const transfer = result.transferred ? `，其中从其他驻将调拨 ${fmt(result.transferred)} 兵` : '';
+      ui.toast = `已为 ${fmt(result.count)} 将补充 ${fmt(result.assigned)} 兵${transfer}，后备兵剩余 ${fmt(result.reserve)}。`;
     }
     else if (a === 'save-distribution') {
       const pending = ui.pendingDistribution;
@@ -3595,7 +3769,19 @@ app.addEventListener('click', event => {
       }
       return;
     }
-    else if (a === 'battle-focus-player') { const unit = ui.game.battle?.units.find(item => item.side === 'player' && canAct(item)) || ui.game.battle?.units.find(item => item.side === 'player' && alive(item)); if (unit) ui.battleFocus = unit; }
+    else if (a === 'battle-focus-player') {
+      const battle = ui.game.battle;
+      const allies = battle.units.filter(unit => unit.side === 'player' && alive(unit));
+      const sources = battle.attackSourceIds?.filter(id => allies.some(unit => unit.originCityId === id));
+      if (sources?.length > 1) {
+        const current = sources.indexOf(ui.battleFocusSourceId ?? battle.fromId);
+        const next = sources[(current + 1) % sources.length];
+        ui.battleFocusSourceId = next;
+        ui.battleFocus = allies.find(unit => unit.originCityId === next && canAct(unit)) || allies.find(unit => unit.originCityId === next);
+      } else {
+        ui.battleFocus = allies.find(canAct) || allies[0];
+      }
+    }
     else if (a === 'battle-focus-city') ui.battleFocus = ui.game.battle?.map.objective;
     else if (a === 'battle-overview') ui.battleOverviewOpen = true;
     else if (a === 'battle-overview-close') ui.battleOverviewOpen = false;

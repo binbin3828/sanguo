@@ -66,15 +66,37 @@ test('智能分配优先补综合分高的未满编武将，跳过出征和已�
   strategist.troops = 0;
   assert.deepEqual(planNames(), ['伤员', '军师', '猛将', '书吏']);
   strategist.troops = 1070;
-  assert.equal(game.distributionPlan(0).assigned, 500);
+  assert.equal(game.distributionPlan(0).assigned, 600);
+  assert.equal(game.distributionPlan(0).transferred, 100);
   assert.equal(strategist.troops, 1070);
+  assert.equal(clerk.troops, 500);
 
-  assert.deepEqual(game.distributeAll(0), { assigned: 500, count: 1, reserve: 0 });
-  assert.deepEqual([fighter.troops, strategist.troops, clerk.troops, injured.troops], [100, 1570, 500, 3000]);
-  assert.deepEqual(game.distributeAll(0), { assigned: 0, count: 0, reserve: 0 });
+  assert.deepEqual(game.distributeAll(0), { assigned: 600, count: 1, transferred: 100, reserve: 0 });
+  assert.deepEqual([fighter.troops, strategist.troops, clerk.troops, injured.troops], [100, 1670, 400, 3000]);
+  assert.deepEqual(game.distributeAll(0), { assigned: 0, count: 0, transferred: 0, reserve: 0 });
   city.troops = 1000;
-  assert.deepEqual(game.distributeAll(0), { assigned: 930, count: 2, reserve: 70 });
+  assert.deepEqual(game.distributeAll(0), { assigned: 930, count: 1, transferred: 0, reserve: 70 });
   assert.equal(clerk.troops, game.maxTroops(clerk));
   assert.deepEqual(planNames(), ['伤员', '军师', '猛将', '书吏']);
   assert.throws(() => game.distributeAll(1), /无法在该城/);
+});
+
+test('没有后备兵也能从最低分武将调兵，同分武将之间不调兵', () => {
+  const game = fixture();
+  const city = game.city(0);
+  const [fighter, strategist, clerk, injured] = city.generals;
+  city.troops = 0;
+  injured.troops = game.maxTroops(injured) - 800;
+  strategist.troops = 200;
+  fighter.troops = 450;
+  clerk.troops = 500;
+  // Match the strategist's equipment-adjusted score.
+  fighter.force = 114;
+  const troopsBefore = city.generals.reduce((sum, person) => sum + person.troops, city.troops);
+  assert.deepEqual(game.distributeAll(0), { assigned: 800, count: 1, transferred: 800, reserve: 0 });
+  assert.equal(injured.troops, game.maxTroops(injured));
+  assert.equal(clerk.troops, 0);
+  assert.equal(fighter.troops + strategist.troops, 350);
+  assert.equal(game.distributionPlan(0).assigned, 0);
+  assert.equal(city.generals.reduce((sum, person) => sum + person.troops, city.troops), troopsBefore);
 });
