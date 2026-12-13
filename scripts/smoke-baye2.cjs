@@ -48,11 +48,8 @@ console.log(await p.evaluate(async()=>{
  if(loaded.battle.units.length!==ordered.battle.units.length || loaded.finishPendingMonth()!==null) throw Error('战斗中重复结算');
  for (const capture of [false,true]) {
    const branch=resume(loaded);
-   const rand=Math.random;
-   try {
-     Math.random=()=>capture ? .999 : 0;
-     branch.retreat();
-   } finally {Math.random=rand}
+   branch.random=()=>capture ? .999 : 0;
+   branch.retreat();
    const after=resume(branch);
    if(!!after.state.succession!==capture) throw Error('撤退后继承状态错误');
    if(capture){

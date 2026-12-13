@@ -11,7 +11,7 @@ const sides = [
 // Local review only. The borrowed roster never shares references with the catalog.
 export function artPractice(catalog,name,ready=false) {
   if (!practiceCities.includes(name)) throw Error('未知演练战图');
-  const game = new GameModel(catalog,2,'刘备');
+  const game = new GameModel(catalog,2,'刘备',208);
   game.state.practice = true;
   game.state.artPractice = true;
   const from = name === '襄阳' ? '宛城' : EXPEDITION_NEIGHBORS[name][0];

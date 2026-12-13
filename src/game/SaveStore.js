@@ -11,8 +11,46 @@ function checkSlot(slot) {
   if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOT_COUNT) throw new Error('存档位置无效');
 }
 
+const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
+
+function validateBattle(state, ids, people) {
+  const b = state.battle;
+  if (!b) return;
+  const {width,height,tiles,objective} = b.map;
+  const inside = p => nonnegative(p?.x) && nonnegative(p?.y) && p.x<width && p.y<height;
+  if (!ids.has(b.fromId) || !ids.has(b.toId) || b.fromId===b.toId ||
+      !['attack','defend'].includes(b.mode) || !inside(objective) || !Number.isInteger(width) ||
+      !Number.isInteger(height) || tiles.length!==height || tiles.some(row=>!Array.isArray(row)||row.length!==width) ||
+      !nonnegative(b.turn) || b.turn<1 || b.turn>b.turnLimit || !nonnegative(b.rngState) || b.rngState>0xffffffff ||
+      !nonnegative(b.supplies.player) || !nonnegative(b.supplies.enemy) || !b.units.length) throw Error('战场进度损坏');
+  const units = new Set(), cells = new Set(), deployed = new Set();
+  for (const unit of b.units) {
+    if (!inside(unit) || typeof unit.id!=='string' || units.has(unit.id) ||
+        !['player','enemy'].includes(unit.side) || !nonnegative(unit.troops) || !nonnegative(unit.initialTroops) ||
+        !nonnegative(unit.mp) || !nonnegative(unit.maxMp) || unit.mp>unit.maxMp ||
+        unit.personId!=null && (!people.has(unit.personId) || deployed.has(unit.personId))) throw Error('战场武将损坏');
+    units.add(unit.id);
+    deployed.add(unit.personId);
+    if (unit.troops && !unit.status?.rout) {
+      const cell=unit.y*width+unit.x;
+      if (cells.has(cell)) throw Error('战场站位重叠');
+      cells.add(cell);
+    }
+  }
+  if (b.deployment) {
+    const selected=b.deployment.selectedIds;
+    const defenders=state.cities.find(c=>c.id===b.toId).generals;
+    if (selected.length>MAX_BATTLE_GENERALS || new Set(selected).size!==selected.length ||
+        selected.some(id=>!defenders.some(p=>p.id===id && p.owner===state.player && p.status==='active' && p.troops>0))) {
+      throw Error('守城编成损坏');
+    }
+  }
+}
+
 function normalizeState(snapshot) {
   if (snapshot?.ruleset !== 'baye2') throw new Error('仅支持三国霸业 2.0 存档');
+  if (snapshot.practice || snapshot.artPractice) throw Error('演练不能导入正式战局');
+  if (snapshot.battle && !snapshot.battle.map) throw Error('战场地形丢失');
   let state;
   try { state = GameModel.restore(snapshot).state; }
   catch { throw new Error('存档内容损坏或版本不兼容'); }
@@ -81,6 +119,14 @@ function normalizeState(snapshot) {
     personIds.add(general.id);
     general.equipment.forEach(validItem);
   }
+  const pending = state.pendingMonth;
+  if (pending && (pending.year!==state.year || pending.month!==state.month || !Array.isArray(pending.events) ||
+      !Array.isArray(pending.reports) || !Array.isArray(pending.before) ||
+      pending.lastBattleReportIndex!=null && (!nonnegative(pending.lastBattleReportIndex) ||
+        !pending.reports[pending.lastBattleReportIndex] || !ids.has(state.lastBattleReport?.cityId)))) throw Error('月末结算记录损坏');
+  if (!Array.isArray(state.pendingSieges) || state.pendingSieges.some(siege =>
+    !ids.has(siege.sourceId) || !ids.has(siege.targetId) || !Array.isArray(siege.generalIds))) throw Error('待处理战斗损坏');
+  validateBattle(state,ids,personIds);
   return state;
 }
 
@@ -88,8 +134,9 @@ function unpack(raw) {
   const parsed = JSON.parse(raw);
   const snapshot = parsed?.format === FORMAT && parsed.formatVersion === 2 ? parsed.state : null;
   if (!snapshot) throw new Error('存档文件格式不兼容');
+  if (!nonnegative(parsed.savedAt)) throw Error('存档时间无效');
   const state = normalizeState(snapshot);
-  return { state, savedAt: parsed.savedAt || null };
+  return { state, savedAt: parsed.savedAt };
 }
 
 export function readSlot(slot) {
@@ -153,6 +200,8 @@ export function checkpoint(state) {
   if (savedIndex == null) readCheckpoint();
   const payload = JSON.stringify(state);
   if (lastPayload === payload) return false;
+  // Validate before rotating. Two invalid snapshots must never displace both backups.
+  normalizeState(state);
   const index = savedIndex === 0 ? 1 : 0;
   const savedAt = Math.max(Date.now(), savedTime+1);
   const header = JSON.stringify({format:FORMAT,formatVersion:2,savedAt});

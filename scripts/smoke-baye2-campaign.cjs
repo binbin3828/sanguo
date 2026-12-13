@@ -1,0 +1,94 @@
+// Exercise multi-front month transitions under real AI decisions and localStorage limits.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+    page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
+    await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
+    const runs=await page.evaluate(async({months,seed})=>{
+      const {loadCatalog}=await import('/src/game/GameData.js');
+      const {GameModel}=await import('/src/game/GameModel.js');
+      const {writeSlot,readSlot,checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');
+      const data=await loadCatalog();
+      const runs=[];
+      for (const s of data.scenarios) {
+        const record={scenario:s.id,months:0,attack:0,defend:0,multi:0,successions:0,saves:0,maxBytes:0};
+        const ruler=s.rulers.includes('曹操')?'曹操':s.rulers.reduce((a,b)=>s.cities.filter(c=>c.owner===a).length>=s.cities.filter(c=>c.owner===b).length?a:b);
+        let game=new GameModel(data,s.id,ruler,seed+s.id), stage='';
+        const rnd=Math.random;
+        Math.random=()=>{throw Error('游戏逻辑绕开了种子')};
+        const restore=where=>{
+          stage=where;
+          const snapshot=game.state;
+          const slot=record.saves++%3+1;
+          writeSlot(slot,snapshot);
+          checkpoint(snapshot);
+          record.maxBytes=Math.max(record.maxBytes,new Blob([JSON.stringify(snapshot)]).size);
+          const backup=readCheckpoint();
+          if (!backup || backup.state.month!==snapshot.month || backup.state.battle?.turn!==snapshot.battle?.turn) throw Error('自动档回退异常');
+          game=GameModel.restore(readSlot(slot).state,data);
+          if(game.state.month!==snapshot.month || game.battle?.units.length!==snapshot.battle?.units.length)throw Error('战局不一致');
+        };
+        try {
+          for(let month=0;month<months&&!game.state.winner;month++){
+            const before=game.state.year*12+game.state.month;
+            const targets=new Set();
+            for(const city of game.ownedCities()){
+              game.setDomesticDelegation(city.id,true);
+              if(month%6 || targets.size>=2 || !city.food)continue;
+              const target=game.expeditionTargets(city).find(t=>t.owner&&t.owner!==game.player&&!targets.has(t.id)&&game.battleDefenders(t).length);
+              if(!target)continue;
+              game.distributeAll(city.id);
+              const troops=game.availableGenerals(city.id,'battle').filter(u=>u.troops&&u.name!==game.player).sort((a,b)=>b.troops-a.troops).slice(0,3);
+              if(!troops.length)continue;
+              game.queueExpedition(city.id,target.id,troops.map(u=>u.id));
+              targets.add(target.id);
+            }
+            restore('月初');
+            game.endMonth();
+            let fights=0;
+            for(let step=0;game.state.pendingMonth&&step<80;step++){
+              restore('结算中');
+              if(game.state.succession){
+                const heirs=game.successionCandidates();
+                if(!heirs.length)throw Error('无可继任者');
+                game.chooseSuccessor(heirs[0].id);
+                record.successions++;
+              }
+              if(game.battle){
+                fights++;
+                record[game.battle.mode]++;
+                if(game.battle.deployment){
+                  const defenders=game.battleDefenders(game.city(game.battle.toId)).slice(0,10);
+                  game.deployDefenders(defenders.map(u=>u.id));
+                  restore('布阵后');
+                }
+                if(game.battle){
+                  game.endBattleTurn();
+                  restore('战中');
+                }
+                if(game.battle) game.retreat();
+                restore('战后');
+                game.acknowledgeBattleReport();
+              }
+              game.finishPendingMonth();
+            }
+            if(fights>1) record.multi++;
+            if(game.state.pendingMonth || game.state.year*12+game.state.month!==before+1 || game.finishPendingMonth()!==null) throw Error('月份未正确推进');
+            record.months++;
+          }
+          restore('结束');
+          runs.push(record);
+          console.log(JSON.stringify(record));
+        }catch(e){
+          throw Error(JSON.stringify({record,stage,ruler})+' '+e.stack);
+        }finally{Math.random=rnd}
+      }
+      return runs;
+    },{months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    assert.ok(runs.length===4&&runs.some(r=>r.multi>0));
+    assert.ok(runs.some(r=>r.defend>0)&&runs.some(r=>r.attack>0));
+  }finally{await browser.close()}
+})();

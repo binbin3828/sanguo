@@ -2674,7 +2674,10 @@ document.addEventListener('visibilitychange',()=>{
   if (document.hidden) {
     stopAutoBattle();
     saveProgress();
-  } else if (ui.screen==='battle' && !ui.battleAnimating) render();
+  } else if (ui.screen==='battle' && !ui.battleAnimating) {
+    render();
+    scheduleEnemyTurnIfReady();
+  }
 });
 
 function render() {
@@ -2816,9 +2819,13 @@ function render() {
 function loadSlot(slot) {
   const save = slot===0 ? readCheckpoint() : readSlot(slot);
   if (!save) throw new Error('此位置尚无存档');
-  ui.game = GameModel.restore(save.state, ui.catalog);
+  const restored = GameModel.restore(save.state, ui.catalog);
+  const pending = restored.state.pendingMonth;
+  const pendingReport = !restored.battle && Number.isInteger(pending?.lastBattleReportIndex) && restored.state.lastBattleReport;
+  if (!pendingReport) restored.startNextSiege();
+  stopAutoBattle();
+  ui.game = restored;
   playUiSound('load');
-  ui.game.startNextSiege();
   Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [] });
   commandScroll.clear();
   ui.economyDraft = null;
@@ -2831,7 +2838,8 @@ function loadSlot(slot) {
   ui.pendingDistribution = null;
   ui.report = null;
   ui.worldReport = null;
-  ui.worldReport = ui.game.finishPendingMonth();
+  if (pendingReport) showBattleReport(pendingReport.cityId);
+  else ui.worldReport = ui.game.finishPendingMonth();
   ui.pendingSiegeWorldReport = !ui.game.state.pendingMonth && ui.game.battle?.mode === 'defend' ? ui.game.worldHistory[0] || null : null;
   ui.worldReportFromHistory = false;
   ui.saveMenu = false;
@@ -3192,7 +3200,7 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
 
 function scheduleEnemyTurnIfReady() {
   const battle = ui.game?.battle;
-  if (autoEnemyTurnPending || ui.screen !== 'battle' || !battle || battle.deployment) return false;
+  if (document.hidden || autoEnemyTurnPending || ui.screen !== 'battle' || !battle || battle.deployment) return false;
   const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
   if (!players.length || players.some(canAct)) return false;
   void startEnemyTurn(battle);
@@ -3230,6 +3238,7 @@ function startBattleEffects(action, { resetSelection = false } = {}) {
   ui.battleSkillId = null;
   ui.battleMode = 'move';
   const advancesDay = ui.game.battle?.turn > before.turn;
+  if (advancesDay || !ui.game.battle) saveProgress();
   if (!effects.length && !advancesDay) {
     if (!ui.game.battle) { ui.screen = 'game'; showBattleReport(before.toId); }
     else if (resetSelection) advanceBattleSelection();
@@ -3400,6 +3409,7 @@ app.addEventListener('click', event => {
     else if (a === 'return-scenarios') { ui.confirmScenarios = true; nextFocus = '[data-action="cancel-scenarios"]'; }
     else if (a === 'cancel-scenarios') { ui.confirmScenarios = false; nextFocus = '.play-menu summary'; }
     else if (a === 'confirm-scenarios') {
+      saveProgress();
       ui.confirmScenarios = false; ui.screen = 'scenarios'; ui.game = null; ui.ruler = null;
       ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null;
       endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null;
@@ -3741,6 +3751,7 @@ app.addEventListener('click', event => {
     else if (a === 'confirm-month') {
       saveProgress();
       const world = ui.game.endMonth();
+      saveProgress();
       ui.worldReport = world;
       ui.worldReportFromHistory = false;
       ui.confirmMonth = false;

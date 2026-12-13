@@ -1,3 +1,4 @@
+import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
@@ -14,7 +15,6 @@ import { BANQUET_COST, BANQUET_STAMINA, DOMESTIC_ROUTINE_ORDERS, planDomesticDel
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const copy = value => JSON.parse(JSON.stringify(value));
-const roll = max => Math.floor(Math.random() * max);
 const hasTreasureLead = (item, owner) => item.treasureLeads && Object.hasOwn(item.treasureLeads, owner);
 const COUNTER_DAMAGE_MULTIPLIER = .25;
 const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
@@ -127,11 +127,11 @@ function faceStartingFormations(battle) {
 }
 
 export class GameModel {
-  constructor(catalog, scenarioId, player) {
+  constructor(catalog, scenarioId, player, seed) {
     const scenario = catalog.scenarios[scenarioId];
     if (!scenario || !scenario.rulers.includes(player)) throw new Error('无效的剧本或君主');
     this.state = {
-      ruleset: 'baye2', version: 8, scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
+      ruleset: 'baye2', version: 8, random: newStreams(seed), scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
       cities: copy(scenario.cities), goods: copy(catalog.goods), itemSystemInitialized: true,
       arrivals: copy(scenario.arrivals || []), cityIntel: {}, pendingSieges: [], orders: [], reports: [], worldHistory: [], battle: null, messages: [], winner: null
     };
@@ -150,6 +150,7 @@ export class GameModel {
     }
     const game = Object.create(GameModel.prototype);
     game.state = copy(snapshot);
+    restoreStreams(game.state);
     if (!validCampaignChronicle(game.state.chronicle)) delete game.state.chronicle;
     // The former 建宁 keeps its city ID and contents in existing saves.
     for (const city of game.state.cities) if (city.name === '建宁') city.name = '豫章';
@@ -319,6 +320,14 @@ export class GameModel {
     return game;
   }
 
+  random(stream = 'world') {
+    return this.state.random ? draw(this.state.random, stream) : Math.random();
+  }
+
+  roll(max, stream = 'world') {
+    return Math.floor(this.random(stream) * max);
+  }
+
   get cities() { return this.state.cities; }
   get player() { return this.state.player; }
   get battle() { return this.state.battle; }
@@ -330,7 +339,7 @@ export class GameModel {
   force(general) { return general.force + trainingBonus(general,'vanguard') + this.itemBonus(general, 'force'); }
   intelligence(general) { return general.intelligence + trainingBonus(general,'strategy') + this.itemBonus(general, 'intelligence'); }
   maxTroops(general) { return general.leadership != null ? capacity(general.level,commandOf(general)) : general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
-  developmentGain(general, multiplier = 2 + roll(4)) {
+  developmentGain(general, multiplier = 2 + this.roll(4)) {
     const iq = general.politics == null ? this.intelligence(general) : politicsOf(general);
     return Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
   }
@@ -534,16 +543,16 @@ export class GameModel {
   }
   attemptSurrender(officer, captive) {
     const first = clamp(50 + this.persuasion(officer) - this.intelligence(captive), 0, 100);
-    if (Math.random() * 100 >= first) return false;
+    if (this.random() * 100 >= first) return false;
     const loyalty = captive.loyalty;
     captive.loyalty = Math.max(0, loyalty - Math.floor(loyalty / 10));
     if (loyalty > 60) return false;
     const modifier = [2, 5, 4, 3, 1][captive.character] || 2;
-    if (Math.random() * 100 < Math.floor(loyalty / modifier)) return false;
+    if (this.random() * 100 < Math.floor(loyalty / modifier)) return false;
     captive.owner = officer.owner;
     captive.status = 'active';
     captive.formerOwner = null;
-    captive.loyalty = 40 + Math.floor(Math.random() * 40);
+    captive.loyalty = 40 + Math.floor(this.random() * 40);
     recordCampaignOfficer(this.state, captive);
     return true;
   }
@@ -574,9 +583,9 @@ export class GameModel {
   }
   rollDiplomacy(officer, target, type) {
     const threshold = this.diplomacyThreshold(officer,target,type);
-    if (Math.floor(Math.random() * 100) > threshold) return false;
-    if (type !== 'induce' && Math.floor(Math.random() * 100) < (target.loyalty || 0)) return false;
-    return Math.floor(Math.random() * 100) <= (DIPLOMACY_CHARACTER_ODDS[type]?.[target.character] ?? 0);
+    if (Math.floor(this.random() * 100) > threshold) return false;
+    if (type !== 'induce' && Math.floor(this.random() * 100) < (target.loyalty || 0)) return false;
+    return Math.floor(this.random() * 100) <= (DIPLOMACY_CHARACTER_ODDS[type]?.[target.character] ?? 0);
   }
   resolveDiplomacy(order, officer, target, targetCity, targetOwner) {
     const type = order.type;
@@ -631,7 +640,7 @@ export class GameModel {
       target.owner = officer.owner;
       target.formerOwner = null;
       target.status = 'active';
-      target.loyalty = 40 + Math.floor(Math.random() * 40);
+      target.loyalty = 40 + Math.floor(this.random() * 40);
       target.cityId = order.cityId;
       this.city(order.cityId).generals.push(target);
       recordCampaignOfficer(this.state, target);
@@ -722,7 +731,7 @@ export class GameModel {
       } else {
         const returnedTroops = general.troops;
         if (returnedTroops) city.troops += returnedTroops;
-        const destination = destinations[Math.floor(Math.random() * destinations.length)];
+        const destination = destinations[Math.floor(this.random() * destinations.length)];
         this.releaseGeneral(general);
         general.cityId = destination.id;
         destination.generals.push(general);
@@ -1075,7 +1084,7 @@ export class GameModel {
           const event = CALAMITY_NAMES[city.calamity] || (city.famine ? '饥荒' : '');
           delete city.calamity;
           delete city.famine;
-          city.disaster = clamp(city.disaster + 1 + Math.floor(Math.random() * 4), 0, 100);
+          city.disaster = clamp(city.disaster + 1 + Math.floor(this.random() * 4), 0, 100);
           this.report(order, `防灾 ${before} → ${city.disaster}，实际增加 ${city.disaster - before}；支出 ${rule.money} 金。${event ? `已解除${event}。` : ''}`,
             { status: 'success', dialogue: event ? `${event}已解，城中防灾已增 ${city.disaster - before}。` : `城中防灾已增 ${city.disaster - before}。`,
               metrics: [change('防灾', before, city.disaster), metric('支出', rule.money, '金')] });
@@ -1084,7 +1093,7 @@ export class GameModel {
         }
         case 'patrol': {
           const loyaltyBefore = city.loyalty, populationBefore = city.population;
-          city.loyalty = clamp(city.loyalty + 1 + Math.floor(Math.random() * 4), 0, 100);
+          city.loyalty = clamp(city.loyalty + 1 + Math.floor(this.random() * 4), 0, 100);
           city.population = Math.min(city.populationLimit, city.population + 100);
           this.report(order, `民忠 ${loyaltyBefore} → ${city.loyalty}（+${city.loyalty - loyaltyBefore}），人口 ${populationBefore} → ${city.population}（+${city.population - populationBefore}）；支出 ${rule.money} 金。`,
             { status: 'success', dialogue: `巡城已毕，民忠增加 ${city.loyalty - loyaltyBefore}。`,
@@ -1218,7 +1227,7 @@ export class GameModel {
         if (!target || target.owner !== this.player) {
           reports.push(this.report(order, `通往目标城的道路已失守，${cargo.food} 粮、${cargo.money} 金、${cargo.troops} 后备兵未能送达。`,
             { status: 'failure', label: '未送达', summary: '通往目标城的道路已失守。', metrics: cargoMetrics(cargo) }));
-        } else if (Math.floor(Math.random() * 100) > 20) {
+        } else if (Math.floor(this.random() * 100) > 20) {
           target.food += cargo.food;
           target.money += cargo.money;
           target.troops += cargo.troops;
@@ -1282,8 +1291,8 @@ export class GameModel {
       if (city.owner === owner && !checkedCities.has(city.id) && !this.treasureLead(city, owner)) {
         checkedCities.add(city.id);
         const hidden = city.items.filter(item => !item.found && !item.patron && treasureRumour(this.good(item.name)));
-        if (hidden.length && roll(100) < 30) {
-          const item = hidden[roll(hidden.length)];
+        if (hidden.length && this.roll(100) < 30) {
+          const item = hidden[this.roll(hidden.length)];
           item.treasureLeads = { ...item.treasureLeads, [owner]: 'heard' };
           text = treasureRumour(this.good(item.name)).text;
           detail = { status: 'lead', label: '访得线索', summary: text, nextStep: `可在${city.name}的「内政 · 寻访」派将追查。` };
@@ -1308,7 +1317,7 @@ export class GameModel {
       return { text, detail: { status: 'cancelled', label: '追查中止', summary: text } };
     }
     const chance = clamp(25 + this.intelligence(general) / 2, 25, 85);
-    if (item.treasureLeads[general.owner] === 'narrowed' || roll(100) < chance) return this.discoverItem(city, item, true);
+    if (item.treasureLeads[general.owner] === 'narrowed' || this.roll(100) < chance) return this.discoverItem(city, item, true);
     item.treasureLeads[general.owner] = 'narrowed';
     const text = treasureRumour(this.good(item.name)).progress;
     return { text, detail: { status: 'lead', label: '已查明下落', summary: text } };
@@ -1336,10 +1345,10 @@ export class GameModel {
   }
 
   searchCity(city, general) {
-    const outcome = roll(4), intelligence = this.intelligence(general);
+    const outcome = this.roll(4), intelligence = this.intelligence(general);
     const nothing = { text: '寻访未有所获。', detail: { status: 'empty', label: '无所得' } };
     if (outcome >= 2) {
-      const amount = 10 + roll(Math.max(1, intelligence * 2));
+      const amount = 10 + this.roll(Math.max(1, intelligence * 2));
       const key = outcome === 2 ? 'money' : 'food';
       const before = city[key];
       city[key] = Math.min(65535, before + amount);
@@ -1349,23 +1358,23 @@ export class GameModel {
       } };
     }
     if (outcome !== 1) return nothing;
-    const chance = roll(150);
+    const chance = this.roll(150);
     if (chance >= intelligence) return nothing;
     if (chance % 2) {
       const hidden = city.items.filter(item => !item.found);
       if (!hidden.length) return nothing;
-      const item = hidden[roll(hidden.length)];
+      const item = hidden[this.roll(hidden.length)];
       if (item.patron && item.patron !== general.name) return nothing;
       return this.discoverItem(city, item);
     }
     const candidates = city.generals.filter(person => person.status === 'free' && !person.owner);
     if (!candidates.length) return nothing;
-    const found = candidates[roll(candidates.length)];
-    if (found.patron ? found.patron !== general.name : roll(110) >= intelligence) {
+    const found = candidates[this.roll(candidates.length)];
+    if (found.patron ? found.patron !== general.name : this.roll(110) >= intelligence) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
       const detail = { status: 'lead', summary: text };
       let line;
-      if (found.patron && Math.random() < SEARCH_SPECIAL_DIALOGUE_CHANCE) {
+      if (found.patron && this.random() < SEARCH_SPECIAL_DIALOGUE_CHANCE) {
         const clue = SEARCH_PATRON_CLUES[found.patron] || `名字末一字是「${found.patron.at(-1)}」的那位武将`;
         const speak = OFFICER_SIGNATURE_DIALOGUE[found.name]?.searchLead;
         const stillWaiting = this.state.arrivals?.some(({ general, year }) => general.name === found.patron && year > this.state.year);
@@ -1387,14 +1396,14 @@ export class GameModel {
     found.owner = general.owner;
     found.status = 'active';
     found.formerOwner = null;
-    found.loyalty = 70 + roll(30);
+    found.loyalty = 70 + this.roll(30);
     found.troops = found.searchTroops ?? found.troops;
     delete found.searchTroops;
     recordCampaignOfficer(this.state, found, true);
     const text = `寻得${found.name}，已招入麾下。`;
     const line = OFFICER_SIGNATURE_DIALOGUE[found.name]?.searchJoin;
     return { text, detail: { status: 'success', label: '武将加入', joinedName: found.name, summary: text,
-      ...(line && Math.random() < SEARCH_SPECIAL_DIALOGUE_CHANCE
+      ...(line && this.random() < SEARCH_SPECIAL_DIALOGUE_CHANCE
         ? { reply: { name: found.name, armsType: found.armsType, owner: found.owner, line } } : {}),
       metrics: [metric('入队等级', found.level || 1, '级'), metric('忠诚', found.loyalty), metric('带兵', found.troops, '兵')] } };
   }
@@ -1407,7 +1416,7 @@ export class GameModel {
     const existing = new Set(this.cities.flatMap(city => city.generals.map(general => general.id)));
     for (const arrival of arrivals) {
       if (arrival.year !== year || existing.has(arrival.general.id)) continue;
-      const city = this.city(arrival.cityId) || this.cities[roll(this.cities.length)];
+      const city = this.city(arrival.cityId) || this.cities[this.roll(this.cities.length)];
       const general = { ...arrival.general, cityId: city.id };
       city.generals.unshift(general);
       if (!this.state.endedAt || this.state.endedAt.year >= year) recordCampaignArrival(this.state, general);
@@ -1498,7 +1507,7 @@ export class GameModel {
       if (city.owner) {
         city.population = Math.min(city.populationLimit, city.population + 50);
         if (enteringMonth % 3 === 0) {
-          const loss = 1 + roll(4);
+          const loss = 1 + this.roll(4);
           if (city.disaster > loss) city.disaster -= loss;
         }
       }
@@ -1516,10 +1525,10 @@ export class GameModel {
         city.loyalty -= Math.floor(city.loyalty / 20);
         if (city.food > 0) delete city.famine;
       }
-      if (city.owner && !city.famine && roll(100) > city.disaster) {
-        const outcome = roll(5);
+      if (city.owner && !city.famine && this.roll(100) > city.disaster) {
+        const outcome = this.roll(5);
         const calamity = outcome === 0 ? 'drought' : outcome === 1 ? 'flood' :
-          outcome === 2 && roll(100) > city.loyalty ? 'rebellion' : '';
+          outcome === 2 && this.roll(100) > city.loyalty ? 'rebellion' : '';
         if (calamity) {
           city.calamity = calamity;
           if (city.owner === this.player) events.push({ type: 'calamity', ruler: city.owner, governor: city.governor, calamity, cityId: city.id,
@@ -1537,7 +1546,7 @@ export class GameModel {
         general.experience = (general.experience ?? 0) + monthlyExperience;
         if (general.experience < GENERAL_LEVEL_EXPERIENCE) continue;
         general.level++;
-        general.experience = 0;
+        general.experience -= GENERAL_LEVEL_EXPERIENCE;
       }
     }
     recordCampaignHoldings(this.state);
@@ -1615,17 +1624,17 @@ export class GameModel {
     for (const general of officers) {
       const capacity = this.maxTroops(general);
       const half = Math.floor(capacity / 2);
-      const roll = Math.random();
+      const roll = this.random();
       if (roll < .5 && general.troops >= half) general.troops = capacity;
       else if (roll < .75 && general.troops <= half) general.troops = half;
     }
     for (const general of officers) {
       if (general.level >= MAX_GENERAL_LEVEL) continue;
       const chance = this.force(general) >= 109 ? .25 : .14;
-      if (Math.random() < chance) general.level++;
+      if (this.random() < chance) general.level++;
     }
     for (const city of cities) {
-      const roll = Math.random();
+      const roll = this.random();
       if (roll < .8 && city.food < 1000) city.food += 200;
       else if (roll < .9 && city.food < 500) city.food += 300;
       if (city.food < 1500) city.food += Math.floor(city.farming / 50);
@@ -1646,8 +1655,8 @@ export class GameModel {
     const neighbors = this.expeditionTargets(source).filter(city => city.owner);
     if (!neighbors.length) return null;
     const minRoll = AI_ARMAMENT_MIN_ROLL[ruler?.character] ?? AI_ARMAMENT_MIN_ROLL[0];
-    if (!militaryAction && (roll(100) < minRoll || roll(9) !== 7)) return null;
-    if (Math.random() >= .5) return null;
+    if (!militaryAction && (this.roll(100) < minRoll || this.roll(9) !== 7)) return null;
+    if (this.random() >= .5) return null;
     // GetWeekCity compares fielded officers, excluding reserves and officers on expeditions.
     const strength = city => this.generals(city.id)
       .filter(general => !this.onExpedition(general.id))
@@ -1685,7 +1694,7 @@ export class GameModel {
     const defenders = this.battleDefenders(target).slice(0, MAX_BATTLE_GENERALS);
     const strength = generals => generals.reduce((total, general) => total + general.troops, 0);
     const attack = strength(attackers), defense = strength(defenders);
-    const roll = Math.floor(Math.random() * 101);
+    const roll = Math.floor(this.random() * 101);
     const won = !defense || (attack > defense
       ? roll >= (Math.floor(attack / 2) > defense ? 30 : food > target.food ? 40 : 60)
       : roll <= (attack < Math.floor(defense / 2) ? 2 : food > target.food ? 30 : 10));
@@ -1707,7 +1716,7 @@ export class GameModel {
     const officers = this.availableGenerals(city.id);
     const remaining = [];
     for (const general of officers) {
-      switch (roll(5)) {
+      switch (this.roll(5)) {
         case 0: city.farming = Math.min(city.farmingLimit, city.farming + 200); break;
         case 1: city.commerce = Math.min(city.commerceLimit, city.commerce + 200); break;
         case 2:
@@ -1721,7 +1730,7 @@ export class GameModel {
       }
     }
     remaining.forEach((general, index) => {
-      const action = roll(7);
+      const action = this.roll(7);
       if (action === 0) city.disaster = Math.min(100, city.disaster + 4);
       if (action !== 5 || index < 3) return;
       const friendly = this.cities.filter(item => item.owner === city.owner);
@@ -1730,7 +1739,7 @@ export class GameModel {
       for (const candidate of friendly) {
         if (!this.expeditionTargets(candidate).some(target => target.owner)) continue;
         destination = candidate;
-        if (roll(2)) break;
+        if (this.roll(2)) break;
       }
       if (city !== destination) this.orders.push({ type: 'move', ai: true, owner: city.owner,
         cityId: city.id, targetId: destination.id, personId: general.id, resolved: false });
@@ -1739,10 +1748,10 @@ export class GameModel {
 
   runAIDiplomacy(city, events) {
     for (const general of this.availableGenerals(city.id)) {
-      const action = roll(8);
+      const action = this.roll(8);
       const captives = city.generals.filter(person => person.status === 'captive');
       if (captives.length) {
-        const captive = captives[roll(captives.length)];
+        const captive = captives[this.roll(captives.length)];
         captive.owner = city.owner;
         captive.status = 'active';
         captive.formerOwner = null;
@@ -1756,7 +1765,7 @@ export class GameModel {
           person.name !== target.owner && (type !== 'counterespionage' || target.governor === person.name))
           .map(person => ({ target, person })));
       if (!targets.length) continue;
-      const { target, person } = targets[roll(targets.length)];
+      const { target, person } = targets[this.roll(targets.length)];
       this.orders.push({ type, ai: true, owner: city.owner, cityId: city.id, personId: general.id,
         targetCityId: target.id, targetId: person.id, targetOwner: target.owner, resolved: false });
     }
@@ -1775,10 +1784,10 @@ export class GameModel {
   runAIMilitary(city, ruler) {
     const officers = this.availableGenerals(city.id);
     if (!officers.length) return;
-    const general = officers[roll(officers.length)];
+    const general = officers[this.roll(officers.length)];
     if (this.state.month % 3 === 0) general.level = Math.min(MAX_GENERAL_LEVEL, general.level + 1);
     for (let index = 0; index < officers.length; index++) {
-      const action = roll(9);
+      const action = this.roll(9);
       if (action >= 1 && action <= 5) general.troops = this.maxTroops(general);
       if (index !== 0 || action !== 7) continue;
       const expedition = this.planAIExpedition(city, ruler, true);
@@ -1801,7 +1810,7 @@ export class GameModel {
       if (city.money > 10000) city.money = Math.floor(city.money / 2);
       const ruler = rulers.get(city.owner);
       const character = ruler?.character ?? 0;
-      const tactic = roll(100);
+      const tactic = this.roll(100);
       // Reserve the expedition party first; a known lead takes priority over routine orders.
       if (tactic >= AI_ARMAMENT_MIN_ROLL[character]) this.runAIMilitary(city, ruler);
       this.queueAITreasureInvestigation(city);
@@ -1945,7 +1954,7 @@ export class GameModel {
       version: 2, mode: 'attack', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
       ...(jointAttack ? { attackSourceIds: columns.map(({ source }) => source.id), attackCommanderIds } : {}),
       map, turn: 1, turnLimit: 30,
-      rngState: (Date.now() ^ fromId * 101 ^ toId * 65537) >>> 0,
+      rngState: (this.roll(0x100000000,'war') ^ fromId * 101 ^ toId * 65537) >>> 0,
       supplies: { player: playerSupply, enemy: enemySupply },
       initialSupplies: { player: playerSupply, enemy: enemySupply }, money: { player: playerMoney, enemy: 0 },
       units: [...playerUnits, ...enemyUnits],
@@ -1983,7 +1992,7 @@ export class GameModel {
     target.food = 0;
     this.state.battle = { version: 2, mode: 'defend', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
       map, turn: 1, turnLimit: 30,
-      rngState: (Date.now() ^ source.id * 101 ^ target.id * 65537) >>> 0,
+      rngState: (this.roll(0x100000000,'war') ^ source.id * 101 ^ target.id * 65537) >>> 0,
       supplies: { player: playerSupply, enemy: enemySupply },
       initialSupplies: { player: playerSupply, enemy: enemySupply }, money: { player: 0, enemy: 0 },
       units: this.battleUnits(attackers, 'enemy', map.attackerSpawns, attackerOwner),
@@ -2591,9 +2600,9 @@ export class GameModel {
     for (const general of generals) {
       const owner = general.owner;
       const destinations = this.cities.filter(city => city.owner === owner);
-      const chance = roll(100);
+      const chance = this.roll(100, 'war');
       if (chance <= this.intelligence(general) && destinations.length) {
-        const destination = destinations[roll(destinations.length)];
+        const destination = destinations[this.roll(destinations.length, 'war')];
         if (destination !== origin) this.stationExpedition(origin, destination, [general]);
         escaped.push({ name: general.name, cityId: destination.id });
         continue;
