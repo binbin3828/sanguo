@@ -1,444 +1,459 @@
-// Atlas rows hold poses and impact frames at a fixed 128-pixel pitch.
-const frameSize = 128;
-const rows = {
-  sword: 0, bow: 1, slash: 2, swordImpact: 3, arrowImpact: 4,
-  lance: 5, harpoon: 6, halberd: 7, mystic: 8,
-  chargeImpact: 9, wakeImpact: 10, cleave: 11, mysticImpact: 12
+// Every mark follows the battle replay clock. Durations are in milliseconds,
+// distances in the drawing functions are in hundredths of a projected cell.
+const styles = {
+  sword:   { windup: 158, travel: 108, tail: 442, ink: '#75311a', body: '#eb8219', light: '#ffe073', edge: '#fffde3' },
+  short:   { windup: 135, travel: 100, tail: 430, ink: '#163945', body: '#228b8e', light: '#f4cc66', edge: '#fffde2' },
+  halberd: { windup: 248, travel: 135, tail: 516, ink: '#45142a', body: '#c32b1b', light: '#ff8c34', edge: '#fff9be' },
+  lance:   { windup: 162, travel: 127, tail: 462, ink: '#77221b', body: '#c9441e', light: '#ffbd34', edge: '#fffbea' },
+  bow:     { windup: 167, travel: 144, tail: 403, ink: '#1a334b', body: '#296aa6', light: '#8cefff', edge: '#fffef0' },
+  harpoon: { windup: 160, travel: 150, tail: 462, ink: '#003448', body: '#068aa1', light: '#55f6dc', edge: '#f8fffa' },
+  mystic:  { windup: 221, travel: 162, tail: 465, ink: '#321c52', body: '#7740bf', light: '#d6a2ff', edge: '#fff8bc' }
 };
-const additionalArms = { 骑兵: 'lance', 水军: 'harpoon', 水兵: 'harpoon', 极兵: 'halberd', 玄兵: 'mystic' };
-const attackStyles = {
-  lance: { windup: 260, travel: 155, tail: 740, size: 1.66, impact: 'chargeImpact', color: ['#fff3c8', '#f0bd76', '#b56946'] },
-  harpoon: { windup: 305, travel: 165, perTile: 62, tail: 690, size: 1.47, impact: 'wakeImpact', color: ['#e5fff7', '#8ee4d0', '#45a09d'] },
-  halberd: { windup: 425, travel: 98, tail: 785, size: 1.67, impact: 'swordImpact', color: ['#fff0ce', '#ff9a77', '#c94d4d'] },
-  mystic: { windup: 365, travel: 175, perTile: 73, tail: 760, size: 1.82, impact: 'mysticImpact', color: ['#f8edff', '#c79cf6', '#b6f5dd'] }
-};
-const clamp = value => Math.max(0, Math.min(1, value));
-const phase = (time, start, end) => clamp((time - start) / (end - start));
-const ease = value => value * value * (3 - 2 * value);
-const easeOut = value => 1 - (1 - value) ** 3;
-
-let atlas;
-let loadingAtlas;
-const eliteAttackFigures = new Map();
-let loadingEliteAttackFigures;
-
-export function eliteAttackFigure(idleSheet) {
-  return eliteAttackFigures.get(idleSheet);
-}
-
-export function prepareBattleAttackFrames() {
-  if (loadingAtlas || matchMedia('(prefers-reduced-motion: reduce)').matches) return loadingAtlas;
-  loadingEliteAttackFigures ??= Promise.all(['player', 'enemy'].map(async side => {
-    const image = new Image();
-    image.src = new URL(`../assets/images/battle-elite-attack-${side}.png`, import.meta.url);
-    try {
-      await image.decode();
-      eliteAttackFigures.set(`battle-elite-${side}.png`, image.src);
-    } catch {
-      // Keep the armed idle sprite if the matching attack image is unavailable.
-    }
-  }));
-  const image = new Image();
-  image.src = new URL('../assets/images/battle-attack-frames.svg?v=20261210-elite-white-blade', import.meta.url);
-  loadingAtlas = Promise.all([image.decode(), loadingEliteAttackFigures]).then(() => {
-    // Bake the SVG once so each attack only blits small rectangles.
-    const bitmap = document.createElement('canvas');
-    bitmap.width = image.naturalWidth;
-    bitmap.height = image.naturalHeight;
-    const ctx = bitmap.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(image, 0, 0);
-    atlas = bitmap;
-  }).catch(() => {
-    loadingAtlas = null;
-  });
-  return loadingAtlas;
-}
+const forms = { 步兵: 'sword', 弓兵: 'bow', 骑兵: 'lance', 水军: 'harpoon', 水兵: 'harpoon', 极兵: 'halberd', 玄兵: 'mystic' };
+const phase = (time, start, end) => Math.max(0, Math.min(1, (time - start) / (end - start)));
+const smooth = t => t * t * (3 - 2 * t);
+const out = t => 1 - (1 - t) ** 3;
+const tau = Math.PI * 2;
 
 export function attackChoreography(effect, onWater = false) {
-  if (effect.type !== 'hit') return null;
+  const type = forms[effect.armsType];
+  if (effect.type !== 'hit' || !type) return null;
   const counter = effect.kind === 'counter';
-  if (effect.armsType === '步兵') {
-    const contact = counter ? 305 : 415;
-    return { shape: 'sword', contact, release: contact - 68, tail: counter ? 570 : 695 };
-  }
-  if (effect.armsType === '弓兵') {
-    const distance = Math.hypot(effect.to.x - effect.from.x, effect.to.y - effect.from.y);
-    const release = counter ? 230 : 335;
-    const flight = Math.min(490, 190 + distance * 69);
-    return { shape: 'bow', release, contact: release + flight, tail: counter ? 560 : 650 };
-  }
-  const shape = additionalArms[effect.armsType];
-  if (shape === 'harpoon' && !onWater) {
-    const contact = counter ? 270 : 375;
-    return { shape: 'sword', shortBlade: true, contact, release: contact - 82, tail: 620 };
-  }
-  const style = attackStyles[shape];
-  if (!style) return null;
-  const distance = Math.hypot(effect.to.x - effect.from.x, effect.to.y - effect.from.y);
-  const release = counter ? Math.round(style.windup * .71) : style.windup;
-  const travel = style.travel + Math.min(275, distance * (style.perTile ?? 0));
-  const contact = release + travel;
-  const weaponEnd = style.perTile ? release + 175 : contact + 298;
-  return { shape, style, distance, onWater, release, contact, weaponEnd, tail: counter ? 620 : style.tail };
+  const shortBlade = type === 'harpoon' && !onWater;
+  const shape = shortBlade ? 'sword' : type;
+  const style = styles[shortBlade ? 'short' : shape];
+  const distance = effect.from && effect.to
+    ? Math.hypot(effect.to.x - effect.from.x, effect.to.y - effect.from.y) : 1;
+  const ranged = shape === 'bow' || shape === 'harpoon' || shape === 'mystic';
+  const extra = Math.min(98, Math.max(0, distance - 1) * (ranged ? 56 : 24));
+  const release = Math.round(style.windup * (counter ? .61 : 1));
+  const contact = release + Math.round((style.travel + extra) * (counter ? .78 : 1));
+  const tail = Math.round(style.tail * (counter ? .74 : 1));
+  return { shape, style, counter, shortBlade, ranged, distance, release, contact, tail };
 }
 
 export function attackPose(attack, time, cell, heading, facing) {
-  if (attack.style) return additionalPose(attack, time, cell, heading, facing);
-  const { shape, release, contact } = attack;
-  const bow = shape === 'bow';
-  const load = ease(phase(time, 0, release));
-  const reach = easeOut(phase(time, release - 17, contact));
-  const recover = ease(phase(time, contact + 55, contact + 355));
-  const bowRecoil = Math.sin(Math.PI * phase(time, release, release + 200));
-  const advance = cell * (bow
-    ? -.095 * load * (1 - phase(time, release, release + 220)) - .09 * bowRecoil
-    : -.17 * load * (1 - reach) + .64 * reach * (1 - recover));
-  const x = heading.x * advance;
-  const y = heading.y * advance - (bow ? .035 : .11) * cell * Math.max(0, advance / cell);
-  const lean = facing * (bow ? -3.8 * bowRecoil : -9 * load * (1 - reach) + 15 * reach * (1 - recover));
-  const compression = bow ? .024 * load * (1 - phase(time, release, release + 220)) : .07 * load * (1 - reach);
-  return { x, y, transform: `translate(${x}px,${y}px) rotate(${lean}deg) scaleY(${1 - compression})` };
+  const { shape, release, contact, tail, ranged, distance, counter } = attack;
+  const heavy = shape === 'halberd', rush = shape === 'lance', casting = shape === 'mystic';
+  const load = smooth(phase(time, 0, release));
+  const swing = phase(time, release, contact);
+  const drive = rush || heavy ? swing * swing : smooth(swing);
+  const settle = phase(time, contact + tail * .08, contact + tail * .78);
+  const follow = drive * (1 - smooth(settle));
+  const lift = 4 * swing * (1 - swing);
+  const recoil = phase(time, release, release + 190);
+  const kick = 4 * recoil * (1 - recoil) ** 2;
+  const brace = load * (1 - (ranged ? out(recoil) : drive));
+  const reach = rush ? Math.min(1.55, distance - .28) : heavy ? .66 : .59;
+  const returnStep = 4 * settle * (1 - settle);
+  const advance = ranged ? -.11 * brace - .2 * kick
+    : -.23 * brace + reach * follow - .035 * returnStep;
+  const x = cell * heading.x * advance;
+  const y = cell * (heading.y * advance - (casting ? .15 * brace : ranged ? .06 * kick : (heavy ? .34 : .14) * lift));
+  const lean = facing * (counter ? .82 : 1) * (ranged ? -5 * brace + 11 * kick : -13 * brace + (heavy ? 21 : 15) * follow);
+  const squash = (ranged ? .035 : .10) * brace - .05 * lift + (heavy ? .09 : .025) * follow;
+  return { x, y, transform: `translate(${x}px,${y}px) rotate(${lean}deg) scale(${1 + squash * .65},${1 - squash})` };
 }
 
-function additionalPose({ shape, style, distance, release, contact }, time, cell, heading, facing) {
-  const load = ease(phase(time, 0, release));
-  const strike = phase(time, release - 12, contact);
-  const recover = ease(phase(time, contact + 62, contact + 405));
-  const ranged = Boolean(style.perTile);
-  const recoil = Math.sin(Math.PI * phase(time, release, release + 215));
-  const thrust = shape === 'lance' ? Math.min(1.38, Math.max(.78, distance - .42)) : .61;
-  const advance = ranged
-    ? -.10 * load * (1 - phase(time, release, release + 200)) - .115 * recoil
-    : -.20 * load * (1 - strike) + thrust * (shape === 'lance' ? strike ** 1.52 : easeOut(strike)) * (1 - recover);
-  const x = heading.x * advance * cell;
-  const y = heading.y * advance * cell - (ranged ? .045 * recoil : .18 * Math.sin(Math.PI * strike)) * cell;
-  const angle = facing * (ranged ? -9 * recoil : -12 * load * (1 - strike) + 18 * strike * (1 - recover));
-  return { x, y, transform: `translate(${x}px,${y}px) rotate(${angle}deg)` };
+// Cut a quadratic stroke to the currently visible interval. Its tip and its
+// tail follow precisely the same path, even if a fast replay skips a frame.
+function ribbon(ctx, x, y, cx, cy, ex, ey, start, end, width, color, alpha) {
+  if (end <= start || alpha <= .005) return;
+  const dx = cx - x, dy = cy - y;
+  const ax = ex - cx - dx, ay = ey - cy - dy;
+  const sx = x + start * (2 * dx + ax * start), sy = y + start * (2 * dy + ay * start);
+  const tx = x + end * (2 * dx + ax * end), ty = y + end * (2 * dy + ay * end);
+  const mx = sx + (end - start) * (dx + start * ax), my = sy + (end - start) * (dy + start * ay);
+  // A stroke that has only just emerged cannot already be wider than it is long.
+  const ratio = Math.min(.66, width / Math.hypot(tx - sx, ty - sy));
+  const nx = (sy - ty) * ratio, ny = (tx - sx) * ratio;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.quadraticCurveTo(mx + nx, my + ny, tx, ty);
+  ctx.quadraticCurveTo(mx - nx, my - ny, sx, sy);
+  ctx.fill();
 }
 
-function drawFrame(ctx, row, frame, x, y, size, angle = 0, facing = 1, opacity = 1) {
+function brush(ctx, x, y, cx, cy, ex, ey, start, end, width, p, alpha) {
+  ribbon(ctx, x, y, cx, cy, ex, ey, start, end, width * 1.4, p.ink, alpha * .78);
+  ribbon(ctx, x, y, cx, cy, ex, ey, start, end, width, p.body, alpha);
+  ribbon(ctx, x, y, cx, cy, ex, ey, start, end, width * .62, p.light, alpha);
+  ribbon(ctx, x, y, cx, cy, ex, ey, start, end, width * .29, p.edge, alpha);
+}
+
+function glint(ctx, x, y, size, p, alpha) {
+  if (alpha <= 0) return;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.scale(facing, 1);
-  ctx.globalAlpha = opacity;
-  ctx.drawImage(atlas, frame * frameSize, rows[row] * frameSize, frameSize, frameSize,
-    -size / 2, -size / 2, size, size);
-  ctx.restore();
-}
-
-const frameAt = (progress, count = 8) => Math.min(count - 1, Math.floor(progress * count));
-
-function slash(ctx, target, heading, time, contact, cell, facing, shortBlade) {
-  const elapsed = time - contact + 45;
-  if (elapsed < 0 || elapsed >= 365) return;
-  const progress = elapsed / 365;
-  const angle = Math.atan2(heading.y, Math.abs(heading.x) + .6) * .62;
-  const x = target.x + heading.x * cell * (progress * .65 - .23);
-  const y = target.y - cell * .46 + heading.y * cell * (progress * .65 - .23);
-  const width = shortBlade ? 1.96 : 2.55;
-  drawFrame(ctx, 'slash', frameAt(progress), x, y, cell * (width + .45 * progress), angle, facing);
-}
-
-function streak(ctx, x1, y1, x2, y2, color, width) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
+  ctx.scale(size, size);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = p.light;
   ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
-}
-
-function projectile(ctx, source, target, heading, time, attack, cell, facing) {
-  const { release, contact } = attack;
-  const fade = 1 - phase(time, contact + 80, contact + 265);
-  if (time < release || fade === 0) return;
-  const travel = phase(time, release, contact);
-  const reach = Math.hypot(target.x - source.x, target.y - source.y) / cell;
-  const lift = Math.min(.93, .40 + reach * .14) * cell;
-  const x0 = source.x + facing * cell * .47;
-  const y0 = source.y - cell * .40 + heading.y * cell * .09;
-  const x1 = target.x - heading.x * cell * .08;
-  const y1 = target.y - cell * .39 - heading.y * cell * .08;
-  const x = t => x0 + (x1 - x0) * t;
-  const y = t => y0 + (y1 - y0) * t - 4 * lift * t * (1 - t);
-  const px = x(travel), py = y(travel);
-  const angle = Math.atan2(y1 - y0 - 4 * lift * (1 - 2 * travel), x1 - x0);
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  const trailing = Math.max(0, travel - .42);
-  const gradient = ctx.createLinearGradient(x(trailing), y(trailing), px, py);
-  gradient.addColorStop(0, 'rgba(93,183,216,0)');
-  gradient.addColorStop(.53, 'rgba(97,192,226,.42)');
-  gradient.addColorStop(1, 'rgba(204,246,255,.91)');
-  ctx.beginPath();
-  ctx.moveTo(x(trailing), y(trailing));
-  for (let i = 1; i <= 9; i++) {
-    const t = trailing + (travel - trailing) * i / 9;
-    ctx.lineTo(x(t), y(t));
-  }
-  ctx.strokeStyle = gradient;
-  ctx.lineWidth = cell * .15;
-  const trailOpacity = 1 - phase(time, contact, contact + 125);
-  ctx.globalAlpha = trailOpacity;
-  ctx.stroke();
-  ctx.globalAlpha = .63 * trailOpacity;
-  ctx.strokeStyle = '#e0faff';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.globalAlpha = fade;
-
-  ctx.translate(px, py);
-  ctx.rotate(angle);
-  const length = cell * .69;
-  streak(ctx, -length, 0, 0, 0, '#2b231e', cell * .094);
-  streak(ctx, -length, 0, -cell * .065, 0, '#e1bb81', cell * .048);
-  ctx.fillStyle = '#d2edf1';
-  ctx.beginPath();
-  ctx.moveTo(-length, 0);
-  ctx.lineTo(-length - cell * .10, -cell * .09);
-  ctx.lineTo(-length + cell * .10, -cell * .06);
-  ctx.lineTo(-length + cell * .23, 0);
-  ctx.lineTo(-length + cell * .10, cell * .06);
-  ctx.lineTo(-length - cell * .10, cell * .09);
-  ctx.closePath();
+  ctx.moveTo(-1, 0);
+  ctx.bezierCurveTo(-.12, -.04, -.06, -.11, 0, -1.36);
+  ctx.bezierCurveTo(.06, -.11, .15, -.04, 1, 0);
+  ctx.bezierCurveTo(.15, .04, .06, .1, 0, 1.24);
+  ctx.bezierCurveTo(-.06, .1, -.15, .04, -1, 0);
   ctx.fill();
-  ctx.fillStyle = '#fffce4';
+  ctx.fillStyle = p.edge;
   ctx.beginPath();
-  ctx.moveTo(cell * .05, 0);
-  ctx.lineTo(-cell * .18, -cell * .085);
-  ctx.lineTo(-cell * .145, 0);
-  ctx.lineTo(-cell * .18, cell * .085);
-  ctx.closePath();
+  ctx.arc(0, 0, .18, 0, tau);
   ctx.fill();
   ctx.restore();
 }
 
-// Seed each particle by index so motion is continuous across frames.
-const seed = index => (Math.imul(index + 41, 2654435761) >>> 0) / 4294967296;
-
-function impact(ctx, target, heading, age, cell, { shape, style, onWater }) {
-  const bow = shape === 'bow';
-  const lifetime = style ? 680 : 610;
-  if (age < 0 || age >= lifetime) return;
-  const x = target.x, y = target.y - cell * .38;
-  const burstTime = style ? 315 : 240;
-  const onLand = shape === 'harpoon' && !onWater;
-  if (age < burstTime) {
-    const frame = frameAt(age / burstTime);
-    const row = onLand ? 'chargeImpact' : style?.impact ?? (bow ? 'arrowImpact' : 'swordImpact');
-    const angle = shape === 'harpoon' && onWater ? 0 : Math.atan2(heading.y, heading.x);
-    drawFrame(ctx, row, frame, x, y, cell * (style ? 2.23 : bow ? 1.53 : 1.92), angle);
-  }
-  const progress = age / lifetime;
-  const count = style ? 28 : bow ? 17 : 25;
-  const colors = style?.color ?? (bow ? ['#eaffff', '#84c9e8', '#d1aa73'] : ['#fff4c3', '#ffc067', '#ef773e']);
+// Broken arcs leave the unit visible through the centre of the wash.
+function ring(ctx, x, y, radius, squash, spin, p, alpha, count = 3) {
+  if (alpha <= 0) return;
   ctx.save();
-  ctx.lineCap = 'round';
+  ctx.translate(x, y);
+  ctx.scale(1, squash);
+  ctx.beginPath();
   for (let i = 0; i < count; i++) {
-    const start = seed(i * 3 + 5) * .075;
-    const p = clamp((progress - start) / (.76 + seed(i * 2 + 4) * .22));
-    if (p === 0 || p === 1) continue;
-    const a = seed(i * 11 + 10) * Math.PI * 2;
-    const spread = cell * (.62 + seed(i * 7) * (bow ? .92 : 1.24));
-    const drift = easeOut(p) * spread;
-    const vx = Math.cos(a) + heading.x * (bow ? .51 : .26);
-    const vy = Math.sin(a) * .71 + heading.y * .28;
-    const px = x + vx * drift, py = y + vy * drift + p ** 2 * cell * .53;
-    const length = cell * (.06 + seed(i + 10) * .13) * (1 - p * .65);
-    ctx.globalAlpha = (1 - p) ** 1.6;
-    streak(ctx, px - vx * length, py - vy * length, px, py, colors[i % 3], 1 + seed(i + 9) * 1.3);
+    const a = spin + tau * i / count;
+    ctx.moveTo(radius * Math.cos(a), radius * Math.sin(a));
+    ctx.arc(0, 0, radius, a, a + tau * .81 / count);
   }
-  const dust = easeOut(progress);
-  ctx.globalAlpha = (1 - progress) ** 2 * (bow ? .24 : .45);
-  ctx.strokeStyle = style?.color[1] ?? (bow ? '#c1d4c5' : '#efd099');
-  ctx.lineWidth = cell * .045;
-  ctx.beginPath();
-  ctx.ellipse(x, target.y + cell * .16, cell * (.26 + dust * .85), cell * (.07 + dust * .24), 0, 0, Math.PI * 2);
+  ctx.globalAlpha = alpha * .72;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = p.edge;
+  ctx.lineWidth = 2.7;
   ctx.stroke();
   ctx.restore();
 }
 
-function chargeTrail(ctx, source, heading, pose, time, { release, contact }, cell) {
-  if (time < release || time > contact + 230) return;
-  const thrust = phase(time, release, contact);
-  const fade = 1 - phase(time, contact, contact + 230);
-  const forward = Math.atan2(heading.y, heading.x);
-  const x = source.x + pose.x, y = source.y + pose.y;
+// Deterministic paths, shared across replays. A lower detail setting simply
+// skips the smaller fragments, without moving the remaining ones.
+const flecks = Array.from({ length: 12 }, (_, i) => {
+  const a = 2.4 * i + .47;
+  const r = 50 + (i * 47 % 48);
+  return { x: r * Math.cos(a), y: r * Math.sin(a), size: 1 - i * .036, life: .63 + (i * 7 % 11) * .037 };
+});
+
+function scatter(ctx, attack, heading, after, quality) {
+  const { shape, style: p } = attack;
+  const heavy = shape === 'halberd', spray = shape === 'harpoon';
+  const count = Math.round((heavy || spray ? 12 : 9) * quality);
+  for (let i = 0; i < count; i++) {
+    const f = flecks[i], t = after / f.life;
+    if (t >= 1) continue;
+    const fly = out(t);
+    const dx = f.x + heading.x * 29, dy = f.y + heading.y * 29;
+    const fall = heavy || spray ? 104 : 34;
+    const x = dx * (.08 + .84 * fly), y = dy * (.08 + .78 * fly) - t * (1 - t) * fall * 2.2 + t * 25;
+    const size = (heavy ? 9 : 6) * f.size * (1 - t * .55);
+    const alpha = 1 - smooth(t);
+    const trail = (.39 - .27 * fly) * f.size;
+    const tx = x - dx * trail, ty = y - (dy + 2 * fall * (t - .45)) * trail;
+    if (shape === 'mystic') {
+      glint(ctx, x, y, size * 1.9, p, alpha);
+    } else if (heavy && i % 2 === 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(i + t * 6);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#533327';
+      ctx.beginPath();
+      ctx.moveTo(-size, -.6 * size);
+      ctx.lineTo(.54 * size, -size);
+      ctx.lineTo(size, .23 * size);
+      ctx.lineTo(-.33 * size, .62 * size);
+      ctx.fill();
+      ribbon(ctx, -size, -.6 * size, 0, 0, size, .23 * size, 0, 1, size * .65, p.light, alpha);
+      ctx.restore();
+    } else {
+      const mx = (tx + x) / 2, my = (ty + y) / 2;
+      ribbon(ctx, tx, ty, mx, my, x, y, 0, 1, size * 1.45, p.ink, alpha * .82);
+      ribbon(ctx, tx, ty, mx, my, x, y, .14, 1, size * .88, i % 3 ? p.edge : p.light, alpha);
+    }
+  }
+}
+
+// A small directional spray, confined to the point of impact. Wind, blade
+// and heavy hits leave different silhouettes during the contact hold.
+function impact(ctx, attack, facing, after, quality) {
+  const { shape, counter, shortBlade, style: p } = attack;
+  const fade = phase(after, 0, .39);
+  if (fade >= 1) return;
+  const alpha = 1 - smooth(fade);
+  const burst = 1 - out(fade);
+  const side = (counter ? -1 : 1) * facing;
+  const size = shortBlade ? .77 : shape === 'halberd' ? 1.17 : 1;
+  ctx.save();
+  ctx.scale(size, side * size);
+  if (shape === 'mystic') {
+    ctx.rotate(.6 + fade);
+    glint(ctx, 0, 0, burst * 44, p, alpha);
+    ctx.rotate(.78);
+    glint(ctx, 0, 0, burst * 36, p, alpha);
+  } else {
+    const linear = shape === 'bow' || shape === 'lance';
+    ctx.rotate(linear ? -.15 : shape === 'halberd' ? .84 : -.67);
+    const reach = (linear ? 62 : 48) + 24 * fade;
+    brush(ctx, -32, 0, 3, -3, reach, 0, fade, 1, 13 * alpha, p, alpha);
+    ribbon(ctx, -7, -3, 19, -11, 34 + fade * 28, -32, fade, 1, 8, p.light, alpha);
+    ribbon(ctx, -18, -30, 2, 8, 13, 42, fade, 1, 6, p.edge, alpha);
+    if (quality > .6) {
+      ribbon(ctx, 0, 0, 15, 5, 51, 23, fade, 1, 5, p.light, alpha);
+      ribbon(ctx, 5, 0, -7, 3, -29, 20, fade, 1, 6, p.edge, alpha);
+    }
+    glint(ctx, 0, 0, burst * 26, p, alpha);
+  }
+  ctx.restore();
+}
+
+// Gold upward cut, reversed riposte or short jade slash. The inside curve is
+// tangent to the target at t=.68. A dry-brush edge continues past contact.
+function cut(ctx, attack, length, facing, load, swing, after, quality) {
+  const { shortBlade, counter, style: p } = attack;
+  const side = (counter ? -1 : 1) * facing * (shortBlade ? -1 : 1);
+  ctx.scale(1, side);
+  const size = shortBlade ? .76 : 1;
+  const x = -Math.max(106 * size, length - 12);
+  const cx = -x * .23;
+  const end = .68 * swing ** 1.4 + .32 * out(phase(after, 0, .29));
+  const start = phase(after, .03, .51);
+  const fade = 1 - smooth(start);
+  const width = (15 + 10 * swing) * fade * size;
+  brush(ctx, x, 36 * size, cx, 76 * size, 0, -80 * size, start, end, width, p, fade);
+  ribbon(ctx, x - 8, 16 * size, cx + 16, 99 * size, 21, -77 * size, start, end, 4 * size, p.light, fade);
+  if (quality > .65) {
+    ribbon(ctx, x, 22 * size, cx - 14, 59 * size, -8, -70 * size, start, end, 3, p.edge, fade);
+    ribbon(ctx, x, 39 * size, cx + 6, 105 * size, 8, -66 * size, start, end, 3.4, p.ink, .8 * fade);
+  }
+  if (swing < 1) glint(ctx, x + 14 * load, 34 * size, 17 * load, p, 1 - swing);
+}
+
+function cleave(ctx, attack, length, facing, swing, after, quality) {
+  const p = attack.style;
+  const end = .75 * swing ** 1.8 + .25 * out(phase(after, 0, .2));
+  const start = phase(after, 0, .53);
+  const fade = 1 - smooth(start);
+  ctx.scale(1, attack.counter ? -facing : facing);
+  const x = -Math.max(119, length - 13);
+  brush(ctx, x, -22, -x / 6 - 6, -133, 4, 92, start, end, 32 * fade, p, fade);
+  ribbon(ctx, x, -37, 54, -147, 11, 80, start, end, 7, p.ink, fade);
+  ribbon(ctx, x, -24, 7, -105, -15, 74, start, end, 5, p.light, fade);
+  if (quality > .65) ribbon(ctx, x, -24, 81, -165, 25, 62, start, end, 3, p.body, fade);
+}
+
+function groundBreak(ctx, after, quality) {
+  const reach = out(phase(after, 0, .39));
+  if (!reach) return;
+  const fade = 1 - smooth(after);
+  ctx.save();
+  ctx.translate(0, 36);
+  ctx.scale(reach, reach * .47);
+  for (let i = 0; i < 7 * quality; i++) {
+    ctx.rotate(2.4);
+    const r = 64 + i * 5;
+    ctx.beginPath();
+    ctx.moveTo(9, -3);
+    ctx.lineTo(44, 1);
+    ctx.lineTo(53, -7);
+    ctx.lineTo(r, 4);
+    ctx.lineTo(54, -1);
+    ctx.lineTo(47, 7);
+    ctx.lineTo(9, 4);
+    ctx.fillStyle = '#4e2017';
+    ctx.globalAlpha = fade * .82;
+    ctx.fill();
+    ribbon(ctx, 5, 3, 29, 5, 47, 1, 0, 1, 3, '#ffd98a', fade);
+  }
+  ctx.restore();
+}
+
+function rush(ctx, attack, length, swing, after, quality) {
+  const p = attack.style;
+  const start = phase(after, .01, .49);
+  const end = .85 * swing ** 1.5 + .15 * out(phase(after, 0, .21));
+  const alpha = 1 - smooth(start);
+  const x = -length - 28;
+  const tip = -x * .176;
+  brush(ctx, x, 0, (x + tip) / 2, 0, tip, 0, start, end, 16, p, alpha);
+  for (let i = 0; i < 6 * quality; i++) {
+    const side = (i % 2 ? -1 : 1) * (attack.counter ? -1 : 1);
+    const y = side * (18 + i * 6);
+    const from = x - (i * 37 % 41);
+    ribbon(ctx, from, y, x * .29, y * .72, tip, -y * .23, start, end, 7 - i, i < 2 ? p.body : p.edge, alpha);
+    if (i < 2) ribbon(ctx, from, y, x * .29, y * .72, tip, -y * .23, start, end, 2.5, p.light, alpha);
+  }
+  if (end > 0 && after < .42) {
+    const lead = x + (tip - x) * end;
+    const wind = out(phase(after, 0, .42));
+    ctx.save();
+    ctx.translate(lead, 0);
+    ctx.rotate(Math.PI / 2);
+    ring(ctx, 0, 0, 27 + wind * 42, .33, 1 + wind * 3, p, (1 - wind) * swing, 2);
+    ctx.restore();
+  }
+}
+
+// The cyan feathers fan out as the projectile accelerates.
+function feathers(ctx, p, travel, opacity) {
+  for (let sign = -1; sign <= 1; sign += 2) {
+    const y = sign * (13 + 8 * travel);
+    ribbon(ctx, -34, 0, -47, y * .6, -57, y, 0, 1, 9, p.ink, opacity);
+    ribbon(ctx, -34, 0, -47, y * .6, -57, y, 0, 1, 5, p.light, opacity);
+    ribbon(ctx, -31, 0, -36, y * .6, -47, y, 0, 1, 3, p.edge, opacity);
+  }
+  brush(ctx, -48, 0, -21, 0, 0, 0, 0, 1, 6, p, opacity);
+  glint(ctx, 0, 0, 10, p, opacity);
+}
+
+// A folded paper charm with a cinnabar seal. Shapes avoid tiny font glyphs.
+function charm(ctx, x, y, size, spin, alpha) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(forward);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    const offset = (i - 2) * .13 * cell;
-    const length = cell * (.28 + thrust * .89) * (.71 + seed(i * 17) * .38);
-    ctx.globalAlpha = fade * thrust * (i === 2 ? .84 : .47);
-    streak(ctx, -length, offset + 3, cell * .39, offset, i % 2 ? '#ffbd70' : '#fff0cb', i === 2 ? 2.3 : 1.2);
-  }
-  ctx.restore();
-  for (let i = 0; i < 3; i++) {
-    const stamp = release + i * 52;
-    if (time < stamp || time >= stamp + 260) continue;
-    const spread = phase(time, stamp, stamp + 260);
-    const step = thrust * i / 4;
-    drawFrame(ctx, 'chargeImpact', frameAt(spread), source.x + pose.x * step - heading.x * cell * .28,
-      source.y + pose.y * step + cell * .13, cell * (1 + .26 * spread), 0, 1, .48 * (1 - spread));
-  }
-}
-
-function rangedTrace(ctx, source, target, heading, attack, time, cell, facing) {
-  const { shape, style, contact, release, onWater } = attack;
-  const mystic = shape === 'mystic';
-  if (time < release || time > contact + 115) return;
-  const progress = phase(time, release, contact);
-  const fade = 1 - phase(time, contact, contact + 115);
-  const x0 = source.x + facing * cell * (mystic ? .31 : .44);
-  const y0 = source.y - cell * (mystic ? .61 : .49);
-  const x1 = target.x - heading.x * cell * .09;
-  const y1 = target.y - cell * .36;
-  const lift = cell * (mystic ? .71 : .29);
-  const x = t => x0 + (x1 - x0) * t;
-  const y = t => y0 + (y1 - y0) * t - 4 * lift * t * (1 - t);
-  const px = x(progress), py = y(progress);
-  const angle = Math.atan2(y1 - y0 - 4 * lift * (1 - 2 * progress), x1 - x0);
-  const trailing = Math.max(0, progress - .62);
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 10; i++) {
-    const from = trailing + (progress - trailing) * i / 10;
-    const to = trailing + (progress - trailing) * (i + 1) / 10;
-    ctx.globalAlpha = fade * (i + 1) / 11;
-    streak(ctx, x(from), y(from), x(to), y(to), style.color[1], cell * ((mystic ? .10 : .06) + i * .012));
-    if (mystic && i % 2 === 0) {
-      const curl = Math.sin(from * 15 - progress * 9) * cell * .14;
-      streak(ctx, x(from), y(from) + curl, x(to), y(to) + curl * .7, style.color[2], 1.15);
-    }
-  }
-  if (onWater && !mystic && progress > 0) {
-    const groundY = source.y + (target.y - source.y) * progress + cell * .12;
-    const radius = cell * (.17 + progress * .34);
-    ctx.globalAlpha = fade * .7;
-    streak(ctx, px - heading.x * radius + heading.y * radius, groundY - heading.y * radius - heading.x * radius * .35,
-      px, groundY, style.color[1], 1.5);
-    streak(ctx, px - heading.x * radius - heading.y * radius, groundY - heading.y * radius + heading.x * radius * .35,
-      px, groundY, style.color[1], 1.5);
-  }
-  if (!mystic) {
-    ctx.translate(px, py);
-    ctx.rotate(angle);
-    ctx.globalAlpha = fade;
-    streak(ctx, -cell * .81, 0, 0, 0, '#2c2522', cell * .106);
-    streak(ctx, -cell * .79, 0, -cell * .045, 0, '#dfc699', cell * .047);
-    ctx.fillStyle = '#effff4';
-    ctx.beginPath();
-    ctx.moveTo(cell * .055, 0);
-    ctx.lineTo(-cell * .19, -cell * .095);
-    ctx.lineTo(-cell * .13, 0);
-    ctx.lineTo(-cell * .19, cell * .095);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-  if (mystic) drawFrame(ctx, 'mysticImpact', frameAt(progress, 4), px, py, cell * 1.04, angle, 1, fade);
-}
-
-function eliteCleave(ctx, target, heading, time, contact, cell, facing) {
-  const age = time - contact;
-  if (age < -64 || age > 625) return;
-  if (age < 410) {
-    drawFrame(ctx, 'cleave', frameAt((age + 64) / 474), target.x - heading.x * cell * .18,
-      target.y - cell * .44, cell * 3.22, heading.y * .28, facing);
-  }
-  if (age < 0) return;
-  const fade = 1 - phase(age, 130, 625);
-  const scale = .45 + .55 * easeOut(phase(age, 0, 215));
-  ctx.save();
-  ctx.translate(target.x, target.y + cell * .17);
-  ctx.rotate(Math.atan2(heading.y, heading.x));
-  ctx.scale(cell * scale, cell * scale * .56);
-  ctx.globalAlpha = .68 * fade;
+  ctx.rotate(spin);
+  ctx.scale(size, size);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#492248';
+  ctx.fillRect(-10, -17, 20, 34);
+  ctx.fillStyle = '#ffda73';
+  ctx.fillRect(-8, -15, 16, 30);
+  ctx.strokeStyle = '#a3291f';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(-4, -11, 8, 6);
   ctx.beginPath();
-  ctx.moveTo(-.53, -.12);
-  ctx.lineTo(-.28, -.08);
-  ctx.lineTo(-.11, .07);
-  ctx.lineTo(.2, -.01);
-  ctx.lineTo(.57, .14);
-  ctx.moveTo(-.11, .07);
-  ctx.lineTo(-.3, .39);
-  ctx.lineTo(-.17, .56);
-  ctx.moveTo(.2, -.01);
-  ctx.lineTo(.27, -.28);
-  ctx.lineTo(.54, -.41);
-  ctx.strokeStyle = '#50302b';
-  ctx.lineWidth = .072;
-  ctx.stroke();
-  ctx.globalAlpha = fade * (1 - phase(age, 65, 260));
-  ctx.strokeStyle = '#ffc071';
-  ctx.lineWidth = .026;
+  ctx.moveTo(-5, 1);
+  ctx.lineTo(4, -1);
+  ctx.lineTo(-4, 7);
+  ctx.lineTo(5, 4);
+  ctx.lineTo(0, 12);
   ctx.stroke();
   ctx.restore();
 }
 
-function paintAdditionalFrames(ctx, attack, source, target, heading, pose, time, cell, facing, showEliteWeapon) {
-  const { shape, style, release, contact, onWater, weaponEnd } = attack;
-  const ranged = Boolean(style.perTile);
-  const showWeapon = shape === 'halberd' ? showEliteWeapon : !(shape === 'harpoon' && time > release + 42);
-  if (showWeapon && time < weaponEnd) {
-    const index = time < release ? frameAt(phase(time, 0, release), ranged ? 5 : 4)
-      : 4 + frameAt(phase(time, release, weaponEnd), 4);
-    const fade = 1 - phase(time, weaponEnd - 105, weaponEnd);
-    const grip = shape === 'halberd' ? -.08 : (shape === 'lance' ? .18 : .05);
-    const x = source.x + pose.x + facing * cell * grip;
-    const y = source.y + pose.y - cell * (shape === 'lance' ? .57 : .40);
-    drawFrame(ctx, shape, index, x, y, cell * style.size, (ranged ? .24 : .41) * heading.y, facing, fade);
-  }
-  if (shape === 'lance') chargeTrail(ctx, source, heading, pose, time, attack, cell);
-  if (shape === 'halberd') eliteCleave(ctx, target, heading, time, contact, cell, facing);
-  if (ranged) {
-    if (time >= release && time < release + 190 && (shape === 'mystic' || onWater)) {
-      const opening = phase(time, release, release + 190);
-      drawFrame(ctx, style.impact, frameAt(opening), source.x + facing * cell * .33,
-        source.y - cell * (shape === 'mystic' ? .64 : .07), cell * 1.10, 0, 1, .82 * (1 - opening));
+function missile(ctx, attack, length, facing, load, swing, after, quality) {
+  const { shape, counter, style: p } = attack;
+  const wet = shape === 'harpoon', magic = shape === 'mystic';
+  const bend = (counter ? -1 : 1) * facing * (wet ? 16 : magic ? -67 : -Math.min(95, .33 * length));
+  const start = Math.max(0, swing - .73 + phase(after, 0, .39) * .73);
+  const alpha = 1 - smooth(phase(after, 0, .39));
+  const x = -length + 13;
+  const y = 2 * bend * swing * (1 - swing);
+  const tip = x * (1 - swing);
+  const angle = Math.atan2(2 * bend * (1 - 2 * swing), -x);
+  if (swing > 0) {
+    brush(ctx, x, 0, x / 2, bend, 0, 0, start, swing, wet ? 18 : magic ? 14 : 8, p, alpha);
+    if (quality > .65 || wet) {
+      for (let sign = -1; sign <= 1; sign += 2) {
+        const spread = wet ? 45 : 19;
+        ribbon(ctx, x, sign * spread, x / 2, bend + sign * spread * .8, 0, 0,
+          start, swing, wet ? 7 : 3, p.edge, alpha * .85);
+      }
     }
-    rangedTrace(ctx, source, target, heading, attack, time, cell, facing);
   }
-  impact(ctx, target, heading, time - contact, cell, attack);
+  if (magic) {
+    const turn = load * .8 + swing * Math.PI;
+    ring(ctx, tip, y, 32 - load * 9 + after * 47, 1, turn + after * 3, p, load * alpha, 6);
+    charm(ctx, tip, y, load * (1 - after), turn, load * alpha);
+    if (after > 0) {
+      const drift = out(after);
+      const count = Math.round(4 * quality);
+      for (let i = 0; i < count; i++) {
+        const theta = i * tau / count - drift;
+        charm(ctx, 71 * Math.cos(theta) * drift, 61 * Math.sin(theta) * drift,
+          .65 * (1 - after), theta + drift * 2, 1 - smooth(after));
+      }
+    }
+  } else if (swing > 0 && alpha > 0) {
+    ctx.save();
+    ctx.translate(tip, y);
+    ctx.rotate(angle);
+    if (wet) {
+      for (let i = -1; i <= 1; i += 2) {
+        brush(ctx, -61, i * 24, -24, i * 31, 0, 0, 0, 1, 12, p, alpha);
+        ribbon(ctx, -56, i * 26, -17, i * 44, 0, 0, 0, 1, 5, p.edge, alpha);
+      }
+      glint(ctx, 0, 0, 16, p, alpha);
+    } else {
+      feathers(ctx, p, swing, alpha);
+    }
+    ctx.restore();
+  }
 }
 
-export function paintAttackFrames(ctx, attack, source, target, heading, pose, time, cell, facing, showEliteWeapon) {
-  if (!atlas) return false;
-  if (attack.style) {
-    paintAdditionalFrames(ctx, attack, source, target, heading, pose, time, cell, facing, showEliteWeapon);
-    return true;
-  }
-  const { shape, release, contact, shortBlade } = attack;
-  const bow = shape === 'bow';
-  const weaponSize = bow ? 1.56 : (shortBlade ? 1.07 : 1.39);
-  const activeUntil = bow ? release + 190 : contact + 325;
-  if (time < activeUntil) {
-    const index = time < release
-      ? frameAt(phase(time, 0, release), bow ? 6 : 4)
-      : bow ? (time < release + 65 ? 6 : 7)
-        : 4 + frameAt(phase(time, release, activeUntil), 4);
-    const fade = 1 - phase(time, activeUntil - 92, activeUntil);
-    const x = source.x + pose.x + facing * cell * (bow ? .07 : .04);
-    const y = source.y + pose.y - cell * .39;
-    const pitch = (bow ? .18 : .10) * heading.y * facing;
-    drawFrame(ctx, shape, index, x, y, cell * weaponSize, pitch, facing, fade);
-  }
-  if (bow) {
-    if (time >= release && time < release + 105) {
-      drawFrame(ctx, 'arrowImpact', frameAt(phase(time, release, release + 105), 5),
-        source.x + facing * cell * .44, source.y - cell * .40, cell * .68, 0, facing,
-        .67 * (1 - phase(time, release, release + 105)));
+function windup(ctx, attack, load, swing, facing) {
+  const p = attack.style;
+  const alpha = load * (1 - out(swing));
+  if (alpha <= 0) return;
+  const arc = attack.shape === 'bow', heavy = attack.shape === 'halberd';
+  if (arc) {
+    brush(ctx, 14, -42, 54, 0, 14, 42, 0, 1, 6, p, alpha);
+    for (let side = -1; side <= 1; side += 2) {
+      ribbon(ctx, 14, side * 42, 10 - load * 11, side * 21, 9 - load * 26, 0, 0, 1, 2, p.edge, alpha);
     }
-    projectile(ctx, source, target, heading, time, attack, cell, facing);
-  } else {
-    slash(ctx, target, heading, time, contact, cell, facing, shortBlade);
+    glint(ctx, 31, 0, load * 18, p, alpha);
+    return;
   }
-  impact(ctx, target, heading, time - contact, cell, attack);
+  if (attack.shape === 'mystic') return;
+  const gap = 68 - 34 * load;
+  const sweep = (attack.counter ? -1 : 1) * facing;
+  for (let side = -1; side <= 1; side += 2) {
+    const y = gap * side;
+    brush(ctx, -52, y, 0, y * .8, 32, side * 16, 0, 1, heavy ? 9 : 5, p, alpha);
+    if (attack.shape === 'lance') {
+      ribbon(ctx, -68, y * .52, -33, y * .34, 16, side * 10, 0, 1, 5, p.light, alpha);
+    }
+  }
+  if (heavy) glint(ctx, 2, -gap * sweep, 27 * load, p, alpha);
+}
+
+function splash(ctx, p, after) {
+  const t = out(phase(after, 0, .74));
+  const alpha = 1 - smooth(after);
+  ring(ctx, 0, 37, 19 + 66 * t, .34, -t * 2, p, alpha);
+  for (let sign = -1; sign <= 1; sign += 2) {
+    const x = sign * (17 + 48 * t);
+    brush(ctx, 0, 34, x * .77, 42, x, 40 - 96 * t, after, 1, 23 * alpha, p, alpha);
+    const foam = 40 - 96 * t;
+    brush(ctx, x, foam, x * .72, foam - 15, x * .6, foam + 14, 0, t, 11, p, alpha);
+    ribbon(ctx, x * .91, foam + 18, x * 1.13, foam - 8, x * 1.32, foam + 1,
+      0, t, 6, p.edge, alpha);
+  }
+}
+
+export function paintAttackFrames(ctx, attack, source, target, heading, pose, time, cell, facing, quality = 1) {
+  const { shape, contact, release, tail, style: p } = attack;
+  // Still claim the cue after the final fleck, or the fallback will play too.
+  if (time <= 0 || time >= contact + tail || cell <= 0) return true;
+  const load = smooth(phase(time, 0, release));
+  const swing = phase(time, release, contact);
+  const after = phase(time, contact, contact + tail);
+  const length = Math.hypot(target.x - source.x, target.y - source.y) * 100 / cell;
+  const angle = Math.atan2(heading.y, heading.x);
+  ctx.save();
+  ctx.translate(target.x, target.y - cell * .4);
+  ctx.scale(cell / 100, cell / 100);
+  if (swing < 1) {
+    ctx.save();
+    ctx.translate((source.x + pose.x - target.x) * 100 / cell, (source.y + pose.y - target.y) * 100 / cell);
+    ctx.rotate(angle);
+    windup(ctx, attack, load, swing, facing);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.rotate(angle);
+  if (attack.ranged) missile(ctx, attack, length, facing, load, swing, after, quality);
+  else if (shape === 'lance') rush(ctx, attack, length, swing, after, quality);
+  else if (shape === 'halberd') cleave(ctx, attack, length, facing, swing, after, quality);
+  else cut(ctx, attack, length, facing, load, swing, after, quality);
+  ctx.restore();
+  if (time >= contact) {
+    if (shape === 'halberd') groundBreak(ctx, after, quality);
+    if (shape === 'harpoon') splash(ctx, p, after);
+    if (shape === 'bow') ring(ctx, 0, 0, 9 + 33 * out(after), 1, after * 2, p, 1 - phase(after, 0, .42));
+    scatter(ctx, attack, heading, after, quality);
+    ctx.rotate(angle);
+    impact(ctx, attack, facing, after, quality);
+  }
+  ctx.restore();
   return true;
 }

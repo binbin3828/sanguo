@@ -240,7 +240,24 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
         motion.scale.set(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d));
       } else {motion.position.set(0,0);motion.rotation=0;motion.scale.set(1);}
       const brightness=Number(figure?.style.getPropertyValue('--battle-impact-brightness')||1);
-      sprite.alpha=Math.max(.4,1-(brightness-1)*.66);
+      // An additive copy preserves the silhouette and uses the same atlas frame.
+      // Avoid a per-unit color-matrix filter (and its intermediate render texture).
+      if(brightness>1&&!entry.flash){
+        const flash=entry.flash=motion.addChild(new PIXI.Sprite(sprite.texture));
+        flash.blendMode='add';
+        flash.tint=0xffdda2;
+        flash.anchor.copyFrom(sprite.anchor);
+      }
+      if(entry.flash){
+        const flash=entry.flash;
+        flash.visible=brightness>1;
+        if(flash.visible){
+          flash.alpha=Math.min(.8,brightness-1);
+          flash.position.copyFrom(sprite.position);
+          flash.scale.copyFrom(sprite.scale);
+          flash.rotation=sprite.rotation;
+        }
+      }
       // A cavalry charge can cross an entire cell. Fade its start badge
       // and use one instance of the existing texture as an ink afterimage.
       const travel=Math.hypot(motion.x,motion.y);
@@ -370,7 +387,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   return {refresh,setStyle,idle,march,hit,
     impact(){for(const entry of entries)updateState(entry);},
     pose(effect){
-      if (!effect) return;
+      if (!effect) { updatePoses(); return; }
       const from=camera.project(effect.from), to=camera.project(effect.to);
       if(Math.abs(from.x-to.x)>1){
         for (const e of entries){

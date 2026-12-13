@@ -18,7 +18,7 @@ import { showcaseRoutes } from './game/ShowcaseMaps.js';
 import { battleRegion } from './game/BattleRegions.js';
 import { EXPEDITION_NEIGHBORS } from './game/MapData.js';
 import { insetTile } from './jade/battle/overview.js';
-import { playBattleCue, prepareBattleAttackFrames } from './game/BattleEffects.js?v=jade1';
+import { playBattleCue } from './game/BattleEffects.js?v=jade2';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
@@ -2218,7 +2218,7 @@ async function revealBattle(terrain) {
       advance();
       if (completed < 2) label.textContent = '正在集结武将';
     }),
-    Promise.all([...figures, prepareBattleAttackFrames()]).then(advance)
+    Promise.all(figures).then(advance)
   ]);
   label.textContent = '正在准备战场界面';
   await new Promise(resolve => requestAnimationFrame(resolve));
@@ -2698,7 +2698,6 @@ function render() {
   if (viewport) {
     const focus = ui.battleFocus;
     prepareBattleSounds();
-    void prepareBattleAttackFrames();
     drawBattleWeatherIcons(app);
     if (ui.battleFocus) {
       const cell = viewport.querySelector('.tile')?.getBoundingClientRect().width || 32;
@@ -3069,7 +3068,9 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
       if (effect.type === 'move') {
         const unit = ui.battleReplay.units.find(item => item.id === effect.unitId);
         showReplayEnemy(unit);
-        await animateBattleMarch(effect.path, quick ? 85 : 165);
+        const brisk = quick || autoBattleEnabled;
+        const step = Math.max(brisk ? 58 : 103, (brisk ? 82 : 147) - Math.max(0, effect.path.length - 3) * 6);
+        await animateBattleMarch(effect.path, step);
         if (unit) {
           unit.facing = battlePathFacing(effect.path, unit.facing);
           const { x, y } = effect.path.at(-1);
@@ -3163,7 +3164,7 @@ function stopAutoBattle() {
   autoBattleTimer = null;
 }
 
-function queueAutoBattleStep(delay = 180) {
+function queueAutoBattleStep(delay = 108) {
   if (!autoBattleEnabled || autoBattleTimer !== null) return;
   if (ui.screen !== 'battle' || !ui.game?.battle) { stopAutoBattle(); return; }
   autoBattleTimer = setTimeout(() => {
