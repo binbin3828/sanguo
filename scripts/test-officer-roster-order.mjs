@@ -45,8 +45,9 @@ test('外交按指定目标的预计成功率，劝降君主使用本月侦察�
   game.recordCityIntel(game.city(1));
   const canvass = rank(game, 'canvass', options);
   assert.equal(canvass.hint, '按预计成功率');
-  // The game's diplomacy roll wraps a negative intelligence difference as an unsigned byte.
-  assert.deepEqual(names(canvass), ['猛将', '军师', '书吏', '伤员']);
+  // Negative persuasion margins must not wrap around into guaranteed success.
+  assert.deepEqual(names(canvass), ['军师', '书吏', '猛将', '伤员']);
+  assert.ok(canvass.ranked[0].score > canvass.ranked[2].score);
   const induce = rank(game, 'induce', options);
   assert.equal(induce.hint, '按预计成功率');
   assert.ok(induce.ranked[0].score > 0);

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.sanguo.baye"
+    package="com.sanguo.baye2"
     android:versionCode="2"
-    android:versionName="1.0.1">
+    android:versionName="2.0.0-alpha">
     <!-- WebView checks this permission before dispatching intercepted HTTPS requests. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="三国霸业"
+        android:label="三国霸业 Ⅱ"
         android:theme="@style/GameTheme"
         android:usesCleartextTraffic="false">
         <activity

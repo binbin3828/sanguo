@@ -1,4 +1,4 @@
-package com.sanguo.baye;
+package com.sanguo.baye2;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -97,7 +97,9 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        moveTaskToBack(true);
+        web.evaluateJavascript("window.bayeBack && window.bayeBack()", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
     }
 
     private void notifyUser(String message) {

@@ -1,3 +1,4 @@
+import { capacity } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
 import {
@@ -309,6 +310,7 @@ export function skillError(battle, unit, skillId, target = null) {
 export function battleTroopCapacity(unit) {
   // The city garrison has no general growth cap.
   if (unit.personId === null) return unit.initialTroops;
+  if (unit.leadership != null) return capacity(unit.level,unit.leadership);
   return (unit.level || 1) * 130 + ((unit.force || 0) + (unit.intelligence || 0)) * 10;
 }
 
@@ -352,8 +354,9 @@ export function attackDamage(battle, source, target, multiplier = 1) {
   const a = armyIndex(source), b = armyIndex(target);
   const from = TERRAIN_COMBAT[a][terrainOf(battle, source)];
   const to = TERRAIN_COMBAT[b][terrainOf(battle, target)];
-  const attack = battleAttribute(source.force || 0, source, ATTACK_COEFFICIENTS[a], from.shift, from.attackScale);
-  const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.intelligence || 0) * 7 / 10);
+  const strength = source.leadership == null ? source.force : .75*source.force+.25*source.leadership;
+  const attack = battleAttribute(strength || 0, source, ATTACK_COEFFICIENTS[a], from.shift, from.attackScale);
+  const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.leadership ?? target.intelligence ?? 0) * 7 / 10);
   const defense = Math.max(1, battleAttribute(weightedDefense, target, DEFENSE_COEFFICIENTS[b], to.shift, to.defenseScale));
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;

@@ -32,7 +32,7 @@ cp -R "$root/android/res/." "$stage/res/"
   -A "$stage/assets" -R "$stage/resources.zip" --auto-add-overlay -o "$stage/unsigned.apk"
 
 javac -nowarn -source 8 -target 8 -encoding UTF-8 -classpath "$platform" -d "$stage/classes" \
-  "$stage/generated/com/sanguo/baye/R.java" "$root/android/src/MainActivity.java"
+  "$stage/generated/com/sanguo/baye2/R.java" "$root/android/src/MainActivity.java"
 jar cf "$stage/classes.jar" -C "$stage/classes" .
 "$tools/d8" --release --lib "$platform" --min-api 26 --output "$stage/dex" "$stage/classes.jar"
 zip -qj "$stage/unsigned.apk" "$stage/dex/classes.dex"
@@ -53,7 +53,7 @@ if [[ ! -f "$key" && ! -f "$password" ]]; then
 fi
 [[ -f "$key" && -f "$password" ]] || { echo "Incomplete signing material in $signing_dir" >&2; exit 1; }
 
-apk="${1:-$root/dist/sanguo-android.apk}"
+apk="${1:-$root/dist/sanguo-2-alpha.apk}"
 mkdir -p "$(dirname "$apk")"
 "$tools/apksigner" sign --ks "$key" --ks-key-alias sanguo --ks-pass "file:$password" \
   --v4-signing-enabled false --out "$stage/sanguo.apk" "$stage/aligned.apk"

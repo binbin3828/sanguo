@@ -1,3 +1,4 @@
+import { prepareOfficer } from './Cultivation.js';
 import { CITY_POSITIONS, WORLD_MAP_POSITIONS } from './MapData.js';
 
 const children = (element, tag) => [...element.children].filter(child => child.tagName === tag);
@@ -30,7 +31,7 @@ export async function loadCatalog() {
       const equipmentNames = [1, 2].map(slot => person.getAttribute(`道具${slot}`)).filter(Boolean);
       for (const itemName of equipmentNames) if (!goodsByName.has(itemName)) throw new Error(`未知武将道具：${itemName}`);
       const owner = person.getAttribute('归属') || null;
-      return {
+      return prepareOfficer({
         id, name: person.getAttribute('名称'), owner, status: owner ? 'active' : 'free', formerOwner: null, cityId,
         force: number(person, '武力', 50) - equipmentNames.reduce((sum, name) => sum + goodsByName.get(name).force, 0),
         intelligence: number(person, '智力', 50) - equipmentNames.reduce((sum, name) => sum + goodsByName.get(name).intelligence, 0),
@@ -39,7 +40,7 @@ export async function loadCatalog() {
         armsType: person.getAttribute('兵种') || '步兵',
         specialty: person.getAttribute('专长') || '', patron: person.getAttribute('伯乐') || '',
         equipment: equipmentNames.map((name, slot) => ({ id: `${index}:g:${id.replace('-', ':')}:${slot}`, name }))
-      };
+      });
     };
     const configuredCities = new Map(children(first(period, '城池清单'), '城池')
       .map(city => [city.getAttribute('名称'), city]));

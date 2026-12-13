@@ -20,7 +20,7 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
     hint = '按当前兵力';
     compare = (a, b) => compareOfficerTroops(game, a.general, b.general);
   } else if (intelligenceOrders.has(type)) {
-    hint = '按实际智力';
+    hint = ['farm','trade'].includes(type) ? '按政治' : '按实际智力';
     compare = byScore;
   } else if (type === 'raid') {
     hint = '按武力＋智力';

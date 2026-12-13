@@ -6,7 +6,7 @@ export function battleTrack(city) {
   return fortress.has(city) ? 9 : river.has(city) ? 8 : mountain.has(city) ? 7 : 6;
 }
 
-const key = 'sanguo-baye-music';
+const key = 'sanguo-baye2-music';
 let enabled = true;
 try { enabled = localStorage.getItem(key) !== 'off'; } catch { /* Session only */ }
 export const musicEnabled = () => enabled;

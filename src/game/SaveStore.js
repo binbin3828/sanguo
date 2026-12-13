@@ -3,16 +3,16 @@ import { treasureRumour } from './TreasureClues.js';
 import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';
 
-const LEGACY_KEY = 'sanguo-baye-v2-save';
-const SLOT_KEY = slot => `sanguo-baye-save-slot-${slot}`;
+const SLOT_KEY = slot => `sanguo-baye2-save-slot-${slot}`;
 export const SAVE_SLOT_COUNT = 3;
-const FORMAT = 'sanguo-baye-save';
+const FORMAT = 'sanguo-baye2-save';
 
 function checkSlot(slot) {
   if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOT_COUNT) throw new Error('存档位置无效');
 }
 
 function normalizeState(snapshot) {
+  if (snapshot?.ruleset !== 'baye2') throw new Error('仅支持三国霸业 2.0 存档');
   let state;
   try { state = GameModel.restore(snapshot).state; }
   catch { throw new Error('存档内容损坏或版本不兼容'); }
@@ -84,22 +84,18 @@ function normalizeState(snapshot) {
   return state;
 }
 
-function unpack(raw, legacy = false) {
+function unpack(raw) {
   const parsed = JSON.parse(raw);
-  const snapshot = parsed?.format === FORMAT && parsed.formatVersion === 1 ? parsed.state : legacy ? parsed : null;
+  const snapshot = parsed?.format === FORMAT && parsed.formatVersion === 2 ? parsed.state : null;
   if (!snapshot) throw new Error('存档文件格式不兼容');
   const state = normalizeState(snapshot);
-  return { state, savedAt: legacy ? null : parsed.savedAt || null, legacy };
+  return { state, savedAt: parsed.savedAt || null };
 }
 
 export function readSlot(slot) {
   checkSlot(slot);
   const stored = localStorage.getItem(SLOT_KEY(slot));
   if (stored) return unpack(stored);
-  if (slot === 1) {
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) return unpack(legacy, true);
-  }
   return null;
 }
 
@@ -113,20 +109,56 @@ export function listSlots() {
 
 export function writeSlot(slot, snapshot) {
   checkSlot(slot);
+  if (snapshot?.practice) throw new Error('演练不写入正式存档');
   const state = normalizeState(snapshot);
-  const save = { format: FORMAT, formatVersion: 1, savedAt: Date.now(), state };
+  const save = { format: FORMAT, formatVersion: 2, savedAt: Date.now(), state };
   localStorage.setItem(SLOT_KEY(slot), JSON.stringify(save));
   return save;
 }
 
-export function parseImport(text) {
-  const parsed = JSON.parse(text);
-  if (parsed?.format === FORMAT && parsed.formatVersion === 1) return unpack(text);
-  return unpack(text, true);
-}
+export function parseImport(text) { return unpack(text); }
 
 export function exportSlot(slot) {
   const save = readSlot(slot);
   if (!save) throw new Error('此位置尚无存档');
-  return JSON.stringify({ format: FORMAT, formatVersion: 1, savedAt: save.savedAt || Date.now(), state: save.state }, null, 2);
+  return JSON.stringify({ format: FORMAT, formatVersion: 2, savedAt: save.savedAt || Date.now(), state: save.state }, null, 2);
+}
+
+// Separate from manual slots. Always replace the older checkpoint first.
+const checkpointKey = i => 'sanguo-baye2-auto-' + i;
+let lastPayload = '';
+let savedIndex;
+let savedTime = 0;
+
+export function readCheckpoint() {
+  let newest = null;
+  for (const index of [0,1]) {
+    try {
+      const raw = localStorage.getItem(checkpointKey(index));
+      if (!raw) continue;
+      const save = unpack(raw);
+      if (!newest || save.savedAt > newest.savedAt) {
+        newest = save;
+        savedIndex = index;
+        savedTime = save.savedAt;
+        lastPayload = JSON.stringify(JSON.parse(raw).state);
+      }
+    } catch { /* recover the other generation */ }
+  }
+  return newest;
+}
+
+export function checkpoint(state) {
+  if (state?.ruleset !== 'baye2' || state.practice) return false;
+  if (savedIndex == null) readCheckpoint();
+  const payload = JSON.stringify(state);
+  if (lastPayload === payload) return false;
+  const index = savedIndex === 0 ? 1 : 0;
+  const savedAt = Math.max(Date.now(), savedTime+1);
+  const header = JSON.stringify({format:FORMAT,formatVersion:2,savedAt});
+  localStorage.setItem(checkpointKey(index),header.slice(0,-1)+',"state":'+payload+'}');
+  savedIndex=index;
+  savedTime=savedAt;
+  lastPayload=payload;
+  return true;
 }

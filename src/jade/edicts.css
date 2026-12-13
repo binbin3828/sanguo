@@ -1266,3 +1266,21 @@
 #app .ledger-scout .officer-roster-stat:nth-child(3) { display:none }
 #app .ledger-scout .officer-roster-stats { grid-template-columns:repeat(3,minmax(0,1fr)) minmax(7.2em,2.25fr) }
 #app .ledger-numbers dd { font-family:Georgia, "Times New Roman", serif }
+
+/* Officer study, portrait width */
+#app .study-tier { font: bold .52em serif; vertical-align:middle; border:1px solid; padding:.1em .35em; color:#32624c }
+#app .study-tier.t0 {color:#9a3024}
+#app .study-tier.t1 {color:#965a10}
+#app .study-tier.t2 {color:#724779}
+#app .study-tier.t3 {color:#255378}
+#app .study { padding:6px 0 10px; border-block:1px solid var(--leaf-stroke); color:var(--leaf-ink) }
+#app .study header {display:flex; align-items:center;justify-content:space-between;gap:4px}
+#app .study button {font-size:14px;min-width:0;min-height:48px;padding:4px;color:#25483e;background:#fffbf255;border:1px solid #976e3e80;border-radius:4px}
+#app .study button[aria-pressed=true] {color:#fff4cb; background:#164e44; border-color:#926338;opacity:1}
+#app .study header button {padding-inline:10px}
+#app .study-stats,#app .study-paths {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));text-align:center;gap:4px;margin:10px 0}
+#app .study-stats span {font-size:14px;color:#694622;border-right:1px solid var(--leaf-stroke)}
+#app .study-stats span:last-child {border:0}
+#app .study-stats b {display:block;font: bold 24px Georgia,serif;color:#134c42}
+#app .study-paths small {display:block;font-size:12px;white-space:nowrap}
+#app .study p {margin:4px 0 0;line-height:1.45;font-size:13px}

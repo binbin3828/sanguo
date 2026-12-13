@@ -114,7 +114,7 @@ test('外交统一记录归附而没有虚增战胜场次，纪事独立保存�
     assert.equal(campaignArchive().length, 1);
     assert.deepEqual(campaignArchive()[0].officers, summary.officers);
     assert.deepEqual(campaignArchive()[0].acquiredTreasures, summary.acquiredTreasures);
-    assert.ok(storage.has('sanguo-baye-campaign-chronicles-v1'));
+    assert.ok(storage.has('sanguo-baye2-campaign-chronicles-v1'));
   } finally {
     if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage);
     else delete globalThis.localStorage;

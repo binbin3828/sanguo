@@ -13,7 +13,7 @@ const strikes = {
 };
 const interfaceClips = new Set(['sh-ui', 'sh-city', 'sh-officer', 'sh-order', 'sh-treasure', 'sh-join']);
 const battleClips = ['sh-actions', skillAudioSprite, 'sh-sword', 'sh-lance'];
-const soundPreferenceKey = 'sanguo-baye-sound-effects';
+const soundPreferenceKey = 'sanguo-baye2-sound-effects';
 let soundEnabled = true;
 try { soundEnabled = globalThis.localStorage?.getItem(soundPreferenceKey) !== 'off'; }
 catch { /* Audio still works when browser storage is unavailable. */ }

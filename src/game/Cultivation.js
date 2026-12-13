@@ -1,0 +1,46 @@
+import { officers } from './OfficerDefinitions.js';
+
+export const grades = ['绝世','传奇','名将','良将','骁将'];
+export const disciplines = {
+  vanguard: ['先锋','武力','普攻与突击'],
+  command: ['统军','统率','部队防御与带兵'],
+  strategy: ['谋略','智力','计谋与寻访'],
+  civil: ['经略','政治','开垦与招商'],
+  envoy: ['游说','魅力','交涉与招降']
+};
+
+export function prepareOfficer(person) {
+  const stats = officers[person.name];
+  if (!stats) throw new Error('缺少人物配置 ' + person.name);
+  const [tier, leadership, force, intelligence, politics, charisma] = stats;
+  const path = force >= intelligence ? 'vanguard' : 'strategy';
+  return Object.assign(person, {tier, leadership, force, intelligence, politics, charisma, path, focus:false});
+}
+
+export const trainingBonus = (g,path) => g.path === path
+  ? 2 + Math.floor((g.level || 1) / 5) * 2 : 0;
+
+export const commandOf = g => g.leadership + trainingBonus(g,'command');
+export const politicsOf = g => (g.politics ?? g.intelligence) + trainingBonus(g,'civil');
+export const charismaOf = g => (g.charisma ?? g.intelligence) + trainingBonus(g,'envoy');
+export const capacity = (level,leadership) => 500 + 110 * (level || 1) + 12 * leadership;
+
+export function train(game,cityId,id,path) {
+  const city = game.city(cityId);
+  const g = city?.generals.find(p => p.id===id);
+  if (!g || g.owner!==game.player || city.owner!==game.player || g.status!=='active' ||
+      game.battle || game.state.pendingMonth || game.onExpedition(id)) throw new Error('此时无法调整培养');
+  if (path==='focus') {
+    const count = game.ownedCities().flatMap(c=>game.generals(c.id)).filter(p=>p.focus).length;
+    if (!g.focus && count>=3) throw new Error('重点培养最多三人，请先撤下一人');
+    g.focus=!g.focus;
+    return;
+  }
+  if (!Object.hasOwn(disciplines,path)) throw new Error('培养方向无效');
+  if (g.path===path) return;
+  if (game.orderFor(id) || g.trainedMonth===game.state.year*12+game.state.month) throw new Error('下月可调整培养');
+  g.trainedMonth=game.state.year*12+game.state.month;
+  g.path=path;
+  const extra=Math.max(0,g.troops-game.maxTroops(g));
+  if(extra){g.troops-=extra;city.troops+=extra;}
+}

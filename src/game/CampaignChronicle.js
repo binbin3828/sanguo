@@ -161,8 +161,8 @@ export function campaignSummary(state, scenario) {
   };
 }
 
-const ARCHIVE_KEY = 'sanguo-baye-campaign-chronicles-v1';
-const VICTORY_KEY = 'sanguo-baye-campaign-victory-v1';
+const ARCHIVE_KEY = 'sanguo-baye2-campaign-chronicles-v1';
+const VICTORY_KEY = 'sanguo-baye2-campaign-victory-v1';
 let victoryReached = false;
 
 export function unlockCampaignChronicle() {

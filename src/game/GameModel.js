@@ -1,3 +1,5 @@
+import { reinforce } from './Reinforcement.js';
+import { trainingBonus, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
@@ -127,7 +129,7 @@ export class GameModel {
     const scenario = catalog.scenarios[scenarioId];
     if (!scenario || !scenario.rulers.includes(player)) throw new Error('无效的剧本或君主');
     this.state = {
-      version: 8, scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
+      ruleset: 'baye2', version: 8, scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
       cities: copy(scenario.cities), goods: copy(catalog.goods), itemSystemInitialized: true,
       arrivals: copy(scenario.arrivals || []), cityIntel: {}, pendingSieges: [], orders: [], reports: [], worldHistory: [], battle: null, messages: [], winner: null
     };
@@ -315,11 +317,11 @@ export class GameModel {
   get worldHistory() { return this.state.worldHistory; }
   good(name) { return this.state.goods.find(good => good.name === name); }
   itemBonus(general, key) { return (general.equipment || []).reduce((sum, item) => sum + (this.good(item.name)?.[key] || 0), 0); }
-  force(general) { return general.force + this.itemBonus(general, 'force'); }
-  intelligence(general) { return general.intelligence + this.itemBonus(general, 'intelligence'); }
-  maxTroops(general) { return general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
+  force(general) { return general.force + trainingBonus(general,'vanguard') + this.itemBonus(general, 'force'); }
+  intelligence(general) { return general.intelligence + trainingBonus(general,'strategy') + this.itemBonus(general, 'intelligence'); }
+  maxTroops(general) { return general.leadership != null ? capacity(general.level,commandOf(general)) : general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
   developmentGain(general, multiplier = 2 + roll(4)) {
-    const iq = this.intelligence(general);
+    const iq = general.politics == null ? this.intelligence(general) : politicsOf(general);
     return Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
   }
   itemUseError(general, good) {
@@ -403,6 +405,7 @@ export class GameModel {
     throw new Error('未知道具操作');
   }
   captureGeneral(general) {
+    general.focus = false;
     recordCampaignOfficer(this.state, general);
     general.formerOwner = general.owner;
     general.owner = null;
@@ -410,6 +413,7 @@ export class GameModel {
     general.troops = 0;
   }
   releaseGeneral(general) {
+    general.focus = false;
     recordCampaignOfficer(this.state, general);
     general.owner = null;
     general.formerOwner = null;
@@ -505,14 +509,21 @@ export class GameModel {
     }
     return targets.sort((a, b) => a.distance - b.distance || a.city.id - b.city.id);
   }
+  persuasion(officer) {
+    return officer.charisma == null ? this.intelligence(officer) : Math.round((this.intelligence(officer) + 2*charismaOf(officer))/3);
+  }
+  diplomacyThreshold(officer,target,type) {
+    const diff=this.persuasion(officer)-this.intelligence(target);
+    return clamp(diff+(type==='canvass'?25:50),0,99);
+  }
   surrenderChance(officer, captive) {
-    const first = clamp(50 + this.intelligence(officer) - this.intelligence(captive), 0, 100);
+    const first = clamp(50 + this.persuasion(officer) - this.intelligence(captive), 0, 100);
     if (captive.loyalty > 60) return 0;
     const modifier = [2, 5, 4, 3, 1][captive.character] || 2;
     return Math.round(first * (1 - Math.floor(captive.loyalty / modifier) / 100));
   }
   attemptSurrender(officer, captive) {
-    const first = clamp(50 + this.intelligence(officer) - this.intelligence(captive), 0, 100);
+    const first = clamp(50 + this.persuasion(officer) - this.intelligence(captive), 0, 100);
     if (Math.random() * 100 >= first) return false;
     const loyalty = captive.loyalty;
     captive.loyalty = Math.max(0, loyalty - Math.floor(loyalty / 10));
@@ -545,16 +556,14 @@ export class GameModel {
         metrics: [change('忠诚', loyaltyBefore, captive.loyalty)] });
   }
   diplomacyChance(officer, target, type) {
-    const intelligenceDifference = this.intelligence(officer) - this.intelligence(target);
-    const iqThreshold = (intelligenceDifference + (type === 'canvass' ? 0 : 50)) & 0xff;
+    const iqThreshold = this.diplomacyThreshold(officer,target,type);
     const iqChance = Math.min(100, iqThreshold + 1);
     const loyaltyChance = type === 'induce' ? 100 : 100 - clamp(target.loyalty || 0, 0, 100);
     const characterChance = Math.min(100, (DIPLOMACY_CHARACTER_ODDS[type]?.[target.character] ?? 0) + 1);
     return Math.round(iqChance * loyaltyChance * characterChance / 10000);
   }
   rollDiplomacy(officer, target, type) {
-    const difference = this.intelligence(officer) - this.intelligence(target);
-    const threshold = (difference + (type === 'canvass' ? 0 : 50)) & 0xff;
+    const threshold = this.diplomacyThreshold(officer,target,type);
     if (Math.floor(Math.random() * 100) > threshold) return false;
     if (type !== 'induce' && Math.floor(Math.random() * 100) < (target.loyalty || 0)) return false;
     return Math.floor(Math.random() * 100) <= (DIPLOMACY_CHARACTER_ODDS[type]?.[target.character] ?? 0);
@@ -573,6 +582,8 @@ export class GameModel {
         : `劝降失败：需我方城池数至少为${targetOwner}的两倍（我方 ${ourCities.length} 城，对方 ${enemyCities.length} 城）。`,
         summary: enoughPower ? `${targetOwner}拒绝归顺（性格：${CHARACTER_NAMES[target.character] || '未知'}）。` : `我方城池数须至少达到${targetOwner}的两倍。` };
       for (const city of enemyCities) {
+        delete city.replenish;
+        delete city.domesticDelegation;
         city.owner = officer.owner;
         for (const general of city.generals) {
           if (general.owner === targetOwner && general.status === 'active') general.owner = officer.owner;
@@ -606,6 +617,7 @@ export class GameModel {
       const sourceCity = targetCity;
       sourceCity.generals.splice(sourceCity.generals.indexOf(target), 1);
       if (sourceCity.governor === target.name) sourceCity.governor = sourceCity.generals.find(person => person.owner === targetOwner && person.status === 'active')?.name || targetOwner;
+      target.focus = false;
       target.owner = officer.owner;
       target.formerOwner = null;
       target.status = 'active';
@@ -618,14 +630,16 @@ export class GameModel {
     }
     if (type === 'counterespionage' && this.rollDiplomacy(officer, target, type)) {
       if (target.name === targetOwner || targetCity.governor !== target.name) return { status: 'failure', text: '目标不是敌方城池太守。' };
+      delete targetCity.replenish;
+      delete targetCity.domesticDelegation;
       targetCity.owner = target.name;
       targetCity.governor = target.name;
       for (const general of targetCity.generals) {
-        if (general.owner === targetOwner && general.status === 'active') general.owner = target.name;
+        if (general.owner === targetOwner && general.status === 'active') { general.focus=false; general.owner = target.name; }
       }
       return { status: 'success', label: '太守自立', text: `策反成功：${target.name}反叛${targetOwner}，在${targetCity.name}自立。该城守将转而效忠新主。` };
     }
-    return { status: 'failure', text: `${ORDER_RULES[type].label}${target.name}未能成功（智力差、忠诚及性格影响成功率；目标性格：${CHARACTER_NAMES[target.character] || '未知'}）。` };
+    return { status: 'failure', text: `${ORDER_RULES[type].label}${target.name}未能成功（魅力、智力、忠诚及性格影响成功率；目标性格：${CHARACTER_NAMES[target.character] || '未知'}）。` };
   }
   treatTargetReason(city, general) {
     if (!city || city.owner !== this.player || this.battle || this.state.winner) return '当前无法宴请';
@@ -734,8 +748,8 @@ export class GameModel {
       const available = availableIds.has(general.id);
       let score, reason;
       if (type === 'farm' || type === 'trade') {
-        score = this.intelligence(general);
-        reason = `智力 ${this.intelligence(general)} · 开发增量随智力提升`;
+        score = general.politics == null ? this.intelligence(general) : politicsOf(general);
+        reason = `政治 ${score} · 开发增量随政治提升`;
       } else if (type === 'search' || type === 'investigate') {
         score = this.intelligence(general);
         reason = type === 'investigate' ? `智力 ${score}` : `智力 ${score} · 寻访人才、道具与资源更有利`;
@@ -1446,6 +1460,10 @@ export class GameModel {
     const year = this.state.year, month = this.state.month;
     const before = this.worldSnapshot();
     const events = [];
+    for (const city of this.ownedCities()) {
+      const amount=reinforce(this,city);
+      if (amount) this.log(`${city.name}自动补给驻军 ${amount} 兵。`);
+    }
     const reports = this.applyDomesticDelegation();
     this.runAI(events);
     this.state.pendingMonth = { year, month, events, before: [...before], reports };
@@ -1503,7 +1521,7 @@ export class GameModel {
         const staminaRecovery = general.equipment.some(item => item.name === '青囊书') ? 8 : 4;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
-        const monthlyExperience = (general.owner === this.player ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        const monthlyExperience = (general.focus ? 4 : 0) + (general.owner === this.player ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
@@ -1939,7 +1957,7 @@ export class GameModel {
       const mp = battleMaxMp({ force, intelligence, level });
       return { id: `${side}-${firstIndex + index}`, personId: general.id, name: general.name, side, force, intelligence, level,
         experience: general.experience ?? 0,
-        specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
+        leadership: general.leadership == null ? undefined : commandOf(general), specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
         troops: general.troops, initialTroops: general.troops, mp, maxMp: mp,
         ...spawns[index], moved: false, acted: false, status: {} };
@@ -2447,6 +2465,8 @@ export class GameModel {
   occupyCity(target, columns, defenders) {
     const previousOwner = target.owner;
     const leader = columns[0].attackers[0];
+    delete target.replenish;
+    delete target.domesticDelegation;
     target.owner = leader.owner;
     target.governor = leader.name;
     const deployed = new Set(defenders);

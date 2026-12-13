@@ -1,0 +1,41 @@
+import { compareOfficerCombat } from './OfficerRosterOrder.js';
+
+export const allocationModes = { off:'关闭', focus:'主力', strength:'战力', fair:'均衡' };
+
+// Preview and execution use the same integer apportionment, with no donor troops.
+export function reinforcementPlan(game,city,mode=city.replenish) {
+  if (city.owner!==game.player || !Object.hasOwn(allocationModes,mode) || mode==='off') return [];
+  const rows=game.generals(city.id)
+    .filter(p=>!game.onExpedition(p.id))
+    .map(person=>({person,need:Math.max(0,game.maxTroops(person)-person.troops),amount:0}))
+    .filter(r=>r.need>0)
+    .sort((a,b)=>(mode==='focus' ? Number(!!b.person.focus)-Number(!!a.person.focus) : 0) ||
+      compareOfficerCombat(game,a.person,b.person));
+  const total=rows.reduce((sum,r)=>sum+r.need,0);
+  let available=Math.min(total,city.troops);
+  if (mode==='fair' && total) {
+    const pool=available;
+    for (const row of rows) {
+      row.amount=Math.floor(pool*row.need/total);
+      row.remainder=pool*row.need%total;
+      available-=row.amount;
+    }
+    rows.sort((a,b)=>b.remainder-a.remainder);
+    for(let i=0;i<available;i++)rows[i].amount++;
+  } else {
+    for (const row of rows) {
+      row.amount=Math.min(available,row.need);
+      available-=row.amount;
+    }
+  }
+  return rows.filter(r=>r.amount>0);
+}
+
+export function reinforce(game,city) {
+  const rows=reinforcementPlan(game,city);
+  for(const {person,amount} of rows) {
+    city.troops-=amount;
+    person.troops+=amount;
+  }
+  return rows.reduce((n,r)=>n+r.amount,0);
+}

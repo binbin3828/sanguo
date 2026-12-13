@@ -7,7 +7,7 @@ import { itemPicture } from '../jade/art.js';
 const valley = 'scenarios/225.webp';
 const fort = 'dispatch/tent.webp';
 const army = 'dispatch/campaign.webp';
-const autoplayKey = 'sanguo-baye-month-autoplay';
+const autoplayKey = 'sanguo-baye2-month-autoplay';
 let autoplayPreference = false;
 
 function monthAutoplay() {
