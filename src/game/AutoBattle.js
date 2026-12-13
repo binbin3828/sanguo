@@ -1,5 +1,6 @@
+import {chargeDirection} from './ArmyBranches.js';
 import { coverCore, defenseLine, lineScore } from './DefenseLine.js';
-import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
+import { terrainCombatModifiers, alive, canAct, normalAttackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 
@@ -23,7 +24,7 @@ function exposure(battle, unit, enemies) {
   let loss = 0;
   for (const enemy of enemies) {
     if (attackError(battle, enemy, unit, { ignoreAction: true }) === null) {
-      loss += Math.min(unit.troops, attackDamage(battle, enemy, unit));
+      loss += Math.min(unit.troops, normalAttackDamage(battle, enemy, unit));
     }
   }
   return loss;
@@ -79,7 +80,7 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
     const sortie=line && distance(move,core)>line.radius && !returning;
     if(sortie && distance(move,core)>line.radius+1) continue;
     const plan = { type: 'move', unitId: unit.id, x: move.x, y: move.y, path: move.path };
-    const movedUnit = { ...unit, x: move.x, y: move.y, moved: true, moveDistance: distance(unit, move) };
+    const movedUnit = { ...unit, x: move.x, y: move.y, moved: true, moveDistance: distance(unit, move), chargeDir:chargeDirection(unit,move.path) };
     const movedBattle = { ...battle, units: battle.units.map(other => other.id === unit.id ? movedUnit : other) };
     const risk = exposure(movedBattle, movedUnit, enemies);
     if (!alternatives && risk >= unit.troops * .8) continue;

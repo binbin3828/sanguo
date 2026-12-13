@@ -1,4 +1,5 @@
-import { drillSheet, drillChanges, drillEntry } from './jade/armyTraining.js';
+import {armyTitle,branches,activeBranch,branchOptions,branchError,BRANCH_LEVEL,promoteArmy} from './game/ArmyBranches.js';
+import { promotionSheet,drillSheet, drillChanges, drillEntry } from './jade/armyTraining.js';
 import { trainArmy, drillPreview, armyName } from './game/ArmyTraining.js';
 import { counterField, spendField, fieldsAt, fieldCells, fieldStatuses, formations, isFormation, makeField } from './game/Formations.js';
 import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
@@ -152,12 +153,12 @@ function economyReason(city, draft) {
   return fields.some(([key]) => draft[key] > 0) ? '' : '未选物资';
 }
 const ARMY_LOGOS = { 骑兵: 'cavalry', 步兵: 'infantry', 弓兵: 'archer', 水军: 'navy', 水兵: 'navy', 极兵: 'elite', 玄兵: 'mystic' };
-function armyLabel(armsType) {
+function armyLabel(armsType,display) {
   armsType=armyName(armsType);
   const logo = ARMY_LOGOS[armsType];
   const mark = logo ? `<img class="army-mark" src="./src/assets/images/army/${logo}-mark.svg" width="18" height="18" alt="">`
     : '<span class="army-mark" aria-hidden="true"></span>';
-  return `<span class="army-label" title="${safe(armsType)}">${mark}<span class="officer-roster-arm-name">${safe(armsType)}</span></span>`;
+  return `<span class="army-label" title="${safe(armsType)}">${mark}<span class="officer-roster-arm-name">${safe(display||armsType)}</span></span>`;
 }
 const terrainImageCache = new Map();
 
@@ -344,14 +345,17 @@ function officerRow(game, person, {
     ? `<span class="officer-roster-reason-text" aria-hidden="true">${safe(reason)}</span><span class="officer-roster-reason-mark" aria-hidden="true">!</span><span class="officer-roster-a11y">${safe(reason)}</span>`
     : selected !== undefined ? '<span class="campaign-pick" aria-hidden="true"></span>'
       : action ? '<span class="officer-roster-arrow" aria-hidden="true">›</span>' : '';
+  const promotionReady=action==='view-general' && person.owner===game.player && level>=BRANCH_LEVEL &&
+    !activeBranch(person) && !branchError(game,person,branchOptions(person.armsType)[0]);
   const gear = equipment.map(owned => ({ owned, type: officerItemType(game, owned) }));
   gear.sort((a, b) => Number(b.type === '武器') - Number(a.type === '武器'));
   const badges = gear.map(({ owned, type }) => officerItemBadge(owned, type));
-  return `<${tag} class="officer-roster-row${scouted ? ' is-scouted' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name, hint].filter(Boolean).join(' · '))}">
+  return `<${tag} class="officer-roster-row${promotionReady?' can-promote':''}${scouted ? ' is-scouted' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name,promotionReady?'可进阶':'', hint].filter(Boolean).join(' · '))}">
     ${generalPortrait(person, side)}
+    ${promotionReady?'<span class="officer-roster-a11y">兵种可进阶</span>':''}
     <span class="officer-roster-identity">
       <span class="officer-roster-person">
-        <strong class="officer-roster-name">${safe(person.name)}</strong><span class="general-level-tag">LV.${level}</span>${armyLabel(person.armsType)}
+        <strong class="officer-roster-name">${safe(person.name)}</strong><span class="general-level-tag">LV.${level}</span>${armyLabel(person.armsType,armyTitle(person))}
       </span>
       <span class="officer-roster-gear"><span class="officer-roster-slots">${badges.join('')}</span></span>
     </span>
@@ -1059,7 +1063,7 @@ function giveItemReviewDialog(game, city, person, itemId) {
     body = `<div class="strategy-personnel-review give-item-review">
       <div class="give-item-review-row">
         ${generalPortrait(person)}
-        <div class="give-item-review-name"><strong>${safe(person.name)}</strong>${armyLabel(person.armsType)}</div>
+        <div class="give-item-review-name"><strong>${safe(person.name)}</strong>${armyLabel(person.armsType,armyTitle(person))}</div>
       </div>
       <div class="give-item-review-row give-item-review-item">
         <span class="give-item-review-icon" aria-hidden="true">${itemPicture(item.name) || officerItemIcon(consumed ? '道具' : officerItemType(game, item))}</span>
@@ -1198,7 +1202,7 @@ function generalProfile(game, city, general, learning) {
     </button></li>`;
   }).join('');
   return `<div class="general-profile">
-    <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyName(general.armsType))} · LV.${level}</p></div></div>
+    <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
     ${trainingPanel(game,general)}
     ${drillEntry(general,safe)}
@@ -1339,10 +1343,11 @@ function commandDialog(game) {
       ${cityDevelopment(city)}${roster || '<p class="command-empty">暂无驻城武将</p>'}
       ${cityOrderBook(game, city, { safe, fmt, reportTypeLabel, renderDefender: person => officerRow(game, person, { scouted: true }) })}`;
   }
-  else if (group === 'general' || group === 'general-skill' || group === 'drill') {
+  else if (group === 'general' || group === 'general-skill' || group === 'drill' || group==='promotion') {
     const general = city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');
     if (!friendly || !general) body = '<p class="command-empty">这名武将已不在本城。</p>';
     else {
+      if(group==='promotion')return promotionSheet(game,city,general,ui.branchId,commandSheet);
       if(group==='drill')return drillSheet(game,city,general,ui.drillType,{commandSheet,armyLabel,safe});
       const learning = skillLearningPath({ ...general, isRuler: general.name === city.owner });
       if (group === 'general-skill' && learning.has(ui.generalSkillId)) {
@@ -2212,7 +2217,11 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
-        <span class="battle-detail-arms">${safe(unit.armsType || '步兵')}</span>
+        ${activeBranch(unit)?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
+          <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
+            <header><h3 id="branch-title">${armyTitle(unit)} · ${branches[unit.branch].title}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
+            <p>${branches[unit.branch].text}</p>
+          </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
         <span class="battle-level">LV.${safe(unit.level || 1)}</span>
         ${states.length ? `<div class="battle-status-control">
           <button type="button" class="battle-status-trigger" data-action="battle-status-info" aria-controls="battle-status-panel"
@@ -2320,7 +2329,8 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       forecast.additionalTargets && (forecast.combinedHealing ? `共 ${forecast.additionalTargets+1} 队恢复 ${fmt(forecast.combinedHealing)} 兵` : forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
       (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
       .filter(Boolean);
-    const result = forecast.countered ? safe(forecast.note) : skill?.resolveCost ? results.map(text=>`<span>${safe(text)}</span>`).join('') : results.join(' · ');
+    const result = forecast.countered ? safe(forecast.note) : skill?.resolveCost ? results.map(text=>`<span>${safe(text)}</span>`).join('') :
+      results.map(text=>text===forecast.note?text.split(' · ').map(label=>`<span class="forecast-tag">${safe(label)}</span>`).join(' · '):text).join(' · ');
     context = `<section class="battle-forecast${skill?.resolveCost?' art-forecast':''}" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
@@ -2542,7 +2552,7 @@ function battleScreen() {
     const commander = unit && (b.attackCommanderIds ?? [`${b.mode === 'attack' ? 'player' : 'enemy'}-0`]).includes(unit.id);
     const origin = b.attackSourceIds?.length > 1 && unit?.originCityId != null ? g.city(unit.originCityId)?.name : '';
     const defenseGroup = unit?.defenseGroup === 0 ? '城防主队' : unit?.defenseGroup === 1 ? '侧翼守军' : '';
-    const details = unit ? [friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, unit.armsType, `${fmt(unit.troops)}兵`, state,
+    const details = unit ? [friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, armyTitle(unit), `${fmt(unit.troops)}兵`, state,
       battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status), ...fieldStatuses(b,unit).map(s=>s.name)].filter(Boolean) : [];
     const moveHere = moves.has(point);
     const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
@@ -3588,6 +3598,7 @@ app.addEventListener('pointerup', event => {
 app.addEventListener('click', event => {
   if (battleLoading) return;
   if (!event.target.closest('.battle-equipment')) toggleBattleDetailPanel('battle-equipment-panel', null);
+  if (!event.target.closest('.branch-trigger, #branch-panel')) toggleBattleDetailPanel('branch-panel', null);
   if (!event.target.closest('.battle-status-control')) toggleBattleDetailPanel('battle-status-panel', null);
   if (event.target.matches('.world-map-dialog')) {
     ui.mapPanel = null;
@@ -3841,6 +3852,17 @@ app.addEventListener('click', event => {
     else if (a === 'auto-replenish') {
       const city=ui.game.city(ui.cityId);
       if (city?.owner===ui.game.player && Object.hasOwn(allocationModes,t.dataset.id)) city.replenish=t.dataset.id;
+    }
+    else if(a==='branch-open'){
+      const g=ui.game.generals(ui.cityId).find(p=>p.id===ui.generalId);
+      ui.branchId=activeBranch(g)||branchOptions(g.armsType)[0];
+      ui.commandMenu='promotion';
+    }
+    else if(a==='branch-select')ui.branchId=t.dataset.id;
+    else if(a==='branch-confirm' && ui.commandMenu==='promotion' && t.dataset.id===ui.branchId){
+      ui.toast=promoteArmy(ui.game,ui.cityId,ui.generalId,ui.branchId);
+      ui.commandMenu='general';
+      saveProgress();
     }
     else if (a==='drill-open'){
       const g=ui.game.generals(ui.cityId).find(p=>p.id===ui.generalId);
@@ -4278,6 +4300,10 @@ app.addEventListener('click', event => {
       toggleBattleDetailPanel('battle-equipment-panel', a === 'battle-equipment' ? t : null, a === 'battle-equipment-close');
       return;
     }
+    else if(a==='branch-info'||a==='branch-close'){
+      toggleBattleDetailPanel('branch-panel',a==='branch-info'?t:null,a==='branch-close');
+      return;
+    }
     else if (a === 'battle-status-info' || a === 'battle-status-close') {
       toggleBattleDetailPanel('battle-status-panel', a === 'battle-status-info' ? t : null, a === 'battle-status-close');
       return;
@@ -4364,7 +4390,7 @@ window.addEventListener('keydown', event => {
   if (ui.confirmScenarios && back('cancel-scenarios')) return;
   if (ui.pendingDistribution && back('cancel-distribution')) return;
   if (ui.pendingOrder && back('cancel-order')) return;
-  if (ui.commandMenu==='drill' && back('drill-back')) return;
+  if (['drill','promotion'].includes(ui.commandMenu) && back('drill-back')) return;
   if (ui.commandMenu === 'general-skill') {
     app.querySelector('[data-action="general-skill-back"]')?.click();
     event.preventDefault();
@@ -4383,7 +4409,7 @@ window.addEventListener('keydown', event => {
     event.preventDefault();
     return;
   }
-  if (closeBattleWeatherHint() || toggleBattleDetailPanel('battle-status-panel', null, true) ||
+  if (closeBattleWeatherHint() || toggleBattleDetailPanel('branch-panel',null,true) || toggleBattleDetailPanel('battle-status-panel', null, true) ||
       toggleBattleDetailPanel('battle-equipment-panel', null, true)) {
     event.preventDefault();
     return;

@@ -1,3 +1,4 @@
+import {activeBranch,mysticBoost,advisorBoost} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
 import { capacity } from './Cultivation.js';
@@ -123,11 +124,11 @@ export function distanceField(battle, unit, target) {
 }
 
 export function movementBudget(unit, speed = unit.speed || 0) {
-  return Math.min(8, ARMY_MOVES[armyIndex(unit)] + speed);
+  return Math.min(8, ARMY_MOVES[armyIndex(unit)] + speed + (activeBranch(unit)==='scout'?1:0));
 }
 
 export function battleMovementBudget(battle, unit) {
-  const base = movementBudget(unit);
+  const base = movementBudget(unit) + (unit.branch==='marine' && isRiverTile(tileAt(battle,unit.x,unit.y)) ? 1 : 0);
   if (!unit.equipmentNames?.includes('走舸')) return base;
   return riverStance(unit, tileAt(battle, unit.x, unit.y)) === 'aboard' ? base + 2 : base;
 }
@@ -213,8 +214,12 @@ function standardAttackMasks(unit, tile) {
 export function attackRangeContains(battle, unit, target) {
   if (!unit || !target) return false;
   if (unit.armsType !== '弓兵' && wallBlocks(battle, unit, target)) return false;
-  if (unit.armsType === '弓兵' && !unit.moved && unit.equipmentNames?.includes('诸葛连弩') &&
-    (unit.x === target.x || unit.y === target.y) && distance(unit, target) === 3) return true;
+  if (!unit.moved && (unit.x===target.x || unit.y===target.y)) {
+    const d=distance(unit,target);
+    if(d===3 && unit.armsType==='弓兵' && (unit.branch==='marksman'||unit.equipmentNames?.includes('诸葛连弩')))return true;
+    if(d===2 && unit.branch==='tower' && isRiverTile(tileAt(battle,unit.x,unit.y)))return true;
+    if(d===2 && unit.branch==='pike' && !occupantAt(battle,(unit.x+target.x)/2,(unit.y+target.y)/2))return true;
+  }
   const rule = battleRangeRule(battle);
   if (rule === 'classic') return maskContains(CLASSIC_ATTACK_ROWS[unit.armsType] || CLASSIC_ATTACK_ROWS.步兵, unit, target);
   if (rule === 'modern') return modernAttackRange(battle, unit, target);
@@ -407,8 +412,37 @@ export function heartMirrorReady(unit) {
   return !unit.heartMirrorUsed && unit.equipmentNames?.includes('护心镜');
 }
 
-export function normalAttackDamage(battle, source, target, multiplier = 1) {
+// These modifiers apply only to a direct normal strike. Counters and spells
+// still use attackDamage. The preview gets labels from this exact calculation.
+export function branchMultiplier(battle,source,target,notes){
+  let factor=1;
+  const apply=(value,text)=>{factor*=value;notes?.push(text);};
+  const terrain=tileAt(battle,target.x,target.y);
+  switch(source.branch){
+    case 'lancer': {
+      const dir=source.chargeDir;
+      const dx=target.x-source.x,dy=target.y-source.y;
+      if(source.moved && source.moveDistance>=2 && (dx===0 || dy===0) && dir===(Math.sign(dx)||2*Math.sign(dy)))
+        apply(1.25,'重骑冲阵');
+      break;
+    }
+    case 'scout': if(isolated(battle,target))apply(1.1,'轻骑绕袭');break;
+    case 'marksman': if(distance(source,target)>=3)apply(1.15,'神射远狙');break;
+    case 'volley': if(distance(source,target)===2)apply(1.2,'连弩连发');break;
+    case 'marine': if(!isRiverTile(terrain))apply(1.15,'锦帆抢滩');break;
+    case 'siege': apply(terrain==='city'||terrain==='gate'?1.3:1.05,'破阵攻坚');break;
+  }
+  if(target.branch==='shield' && ['bridge','ford','gate','city'].includes(terrain))apply(.75,'重盾据险');
+  if(target.branch==='pike' && source.armsType==='骑兵')apply(.75,'长枪拒马');
+  if(target.branch==='tower' && isRiverTile(terrain))apply(.85,'楼船锁江');
+  if(battle.units?.some(u=>u.branch==='guard' && u.side===target.side && u.id!==target.id &&
+    alive(u) && !actionBlocked(u) && distance(u,target)===1))apply(.85,'虎卫拱卫');
+  return factor;
+}
+
+export function normalAttackDamage(battle, source, target, multiplier = 1, notes) {
   const charge = source.leadership != null && source.moveDistance >= 3 && source.equipmentNames?.includes('赤兔');
+  multiplier*=branchMultiplier(battle,source,target,notes);
   const damage = attackDamage(battle, source, target, charge ? multiplier * 1.15 : multiplier);
   return heartMirrorReady(target) ? Math.ceil(damage * 2 / 3) : damage;
 }
@@ -468,13 +502,14 @@ export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKI
   const factors = [skill.weather[weatherIndex(battle)], skill.targetArmy[armyIndex(target)],
     skill.targetTerrain[terrainOf(battle, target)], skill.sourceTerrain[terrainOf(battle, source)]];
   const result = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
+  if(mysticBoost(source,skillId))return Math.round(result*1.15);
   return skill.target === 'ally' && source.leadership != null && source.equipmentNames?.includes('青囊书')
     ? Math.floor(result * 1.2) : result;
 }
 
 export function skillSuccessChance(source, target, skillId) {
   const { chance } = BATTLE_SKILLS[skillId];
-  if (chance != null) return chance;
+  if (chance != null) return advisorBoost(source,skillId) ? Math.min(1,(Math.round(chance*100)+8)/100) : chance;
   const ceiling = Math.floor((source.intelligence + (source.level || 1) + 5) / 2) + 1;
   const baseChance = Math.min(1, ceiling / (target.intelligence + (target.level || 1) + 25));
   const oddsMultiplier = 1.65;

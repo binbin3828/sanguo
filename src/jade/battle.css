@@ -800,3 +800,8 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .jade-courier:not(.paused) .courier-road::before {animation:courier-ride 2.5s ease-in-out infinite alternate}
 }
 @keyframes courier-ride {from{left:8%}to{left:90%}}
+
+.battling .battle-side button.branch-trigger {min-height:0;min-width:0;line-height:1.5;padding:0;background:none;
+  border:0;text-decoration:underline dotted;text-underline-offset:3px;box-shadow:none;white-space:nowrap}
+.battling .battle-side #branch-panel p {font:15px/1.5 var(--leaf-type);white-space:normal;margin:8px 0}
+.battling .battle-forecast .forecast-tag {display:inline-block;color:#185346;font-weight:700}

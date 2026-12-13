@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
+    const runs=await page.evaluate(async({veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
       const {canAct}=await import('/src/game/BattleCore.js');
       const {createBattleRun}=await import('/src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -31,6 +31,25 @@ const assert=require('node:assert/strict');
         const ruler=weakest || (s.rulers.includes('曹操')?'曹操':s.rulers.reduce((a,b)=>s.cities.filter(c=>c.owner===a).length>=s.cities.filter(c=>c.owner===b).length?a:b));
         record.ruler=ruler;record.startStaff=staff(ruler);
         let game=new GameModel(data,s.id,ruler,record.seed), stage='';
+        if(veterans){
+          // Stress the late-game layer separately from a normal opening.
+          const {branchOptions,promoteArmy,promoteRivals}=await import('/src/game/ArmyBranches.js');
+          const assigned={};
+          record.branches={};
+          for(const city of game.cities){
+            if(!city.owner)continue;
+            for(const g of game.generals(city.id)){
+              g.level=Math.max(10,g.level);
+              if(city.owner===game.player){
+                const pair=branchOptions(g.armsType);
+                const n=assigned[g.armsType]||0;
+                promoteArmy(game,city.id,g.id,pair[n%2]);
+                assigned[g.armsType]=n+1;
+              }
+            }
+            promoteRivals(game,city);
+          }
+        }
         const rnd=Math.random;
         Math.random=()=>{throw Error('游戏逻辑绕开了种子')};
         const restore=where=>{
@@ -184,6 +203,9 @@ const assert=require('node:assert/strict');
                 }
                 if(full && game.battle) {
                   const opening=game.battle;
+                  if(veterans)for(const u of opening.units){
+                    if(u.branch)record.branches[u.branch]=(record.branches[u.branch]||0)+1;
+                  }
                   const count=side=>opening.units.filter(u=>u.side===side).reduce((n,u)=>n+u.troops,0);
                   const first=!record.first && {mode:opening.mode,month:month+1,player:count('player'),enemy:count('enemy'),
                     playerFood:opening.supplies.player,enemyFood:opening.supplies.enemy};
@@ -291,7 +313,7 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
     assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {

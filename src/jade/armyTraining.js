@@ -1,4 +1,5 @@
-import {armies,armyName,drillPreview,drillPrice,requiredSeal} from '../game/ArmyTraining.js';
+import {activeBranch,armyTitle,branches,branchOptions,branchError,BRANCH_LEVEL} from '../game/ArmyBranches.js';
+import {branchPreview,armies,armyName,drillPreview,drillPrice,requiredSeal} from '../game/ArmyTraining.js';
 
 const roles={
   步兵:'贴身作战，八面迎敌，近身克制弓兵。',
@@ -10,8 +11,8 @@ const roles={
 };
 const names=list=>list.map(s=>s.name).join('、');
 
-function mask(data,label){
-  return `<div class="drill-range" role="img" aria-label="${label}平原原地普攻范围">${data.mask.flatMap((row,y)=>
+function mask(data,label,terrain="平原"){
+  return `<div class="drill-range" role="img" aria-label="${label}${terrain}原地普攻范围">${data.mask.flatMap((row,y)=>
     row.map((hit,x)=>x===3 && y===3?'<b></b>':hit?'<i></i>':'<span></span>')).join('')}</div>`;
 }
 
@@ -20,6 +21,7 @@ export function drillChanges(plan,safe){
   const delta=(name,key)=>before[key]!==after[key]?`<span>${name} ${before[key]} → ${after[key]}</span>`:'';
   const stats=delta('武力','force')+delta('智力','intelligence');
   return `<dl class="drill-changes">
+    ${before.title!==plan.from || after.title!==plan.type?`<div><dt>进阶路线</dt><dd>${before.title} → ${after.title}，原路线保留</dd></div>`:''}
     ${returned.length?`<div class="drill-warn"><dt>退回府库</dt><dd>${safe(returned.join('、'))}</dd></div>`:''}
     ${stats?`<div><dt>属性变化</dt><dd>${stats}</dd></div>`:''}
     ${lost.length?`<div class="drill-warn"><dt>不再可用</dt><dd>${safe(names(lost))}</dd></div>`:''}
@@ -44,9 +46,9 @@ export function drillSheet(game,city,g,chosen,{commandSheet,armyLabel,safe}){
     <div class="drill-choices">${choices}</div>
     <p class="drill-role">${roles[type]}</p>
     <div class="drill-compare">
-      <div>${mask(before,from)}<strong>${from}</strong><small>移动 ${before.move}</small></div>
+      <div>${mask(before,from)}<strong>${before.title}</strong><small>移动 ${before.move}</small></div>
       <span aria-hidden="true">→</span>
-      <div>${mask(after,type)}<strong>${type}</strong><small>移动 ${after.move}</small></div>
+      <div>${mask(after,type)}<strong>${after.title}</strong><small>移动 ${after.move}</small></div>
     </div>
     <p class="drill-key">平原原地普攻范围 · 金色为自身</p>
     ${drillChanges(plan,safe)}
@@ -58,9 +60,36 @@ export function drillSheet(game,city,g,chosen,{commandSheet,armyLabel,safe}){
     backAction:'drill-back',backLabel:'返回武将',primary});
 }
 
+export function promotionSheet(game,city,g,chosen,commandSheet){
+  const options=branchOptions(g.armsType);
+  const type=armyName(g.armsType);
+  const terrain=type==='水军'?'水面':'平原';
+  const error=branchError(game,g,chosen);
+  const cards=options.map(id=>{
+    const info=branches[id],panel=branchPreview(game,city,g,id);
+    const tag=activeBranch(g)===id?'现役':info.title;
+    return `<button data-action="branch-select" data-id="${id}" aria-pressed="${chosen===id}">
+      <strong>${info.name}</strong><small>${tag}</small>
+      ${mask(panel,info.name,terrain)}
+      <b>移动 ${panel.move}</b>
+      <span>${info.text}</span>
+    </button>`;
+  }).join('');
+  const body=`<div class="drill">
+    <p class="drill-key">${terrain}原地普攻范围 · 计入现有装备</p>
+    <div class="branch-compare">${cards}</div>
+    <p role="status" class="drill-cost">${error || '选定后本月不能更改'}</p>
+    <p>进阶免费，不占武将令。每月可选一次，转兵后保留已选路线，转回时自动生效。</p>
+  </div>`;
+  const primary=`<button class="button primary" data-action="branch-confirm" data-id="${chosen}" ${error?'disabled':''}>选定${branches[chosen].name}</button>`;
+  return commandSheet(city,'兵种进阶',body,{group:'promotion',subtitle:g.name+' · '+armyTitle(g)+' · LV.'+g.level,
+    backAction:'drill-back',backLabel:'返回武将',primary});
+}
+
 export function drillEntry(g,safe){
-  const d=g.drill;
+  const d=g.drill, current=branches[activeBranch(g)];
   return `<div class="drill-entry">
+    <button data-action="branch-open"><strong>兵种进阶</strong><span>${current?current.name+' · '+current.title:g.level>=BRANCH_LEVEL?'可进阶':'10 级解锁'}　›</span></button>
     <button data-action="drill-open"><strong>转兵训练</strong><span>${armyName(g.armsType)}　›</span></button>
     ${d?`<p>${Math.floor((d.date-1)/12)} 年 ${(d.date-1)%12+1} 月　${safe(d.from)} → ${safe(d.to)}${d.returned.length?' · 已退库 '+safe(d.returned.join('、')):''}</p>`:''}
   </div>`;

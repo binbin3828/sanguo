@@ -1,3 +1,4 @@
+import {activeBranch, validateBranches} from './ArmyBranches.js';
 import { validateDrill } from './ArmyTraining.js';
 import { validateFields } from './BattleArts.js';
 import { validateRivalBattle } from './RivalBattle.js';
@@ -31,12 +32,19 @@ function validateBattle(state, ids, people) {
       !nonnegative(b.turn) || b.turn<1 || b.turn>b.turnLimit || !nonnegative(b.rngState) || b.rngState>0xffffffff ||
       !nonnegative(b.supplies.player) || !nonnegative(b.supplies.enemy) || !b.units.length) throw Error('战场进度损坏');
   validateFields(b);
+  const roster=new Map(state.cities.flatMap(c=>c.generals.map(g=>[g.id,g])));
   const units = new Set(), cells = new Set(), deployed = new Set();
   for (const unit of b.units) {
     if (!inside(unit) || typeof unit.id!=='string' || units.has(unit.id) ||
         !['player','enemy'].includes(unit.side) || !nonnegative(unit.troops) || !nonnegative(unit.initialTroops) ||
         !nonnegative(unit.mp) || !nonnegative(unit.maxMp) || unit.mp>unit.maxMp ||
         unit.personId!=null && (!people.has(unit.personId) || deployed.has(unit.personId))) throw Error('战场武将损坏');
+    const person=roster.get(unit.personId);
+    if(unit.branches!==undefined || unit.branch!==(person && activeBranch(person)) ||
+       unit.branch && unit.branch!==activeBranch(unit) ||
+       unit.chargeDir!==undefined && (unit.branch!=='lancer'||!unit.moved||!Number.isInteger(unit.moveDistance)||
+          unit.moveDistance<2||unit.moveDistance>7||![-2,-1,1,2].includes(unit.chargeDir)))
+      throw Error('战场兵种进阶损坏');
     units.add(unit.id);
     deployed.add(unit.personId);
     if (unit.troops && !unit.status?.rout) {
@@ -115,6 +123,7 @@ function normalizeState(snapshot) {
           !Number.isFinite(general.force) || !Number.isFinite(general.intelligence) || !Array.isArray(general.equipment) || general.equipment.length > 2) throw new Error('武将数据损坏');
       if(state.ruleset==='baye2') {
         validateDrill(state,general);
+        validateBranches(state,general);
         const {capturedAt,parley}=general;
         const now=state.year*12+state.month;
         if(capturedAt!==undefined && (general.status!=='captive' || !Number.isInteger(capturedAt) || capturedAt<0 || capturedAt>now))
@@ -169,6 +178,7 @@ function normalizeState(snapshot) {
         !Array.isArray(general.equipment) || general.equipment.length > 2 ||
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');
     validateDrill(state,general);
+    validateBranches(state,general);
     personIds.add(general.id);
     general.equipment.forEach(validItem);
   }

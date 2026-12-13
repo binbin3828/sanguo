@@ -1,9 +1,10 @@
+import {chargeDirection} from './ArmyBranches.js';
 import {fieldScore} from './BattleActionScores.js';
 import {counterField,isFormation} from './Formations.js';
 import { pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import {
-  alive, canAct, actionBlocked, attackDamage, attackError, battleTerrainEffects,
+  alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
   recoveryLimit, counterattackChance, distance, distanceField, battleMovementBudget,
   reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
@@ -29,10 +30,10 @@ function learnedSkills(unit) {
 
 function prepareThreats(battle, enemies) {
   return enemies.filter(alive).filter(enemy => !actionBlocked(enemy)).map(enemy => {
-    const ready = { ...enemy, moved: false, acted: false };
+    const ready = { ...enemy, moved: false, acted: false, moveDistance:0, chargeDir:undefined };
     const canMarch = !pinned(ready) && tileAt(battle, ready.x, ready.y) !== 'city';
     // A manned city holds position in the current enemy controller.
-    const origins = canMarch ? [ready, ...reachableTiles(battle, ready).map(p => ({ ...ready, x: p.x, y: p.y, moved: true, moveDistance:distance(ready,p) }))] : [ready];
+    const origins = canMarch ? [ready, ...reachableTiles(battle, ready).map(p => ({ ...ready, x: p.x, y: p.y, moved: true, moveDistance:distance(ready,p), chargeDir:chargeDirection(ready,p.path) }))] : [ready];
     const skills = battle.rangeRule === 'modern' || ready.status?.silence ? [] : learnedSkills(ready).filter(skill => skill.target === 'enemy');
     return { enemy: ready, origins, skills };
   });
@@ -61,7 +62,7 @@ function measureThreat(battle, threats, target, considerSkills = false) {
     const options = [];
     for (const origin of origins) {
       const range = distance(origin, target);
-      const normal = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? attackDamage(battle, origin, target) : 0;
+      const normal = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? normalAttackDamage(battle, origin, target) : 0;
       let expected = normal;
       if (considerSkills && range <= maxSkillDistance) for (const skill of skills) {
         if (counterField(battle,origin,skill) || skillError(battle, origin, skill.id, target)) continue;
@@ -123,7 +124,7 @@ function project(battle, changes) {
 }
 
 function movesTo(battle, unit, spot) {
-  const moved = { ...unit, x: spot.x, y: spot.y, moved: true, moveDistance: distance(unit, spot) };
+  const moved = { ...unit, x: spot.x, y: spot.y, moved: true, moveDistance: distance(unit, spot), chargeDir:chargeDirection(unit,spot.path) };
   return project(battle, new Map([[unit.id, moved]]));
 }
 
@@ -136,12 +137,12 @@ function prepareAttackCoverage(battle, formations, enemies, protectedUnit) {
     if (!nearby.length) continue;
     const shots = new Map(nearby.map(enemy => [enemy.id, []]));
     for (const spot of [unit, ...moves]) {
-      const origin = spot === unit ? unit : { ...unit, x: spot.x, y: spot.y, moved: true };
+      const origin = spot === unit ? unit : { ...unit, x: spot.x, y: spot.y, moved: true, moveDistance:distance(unit,spot), chargeDir:chargeDirection(unit,spot.path) };
       const board = spot !== unit && battle.rangeRule === 'modern'
         ? project(battle, new Map([[unit.id, origin]])) : battle;
       for (const enemy of nearby) {
         if (distance(origin, enemy) > maxAttackDistance || attackError(board, origin, enemy)) continue;
-        const damage = attackDamage(board, origin, enemy);
+        const damage = normalAttackDamage(board, origin, enemy);
         const counter = counterattackChance(board, { ...enemy, troops: enemy.troops - damage }, origin);
         if (counter && attackDamage(board, { ...enemy, troops: enemy.troops - damage }, origin, .25) >= origin.troops) continue;
         shots.get(enemy.id).push({ cell: positionKey(origin), origin, damage });

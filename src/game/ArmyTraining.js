@@ -1,8 +1,9 @@
+import {activeBranch,normalizeArmy,armyTitle,branches,BRANCH_LEVEL} from './ArmyBranches.js';
 import { recordCampaignOfficer } from './CampaignChronicle.js';
-import { BATTLE_SKILLS, skillLearningPath, movementBudget, attackRangeContains } from './BattleCore.js';
+import { BATTLE_SKILLS, skillLearningPath, movementBudget, battleMovementBudget, attackRangeContains } from './BattleCore.js';
 
 export const armies=['步兵','骑兵','弓兵','水军','极兵','玄兵'];
-export const armyName=name=>name==='水兵'?'水军':name;
+export const armyName=normalizeArmy;
 export const drillPrice=50;
 const month=state=>state.year*12+state.month;
 const seals={水军:'水战兵符',极兵:'铁骑兵符',玄兵:'太玄兵符'};
@@ -54,15 +55,25 @@ function conflicts(g,type){
 
 // Calculate both diagrams from the actual attack masks, including compatible
 // equipment. The preview assumes open ground, no movement and no walls.
-const plain={rangeRule:'balance16',map:{tiles:Array.from({length:9},()=>Array(9).fill('plain'))}};
-function projection(game,city,g,type){
+const plain={units:[],rangeRule:'balance16',map:{tiles:Array.from({length:9},()=>Array(9).fill('plain'))}};
+function projection(game,city,g,type,board=plain){
   const next={...g,x:4,y:4,armsType:type,isRuler:g.name===city.owner,
     equipment:g.equipment.filter(i=>!equipmentRestriction(i.name,type))};
+  next.branch=activeBranch(next);
   next.equipmentNames=next.equipment.map(i=>i.name);
   const mask=Array.from({length:7},(_,row)=>Array.from({length:7},(_,col)=>
-    attackRangeContains(plain,next,{x:col+1,y:row+1})));
-  return {mask,move:movementBudget(next,game.itemBonus(next,'speed')),force:game.force(next),
+    attackRangeContains(board,next,{x:col+1,y:row+1})));
+  next.speed=game.itemBonus(next,'speed');
+  return {mask,title:armyTitle(next),move:board===plain?movementBudget(next):battleMovementBudget(board,next),force:game.force(next),
     intelligence:game.intelligence(next),skills:skillLearningPath(next)};
+}
+
+export function branchPreview(game,city,g,id){
+  const type=armyName(g.armsType);
+  if(branches[id]?.army!==type)throw Error('进阶路线不符');
+  const board=type==='水军'?{...plain,map:{tiles:Array.from({length:9},()=>Array(9).fill('river'))}}:plain;
+  const choice={...g,level:Math.max(g.level,BRANCH_LEVEL),branches:{...g.branches,[type]:id}};
+  return projection(game,city,choice,type,board);
 }
 
 export function drillPreview(game,city,g,type){

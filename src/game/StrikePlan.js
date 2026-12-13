@@ -10,7 +10,8 @@ export function activeGuard(battle,target) {
 
 // Pure single-action plan. Only the original direct attack can be intercepted.
 export function strikePlan(battle, source, target, multiplier = 1) {
-  let damage = normalAttackDamage(battle, source, target, multiplier);
+  const traits=[];
+  let damage = normalAttackDamage(battle, source, target, multiplier,traits);
   if (target.holding) {
     damage = Math.ceil(damage * (strongPoint(tileAt(battle,target.x,target.y)) ? .5 : .7));
   }
@@ -36,5 +37,5 @@ export function strikePlan(battle, source, target, multiplier = 1) {
   const riposte = Boolean((guard || target.holding) && !candidate.guardSpent && !pinned(candidate) &&
     alive(responder) && canAttack(battle,responder,source));
   const chance = riposte ? 1 : guard ? 0 : counterattackChance(battle,responder,source);
-  return {damage,mark,bonus,secondary,candidate,responder,riposte,chance};
+  return {damage,traits,mark,bonus,secondary,candidate,responder,riposte,chance};
 }

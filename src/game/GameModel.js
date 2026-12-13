@@ -1,3 +1,4 @@
+import { activeBranch, promoteRivals, chargeDirection, advisorBoost, mysticBoost } from './ArmyBranches.js';
 import { isArcherWeapon, equipmentRestriction, sealError, switchArmy, trainRival } from './ArmyTraining.js';
 import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
 import { resolveRivalBattle } from './RivalBattle.js';
@@ -1989,7 +1990,10 @@ export class GameModel {
 
   runAI(events) {
     if (this.state.ruleset==='baye2'){
-      for(const city of this.cities)trainRival(this,city);
+      for(const city of this.cities){
+        trainRival(this,city);
+        promoteRivals(this,city);
+      }
       return runRivalCouncil(this,events,battleFoodConsumption,MAX_BATTLE_GENERALS);
     }
     const rulers = new Map(this.cities.flatMap(city => city.generals
@@ -2181,6 +2185,7 @@ export class GameModel {
         leadership: general.leadership == null ? undefined : commandOf(general), specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
         troops: general.troops, initialTroops: general.troops, mp, maxMp: mp,
+        ...(activeBranch(general)?{branch:activeBranch(general)}:{}),
         ...spawns[index], moved: false, acted: false, status: {} };
     });
   }
@@ -2231,6 +2236,7 @@ export class GameModel {
     const move = !target && reachableTiles(battle, unit).find(tile => tile.x === x && tile.y === y);
     if (!move) throw new Error('该格无法到达');
     unit.previous = { x: unit.x, y: unit.y, facing: unit.facing };
+    unit.chargeDir = chargeDirection(unit,move.path);
     unit.facing = battlePathFacing(move.path, unit.facing);
     unit.moveDistance = Math.abs(unit.x - x) + Math.abs(unit.y - y);
     unit.x = x; unit.y = y; unit.moved = true;
@@ -2248,6 +2254,7 @@ export class GameModel {
     if (occupantAt(this.battle, unit.previous.x, unit.previous.y)) throw new Error('原位置已被其他部队占据');
     unit.x = unit.previous.x; unit.y = unit.previous.y;
     unit.facing = unit.previous.facing;
+    delete unit.chargeDir;
     unit.moved = false; unit.previous = null; unit.moveDistance = 0;
     this.battleLog(`${unit.name}撤回移动，可重新选择路线。`);
   }
@@ -2365,14 +2372,14 @@ export class GameModel {
     const field=isFormation(skillId)?makeField(skillId,attacker,target):null;
     const combinedHealing = skill?.area && skill.target==='ally' ? healing + others.reduce((sum,u)=>
       sum+Math.max(0,Math.min(recoveryLimit(u)-u.troops,skillDamage(battle,attacker,u,skillId))),0) : 0;
-    let note='';
+    let note=strike?.traits.join(' · ') || (advisorBoost(attacker,skillId)?'军师运筹':mysticBoost(attacker,skillId)?'天师驭象':'');
     if(field){
       const count=beneficiaries(battle,field).length;
       if(skillId==='hawkWatch')note='阵内敌军 '+count+' 队 · 两格 · 两轮 · 反制一次';
       else if(skillId==='tenVictories')note='破绽 · 两轮内强化两次普攻';
       else note=(skillId==='eightGates'?'困敌 ':'护持 ')+count+' 队 · 两格 · 两轮';
     }
-    if(strike?.mark)note='破绽增伤已计入 · 可用 '+strike.mark.charges+' 次';
+    if(strike?.mark)note=(note?note+' · ':'')+'破绽增伤已计入 · 可用 '+strike.mark.charges+' 次';
     if(skillId==='crescent' && losses<target.troops) note=push?'击退一格':'退路受阻，仅重击';
     if(skillId==='ironRide') note=chargeLength(attacker)?'冲锋 '+chargeLength(attacker)+' 格':'未获冲锋加成';
     if(skillId==='loneHunt') note=isolated(battle,target)?'孤军重创':'有友军接应';
@@ -2423,7 +2430,7 @@ export class GameModel {
     takeHit(target);
     resolveAction(unit, before > target.troops, !alive(target) || secondary.some(hit => !alive(hit.unit)));
     const counter = this.battleCounterattack(strike, unit);
-    this.battleLog(`${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${protectedByMirror ? '（护心镜减伤）' : ''}${counter ? `；${unit.name}损失 ${counter} 兵` : ''}。`);
+    this.battleLog(`${strike.traits.length?strike.traits.join('、')+' · ':''}${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${protectedByMirror ? '（护心镜减伤）' : ''}${counter ? `；${unit.name}损失 ${counter} 兵` : ''}。`);
     this.finishBattleIfNeeded();
   }
 
@@ -2630,7 +2637,7 @@ export class GameModel {
     const best = march || [enemy, ...choices].map(point => {
       const d=distance(point,objective);
       if(line && !returning && d>line.radius+1) return null;
-      const moved=point===enemy?enemy:{...enemy,x:point.x,y:point.y,moved:true,moveDistance:distance(enemy,point)};
+      const moved=point===enemy?enemy:{...enemy,x:point.x,y:point.y,moved:true,moveDistance:distance(enemy,point),chargeDir:chargeDirection(enemy,point.path)};
       let target=this.enemyAttackTarget(battle,moved,players);
       if(readyArt){
         // Score from the proposed square, including who now blocks a landing.
@@ -2660,6 +2667,7 @@ export class GameModel {
     })[0].point;
     if (best === enemy) return;
     if (this.battleEffects) this.battleEffects.push({ type: 'move', unitId: enemy.id, path: best.path });
+    enemy.chargeDir = chargeDirection(enemy,best.path);
     enemy.moveDistance = distance(enemy, best);
     enemy.facing = battlePathFacing(best.path, enemy.facing);
     enemy.x = best.x; enemy.y = best.y; enemy.moved = true;
@@ -2793,6 +2801,7 @@ export class GameModel {
     battle.turn++;
     const stateChanges = new Map();
     battle.units.forEach(unit => {
+      delete unit.chargeDir;
       unit.acted = false; unit.moved = false; unit.countered = false; unit.moveDistance = 0; unit.previous = null;
       if (!alive(unit)) return;
       newRound(unit);

@@ -1319,3 +1319,20 @@
 #app .drill-changes dd span {white-space:nowrap}
 #app .drill p.drill-cost {color:#174c42;font-size:16px;text-align:center;padding:6px;background:#2e735a10;border-block:1px solid var(--leaf-stroke);font-weight:700}
 #app .drill-changes .drill-warn,#app .drill p.drill-warn {color:#933722}
+
+#app .drill-entry button+button {margin-top:6px}
+#app .branch-compare {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#app .branch-compare button {display:flex;flex-direction:column;align-items:center;color:#493619;
+  border:1px solid #af8f56;background:#fff6dc80;padding:12px 8px;font:15px/1.5 var(--leaf-type)}
+#app .branch-compare button[aria-pressed=true] {background:#194d42;color:#fff4da;box-shadow:inset 0 0 0 3px #194d42,inset 0 0 0 4px #cfb36e}
+#app .branch-compare strong {font:400 24px/1.2 var(--leaf-title)}
+#app .branch-compare small {letter-spacing:.1em;margin:4px 0 6px;font:600 14px var(--leaf-type)}
+#app .branch-compare button[aria-pressed=true] small {color:#ffda86}
+#app .branch-compare b {margin:6px 0}
+#app .branch-compare button>span {font-size:14px;text-align:left}
+
+#app .officer-roster-row.can-promote > .general-arm-frame {position:relative}
+#app .officer-roster-row.can-promote > .general-arm-frame::after {
+  content:'可进阶';position:absolute;inset:auto 0 0;z-index:1;letter-spacing:0;text-align:center;
+  font:600 11px/15px var(--leaf-type);background:#10493ff2;color:#ffedb9;border-top:1px solid #d0ac60;
+}
