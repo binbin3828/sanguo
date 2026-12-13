@@ -1,3 +1,5 @@
+import { charismaOf, politicsOf } from './Cultivation.js';
+import { governanceSettings, planLevy } from './Governance.js';
 import { compareOfficerNames } from './OfficerRosterOrder.js';
 
 export const BANQUET_COST = 100;
@@ -7,6 +9,8 @@ const MINIMUM_GOLD_RESERVE = 50;
 const developmentFields = { farm: 'farming', trade: 'commerce' };
 
 export function planDomesticDelegation(game, city, rules) {
+  const settings = governanceSettings(city);
+  const civil = settings.enabled;
   let remaining = city.money;
   const orders = [];
   const standby = city.acted ? [] : game.generals(city.id)
@@ -25,7 +29,7 @@ export function planDomesticDelegation(game, city, rules) {
     reserve(type, member, rules[type].money);
     standby.splice(standby.indexOf(member), 1);
   };
-  const hadDisaster = Boolean(city.calamity || city.famine);
+  const hadDisaster = civil && Boolean(city.calamity || city.famine);
   let untreated = hadDisaster;
   if (untreated && remaining >= rules.govern.money) {
     const inReverseRank = [...standby].reverse();
@@ -70,14 +74,64 @@ export function planDomesticDelegation(game, city, rules) {
     if (type === 'farm') recordDevelopment(type, member);
   };
 
-  if (lowFood && canDevelop('farm')) assignPriority('farm');
-  if (city.loyalty < 50) assignPriority('patrol');
-  if (!hadDisaster && city.disaster < 40) assignPriority('govern');
+  if (civil && lowFood && canDevelop('farm')) assignPriority('farm');
+  if (civil && city.loyalty < 50) assignPriority('patrol');
+  if (civil && !hadDisaster && city.disaster < (settings.policy === 'frontier' ? 65 : 40)) assignPriority('govern');
 
   for (const member of standby) {
-    if (remaining < BANQUET_COST) break;
+    if (!civil || remaining < BANQUET_COST) break;
     if (needsRest(member)) banquet(member);
   }
+  if (game.state.ruleset === 'baye2') {
+    const {policy} = settings;
+    let cursor = city.domesticDelegation.cursor ?? 0;
+    const clue = civil && game.treasureLead(city);
+    if (clue && !game.treasureInvestigator(city)) {
+      const scout = standby.find(m=>m.stamina >= rules.investigate.stamina);
+      if (scout) {
+        assign('investigate',scout);
+        Object.assign(orders.at(-1),{targetId:clue.id,targetName:clue.name});
+      }
+    }
+
+    let levyReason = '';
+    if (settings.recruit) {
+      const {member,amount,blocked} = planLevy(game,city,standby,remaining,rules.recruit.stamina);
+      if (member) {
+        reserve('recruit',member,amount/10);
+        orders.at(-1).amount = amount;
+        standby.splice(standby.indexOf(member),1);
+      } else levyReason = blocked;
+    }
+    const outlook = game.foodOutlook(city);
+    const cycles = {
+      balanced:['search','farm','search','trade'],
+      farming:outlook.safeMonths < 12 ? ['farm','farm','search','farm'] : ['trade','farm','search','trade'],
+      commerce:['trade','trade','search','trade'],
+      military:['trade','farm','trade','search'],
+      talent:['search','search','search','search'],
+      frontier:outlook.safeMonths < 12 ? ['farm','search','farm','trade'] : ['search','farm','search','trade']
+    };
+    const cycle = cycles[policy];
+    const ready = standby.filter(m=>civil && m.stamina>=rules.search.stamina);
+    const idle = civil ? standby.length - ready.length : 0;
+    while (ready.length) {
+      const preferred = cycle[cursor];
+      const type = preferred === 'search' || canDevelop(preferred) ? preferred :
+        canDevelop('farm') ? 'farm' : canDevelop('trade') ? 'trade' : 'search';
+      const score = p => type !== 'search' ? politicsOf(p) :
+        policy === 'talent' && !settings.treasures ? game.intelligence(p)+charismaOf(p) : game.intelligence(p);
+      ready.sort((a,b)=>score(b.person)-score(a.person) || compareOfficerNames(a.person,b.person));
+      const member = ready.shift();
+      reserve(type,member,rules[type].money);
+      if (type !== 'search') recordDevelopment(type,member);
+      cursor = (cursor+1)%cycle.length;
+    }
+    const cost = orders.reduce((sum,o)=>sum+o.cost,0);
+    return {cityId:city.id,cityName:city.name,orders,policy,civil,idle,untreated,cursor,cost,levyReason,
+      balance:city.money-cost,foodWarning:outlook.needed>0,shortage:outlook.needed};
+  }
+
   const routine = DOMESTIC_ROUTINE_ORDERS;
   let nextIndex = Math.max(0, routine.indexOf(city.domesticDelegation.nextDevelopment));
   const ready = standby.filter(member => member.stamina >= rules.search.stamina);

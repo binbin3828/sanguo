@@ -101,6 +101,14 @@ function normalizeState(snapshot) {
   const expeditionIds = new Set();
   for (const order of state.orders) {
     if (order.resolved) continue;
+    if (order.type==='transport') {
+      const route=order.convoy;
+      if (!ids.has(order.cityId) || !ids.has(order.targetId) || order.cityId===order.targetId ||
+        ['food','money','troops'].some(key=>!Number.isSafeInteger(order.cargo?.[key]) || order.cargo[key]<0 || order.cargo[key]>10000000) ||
+        (route!==undefined && (!Array.isArray(route?.road) || route.road[0]!==order.cityId || route.road.at(-1)!==order.targetId ||
+         route.road.some(id=>!ids.has(id)) || new Set(route.road).size!==route.road.length ||
+         [route.risk,route.loss].some(n=>!Number.isInteger(n)||n<0||n>40)))) throw Error('输送物资或路线损坏');
+    }
     if (order.type === 'battle') {
       const source = state.cities.find(city => city.id === order.cityId);
       const { food, money } = order.cargo || {};

@@ -4,7 +4,7 @@ export const allocationModes = { off:'关闭', focus:'主力', strength:'战力'
 
 // Preview and execution use the same integer apportionment, with no donor troops.
 export function reinforcementPlan(game,city,mode=city.replenish) {
-  if (city.owner!==game.player || !Object.hasOwn(allocationModes,mode) || mode==='off') return [];
+  if (city.domesticDelegation?.paused || city.owner!==game.player || !Object.hasOwn(allocationModes,mode) || mode==='off') return [];
   const rows=game.generals(city.id)
     .filter(p=>!game.onExpedition(p.id))
     .map(person=>({person,need:Math.max(0,game.maxTroops(person)-person.troops),amount:0}))

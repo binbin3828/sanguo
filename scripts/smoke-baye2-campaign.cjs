@@ -7,10 +7,12 @@ const assert=require('node:assert/strict');
     const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({months,seed})=>{
+    const runs=await page.evaluate(async({months,seed,full})=>{
+      const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
       const {loadCatalog}=await import('/src/game/GameData.js');
       const {GameModel}=await import('/src/game/GameModel.js');
       const {writeSlot,readSlot,checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');
+      const {assignPolicy,policies}=await import('/src/game/Governance.js');
       const data=await loadCatalog();
       const runs=[];
       for (const s of data.scenarios) {
@@ -40,7 +42,10 @@ const assert=require('node:assert/strict');
             const before=game.state.year*12+game.state.month;
             const targets=new Set();
             for(const city of game.ownedCities()){
-              game.setDomesticDelegation(city.id,true);
+              if(!city.domesticDelegation)assignPolicy(game,city.id,{
+                enabled:true,policy:Object.keys(policies)[city.id%6],recruit:true,
+                replenish:['focus','fair','strength'][city.id%3]
+              });
               if(month%6 || targets.size>=2 || !city.food)continue;
               const target=game.expeditionTargets(city).find(t=>t.owner&&t.owner!==game.player&&!targets.has(t.id)&&game.battleDefenders(t).length);
               if(!target)continue;
@@ -50,7 +55,9 @@ const assert=require('node:assert/strict');
               game.queueExpedition(city.id,target.id,troops.map(u=>u.id));
               targets.add(target.id);
             }
+            const plan=JSON.stringify(game.domesticDelegationPlans());
             restore('月初');
+            if(JSON.stringify(game.domesticDelegationPlans())!==plan)throw Error('读档改变了本月安排');
             game.endMonth();
             let fights=0;
             for(let step=0;game.state.pendingMonth&&step<80;step++){
@@ -69,7 +76,26 @@ const assert=require('node:assert/strict');
                   game.deployDefenders(defenders.map(u=>u.id));
                   restore('布阵后');
                 }
-                if(game.battle){
+                if(full) {
+                  let preferred=null;
+                  for(let i=0;game.battle&&i<1600;i++){
+                    const b=game.battle;
+                    const a=planAutoBattleAction(b,preferred);
+                    preferred=null;
+                    if(!a){
+                      game.endBattleTurn();
+                      if(game.battle&&b.turn%5===0)restore('整场战中');
+                      continue;
+                    }
+                    const u=b.units.find(unit=>unit.id===a.unitId);
+                    if(a.type==='move'){ game.battleAction(u.id,a.x,a.y);preferred=u.id; }
+                    else if(a.type==='attack')game.battleAttack(u,b.units.find(t=>t.id===a.targetId));
+                    else if(a.type==='skill')game.battleSkill(u.id,a.skillId,a.targetId);
+                    else if(a.type==='wait')game.battleWait(u.id);
+                    else throw Error('未知行动 '+a.type);
+                  }
+                  if(game.battle) throw Error('战局未结束');
+                } else if(game.battle){
                   game.endBattleTurn();
                   restore('战中');
                 }
@@ -84,6 +110,8 @@ const assert=require('node:assert/strict');
             record.months++;
           }
           restore('结束');
+          record.result=game.state.winner||'进行中';
+          record.cities=game.ownedCities().length;
           runs.push(record);
           console.log(JSON.stringify(record));
         }catch(e){
@@ -91,8 +119,9 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
     assert.ok(runs.length===4&&runs.some(r=>r.multi>0));
-    assert.ok(runs.some(r=>r.defend>0)&&runs.some(r=>r.attack>0));
+    assert.ok(runs.some(r=>r.attack>0));
+    if(process.env.FULL!=='1')assert.ok(runs.some(r=>r.defend>0));
   }finally{await browser.close()}
 })();

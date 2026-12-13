@@ -1,3 +1,5 @@
+import { convoyRoute, deliverConvoy, incomingSupplies } from './Convoy.js';
+import { assignPolicy, levyQuota, resetAdministration, validateGovernance } from './Governance.js';
 import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof } from './BattleArts.js';
@@ -203,7 +205,8 @@ export class GameModel {
       if (legacyGeneralNames.has(order.traveler?.name)) order.traveler.name = legacyGeneralNames.get(order.traveler.name);
     }
     game.cities.forEach(city => {
-      if (typeof city.domesticDelegation?.enabled === 'boolean') {
+      if (game.state.ruleset === 'baye2') validateGovernance(game.state, city);
+      else if (typeof city.domesticDelegation?.enabled === 'boolean') {
         const { enabled, nextDevelopment } = city.domesticDelegation;
         city.domesticDelegation = { enabled, nextDevelopment: DOMESTIC_ROUTINE_ORDERS.includes(nextDevelopment) ? nextDevelopment : 'farm' };
       }
@@ -602,10 +605,8 @@ export class GameModel {
         : `劝降失败：需我方城池数至少为${targetOwner}的两倍（我方 ${ourCities.length} 城，对方 ${enemyCities.length} 城）。`,
         summary: enoughPower ? `${targetOwner}拒绝归顺（性格：${CHARACTER_NAMES[target.character] || '未知'}）。` : `我方城池数须至少达到${targetOwner}的两倍。` };
       for (const city of enemyCities) {
-        delete city.recovery;
-        delete city.replenish;
-        delete city.domesticDelegation;
         city.owner = officer.owner;
+        resetAdministration(this,city);
         for (const general of city.generals) {
           if (general.owner === targetOwner && general.status === 'active') general.owner = officer.owner;
         }
@@ -651,10 +652,8 @@ export class GameModel {
     }
     if (type === 'counterespionage' && this.rollDiplomacy(officer, target, type)) {
       if (target.name === targetOwner || targetCity.governor !== target.name) return { status: 'failure', text: '目标不是敌方城池太守。' };
-      delete targetCity.recovery;
-      delete targetCity.replenish;
-      delete targetCity.domesticDelegation;
       targetCity.owner = target.name;
+      resetAdministration(this,targetCity);
       targetCity.governor = target.name;
       for (const general of targetCity.generals) {
         if (general.owner === targetOwner && general.status === 'active') { general.focus=false; general.owner = target.name; }
@@ -967,6 +966,8 @@ export class GameModel {
     if (type === 'recruit' && (!Number.isSafeInteger(recruitAmount) || recruitAmount < 10 || recruitAmount % 10 !== 0 || recruitAmount > city.loyalty * 20)) {
       throw new Error(`每名武将征兵须为 10 的倍数，且不超过民忠上限 ${city.loyalty * 20} 兵`);
     }
+    if (this.state.ruleset === 'baye2' && type === 'recruit' && recruitAmount*selected.length > levyQuota(city).remaining)
+      throw Error('超过本城本月可募兵额');
     const totalCost = type === 'recruit' ? recruitAmount / 10 * selected.length : rule.money * selected.length;
     if (city.money < totalCost) throw new Error(`${selected.length} 名武将执行${rule.label}需要 ${totalCost} 金`);
     if (type === 'farm' && city.farming >= city.farmingLimit) throw new Error('农业已达上限');
@@ -999,7 +1000,11 @@ export class GameModel {
         order.targetName = diplomacyTarget.name;
         order.result = `已下令对${diplomacyTarget.name}执行${rule.label}，月末结算。`;
       }
-      if (type === 'transport') { order.targetId = transportTarget.city.id; order.cargo = cargo; }
+      if (type === 'transport') {
+        order.targetId = transportTarget.city.id;
+        order.cargo = cargo;
+        if (this.state.ruleset==='baye2') order.convoy = convoyRoute(this,city.id,order.targetId,general);
+      }
       if (type === 'move') { order.targetId = moveTarget.city.id; order.traveler = general; city.generals.splice(city.generals.indexOf(general), 1); }
       if (type === 'scout') order.targetId = scoutTarget.id;
       this.orders.push(order);
@@ -1076,6 +1081,7 @@ export class GameModel {
         }
         case 'recruit':
           city.troops += recruitAmount;
+          if (this.state.ruleset === 'baye2') city.drafted = (city.drafted || 0) + recruitAmount;
           order.amount = recruitAmount;
           order.cost = orderCost;
           this.report(order, `征得 ${recruitAmount} 兵，已入城池后备兵，现有后备兵 ${city.troops}，支出 ${orderCost} 金。`,
@@ -1177,6 +1183,13 @@ export class GameModel {
         this.log(`${traveler.name}移动：${order.result}`);
         delete order.traveler;
         order.resolved = true;
+        continue;
+      }
+      if (order.type==='transport' && this.state.ruleset==='baye2') {
+        const {summary,delivered,lost,status}=deliverConvoy(this,order);
+        const loss = Object.values(lost).some(Boolean) ? `损失 ${lost.food} 粮、${lost.money} 金、${lost.troops} 兵。` : '';
+        reports.push(this.report(order,summary+loss,{status,summary:summary+loss,metrics:cargoMetrics(delivered)}));
+        this.log(`${order.personName}押送辎重，${order.result}`);
         continue;
       }
       const general = city?.generals.find(item => item.id === order.personId);
@@ -1373,7 +1386,8 @@ export class GameModel {
     const candidates = city.generals.filter(person => person.status === 'free' && !person.owner);
     if (!candidates.length) return nothing;
     const found = candidates[this.roll(candidates.length)];
-    if (found.patron ? found.patron !== general.name : this.roll(110) >= intelligence) {
+    const appeal = this.state.ruleset === 'baye2' ? Math.round((intelligence + charismaOf(general))/2) : intelligence;
+    if (found.patron ? found.patron !== general.name : this.roll(110) >= appeal) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
       const detail = { status: 'lead', summary: text };
       let line;
@@ -1434,9 +1448,19 @@ export class GameModel {
       ? Math.min(Math.floor(city.farming / 4), 65535 - stock) : 0;
   }
 
-  // Outgoing cargo is already paid. Incoming transports may be lost en route.
-  foodOutlook(city, stock = city.food) {
-    let troops = this.totalTroops(city), minimum = Infinity, safeMonths = 0;
+  // Outgoing cargo is already paid. Only inland food is counted before arrival.
+  nextFoodLedger(city) {
+    const incoming=incomingSupplies(this,city);
+    const stock=city.food+incoming.food;
+    const harvest=this.seasonalHarvest(city,this.state.month%12+1,stock);
+    const upkeep=this.garrisonFoodConsumption(city,this.totalTroops(city)+incoming.troops);
+    return {incoming,harvest,upkeep,forecast:stock+harvest-upkeep};
+  }
+
+  foodOutlook(city, stock = city.food, extraTroops = 0) {
+    const incoming=incomingSupplies(this,city);
+    stock+=incoming.food;
+    let troops = this.totalTroops(city)+extraTroops+incoming.troops, minimum = Infinity, safeMonths = 0;
     let firstShortage = null, harvestMonth = null;
     for (let i = 0; i < 12; i++) {
       const entering = (this.state.month + i) % 12 + 1;
@@ -1471,26 +1495,29 @@ export class GameModel {
       throw new Error('当前无法设置政令托管');
     }
     if (typeof enabled !== 'boolean') throw new Error('请选择开启或关闭托管');
+    if (this.state.ruleset === 'baye2') return assignPolicy(this,cityId,{enabled});
     city.domesticDelegation = { enabled, nextDevelopment: city.domesticDelegation?.nextDevelopment ?? 'farm' };
   }
 
   domesticDelegationPlans() {
-    return this.ownedCities().filter(city => city.domesticDelegation?.enabled)
+    return this.ownedCities().filter(({domesticDelegation:d}) => !d?.paused && (d?.enabled || d?.recruit))
       .map(city => planDomesticDelegation(this, city, ORDER_RULES));
   }
 
   applyDomesticDelegation() {
     const reports = [];
     for (const plan of this.domesticDelegationPlans()) {
-      for (const { type, personId } of plan.orders) {
+      for (const { type, personId, targetId, amount } of plan.orders) {
         if (type === 'banquet') reports.push(this.treatGeneral(plan.cityId, personId));
         else {
-          const order = this.action(plan.cityId, type, personId);
+          const order = this.action(plan.cityId, type, personId, {targetId,recruitAmount:amount});
           if (type === 'search') order.delegatedSearch = true;
           if (order.resolved) reports.push(this.reports[0]);
         }
       }
-      this.city(plan.cityId).domesticDelegation.nextDevelopment = plan.nextDevelopment;
+      const settings = this.city(plan.cityId).domesticDelegation;
+      if (this.state.ruleset === 'baye2') settings.cursor = plan.cursor;
+      else settings.nextDevelopment = plan.nextDevelopment;
     }
     return reports;
   }
@@ -1559,6 +1586,8 @@ export class GameModel {
       const recovered = recoverTroops(city,this.state);
       if (recovered && city.owner === this.player) this.log(`${city.name}有 ${recovered} 名伤兵康复，已归后备。`);
       city.acted = false;
+      delete city.drafted;
+      if (city.domesticDelegation?.paused) city.domesticDelegation.paused = false;
       for (const general of city.generals) {
         const staminaRecovery = general.equipment.some(item => item.name === '青囊书') ? 8 : 4;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
@@ -2596,10 +2625,8 @@ export class GameModel {
   occupyCity(target, columns, defenders) {
     const previousOwner = target.owner;
     const leader = columns[0].attackers[0];
-    delete target.recovery;
-    delete target.replenish;
-    delete target.domesticDelegation;
     target.owner = leader.owner;
+    resetAdministration(this,target);
     target.governor = leader.name;
     const deployed = new Set(defenders);
     let capturedRuler = null;
@@ -2654,7 +2681,7 @@ export class GameModel {
   handleLostRuler(ruler, events = []) {
     const candidates = this.successionCandidates(ruler);
     if (!candidates.length) {
-      for (const city of this.cities.filter(city => city.owner === ruler)) { delete city.recovery; city.owner = null; city.governor = ''; }
+      for (const city of this.cities.filter(city => city.owner === ruler)) { city.owner = null; resetAdministration(this,city); city.governor = ''; }
       return;
     }
     if (ruler === this.player) {

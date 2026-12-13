@@ -1,0 +1,52 @@
+/* The ledger keeps precious screen space for decisions and exceptions. */
+#app .realm-entry, #app .realm button {
+  color:#382817; background:transparent; border:0; border-radius:0;
+  font:inherit; min-width:0; min-height:44px; padding:0; box-shadow:none;
+}
+#app .realm-entry,#app .realm-default,#app .realm-region,#app .realm-caption {
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+}
+#app .realm-entry {
+  width:100%; margin:8px 0 0; min-height:56px; padding:8px 4%;
+  background:linear-gradient(105deg,#153e34,#2c6352); color:#fff5dc;
+  border:1px solid #705132;outline:1px solid #e9cf947a;outline-offset:-4px;
+}
+#app .realm-entry strong {font: bold 20px/1.4 var(--jade-serif,serif)}
+#app .realm-entry span {font-size:14px;color:#f6dfb3}
+#app .realm {font-size:16px;line-height:1.4;font-variant-numeric:tabular-nums}
+#app .realm .realm-default {width:100%;border-block:1px solid #96754775;color:#593e25;padding:0 6px}
+#app .realm .realm-default strong,#app .realm-region button {color:#165846;font-weight:bold}
+#app .realm-region {margin-top:9px; border-bottom:1px solid #906c47;}
+#app .realm-region button {font-size:14px}
+#app .realm .realm-row {
+  width:100%; display:grid; grid-template-columns:28fr 33fr 39fr;align-items:center;
+  position:relative; row-gap:4px; border-bottom:1px solid #96754757; text-align:left; padding:9px 18px 9px 5px;
+}
+#app .realm-row:after {content:'›';position:absolute;right:2px;color:#856035;font-size:22px}
+#app .realm-row b {font-size:18px}
+#app .realm-row span:nth-child(3) {text-align:right; font-size:14px}
+#app .realm-row strong {font-size:15px;color:#205544}
+#app .realm-row small {font-size:13px;display:block;color:#795c3b}
+#app .realm-row em {grid-column:1/-1;font-weight:bold;color:#963b22;font-style:normal;font-size:13px}
+#app .realm-row:active {background-color:#bc8f572e}
+#app .realm p {margin:6px 1px 10px;font-size:14px;color:#664c2d;line-height:1.55}
+#app .realm-caption {margin:9px 0 5px;font-weight:bold}
+#app .realm-caption span {color:#765637;font-size:13px;font-weight:normal}
+#app .realm-options {display:grid;grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px}
+#app .realm-options.solo {grid-template-columns:1fr}
+#app .realm-options.pair {grid-template-columns:repeat(2,1fr)}
+#app .realm-options.supply {grid-template-columns:repeat(4,1fr)}
+#app .realm-options.pause {margin-top:14px}
+#app .realm-options button {background:#fff8e77a; border:1px solid #9675479c; font-size:15px}
+#app .realm-options button[aria-pressed=true] {
+  background:#205544;color:#fff5dc;border-color:#174639;
+  outline:1px solid #e3c78f8a;outline-offset:-4px;font-weight:bold;
+}
+#app .realm-options.pause button[aria-pressed=true] {color:#fff5dc;background:#8a321b;border-color:#8a321b}
+#app .month-delegation-city summary {min-height:44px;align-items:center}
+#app .month-delegation-city summary b,#app .month-delegation-heading span {color:#205544}
+#app .convoy-brief {color:#73401e;font-size:14px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:345px) {
+  #app .realm-entry span,#app .realm-row span:nth-child(3) {font-size:12px}
+  #app .realm-row strong {font-size:14px}
+}

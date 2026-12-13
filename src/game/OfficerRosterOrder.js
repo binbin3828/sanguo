@@ -45,6 +45,9 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
       if (item.available && target) item.reason = enoughCities ? `预计成功率 ${item.score}%` : '我方城池不足对方两倍';
     }
     compare = byScore;
+  } else if (type==='transport' && game.state?.ruleset==='baye2') {
+    hint='按统率从高到低';
+    compare=(a,b)=>(b.general.leadership || 0)-(a.general.leadership || 0) || compareOfficerNames(a.general,b.general);
   } else if (routineOrders.has(type)) {
     hint = '综合分低者优先';
     compare = (a, b) => generalCombatScore(game, a.general) - generalCombatScore(game, b.general) ||
