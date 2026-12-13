@@ -83,3 +83,25 @@
 #app .story-transcript summary{font-weight:bold;cursor:pointer}
 #app .story-transcript p{color:var(--ink);padding:8px 0}
 @media(min-height:540px){#app .story-scroll.is-series .story-paper{min-height:min(34dvh,clamp(129px,44cqw,193px))}}
+
+/* 同袍故事 · 生涯与战后共用同一份回忆 */
+#app .memory-index{margin-top:12px;padding-top:8px;border-top:1px solid #ac875e70;color:#80532a;font-size:15px;font-weight:700}
+#app button.memory-link{
+ display:flex;align-items:center;width:100%;min-height:46px;gap:8px;margin:6px 0;padding:6px 10px;
+ color:#154d43;background:linear-gradient(95deg,#216d5817,#e4c88e26);border:0;border-left:3px solid #397361;
+ border-radius:0;box-shadow:none;line-height:1.3;text-align:left
+}
+#app .memory-link strong{font-size:17px;color:inherit}
+#app .memory-link span{margin-left:auto;color:#614628;font:15px/1.3 var(--jade-body)}
+#app .memory-link b{font:24px/1 serif;color:#885027}
+#app button.memory-link:active{background:#d5e1cf}
+#app .memory-replay .story-caption{
+ position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:0 8px;justify-content:flex-start;
+ padding:9px 54px 18px 12px;background:linear-gradient(#102c29cc,transparent);pointer-events:none
+}
+#app .memory-replay .story-date{font-size:13px}
+@container(max-width:350px){#app .memory-replay .story-caption{font-size:14px}}
+#app .memory-replay .memory-close{
+ position:absolute;right:5px;top:5px;width:44px;height:44px;padding:0;min-height:44px;
+ border:1px solid #e3c99d99;background:#163d36dd;color:#fff2da;font:28px/1 serif
+}

@@ -14,9 +14,9 @@ export function heldDamage(battle,target,damage) {
 }
 
 // Pure single-action plan. Only the original direct attack can be intercepted.
-export function strikePlan(battle, source, target, multiplier = 1) {
+export function strikePlan(battle, source, target, multiplier = 1, onBond) {
   const traits=[];
-  let damage = heldDamage(battle,target,normalAttackDamage(battle, source, target, multiplier,traits));
+  let damage = heldDamage(battle,target,normalAttackDamage(battle, source, target, multiplier,traits,onBond));
   const guard = activeGuard(battle,target);
   const shared = guard ? Math.min(guard.troops-1, Math.floor(damage/2)) : 0;
   damage -= shared;

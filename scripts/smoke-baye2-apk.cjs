@@ -83,7 +83,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
    assert.match(await page.locator('.general-profile-head').innerText(),/骑兵/);
-   for(const file of ['game/OfficerHonors','game/OfficerBonds','jade/officerLegacy','game/OfficerCareer'])
+   for(const file of ['game/OfficerHonors','game/OfficerBonds','game/BondStories','jade/officerLegacy','game/OfficerCareer'])
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
    assert.ok(assets.has('src/game/BattleArts.js'));

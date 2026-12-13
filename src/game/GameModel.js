@@ -18,7 +18,8 @@ import { studyRivals } from './OfficerStudy.js';
 import { openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
-import {openBonds,refreshBonds,spellBond,studentFor} from './OfficerBonds.js';
+import {battleStoryRecorder,validMemories} from './BondStories.js';
+import {friend as bondPartner,openBonds,refreshBonds,spellBond,studentFor} from './OfficerBonds.js';
 import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
@@ -161,7 +162,7 @@ export class GameModel {
     const game = Object.create(GameModel.prototype);
     game.state = copy(snapshot);
     restoreStreams(game.state);
-    if (Object.values(game.state.chronicle?.officers || {}).some(o => !validCareer(o?.career))) throw Error('武将生涯记录损坏');
+    if (Object.values(game.state.chronicle?.officers || {}).some(o => !validCareer(o?.career,o?.name))) throw Error('武将生涯记录损坏');
     if (!validCampaignChronicle(game.state.chronicle)) delete game.state.chronicle;
     // The former 建宁 keeps its city ID and contents in existing saves.
     for (const city of game.state.cities) if (city.name === '建宁') city.name = '豫章';
@@ -327,6 +328,7 @@ export class GameModel {
     for (const order of game.orders) {
       if (order.traveler && !order.resolved) returnRestrictedEquipment(order.traveler, game.city(order.cityId));
     }
+    if(!validMemories(game.state.lastBattleReport?.newStories))throw Error('同袍故事记录损坏');
     validateService(game.state.battle);
     validateService(game.state.rivalBattle);
     const history = game.state.chronicle?.officers;
@@ -2205,7 +2207,7 @@ export class GameModel {
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
     this.battleLog(`出征携带 ${playerSupply} 粮、${playerMoney} 金；当前兵力每回合耗粮 ${playerNeed}。`);
-    if (defenders.length && enemySupply) openBonds(this.battle,text=>this.battleLog(text));
+    if (defenders.length && enemySupply) openBonds(this.battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     if (!defenders.length) this.finishBattle('player', '城内无可出战守军');
     else if (!enemySupply) this.finishBattle('player', '敌军粮草耗尽');
     else this.finishBattleIfNeeded();
@@ -2264,7 +2266,7 @@ export class GameModel {
     battle.tactic = battle.deployment.tactic || 'steady';
     if(battle.deployment.delegate===true) battle.delegate=true;
     delete battle.deployment;
-    openBonds(battle,text=>this.battleLog(text));
+    openBonds(battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     this.finishBattleIfNeeded();
   }
 
@@ -2459,7 +2461,7 @@ export class GameModel {
   battleAttack(unit, target, multiplier = 1) {
     const error = attackError(this.battle, unit, target);
     if (error) throw new Error(error);
-    const strike = strikePlan(this.battle,unit,target,multiplier);
+    const strike = strikePlan(this.battle,unit,target,multiplier,battleStoryRecorder(this.state));
     const {damage,secondary} = strike;
     const protectedByMirror = heartMirrorReady(target);
     if (protectedByMirror) target.heartMirrorUsed = true;
@@ -2627,6 +2629,7 @@ export class GameModel {
         }
         if (skillId !== 'surround') creditImpact(this.state, unit, recipient, before, cleansed);
         const change = recipient.troops - before;
+        if (change < 0 && synergy) battleStoryRecorder(this.state)?.(synergy.id,unit,bondPartner(battle,unit,synergy,3));
         if (change < 0) takeHit(recipient);
         if (change || cleansed || afflicted) effective = true;
         if (recipient.side !== unit.side && !alive(recipient)) defeated = true;
@@ -2876,7 +2879,7 @@ export class GameModel {
     if (!battle.supplies.player) { this.finishBattle('enemy', '我军粮草耗尽'); return; }
     if (!battle.supplies.enemy) { this.finishBattle('player', '敌军粮草耗尽'); return; }
     battle.turn++;
-    refreshBonds(battle,text=>this.battleLog(text));
+    refreshBonds(battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     const stateChanges = new Map();
     battle.units.forEach(unit => {
       delete unit.chargeDir;
@@ -3164,6 +3167,7 @@ export class GameModel {
       return true;
     }
     this.state.lastBattleReport = {
+      ...(battle.newStories?.length ? {newStories:battle.newStories} : {}),
       ...(battle.newHonors?.length ? {newHonors:battle.newHonors} : {}),
       wounded, cityId: target.id, mode: battle.mode, attackSourceIds: battle.attackSourceIds,
       winner, reason, retreated, losingSide: loser, escaped, captured, fallen,

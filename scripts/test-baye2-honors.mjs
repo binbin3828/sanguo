@@ -1,3 +1,6 @@
+import {stories,storyShots,battleStoryRecorder,validMemories} from '../src/game/BondStories.js';
+import {monthAudienceEntries} from '../src/game/MonthAudience.js';
+import {campaignSummary} from '../src/game/CampaignChronicle.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
@@ -191,4 +194,99 @@ test('守城由实际部署组成羁绊，预选、落单与非我方归属不�
   assert.equal(careerFor(game.state,'关羽').companions.peach,1);
   assert.equal(careerFor(game.state,'张飞').companions.tigers,1);
   assert.equal(game.state.lastBattleReport.newHonors.length,2);
+});
+
+test('每组同袍按人物配对写独立故事，双方共用首遇记录',()=>{
+  const pairs=bonds.flatMap(b=>b.names.flatMap((a,i)=>b.names.slice(i+1).map(n=>[b.id,...[a,n].sort()].join('/'))));
+  assert.deepEqual(stories.map(e=>[e.bond,...e.names.slice().sort()].join('/')).sort(),pairs.sort());
+  assert.equal(new Set(stories.map(e=>e.key)).size,pairs.length);
+  for(const e of stories){
+    const shots=storyShots({key:e.key,city:'宛城',turn:e.bond==='mentor'?0:1});
+    assert.deepEqual(shots.map(x=>x.speaker),[...e.names,e.names[0]]);
+    assert.ok(shots.every(x=>x.line && x.kind===e.title));
+  }
+});
+
+test('预览不写生涯，实战仅记录参与者，双方保留同一份回忆并进入纪事',()=>{
+  const names=['赵云','关羽','张飞'],g=campaign(['刘备',...names]),s=g.state;
+  const b=s.battle=board(names,['典韦','许褚']);
+  b.toId=g.cities[1].id;
+  const [z,y,f,t]=b.units;
+  g.finishBattleIfNeeded=()=>false;
+  assert.match(g.battleStrikePreview(z,t).note,/五虎协击/);
+  assert.equal(b.newStories,undefined);
+  assert.equal(careerFor(s,z.name).memories,undefined);
+  g.battleAttack(z,t);
+  assert.deepEqual(b.newStories.map(m=>m.key),['flag']);
+  b.turn=3;
+  battleStoryRecorder(s)('tigers',y,z);
+  assert.equal(b.newStories.length,1);
+  const m=b.newStories[0];
+  assert.equal(m.city,'襄阳');
+  assert.equal(m.turn,1);
+  assert.equal(careerFor(s,f.name).memories,undefined);
+  for(const n of [z.name,y.name])assert.deepEqual(careerFor(s,n).memories,[m]);
+  assert.ok(!validMemories([m,m]) && !validMemories([m],f.name));
+  assert.ok(!validMemories([{...m,turn:0}]) && !validMemories([{...m,key:'none'}]));
+  s.battle=null;
+  const archive=campaignSummary(s);
+  assert.deepEqual(archive.officers.find(o=>o.name===y.name).career.memories,[m]);
+  careerFor(s,y.name).memories[0].key='unknown';
+  assert.throws(()=>GameModel.restore(s),/生涯/);
+});
+
+test('桃园入场在读档和结算中保留，练习及敌军对战无记录',()=>{
+  const g=campaign(),[from,to]=g.cities;
+  g.openAttackBattle(from,to,from.generals,500,0);
+  const memories=g.battle.newStories;
+  assert.ok(memories.some(m=>m.key==='sandals'));
+  const restored=GameModel.restore(g.state);
+  assert.deepEqual(restored.battle.newStories,memories);
+  assert.equal(battleStoryRecorder({...g.state,practice:true}),undefined);
+  assert.equal(battleStoryRecorder({...g.state,battle:{...g.battle,rival:{}}}),undefined);
+  restored.finishBattle('enemy','撤军');
+  assert.deepEqual(restored.state.lastBattleReport.newStories,memories);
+  assert.deepEqual(GameModel.restore(restored.state).state.lastBattleReport.newStories,memories);
+});
+
+test('二乔解除控制、父子护持在真实效果发生时触发',()=>{
+  const names=['大乔','小乔','关羽','关平'],g=campaign(['刘备',...names]);
+  const b=g.state.battle=board(names);
+  b.toId=g.cities[0].id;
+  const record=battleStoryRecorder(g.state);
+  refreshBonds(b,()=>{},record);
+  assert.equal(b.newStories,undefined);
+  b.units[0].status.bind=1;
+  refreshBonds(b,()=>{},record);
+  attackBondFactor(b,b.units[4],b.units[2],[],record);
+  assert.deepEqual(b.newStories.map(m=>stories.find(e=>e.key===m.key).bond),['qiao','guan']);
+});
+
+test('月末首次授业演出一次，次月仍获经验，读档可重温旧月',()=>{
+  const g=campaign(['刘备','诸葛亮','姜维']),[,teacher,pupil]=g.cities[0].generals;
+  g.runAI=()=>{};
+  teacher.level=16;
+  pupil.experience=0;
+  g.endMonth();
+  g.endMonth();
+  const next=GameModel.restore(g.state);
+  const [later,first]=next.worldHistory;
+  const tuition=w=>monthAudienceEntries(w,next,()=>'' ).filter(group=>group[0].story);
+  assert.equal(tuition(first).length,1);
+  assert.equal(tuition(later).length,0);
+  assert.equal(pupil.experience,28);
+  for(const n of ['诸葛亮','姜维'])assert.equal(careerFor(next.state,n).memories.length,1);
+});
+
+test('卧龙凤雏只有成功伤敌才会留下故事',()=>{
+  const names=['诸葛亮','庞统'],g=campaign(['刘备',...names]);
+  const b=g.state.battle=board(names),[u,,t]=b.units;
+  b.toId=g.cities[1].id;
+  u.specialty='火攻';
+  g.finishBattleIfNeeded=()=>false;
+  g.battleSkillForSide(u.id,'fire',t.id,'player',()=>1);
+  assert.equal(b.newStories,undefined);
+  u.acted=false;
+  g.battleSkillForSide(u.id,'fire',t.id,'player',()=>0);
+  assert.equal(b.newStories[0].key,'chess');
 });

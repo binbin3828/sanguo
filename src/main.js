@@ -15,7 +15,7 @@ import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
 import { allocationModes, reinforcementPlan } from './game/Reinforcement.js';
 import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
-import {bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
+import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
 import {careerEntry,careerRoster,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
 import { openingResolve, tacticCost, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
@@ -45,7 +45,7 @@ import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle'
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
 import { isEdictBook, edictBook, edictDevelopment } from './jade/edicts.js';
-import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience } from './game/MonthAudience.js?v=jade';
+import { replayMemory, monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience } from './game/MonthAudience.js?v=jade';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { directions, leads, searchReason, setTracking, checkLead } from './game/Discovery.js';
 import { audience,displaced,offers,rescueDraft,envoys,recoverOfficer } from './game/Captivity.js';
@@ -693,6 +693,7 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
       ${summary ? `<p>${safe(summary)}</p>` : ''}
     </header>
     <div class="dispatch-report-body battle-dispatch-body">
+      ${battle?.newStories?.length ? `<h3>同袍故事</h3>${memoryButtons(battle.newStories)}` : ""}
       ${losses.some(([, count]) => Number.isFinite(count)) ? `<section class="battle-dispatch-section" aria-labelledby="battle-dispatch-losses">
         <h3 id="battle-dispatch-losses">兵力损失</h3>
         <dl class="battle-dispatch-losses">${losses.map(([label, count, side]) => `<div data-side="${side}"><dt>${label}</dt>
@@ -753,6 +754,7 @@ function siegeReportDialog(game, { battle, title, won }) {
       <p class="siege-report-reason">${safe(summary)}</p>
     </header>
     <div class="dispatch-report-body siege-report-body">
+      ${battle.newStories?.length ? `<h3>同袍故事</h3>${memoryButtons(battle.newStories)}` : ""}
       ${battle.newHonors?.length?`<h3>新获荣誉</h3>${battle.newHonors.map(h=>`<p>${safe(h.name)}　${safe(h.titles.join("、"))}</p>`).join("")}`:""}
       <h3>兵力损失</h3>
       <dl class="siege-report-losses">
@@ -3649,6 +3651,12 @@ app.addEventListener('click', event => {
       showDeploymentBonds(app,ui.game,ui.pendingOrder);
       return;
     }
+    if (a === 'bond-story') {
+      const roster=ui.screen==='chronicle'?ui.chronicleRecord?.officers:Object.values(ui.game?.state.chronicle?.officers||{});
+      const memory=roster?.flatMap(o=>o.career?.memories||[]).find(m=>m.key===t.dataset.id);
+      if(memory)replayMemory(app,memory,generalPortrait);
+      return;
+    }
     if (a === 'officer-career') {
       const state = ui.game?.state;
       const record = ui.screen === 'chronicle' ? ui.chronicleRecord :
@@ -4475,7 +4483,7 @@ document.addEventListener('click', event => {
 }, true);
 
 window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || app.querySelector('.career-scroll[open]')) return;
+  if (event.key !== 'Escape' || app.querySelector('.career-scroll[open],.memory-replay[open]')) return;
   const back = action => {
     const button=app.querySelector('[data-action="'+action+'"]:not(:disabled)');
     if(!button) return false;
@@ -4522,7 +4530,7 @@ window.addEventListener('keydown', event => {
 
 window.bayeBack = () => {
   if(ui.game?.state.rivalBattle && suspendRivalBattle(true)){saveProgress();return true;}
-  const modal = app.querySelector('dialog[open]');
+  const modal = app.querySelector('.memory-replay[open]') || app.querySelector('dialog[open]');
   if (modal) { modal.close(); return true; }
   const handled = !window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));
   if (!handled) saveProgress();

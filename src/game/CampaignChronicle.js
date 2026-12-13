@@ -200,7 +200,7 @@ const objectRecord = value => value && typeof value === 'object' && !Array.isArr
 const validTotals = totals => objectRecord(totals) && Object.keys(initialTotals).every(key => validCount(totals[key]));
 const validMilestones = milestones => objectRecord(milestones) && Object.values(milestones).every(event => validDate(event) && typeof event.city === 'string' &&
   (event.kind === 'diplomacy' || event.kind === 'station' ? strings(event.cities) : strings(event.sources)));
-const validOfficer = officer => typeof officer?.id === 'string' && typeof officer.name === 'string' && validCount(officer.level) && strings(officer.equipment) && validCareer(officer.career);
+const validOfficer = officer => typeof officer?.id === 'string' && typeof officer.name === 'string' && validCount(officer.level) && strings(officer.equipment) && validCareer(officer.career,officer.name);
 const validSnapshotList = list => list == null || Array.isArray(list) && list.every(entry => typeof entry?.name === 'string' && typeof entry.city === 'string');
 
 export function validCampaignChronicle(data) {

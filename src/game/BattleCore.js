@@ -445,10 +445,10 @@ export function branchMultiplier(battle,source,target,notes){
   return factor;
 }
 
-export function normalAttackDamage(battle, source, target, multiplier = 1, notes) {
+export function normalAttackDamage(battle, source, target, multiplier = 1, notes, onBond) {
   const charge = source.leadership != null && source.moveDistance >= 3 && source.equipmentNames?.includes('赤兔');
   multiplier*=branchMultiplier(battle,source,target,notes);
-  multiplier*=attackBondFactor(battle,source,target,notes);
+  multiplier*=attackBondFactor(battle,source,target,notes,onBond);
   const damage = attackDamage(battle, source, target, charge ? multiplier * 1.15 : multiplier);
   return heartMirrorReady(target) ? Math.ceil(damage * 2 / 3) : damage;
 }

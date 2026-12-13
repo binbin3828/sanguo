@@ -1,6 +1,7 @@
 import { playButtonSound, playRewardSound } from './InterfaceAudio.js?v=20261213-shanhe';
 import { chooseDialogue, DISASTER_DIALOGUE } from './OfficerDialogue.js';
 
+import {storyShots,validMemories} from './BondStories.js';
 import { tellOrders } from '../jade/orderStories.js';
 import { itemPicture } from '../jade/art.js';
 
@@ -104,7 +105,9 @@ function disasterShot(event, game, variation) {
 export function monthAudienceEntries(world, game, orderLabel) {
   const month = Number(world.month) || 0;
   const reports = tellOrders(world.reports || [], game, orderLabel, month);
-  return [...reports, ...monthDisasters(world).map((event, index) => [disasterShot(event, game, month + index)]),
+  const tuition=(world.events||[]).filter(e=>e.type==='tuition' && validMemories([e.memory]) && !e.memory.turn)
+    .map(e=>storyShots(e.memory));
+  return [...reports, ...tuition, ...monthDisasters(world).map((event, index) => [disasterShot(event, game, month + index)]),
     ...monthWorldEvents(world).map(event => [worldBulletin(event, game)])];
 }
 
@@ -173,15 +176,15 @@ function writeMetrics(target, metrics) {
   }));
 }
 
-export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume, immediate = false }) {
-  const entries = immediate ? tellOrders(world.items, game, orderLabel, game.state.month) : monthAudienceEntries(world, game, orderLabel);
+export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume, memory, immediate = false }) {
+  const entries = memory ? [storyShots(memory)] : immediate ? tellOrders(world.items, game, orderLabel, game.state.month) : monthAudienceEntries(world, game, orderLabel);
   const scenes = entries.flatMap((entry, entryIndex) => entry.map((shot, part) => ({ ...shot, entryIndex, part })));
   if (!scenes.length) scenes.push({speaker:'主簿', kind:'行营', line:immediate ? '主公，事情已办妥。' : '主公，各城来信已看过，本月无事。'});
   const pick = name => dialog.querySelector('.story-' + name);
   const prev = dialog.querySelector('.aud-rewind'), auto = dialog.querySelector('.aud-auto'), next = dialog.querySelector('.aud-next');
   const paper = pick('paper'), view = pick('view'), bust = pick('bust'), words = pick('words');
-  const scenario = catalog.scenarios[game.state.scenarioId];
-  const officers = [...game.cities.flatMap(city => city.generals), ...(scenario?.cities.flatMap(city => city.generals) || []),
+  const scenario = !memory && catalog.scenarios[game.state.scenarioId];
+  const officers = memory ? [] : [...game.cities.flatMap(city => city.generals), ...(scenario?.cities.flatMap(city => city.generals) || []),
     ...(scenario?.arrivals.map(({general}) => general) || [])];
   const city = immediate && world.kind === 'recruit' && game.city(world.items[0].cityId);
   const distribute = city && city.owner === game.player && game.generals(city.id).some(person => !game.onExpedition(person.id));
@@ -207,9 +210,9 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     }
     const bulletin = shot.category === '天下纪事';
     const speaker = shot.speaker || '传令官';
-    const officer = !bulletin && (officers.find(p => p.name === speaker) ||
+    const officer = shot.story ? {name:speaker,owner:game?.player} : !bulletin && (officers.find(p => p.name === speaker) ||
       (shot.personId != null && officers.find(p => p.id === shot.personId)));
-    const reply = !!shot.part;
+    const reply = shot.story ? shot.part%2===1 : !!shot.part;
     dialog.classList.toggle('is-reply', reply);
     dialog.classList.toggle('has-face', !!officer);
     dialog.classList.toggle('is-news', bulletin);
@@ -217,7 +220,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     pick('place').textContent = [...new Set([shot.place, shot.kind].filter(Boolean))].join('　·　');
     setView(view, shot);
     pick('prop').innerHTML = itemPicture(shot.highlight);
-    bust.innerHTML = officer ? renderPortrait(officer, officer.owner === game.player ? 'player' : 'enemy') : '';
+    bust.innerHTML = officer ? renderPortrait(officer, officer.owner === game?.player ? 'player' : 'enemy') : '';
     pick('name').textContent = bulletin ? shot.title : speaker;
     const line = bulletin ? shot.result : shot.line || shot.title;
     writeLine(words, line || '', shot.highlight);
@@ -234,7 +237,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     pick('distribute').hidden = !last || !distribute;
     paper.scrollTop = 0;
     prev.disabled = index === 0;
-    if (last) next.textContent = immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回军情' : '进入下月';
+    if (last) next.textContent = memory ? '返回' : immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回军情' : '进入下月';
     else next.textContent = '继续';
     next.dataset.action = last ? (immediate ? 'close-report' : 'close-world-report') : 'next-world-report';
     if (last && (immediate || history)) running = false;
@@ -279,7 +282,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     event.stopPropagation();
     playButtonSound(auto);
     running = !running;
-    if (!immediate) rememberMonthAutoplay(running);
+    if (!memory && !immediate) rememberMonthAutoplay(running);
     updateAuto();
     schedule();
   };
@@ -295,4 +298,24 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     document.removeEventListener('visibilitychange', schedule);
     return { world, index, running, heardRewards };
   };
+}
+
+export function replayMemory(app,memory,renderPortrait){
+  if(!validMemories([memory]) || app.querySelector('.memory-replay[open]'))return;
+  const template=document.createElement('template');
+  template.innerHTML=monthAudienceDialog();
+  const dialog=template.content.firstElementChild;
+  dialog.classList.add('memory-replay');
+  const back=document.createElement('button');
+  back.type='button';
+  back.className='memory-close';
+  back.setAttribute('aria-label','退出回忆');
+  back.textContent='×';
+  back.onclick=e=>{e.stopPropagation();dialog.close()};
+  dialog.querySelector('.story-scene').append(back);
+  app.append(dialog);
+  const world={year:Math.floor(memory.when/12),month:memory.when%12+1};
+  const release=mountMonthAudience(dialog,{world,memory,renderPortrait,history:true,onClose:()=>dialog.close()});
+  dialog.addEventListener('close',()=>{release();dialog.remove()},{once:true});
+  dialog.showModal();
 }

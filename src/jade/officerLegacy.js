@@ -1,4 +1,5 @@
 import {bondsFor,teamBonds,studentFor} from '../game/OfficerBonds.js';
+import {storyFor} from '../game/BondStories.js';
 import {honorsFor} from '../game/OfficerHonors.js';
 
 const month=n=>Math.floor(n/12)+'年'+(n%12+1)+'月';
@@ -17,6 +18,15 @@ function honorsPage(c,all,ending,fmt){
     }).join('');
 }
 
+export function memoryButtons(memories){
+  return (memories||[]).map(m=>{
+    const story=storyFor(m.key);
+    if(!story)return '';
+    return '<button type="button" class="memory-link" data-action="bond-story" data-id="'+story.key+'">'+
+      '<strong>'+story.title+'</strong><span>'+story.names.join(' · ')+'</span><b aria-hidden="true">›</b></button>';
+  }).join('');
+}
+
 function relations(o,team,game,portrait,safe){
   const groups=bondsFor(o.name);
   if(!groups.length)return '<p>本将暂无专属羁绊。仍可正常获得个人荣誉。</p>';
@@ -31,8 +41,12 @@ function relations(o,team,game,portrait,safe){
       return '<div>'+portrait({name})+'<span>'+safe(name)+'<small>'+(here?'同城':ally?'在我方':'未在我方')+'</small></span></div>';
     }).join('');
     const detail=tuition?(city && studentFor(city)?'本月具备授业条件 · ':'')+'授业 '+count+' 月':'同场 '+count+' 战';
+    const tales=(o.career?.memories||[]).filter(m=>storyFor(m.key)?.bond===b.id);
+    const tip=tuition?'首次授业后可回看':'首次与各位同袍触发配合后可回看';
+    const memories='<div class="memory-index">同袍故事 '+tales.length+' / '+peers.length+'</div>'+
+      (tales.length?memoryButtons(tales):'<small>'+tip+'</small>');
     return '<article class="bond-group"><h3>'+b.title+'</h3><small>'+detail+'</small>'+
-      '<div class="bond-members">'+members+'</div><p>'+b.rule+'</p></article>';
+      '<div class="bond-members">'+members+'</div><p>'+b.rule+'</p>'+memories+'</article>';
   }).join('')+controls;
 }
 

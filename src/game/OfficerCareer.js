@@ -1,4 +1,5 @@
 import {confer,honors,pendingHonors} from './OfficerHonors.js';
+import {validMemories,tuitionStory} from './BondStories.js';
 import {bonds} from './OfficerBonds.js';
 
 // Per-officer history belongs to this campaign. Combat counters stay on the
@@ -30,16 +31,17 @@ function validMilestones(c){
   return true;
 }
 
-export function validCareer(c){
+export function validCareer(c,name){
   return c===undefined || (validCounters(c,totals) && typeof c.serving==='boolean' && validNumber(c.since) &&
     c.recruits+c.finds<=c.deeds && c.wins-c.defenseWins<=c.attacks &&
     validNumber(c.previous) && typeof c.partial==='boolean' && c.wins<=careerBattles(c) && c.defenseWins<=Math.min(c.wins,c.defenses) &&
     c.cores<=c.wins-c.defenseWins && c.streak<=c.longest && c.longest<=c.wins &&
     Array.isArray(c.events) && c.events.length<=45 && c.events.every(e=>e && typeof e.kind==='string' && Object.hasOwn(limits,e.kind) &&
       (e.kind!=='battle' || (typeof e.won==='boolean' && validCounters(e.result,combat))) &&
-      validNumber(e.when) && typeof e.city==='string' && typeof e.text==='string' && e.text.length<=240) && validMilestones(c));
+      validNumber(e.when) && typeof e.city==='string' && typeof e.text==='string' && e.text.length<=240) && validMilestones(c) && validMemories(c.memories,name));
 }
 export function validateService(battle){
+  if(!validMemories(battle?.newStories))throw Error('同袍故事记录损坏');
   if(battle?.bondRules!==undefined && (battle.bondRules!==1 || battle.deployment))throw Error('战场羁绊记录损坏');
   for(const u of battle?.units||[]){
     if(u.service!==undefined && (battle.rival || u.side!=='player' || !u.personId || !validCounters(u.service,combat)))
@@ -111,6 +113,7 @@ export function recordTuition(s,city,student){
   if(!mine(s,student))return;
   const teacher=city.generals.find(g=>g.name==='诸葛亮' && mine(s,g));
   if(!teacher)return;
+  tuitionStory(s,teacher,student,city);
   for(const g of [teacher,student]){
     const c=careerFor(s,g.id);
     if(!c?.serving)continue;

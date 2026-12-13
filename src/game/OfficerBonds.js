@@ -30,27 +30,31 @@ export function teamBonds(team,defense){
   return bonds.filter(b=>b.id!=='mentor' && (b.id!=='hefei'||defense) && paired(b,team));
 }
 
-function friend(battle,u,b,radius){
+export function friend(battle,u,b,radius){
   return battle.units.find(p=>p.side===u.side && p.name!==u.name && b.names.includes(p.name) && ready(p) && gap(u,p)<=radius);
 }
 
-export function attackBondFactor(battle,u,target,notes){
+export function attackBondFactor(battle,u,target,notes,onBond){
   if(!battle.bondRules || !present(u) || !present(target) || target.side===u.side)return 1;
   let factor=1;
   for(const b of bondsFor(u.name)){
     let boost=0;
-    if((b.id==='tigers'||b.id==='xiahou') && friend(battle,u,b,2))boost=8;
-    if(b.id==='jade' && u.name==='孙策' && friend(battle,u,b,3))boost=10;
-    if(b.id==='hebei' && gap(u,target)===1){
-      const p=friend(battle,u,b,2);
-      if(p && p.x+u.x===2*target.x && p.y+u.y===2*target.y)boost=18;
-    }
-    if(boost){factor*=1+boost/100; notes?.push(b.title)}
+    if(b.id==='tigers'||b.id==='xiahou')boost=8;
+    if(b.id==='jade' && u.name==='孙策')boost=10;
+    if(b.id==='hebei' && gap(u,target)===1)boost=18;
+    if(!boost)continue;
+    const p=friend(battle,u,b,b.id==='jade'?3:2);
+    if(!p || (b.id==='hebei' && (p.x+u.x!==2*target.x || p.y+u.y!==2*target.y)))continue;
+    factor*=1+boost/100;
+    notes?.push(b.title);
+    onBond?.(b.id,u,p);
   }
   for(const b of bondsFor(target.name)){
     const reduction=b.id==='guards'?12:b.id==='guan'?10:b.id==='south'?8:
       b.id==='hefei' && defending(battle,target.side)?10:0;
-    if(reduction && friend(battle,target,b,b.id==='guards'||b.id==='guan'?1:2)){
+    const p=reduction && friend(battle,target,b,b.id==='guards'||b.id==='guan'?1:2);
+    if(p){
+      onBond?.(b.id,target,p);
       factor*=1-reduction/100;
       notes?.push(b.title+'护持');
     }
@@ -64,7 +68,7 @@ export function spellBond(battle,u,id,skill){
   return bondsFor(u.name).find(b=>(b.id==='phoenix'||(b.id==='jade'&&u.name==='周瑜')) && friend(battle,u,b,3));
 }
 
-export function openBonds(battle,log){
+export function openBonds(battle,log,onBond){
   if(battle.bondRules || !battle.cityDefense || battle.deployment)return;
   battle.bondRules=1;
   for(const side of ['player','enemy']){
@@ -75,6 +79,7 @@ export function openBonds(battle,log){
     const joined=[];
     if(peach)for(const u of team){
       if(peach.names.includes(u.name) && u.resolve!=null){
+        if(u.resolve<100)onBond?.(peach.id,u,team.find(p=>p.name!==u.name && peach.names.includes(p.name)));
         u.resolve=Math.min(100,u.resolve+16);
         joined.push(u.name);
       }
@@ -85,12 +90,15 @@ export function openBonds(battle,log){
 }
 
 const controls=['stone','confusion','bind','silence'];
-export function refreshBonds(battle,log){
+export function refreshBonds(battle,log,onBond){
   if(!battle.bondRules)return;
   for(const u of battle.units){
     if(!present(u))continue;
     for(const b of bondsFor(u.name)){
-      if(b.id==='peach' && u.mp<u.maxMp && friend(battle,u,b,1)){
+      if(b.id==='peach' && u.mp<u.maxMp){
+        const p=friend(battle,u,b,1);
+        if(!p)continue;
+        onBond?.(b.id,u,p);
         const gain=Math.min(2,u.maxMp-u.mp);
         u.mp+=gain;
         log(b.title+' · '+u.name+'恢复 '+gain+' 点计谋点。');
@@ -101,6 +109,7 @@ export function refreshBonds(battle,log){
         const p=friend(battle,u,b,2);
         if(!p || controls.some(k=>p.status?.[k]) || p.status?.dread)continue;
         delete u.status[key];
+        onBond?.(b.id,u,p);
         if(key==='stone')delete u.stoneSource;
         log(b.title+' · '+p.name+'为'+u.name+'解除异常。');
       }
