@@ -29,6 +29,7 @@ import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.j
 import { treasureRumour } from './game/TreasureClues.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
+import { syncMusic, musicEnabled, toggleMusic } from './game/Music.js';
 import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
@@ -131,6 +132,11 @@ function campaignPrimaryButton(label, action, { className = '', subtitle = '', s
   </button>`;
 }
 
+function musicButton(classes = '') {
+  const enabled = musicEnabled();
+  return `<button class="${classes}" type="button" data-action="toggle-music" aria-label="背景音乐" aria-pressed="${enabled}">背景音乐 <span>${enabled ? '开启' : '关闭'}</span></button>`;
+}
+
 function menu() {
   const slots = listSlots();
   if (slots.some(item => item.save?.state.winner === 'victory')) unlockCampaignChronicle();
@@ -139,6 +145,7 @@ function menu() {
   const extra = latest || slots.some(item => item.error);
   return `<main class="jade-welcome"${ui.saveMenu ? ' inert' : ''}>
     <div class="jade-cover" aria-hidden="true"></div>
+    ${musicButton('cover-music')}
     <header class="jade-wordmark">
       <h1><img src="./src/assets/images/campaign-title-wordmark.webp" width="1280" height="359" alt="三国霸业"></h1>
       <p>策略复兴版</p>
@@ -1606,6 +1613,7 @@ function playMenu() {
     <summary class="play-icon-button"><span class="play-menu-icon" aria-hidden="true"></span>选项</summary>
     <div class="play-menu-panel">
       <button type="button" data-action="save" aria-haspopup="dialog">游戏存档</button>
+      ${musicButton()}
       <button type="button" data-action="toggle-sound" aria-label="音效设置" aria-pressed="${sound}">音效设置 <span aria-hidden="true">${sound ? '开启' : '关闭'}</span></button>
       <button type="button" data-action="open-game-help" aria-haspopup="dialog">游戏帮助</button>
       <button type="button" data-action="return-scenarios" aria-haspopup="dialog">返回剧本</button>
@@ -1794,6 +1802,7 @@ function battleHeader(battle, city, dialogOpen) {
   const troops = battle.units.filter(unit => unit.side === 'player' && alive(unit)).reduce((total, unit) => total + unit.troops, 0);
   const upkeep = battleFoodConsumption(troops);
   const defending = battle.mode === 'defend';
+  syncMusic('battle', ui.game, null, !battle.deployment && (remaining <= 5 || battle.supplies.player <= upkeep * 2));
   const busy = ui.battleAnimating || autoBattleEnabled;
   return `<header class="battle-header battle-briefing" ${dialogOpen ? 'inert' : ''}>
     <div class="battle-briefing-title"><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>
@@ -1803,6 +1812,7 @@ function battleHeader(battle, city, dialogOpen) {
         <button class="button quiet" type="button" data-action="battle-more" aria-expanded="${ui.battleMoreOpen}" aria-controls="battle-more-menu" ${busy ? 'disabled' : ''}>更多<i aria-hidden="true"></i></button>
         <div class="battle-more-menu" id="battle-more-menu" role="group" aria-label="战场操作" ${ui.battleMoreOpen ? '' : 'hidden'}>
           ${btn('战场纪事', 'battle-log', 'quiet')}
+          ${musicButton('button quiet')}
           ${btn('保存战局', 'save', 'quiet')}
           ${btn('全军撤退', 'retreat', 'quiet')}
         </div>
@@ -2627,6 +2637,10 @@ function render() {
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
   const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen, chronicle: chronicleArchiveScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
+  if (ui.screen !== 'battle') {
+    const ending = ui.screen === 'game' && app.querySelector('.campaign-ending') ? ui.game.state.winner : null;
+    syncMusic(ui.screen, ui.game, ending);
+  }
   mountWorld(app, ui.game, render);
   const skillList = app.querySelector('.battle-skill-list');
   if (skillList) skillList.scrollTop = skillScroll;
@@ -3276,6 +3290,12 @@ app.addEventListener('click', event => {
       'battle-undo', 'battle-preview-confirm', 'battle-preview-cancel'].includes(a)) {
       ui.battleInspectId = null;
       ui.battleInspectTile = null;
+    }
+    if (a === 'toggle-music') {
+      const enabled = toggleMusic();
+      t.setAttribute('aria-pressed', String(enabled));
+      t.querySelector('span').textContent = enabled ? '开启' : '关闭';
+      return;
     }
     if (a === 'toggle-sound') {
       const enabled = !soundEffectsEnabled();

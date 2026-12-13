@@ -36,6 +36,7 @@ const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript
 
 function allowed(pathname) {
   return files.has(pathname)
+    || /^\/src\/assets\/audio\/music\/bgm_(?:0[1-9]|1[0-4])\.mp3$/.test(pathname)
     || /^\/src\/jade\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css)$/.test(pathname)
     || /^\/src\/assets\/jade\/(?:[\w-]+\/)*[\w.-]+\.(?:webp|png|svg|woff2|js)$/.test(pathname)
     || /^\/src\/(?:main\.js|game\/[\w-]+\.js|assets\/images\/(?:terrain|army)\/[\w-]+\.svg)$/.test(pathname)
@@ -62,6 +63,25 @@ const server = http.createServer((request, response) => {
     return;
   }
   const file = path.join(root, pathname.slice(1));
+  if (pathname.startsWith('/src/assets/audio/music/')) {
+    fs.stat(file, (error, stat) => {
+      if (error) return response.writeHead(404).end();
+      const size = stat.size;
+      const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range || '');
+      const start = !range ? 0 : range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range?.[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+      if (start > end) return response.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+      response.writeHead(range ? 206 : 200, {
+        'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
+        ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {})
+      });
+      if (request.method === 'HEAD') return response.end();
+      const stream = fs.createReadStream(file, { start, end });
+      response.on('close', () => stream.destroy());
+      stream.on('error', () => response.destroy()).pipe(response);
+    });
+    return;
+  }
   fs.readFile(file, (error, content) => {
     if (error) {
       response.writeHead(404).end('Not found');
