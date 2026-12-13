@@ -87,7 +87,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
    await tap('open-command','military');
    await tap('start-map-order','battle');
-   await page.locator('.map-city:not(:disabled)').first().tap();
+   await tap('open-map-panel','destinations');
+   const panel=page.locator('.world-map-dialog');
+   assert.match(await panel.innerText(),/选城参谋/);
+   await panel.locator('.march-choice').first().tap();
    await tap('march-adopt');
    assert.match(await page.locator('[data-battle-cargo-preview]').innerText(),/留守/);
    assert.ok(await page.locator('[data-action=submit-order]').isEnabled());
@@ -97,7 +100,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内开局、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

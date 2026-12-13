@@ -2056,7 +2056,7 @@ export class GameModel {
     }
   }
 
-  queueExpedition(fromId, toId, personIds, cargo = {}) {
+  checkExpedition(fromId, toId, personIds, cargo = {}) {
     const source = this.city(fromId), target = this.city(toId);
     if (!source || !target || source.owner !== this.player || target.owner === this.player) throw new Error('出征目标无效');
     if (this.battle || this.state.pendingMonth || this.state.winner) throw new Error('当前无法出征');
@@ -2072,6 +2072,21 @@ export class GameModel {
     const playerMoney = cargo.money ?? 0;
     if (!Number.isSafeInteger(playerSupply) || playerSupply < 1 || playerSupply > source.food) throw new Error(`携带粮食须为 1 至 ${source.food} 的整数，请先补粮或调整数量`);
     if (!Number.isSafeInteger(playerMoney) || playerMoney < 0 || playerMoney > source.money) throw new Error(`携带金钱须为 0 至 ${source.money} 的整数`);
+    return { source, target, selected, playerSupply, playerMoney };
+  }
+
+  queueJointExpedition(toId, first, second) {
+    if (!this.city(toId)?.owner || first.cityId===second.cityId)
+      throw new Error('合围须从两座不同的己方城池攻打同一敌城');
+    // Validate both independent cities before charging either order.
+    const columns=[first,second];
+    const plans=columns.map(c=>this.checkExpedition(c.cityId,toId,c.ids,c));
+    if (plans[0].selected.some(p=>second.ids.includes(p.id))) throw new Error('两路武将不能重复');
+    return columns.map(c=>this.queueExpedition(c.cityId,toId,c.ids,c));
+  }
+
+  queueExpedition(fromId, toId, personIds, cargo = {}) {
+    const { source, target, selected, playerSupply, playerMoney } = this.checkExpedition(fromId,toId,personIds,cargo);
     const order = this.orderExpedition(source, target, selected, playerSupply, playerMoney);
     if(Object.hasOwn(tactics,cargo.tactic)) order.tactic=cargo.tactic;
     if(cargo.delegate===true) order.delegate=true;

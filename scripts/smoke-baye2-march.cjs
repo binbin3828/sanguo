@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
       page.on('pageerror',e=>{errors.push(e.message); console.error(e.message)});
       const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id===undefined?'':'[data-id="'+id+'"]')).first().tap();
       const shot=async label=>{
-        const overflow=await page.locator('.march-briefing, .march-briefing>div, .expedition-sheet, .expedition-dock, .march-risk').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
+        const overflow=await page.locator('.march-briefing, .march-briefing>div, .expedition-sheet, .expedition-dock, .march-risk, .march-choice, .joint-columns').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
         assert.deepEqual(overflow,[]);
         if(process.env.SCREEN) await page.screenshot({path:'test-results/'+label+width+'.jpg'});
       };
@@ -71,8 +71,63 @@ const assert = require('node:assert/strict');
       await tap('march-adopt');
       await tap('submit-order');
       assert.equal(await briefing.count(),0);
+      await page.reload();
+      await page.locator('[data-action=load-slot][data-slot="0"]').waitFor();
+      const fixture=await page.evaluate(async()=>{
+        const {loadCatalog}=await import('/src/game/GameData.js');
+        const {GameModel}=await import('/src/game/GameModel.js');
+        const {marchTargets}=await import('/src/game/MarchCouncil.js');
+        const {checkpoint}=await import('/src/game/SaveStore.js');
+        const data=await loadCatalog();
+        for(const s of data.scenarios){
+          for(const ruler of s.rulers){
+            if(s.cities.filter(c=>c.owner===ruler).length<2)continue;
+            const game=new GameModel(data,s.id,ruler,12345);
+            for(const city of game.ownedCities()){
+              const row=marchTargets(game,city).find(o=>o.support);
+              if(!row)continue;
+              game.recordCityIntel(row.target);
+              checkpoint(game.state);
+              return {source:city.id,target:row.target.id,name:row.target.name,ally:row.support.source.name};
+            }
+          }
+        }
+      });
+      assert.ok(fixture,'需要一个能从两城合围的剧本');
+      await page.reload();
+      await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+      await page.locator('.map-city[data-id="'+fixture.source+'"]').first().tap();
+      await tap('open-command','military');
+      await tap('start-map-order','battle');
+      await tap('open-map-panel','destinations');
+      const panel=page.locator('.world-map-dialog');
+      assert.match(await panel.innerText(),/选城参谋/);
+      assert.ok((await panel.innerText()).includes(fixture.ally+'可合围'));
+      await shot('choices');
+      await panel.locator('[data-action=map-order-target][data-id="'+fixture.target+'"]').tap();
+      await tap('march-adopt');
+      await tap('march-preview');
+      const joint=page.locator('.joint-columns');
+      assert.equal(await joint.locator('section').count(),2);
+      assert.ok((await joint.innerText()).includes(fixture.ally));
+      await shot('joint');
+      await tap('march-back');
+      assert.ok(await briefing.isVisible());
+      await tap('march-preview');
+      await tap('march-confirm');
+      assert.equal(await joint.count(),0);
+      const orders=await page.evaluate(async()=>{
+        const {readCheckpoint}=await import('/src/game/SaveStore.js');
+        return readCheckpoint().state.orders.filter(o=>o.type==='battle');
+      });
+      assert.equal(orders.length,2);
+      assert.ok(orders.every(o=>o.targetId===fixture.target));
+      assert.notEqual(orders[0].cityId,orders[1].cityId);
+      await page.reload();
+      await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+      await page.locator('[data-action=open-command][data-id=military]').first().waitFor();
       assert.deepEqual(errors,[]);
-      console.log(width+' 侦察、编成、手动调粮、重载与出征通过');
+      console.log(width+' 侦察、编成、手动调粮、重载、选城与合围通过');
       await page.close();
     }
   } finally {await browser.close()}

@@ -1,4 +1,4 @@
-import {marchReview,marchScout,recommendMarch} from '../src/game/MarchCouncil.js';
+import {marchReview,marchScout,recommendMarch,marchTargets,supportingMarch} from '../src/game/MarchCouncil.js';
 import {battleFoodConsumption} from '../src/game/BattleCore.js';
 import {frontSupplyPlan,dispatchFrontSupply} from '../src/game/FrontSupply.js';
 import {tellOrders} from '../src/jade/orderStories.js';
@@ -471,4 +471,84 @@ test('缺粮时提醒，不自动抽空粮仓，无主城只派轻兵',()=>{
   t.owner=null;
   assert.deepEqual(recommendMarch(g,c,t).ids,['乙']);
   assert.equal(marchScout(g,c,t,[]),undefined);
+});
+
+function pincer(){
+  const g=campaign(4),city=g.city(0),target=g.city(2);
+  const ally=g.city(1);
+  ally.generals=g.generals(0).map(p=>({...p,id:'援'+p.id,name:'援'+p.name,cityId:1}));
+  target.troops=500;
+  return {g,city,target,ally};
+}
+
+test('选城参谋不探查敌城库存，过月不作强弱判断，侦报确认后才建议合围',()=>{
+  const {g,city,target,ally}=pincer();
+  const choice=()=>marchTargets(g,city)[0];
+  const first=choice();
+  assert.equal(first.action,'scout');
+  target.troops=12000;
+  target.food=10;
+  assert.equal(choice().label,first.label);
+  assert.equal(choice().intel,null);
+  target.troops=500;
+  g.recordCityIntel(target);
+  target.troops=10000;
+  const {action,support,plan}=choice();
+  assert.equal(action,'joint');
+  assert.equal(support.source,ally);
+  assert.equal(support.troops,600);
+  assert.equal(support.food+plan.food,30*battleFoodConsumption(600)+1);
+  g.state.month++;
+  assert.equal(choice().action,'scout');
+  g.recordCityIntel(target);
+  assert.equal(choice().action,'hold');
+  g.state.month++;
+  assert.equal(choice().label,'旧报兵多');
+  g.state.month+=2;
+  assert.equal(choice().action,'scout');
+  target.owner='孙权';
+  assert.equal(choice().intel,null);
+  ally.food=1;
+  assert.equal(choice().support,null);
+});
+
+test('确认合围先复核两城，第二路缺粮或重复出发时第一路不扣令、不扣粮',()=>{
+  const {g,city,target,ally}=pincer();
+  const {plan,support}=marchTargets(g,city)[0];
+  const a={cityId:city.id,ids:plan.ids,food:plan.food,money:20,delegate:true};
+  const b={cityId:ally.id,ids:support.ids,food:support.food,delegate:true};
+  const before=JSON.stringify(g.state);
+  assert.throws(()=>g.queueJointExpedition(2,a,{...b,food:ally.food+1}),/粮食/);
+  assert.throws(()=>g.queueJointExpedition(2,a,a),/不同/);
+  assert.throws(()=>g.queueJointExpedition(2,a,{...b,ids:['离队']}),/无法出征/);
+  assert.equal(JSON.stringify(g.state),before);
+  g.queueJointExpedition(2,a,b);
+  assert.equal(g.orders.length,2);
+  assert.equal(city.food+ally.food,6000-plan.food-support.food);
+  assert.equal(city.money,1980);
+  assert.ok(g.orders.every(o=>o.delegate && o.targetId===2));
+  assert.equal(g.battleDefenders(city).length,1);
+  assert.equal(g.battleDefenders(ally).length,1);
+  assert.equal(supportingMarch(g,city,target,recommendMarch(g,city,target)),null);
+  const paid=JSON.stringify(g.state);
+  assert.throws(()=>g.queueJointExpedition(2,a,b));
+  assert.equal(JSON.stringify(g.state),paid);
+});
+
+test('空城带足初期防守粮，已有进驻令时不重复建议，敌情明确后减少不必要的出兵',()=>{
+  const {g,city,target}=pincer();
+  target.owner=null;
+  const row=marchTargets(g,city)[0];
+  assert.equal(row.action,'occupy');
+  assert.equal(row.support,null);
+  assert.ok(row.plan.food>=14*battleFoodConsumption(100)+1);
+  assert.ok(marchReview(g,city,target,row.plan.ids,10).risks.includes('进驻粮少'));
+  g.queueExpedition(0,2,row.plan.ids,{food:row.plan.food});
+  assert.equal(marchTargets(g,g.city(1))[0].action,'hold');
+  const other=campaign(8);
+  for(const p of other.generals(0))p.troops=1200;
+  other.recordCityIntel(other.city(2));
+  const pick=marchTargets(other,other.city(0))[0];
+  assert.equal(pick.action,'attack');
+  assert.equal(pick.plan.ids.length,2);
 });
