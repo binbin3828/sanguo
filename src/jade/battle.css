@@ -480,6 +480,17 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-skill-diagram [data-target=ally] .battle-skill-target { background:#30765b }
 .battling .battle-shell :is(.battle-skill-diagram figcaption strong,.skill-info-details dt) { color:#805119 }
 .battling .battle-shell .skill-info-details>div { border-color:var(--jb-line) }
+.battling .battle-shell .battle-skill-dialog {overflow:hidden;gap:10px}
+.battling .battle-shell .battle-skill-dialog>.button {margin-top:0;flex:none}
+.battling .battle-shell .battle-skill-copy {min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.battling .battle-shell .battle-skill-copy .battle-skill-diagram {margin-bottom:10px}
+.battling .battle-shell .art-forecast dd {display:flex;flex-wrap:wrap;justify-content:end;align-items:center;gap:2px 10px}
+.battling .battle-shell .art-forecast dd span {color:#195846}
+.battling .battle-shell .art-forecast dd span:first-child {color:#783617}
+@media (max-height:700px) {
+  .battling .battle-shell .battle-skill-dialog {max-height:100%;padding-block:12px}
+  .battling .battle-shell .battle-skill-copy .skill-info-details>div {padding-block:6px;grid-template-columns:2.1em minmax(0,1fr)}
+}
 .battling .battle-shell .battle-skill-unavailable { color:#942e1b }
 .battling .battle-shell .retreat-dialog .order-dialog-actions [data-action="confirm-retreat"] {
   background:#982c1b; color:#fff8e3; border-color:#c08d47;

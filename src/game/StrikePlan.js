@@ -1,5 +1,5 @@
 import { alive, actionBlocked, canAttack, counterattackChance, distance, normalAttackDamage, tileAt } from './BattleCore.js';
-import { strongPoint } from './BattleArts.js';
+import { strongPoint, pinned } from './BattleArts.js';
 import { extraHits } from './Relics.js';
 
 export function activeGuard(battle,target) {
@@ -27,7 +27,7 @@ export function strikePlan(battle, source, target, multiplier = 1) {
   const remaining = candidate.troops - (guard
     ? secondary.reduce((sum,h)=>sum+(h.unit === guard ? h.losses : 0),0) : damage);
   const responder = {...candidate,troops:Math.max(0,remaining)};
-  const riposte = Boolean((guard || target.holding) && !candidate.guardSpent && !candidate.status?.bind &&
+  const riposte = Boolean((guard || target.holding) && !candidate.guardSpent && !pinned(candidate) &&
     alive(responder) && canAttack(battle,responder,source));
   const chance = riposte ? 1 : guard ? 0 : counterattackChance(battle,responder,source);
   return {damage,secondary,candidate,responder,riposte,chance};

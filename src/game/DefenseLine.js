@@ -1,3 +1,4 @@
+import {pinned} from './BattleArts.js';
 import {alive, battleFoodConsumption, canAct, distance, reachableTiles, tileAt, terrainCombatModifiers} from './BattleCore.js';
 
 // The defender wins on time. Stay within supporting distance of the garrison
@@ -22,7 +23,7 @@ export function defenseLine(battle,side) {
 // and movement legality are the same as a human tapping that cell.
 export function coverCore(battle,line,players) {
   if (!line || line.guard) return;
-  const best=players.filter(u=>canAct(u) && !u.moved && !u.status?.bind)
+  const best=players.filter(u=>canAct(u) && !u.moved && !pinned(u))
     .sort((a,b)=>b.troops-a.troops);
   for(const u of best) {
     const point=reachableTiles(battle,u).find(p=>distance(p,line.core)===0);

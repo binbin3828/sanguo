@@ -4,9 +4,10 @@ import { attackDamage, distance, availableSkills, skillTargetError, skillDamage,
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
-const CONTROL_VALUES = { stone: 180, confusion: 140, bind: 60, silence: 45 };
+const CONTROL_VALUES = { stone: 180, confusion: 140, bind: 60, silence: 45, dread: 125 };
 
 function controlValue(condition, troops) {
+  if (condition === 'dread') return 70+Math.min(120,troops*.04);
   if (condition === 'stone') return CONTROL_VALUES.stone + Math.floor(troops / 8);
   if (condition === 'confusion') return CONTROL_VALUES.confusion + Math.floor(troops / 10);
   return CONTROL_VALUES[condition] || 0;
@@ -44,9 +45,10 @@ export function attackScore(battle, unit, target) {
 }
 
 // Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.
-export function bestSkill(battle, unit, { autoBattle = false } = {}) {
+export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = false } = {}) {
   let best = null;
   for (const skill of availableSkills(battle, unit)) {
+    if (signatureOnly && !skill.resolveCost) continue;
     if (!skill.available || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
     // A scripted dash leaves the core vacant even though no move order was issued.
     if (battle.cityDefense && skill.id==='dragonPass' && distance(unit,battle.map.objective)===0 &&
@@ -74,11 +76,11 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
           const damage = Math.min(recipient.troops, power);
           benefit += damage + (damage >= recipient.troops ? 85 : 0) +
             objectiveBonus(battle,unit,recipient,skill.condition==='rout'?recipient.troops:damage);
-          if (skill.condition && !recipient.status?.[skill.condition]) {
+          if (skill.condition && damage<recipient.troops && !recipient.status?.[skill.condition]) {
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
           }
-          if (autoBattle && !['dragonPass','surround','redCliffs'].includes(skill.id) && skill.condition !== 'rout' && damage < recipient.troops) {
+          if (autoBattle && !skill.resolveCost && skill.id!=='surround' && skill.condition !== 'rout' && damage < recipient.troops) {
             benefit -= replacedControlValue(recipient, skill.condition, recipient.troops - damage);
           }
         }

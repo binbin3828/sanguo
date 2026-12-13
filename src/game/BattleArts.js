@@ -9,7 +9,27 @@ const art = (name, cue, target, area, power, mask, description) => ({
   targetTerrain: Array(8).fill(100), targetArmy: Array(6).fill(100)
 });
 
+const adjacent = ['010','101','010'];
+const surrounding = ['111','101','111'];
+const longShot = Array.from({length:9},(_,y)=>Array.from({length:9},(_,x)=>{
+  const d=Math.abs(x-4)+Math.abs(y-4);
+  return d===3 || d===4 ? '1':'0';
+}).join(''));
+
 export const arts = {
+  crescent: art('青龙偃月','onslaught','enemy',false,1,adjacent,
+    '重击相邻一敌。若其仍有兵力，沿直线击退一格。背靠友军、城墙或边界可挡退。城池与水域内外均不移位。'),
+  longRoar: {...art('长坂怒吼','tyranny','enemy',true,1,surrounding,
+    '震慑周围八格敌军，造成伤害。受震慑者下一次行动期间不能移动，物理伤害降低四分之一，仍可攻击或施计。可由友军救治解除。'),
+    condition:'dread'},
+  peerless: art('天下无双','deathmatch','enemy',true,1,surrounding,
+    '横扫周围八格内所有敌军，不伤友军，不触发反击。分散站位或隔墙可避。'),
+  ironRide: art('西凉铁骑','charge','enemy',false,1,adjacent,
+    '突击相邻一敌。本次移动起点与终点每相距一格，伤害提高，最多计四格。原地施展无冲锋加成。'),
+  eagleEye: art('百步穿杨','arrows','enemy',false,1,longShot,
+    '狙击距离三至四格的一敌，无视有利地形提供的额外防御。贴近或退出射程可避。'),
+  loneHunt: art('威震逍遥津','assault','enemy',false,1,adjacent,
+    '突袭相邻一敌。目标上下左右没有同阵营部队时，额外重创孤军。相互靠拢可防。'),
   tigerGuard: art('古之恶来','ward','ally',false,0,
     ['010','101','010'],
     '至下次己方行动前，为相邻的一名友军分担一半普攻伤害，至少保留自身1兵。若攻击者在本人射程内，首次可反击一次。不能相互护卫。'),
@@ -25,13 +45,17 @@ export const arts = {
     '贯穿相邻敌军，造成强化普攻伤害，移至其正后方。不触发普攻附伤和反击。须有空地，不能穿墙、涉水或在被缚时施展。'),
   springCure: art('妙手回春', 'reinforcements', 'ally', true, 850,
     ['00100','01110','11111','01110','00100'],
-    '为自身及两格内友军各救治至多850名本场伤兵，解除石阵、混乱、禁咒与束缚。保留奇门，不救已退场者。')
+    '为自身及两格内友军各救治至多850名本场伤兵，解除石阵、混乱、禁咒、震慑与束缚。保留奇门，不救已退场者。')
 };
-const signature = new Map([['赵云','dragonPass'],['华佗','springCure'],['典韦','tigerGuard'],['周仓','bridgeStand'],['周瑜','redCliffs']]);
+const signature = new Map([
+  ['关羽','crescent'],['张飞','longRoar'],['吕布','peerless'],['马超','ironRide'],['黄忠','eagleEye'],['张辽','loneHunt'],
+  ['赵云','dragonPass'],['华佗','springCure'],['典韦','tigerGuard'],['周仓','bridgeStand'],['周瑜','redCliffs']]);
 export const artId = unit => unit?.leadership != null && unit.personId !== null && signature.get(unit.name);
 export const hasArt = unit => Boolean(artId(unit)) && unit.level >= ART_LEVEL;
 export const resolveValue = unit => hasArt(unit) ? Math.min(100, Math.max(0, unit.resolve ?? 28)) : 0;
-export const disabledBy = unit => ['stone','confusion','bind','silence'].some(key => unit.status?.[key]);
+export const pinned = unit => Boolean(unit.status?.bind || unit.status?.dread);
+export const chargeLength = unit => Math.min(4,Number.isInteger(unit.moveDistance)?Math.max(0,unit.moveDistance):0);
+export const disabledBy = unit => ['stone','confusion','bind','silence','dread'].some(key => unit.status?.[key]);
 export const passDestination = (unit,target) => ({x:2*target.x-unit.x, y:2*target.y-unit.y});
 
 function gain(unit, amount) {

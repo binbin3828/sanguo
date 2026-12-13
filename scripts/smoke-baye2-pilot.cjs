@@ -12,6 +12,7 @@ const assert=require('node:assert/strict');
     const {loadCatalog}=await import('/src/game/GameData.js');
     const {artPractice,practiceCities}=await import('/src/game/ArtPractice.js');
     const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
+    const {arts}=await import('/src/game/BattleArts.js');
     const {checkpoint}=await import('/src/game/SaveStore.js');
     const data=await loadCatalog();
     const original=JSON.stringify(data);
@@ -22,7 +23,7 @@ const assert=require('node:assert/strict');
       const fields={name,actions:0,arts:[],turn:1};
       const cast=game.battleSkillForSide.bind(game);
       game.battleSkillForSide=(id,skill,...rest)=>{
-        if(['redCliffs','springCure','bridgeStand','dragonPass','tigerGuard'].includes(skill))fields.arts.push([game.battle.turn,skill]);
+        if(arts[skill])fields.arts.push([game.battle.turn,skill]);
         return cast(id,skill,...rest);
       };
       let preferred=null;

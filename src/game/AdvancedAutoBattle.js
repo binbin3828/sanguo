@@ -1,9 +1,9 @@
-import { passDestination, resolveValue, supportValue } from './BattleArts.js';
+import { pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import {
   alive, canAct, actionBlocked, attackDamage, attackError, battleTerrainEffects,
   recoveryLimit, counterattackChance, distance, distanceField, battleMovementBudget,
-  reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
+  reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
 import { isRiverTile } from './TerrainKinds.js';
@@ -11,7 +11,7 @@ import { isRiverTile } from './TerrainKinds.js';
 const positionKey = point => `${point.x},${point.y}`;
 const samePosition = (a, b) => a.x === b.x && a.y === b.y;
 const isNavy = unit => ['水军', '水兵'].includes(unit.armsType);
-const affectsAction = condition => ['rout', 'stone', 'confusion', 'bind'].includes(condition);
+const affectsAction = condition => ['rout', 'stone', 'confusion', 'bind', 'dread'].includes(condition);
 const harmfulAllyCondition = condition => affectsAction(condition) || condition === 'silence';
 const maxSkillDistance = 8; // Both coordinates of the 9×9 skill mask can be offset by up to four.
 const maxAttackDistance = 4;
@@ -28,9 +28,9 @@ function learnedSkills(unit) {
 function prepareThreats(battle, enemies) {
   return enemies.filter(alive).filter(enemy => !actionBlocked(enemy)).map(enemy => {
     const ready = { ...enemy, moved: false, acted: false };
-    const canMarch = !ready.status?.bind && tileAt(battle, ready.x, ready.y) !== 'city';
+    const canMarch = !pinned(ready) && tileAt(battle, ready.x, ready.y) !== 'city';
     // A manned city holds position in the current enemy controller.
-    const origins = canMarch ? [ready, ...reachableTiles(battle, ready).map(p => ({ ...ready, x: p.x, y: p.y, moved: true }))] : [ready];
+    const origins = canMarch ? [ready, ...reachableTiles(battle, ready).map(p => ({ ...ready, x: p.x, y: p.y, moved: true, moveDistance:distance(ready,p) }))] : [ready];
     const skills = battle.rangeRule === 'modern' || ready.status?.silence ? [] : learnedSkills(ready).filter(skill => skill.target === 'enemy');
     return { enemy: ready, origins, skills };
   });
@@ -232,8 +232,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
     let value = 0;
     for (const recipient of skill.area ? affected : [target]) {
       const power = skillDamage(battle, unit, recipient, skill.id);
-      const status = ['surround','dragonPass','redCliffs','bridgeStand','tigerGuard'].includes(skill.id) ? recipient.status :
-        skill.id === 'springCure' && recipient.status?.ward ? {ward:recipient.status.ward} : skill.condition ? { [skill.condition]: 1 } : {};
+      const status = skillStatus(recipient,skill.id);
       if (skill.target === 'ally') {
         if (skill.id === 'bridgeStand' || skill.id === 'tigerGuard') {
           value += supportValue(battle,unit,recipient,skill.id);
@@ -251,6 +250,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
       } else {
         const lost = skill.condition === 'rout' ? recipient.troops : Math.min(power, recipient.troops);
         const next = { ...recipient, troops: Math.max(0, recipient.troops - power), status };
+        if(skill.id==='crescent') Object.assign(next,knockback(battle,unit,recipient,power));
         value += damageValue(battle, recipient, lost);
         if (alive(next) && skill.condition && !recipient.status?.[skill.condition]) {
           const near = battle.units.some(other => other.side === unit.side && alive(other) && distance(other, recipient) <= 4);
@@ -258,6 +258,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
           if (['stone', 'confusion'].includes(skill.condition) && !actionBlocked(recipient)) {
             value += Math.min(220, 40 + recipient.troops * .13) * scale + (skill.condition === 'stone' ? recipient.troops * .1 : 0);
           }
+          if (skill.condition==='dread' && !actionBlocked(recipient)) value+=70+Math.min(120,recipient.troops*.04);
           if (skill.condition === 'bind' && !actionBlocked(recipient) && tileAt(battle, recipient.x, recipient.y) !== 'city') value += 32 * scale;
           if (skill.condition === 'silence' && learnedSkills(recipient).length) value += 34 * scale;
         }

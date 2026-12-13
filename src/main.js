@@ -2268,8 +2268,8 @@ function skillInfoContent(skill, reason) {
   const { effects, conditions } = battleSkillInfo(skill.id, skill.level);
   return `${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
-        <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
-        <div><dt>消耗</dt><dd>${skill.resolveCost ? '战意 100 及本回合行动。开战 20，每回合开始 +8，主动命中或有效施计 +15，救治 +12，击退另加 15。受击 +8，每轮最多两次。绝技不回充。' : `${skill.cost} 计谋点及本回合行动。失败也会消耗。`}</dd></div>
+        <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null || skill.resolveCost ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
+        <div><dt>消耗</dt><dd>${skill.resolveCost ? '消耗 100 战意与本次行动，必定成功。首回合 28，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。' : `${skill.cost} 计谋点及本回合行动。失败也会消耗。`}</dd></div>
         <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
       ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
@@ -2283,7 +2283,7 @@ function battleSkillDialog(battle, chosen, id) {
   return `<div class="report-overlay" data-action="battle-skill-info-close">
     <section class="report-dialog battle-skill-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-skill-info-title">
       <h2 id="battle-skill-info-title">${safe(skill.name)}</h2>
-      ${skillInfoContent(skill, reason)}
+      <div class="battle-skill-copy">${skillInfoContent(skill, reason)}</div>
       ${btn('返回计谋', 'battle-skill-info-close', 'primary')}
     </section>
   </div>`;
@@ -2303,16 +2303,18 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const support = {tigerGuard:'相邻时分担一半普攻伤害',bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'};
-    const result = [impact, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', preview.skillId === 'springCure' && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
-      SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`,
-      !skill && forecast.defeated && '目标将失能']
-      .filter(Boolean).join(' · ');
-    context = `<section class="battle-forecast" aria-labelledby="battle-forecast-title">
+    const results = [impact, forecast.note, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', preview.skillId === 'springCure' && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+      skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' : SKILL_CONDITION_TEXT[skill?.condition],
+      forecast.additionalTargets && (forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
+      (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
+      .filter(Boolean);
+    const result = skill?.resolveCost ? results.map(text=>`<span>${safe(text)}</span>`).join('') : results.join(' · ');
+    context = `<section class="battle-forecast${skill?.resolveCost?' art-forecast':''}" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
           <span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span></span></h2>
-      <dl><div><dt>${skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
-        ${skill ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
+      <dl><div><dt>${skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
+        ${skill && !skill.resolveCost ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
       <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(skill?.resolveCost ? '施展绝技' : preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
   } else if (skills.length && mode === 'skills') {
@@ -2869,6 +2871,7 @@ function render() {
   const previousViewport = app.querySelector('.battle-viewport');
   const weatherHintOpen = app.querySelector('.battle-weather-control[open]');
   const skillScroll = app.querySelector('.battle-skill-list')?.scrollTop ?? 0;
+  const copyScroll = app.querySelector('.battle-skill-copy')?.scrollTop ?? 0;
   if (previousViewport && !ui.battleFocus) ui.battleViewport = { left: previousViewport.scrollLeft, top: previousViewport.scrollTop };
   document.body.classList.toggle('playing', ui.screen === 'game');
   document.body.classList.toggle('battling', ui.screen === 'battle');
@@ -2885,6 +2888,8 @@ function render() {
   mountWorld(app, ui.game, render);
   const skillList = app.querySelector('.battle-skill-list');
   if (skillList) skillList.scrollTop = skillScroll;
+  const skillCopy = app.querySelector('.battle-skill-copy');
+  if (skillCopy) skillCopy.scrollTop=copyScroll;
   if (weatherHintOpen) app.querySelector('.battle-weather-control')?.setAttribute('open', '');
   fitBattleEquipment();
   if (ui.screen !== 'battle') drawBattleWeatherEdges(app);
@@ -3069,13 +3074,13 @@ function selectMapDestination(targetId) {
   if (order.type === 'battle') Object.assign(ui.pendingOrder, { money: 0, foodManual: false });
 }
 
-async function animateBattleMarch(path, stepDuration = 165) {
+async function animateBattleMarch(path, stepDuration = 165, forced=false) {
   if (path.length < 2 || document.hidden) return;
   const battle = ui.battleReplay || ui.game?.battle;
   const start = path[0];
   const unit = battle && occupantAt(battle, start.x, start.y);
   if (!unit) return;
-  const soundAt = marchAudio(unit.armsType, path.map(({x,y}) => isRiverTile(tileAt(battle,x,y))), stepDuration);
+  const soundAt = forced ? ()=>{} : marchAudio(unit.armsType, path.map(({x,y}) => isRiverTile(tileAt(battle,x,y))), stepDuration);
   soundAt(0);
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const grid = app.querySelector('.battle-grid');
@@ -3341,9 +3346,9 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
         showReplayEnemy(unit);
         const brisk = quick || autoBattleEnabled;
         const step = Math.max(brisk ? 58 : 103, (brisk ? 82 : 147) - Math.max(0, effect.path.length - 3) * 6);
-        await animateBattleMarch(effect.path, step);
+        await animateBattleMarch(effect.path,effect.forced?110:step,effect.forced);
         if (unit) {
-          unit.facing = battlePathFacing(effect.path, unit.facing);
+          if(!effect.forced) unit.facing = battlePathFacing(effect.path, unit.facing);
           const { x, y } = effect.path.at(-1);
           unit.x = x;
           unit.y = y;

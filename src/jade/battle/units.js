@@ -5,7 +5,7 @@ import { empty, hull, xy } from './landscape.js';
 import { vesselWake, waterTrail } from './water.js';
 
 const pointKey = ({x,y}) => x + ',' + y;
-const stateInk = { stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
+const stateInk = { dread:'#8a3028', stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
 const shapes = {
   movement:{ color:0x006458, edge:0xffffcd },
   attack:{ color:0xb7361b, edge:0xffdf9a },

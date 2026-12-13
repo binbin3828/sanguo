@@ -1,4 +1,5 @@
 const statuses = {
+  dread: ['震慑', 'M4 6l8 6 8-6M4 12l8 6 8-6', 'M4 8l8 8 8-8'],
   silence: ['禁咒', 'M5 5h14v14H5z M8 8l8 8m0-8-8 8', 'M7 4v8m10-8v8M5 13h14'],
   bind: ['定身', 'M8 3v7m8-7v7M4 9h16v6H4zM8 15v6m8-6v6', 'M2 8v8h20V8M6 4v4m12-4v4'],
   confusion: ['混乱', 'M12 3v3m8 1-2 2m2 7-3-1m-6 6v-4M4 16l3-1M4 7l2 2m3 3a3 3 0 1 1 3 3', 'M4 13l4 3 4-3 4 3 4-3'],

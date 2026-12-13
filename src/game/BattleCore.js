@@ -1,4 +1,4 @@
-import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination } from './BattleArts.js';
+import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
 import { capacity } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
@@ -44,7 +44,7 @@ export const SKILLS = Object.fromEntries(Object.entries(SKILL_VALUES).map(([id, 
 }));
 export const BATTLE_SKILLS = { ...SKILLS, ...arts };
 export const SKILL_CONDITION_TEXT = {
-  bind: '暂时无法移动', ward: '可穿过敌军相邻格', silence: '暂时无法施计',
+  dread: '本次应战不能移动，物理伤害降低四分之一', bind: '暂时无法移动', ward: '可穿过敌军相邻格', silence: '暂时无法施计',
   confusion: '暂时无法行动', stone: '无法行动，换日损失当前兵力的 1/8', rout: '立即退场'
 };
 
@@ -132,7 +132,7 @@ export function battleMovementBudget(battle, unit) {
 }
 
 export function reachableTiles(battle, unit) {
-  if (!canAct(unit) || unit.moved || unit.status?.bind) return [];
+  if (!canAct(unit) || unit.moved || pinned(unit)) return [];
   // The reference only admits steps that leave positive movement power.
   const budget = battleMovementBudget(battle, unit) - 1;
   const allies = new Set();
@@ -223,7 +223,7 @@ export function attackRangeContains(battle, unit, target) {
 const WALL_BLOCKED_SKILLS = new Set([
   'charge', 'trample', 'onslaught', 'assault', 'ambush', 'struggle', 'deathmatch',
   'surround', 'tyranny', 'breakFormation', 'duel', 'breakEnemy', 'rout',
-  'ram', 'fireShip', 'logs', 'rock'
+  'ram', 'fireShip', 'logs', 'rock', 'peerless', 'longRoar'
 ]);
 
 export function skillRangeContains(battle, unit, skillId, target) {
@@ -306,7 +306,7 @@ function castingError(battle,unit,skillId,level) {
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
-  if (skillId === 'dragonPass' && unit.status?.bind) return '被束缚时不能穿阵';
+  if (skillId === 'dragonPass' && pinned(unit)) return '被束缚时不能穿阵';
   if (skill.resolveCost && resolveValue(unit) < skill.resolveCost) return '战意未满';
   if (unit.mp < skill.cost) return '计谋点不足';
   if (!skill.weather[weatherIndex(battle)]) return `${battle.weather}天气无法施展${skill.name}`;
@@ -385,17 +385,18 @@ function battleAttribute(value, unit, coefficient, shift, scale) {
   return Math.trunc(Math.fround((base >> shift) * scale));
 }
 
-export function attackDamage(battle, source, target, multiplier = 1) {
+export function attackDamage(battle, source, target, multiplier = 1, ignoreCover = false) {
   const a = armyIndex(source), b = armyIndex(target);
   const from = TERRAIN_COMBAT[a][terrainOf(battle, source)];
   const to = TERRAIN_COMBAT[b][terrainOf(battle, target)];
   const strength = source.leadership == null ? source.force : .75*source.force+.25*source.leadership;
   const attack = battleAttribute(strength || 0, source, ATTACK_COEFFICIENTS[a], from.shift, from.attackScale);
   const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.leadership ?? target.intelligence ?? 0) * 7 / 10);
-  const defense = Math.max(1, battleAttribute(weightedDefense, target, DEFENSE_COEFFICIENTS[b], to.shift, to.defenseScale));
+  const defenseAt = terrain => battleAttribute(weightedDefense,target,DEFENSE_COEFFICIENTS[b],terrain.shift,terrain.defenseScale);
+  const defense = Math.max(1,ignoreCover ? Math.min(defenseAt(to),defenseAt(TERRAIN_COMBAT[b][PLAIN])) : defenseAt(to));
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;
-  return Math.max(1, Math.round(damage * multiplier));
+  return Math.max(1, Math.round(damage * multiplier * (source.status?.dread ? .75 : 1)));
 }
 
 export function heartMirrorReady(unit) {
@@ -412,7 +413,7 @@ export function counterattackChance(battle, defender, attacker) {
   // Original iBaye FgtDrvCmd/CMD_ATK resolves a single attack without retaliation.
   // The optional mobile range keeps its light counterattack.
   if (battleRangeRule(battle) !== 'modern' || !alive(defender) || !alive(attacker) ||
-      defender.acted || defender.countered || defender.status?.bind || !canAttack(battle, defender, attacker)) return 0;
+      defender.acted || defender.countered || pinned(defender) || !canAttack(battle, defender, attacker)) return 0;
   return .3;
 }
 
@@ -420,7 +421,40 @@ export function surroundAttackers(battle, source, target) {
   return battle.units.filter(unit => unit.side === source.side && alive(unit) && distance(unit, target) === 1);
 }
 
+export function knockback(battle,source,target,damage) {
+  if (damage>=target.troops || distance(source,target)!==1) return null;
+  const landing=passDestination(source,target);
+  for(const p of [target,landing]){
+    const tile=tileAt(battle,p.x,p.y);
+    if(!tile || tile==='city' || tile==='river' || tile==='ford' || tile==='wall' ||
+      battle.map.objective && !distance(p,battle.map.objective)) return null;
+  }
+  return occupantAt(battle,landing.x,landing.y)?null:landing;
+}
+
+export function isolated(battle,target) {
+  return !battle.units.some(u=>u.side===target.side && alive(u) && distance(target,u)===1);
+}
+
+// Shared by both AIs and the live cast. An ordinary hostile spell cannot
+// remove a fixed-duration roar. A friendly cleansing spell still can.
+export function skillStatus(recipient,skillId) {
+  const skill=BATTLE_SKILLS[skillId], previous=recipient.status || {};
+  if(skillId==='longRoar') return {...previous,dread:1};
+  if(skillId==='springCure') return previous.ward?{ward:previous.ward}:{};
+  if(skill.resolveCost || skillId==='surround') return previous;
+  const result=skill.condition?{[skill.condition]:1}:{};
+  if(skill.target==='enemy' && previous.dread) result.dread=1;
+  return result;
+}
+
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
+  if (skillId === 'crescent') return attackDamage(battle,source,target,2) + 200;
+  if (skillId === 'longRoar') return attackDamage(battle,source,target,.75) + 90;
+  if (skillId === 'peerless') return attackDamage(battle,source,target,1.35) + 140;
+  if (skillId === 'ironRide') return attackDamage(battle,source,target,1.15+.35*chargeLength(source)) + 120;
+  if (skillId === 'eagleEye') return attackDamage(battle,source,target,1.85,true) + 200;
+  if (skillId === 'loneHunt') return attackDamage(battle,source,target,isolated(battle,target)?2.4:1.2) + 130;
   if (skillId === 'dragonPass') return attackDamage(battle,source,target,1.8) + 240;
   if (skillId === 'surround') {
     return surroundAttackers(battle, source, target).reduce((total, unit) => total + attackDamage(battle, unit, target), 0);
