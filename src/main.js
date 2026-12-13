@@ -1,3 +1,5 @@
+import { drillSheet, drillChanges, drillEntry } from './jade/armyTraining.js';
+import { trainArmy, drillPreview, armyName } from './game/ArmyTraining.js';
 import { counterField, spendField, fieldsAt, fieldCells, fieldStatuses, formations, isFormation, makeField } from './game/Formations.js';
 import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
@@ -151,6 +153,7 @@ function economyReason(city, draft) {
 }
 const ARMY_LOGOS = { 骑兵: 'cavalry', 步兵: 'infantry', 弓兵: 'archer', 水军: 'navy', 水兵: 'navy', 极兵: 'elite', 玄兵: 'mystic' };
 function armyLabel(armsType) {
+  armsType=armyName(armsType);
   const logo = ARMY_LOGOS[armsType];
   const mark = logo ? `<img class="army-mark" src="./src/assets/images/army/${logo}-mark.svg" width="18" height="18" alt="">`
     : '<span class="army-mark" aria-hidden="true"></span>';
@@ -1050,7 +1053,7 @@ function giveItemReviewDialog(game, city, person, itemId) {
     const consumed = good.type === '使用';
     const effects = consumed
       ? [good.force && `武力 +${good.force}`, good.intelligence && `智力 +${good.intelligence}`,
-          good.armyType && good.armyType !== person.armsType && `兵种 ${person.armsType} → ${good.armyType}`].filter(Boolean)
+          good.armyType && good.armyType !== person.armsType && `兵种 ${armyName(person.armsType)} → ${armyName(good.armyType)}`].filter(Boolean)
       : equipmentEffects(game, item.name);
     const loyalty = game.loyaltyAfterItemGrant(city, person);
     body = `<div class="strategy-personnel-review give-item-review">
@@ -1067,6 +1070,7 @@ function giveItemReviewDialog(game, city, person, itemId) {
           ${loyalty !== person.loyalty ? `<p>忠诚 <b>${person.loyalty} → ${loyalty}</b></p>` : ''}
         </div>
       </div>
+      ${good.armyType?drillChanges(drillPreview(game,city,person,good.armyType),safe):''}
     </div>`;
   }
   return commandSheet(city, '确认赏赐', body, {
@@ -1194,9 +1198,10 @@ function generalProfile(game, city, general, learning) {
     </button></li>`;
   }).join('');
   return `<div class="general-profile">
-    <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(general.armsType)} · LV.${level}</p></div></div>
+    <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyName(general.armsType))} · LV.${level}</p></div></div>
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
     ${trainingPanel(game,general)}
+    ${drillEntry(general,safe)}
     <div class="general-attributes">
       <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `本月已执行${safe(ORDER_RULES[assigned.type]?.label || assigned.type)}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
       <div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div>
@@ -1260,7 +1265,7 @@ function commandDialog(game) {
     const good = game.good(item.name);
     const source=item.origin?' · 得自'+safe(item.origin):'';
     if (relicText[item.name]) return safe([relicRank[item.name], ...equipmentEffects(game,item.name)].join(' · '))+source;
-    return safe((relicRank[item.name] ? relicRank[item.name] + ' · ' : '') + (good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${good.armyType}` : ''].filter(Boolean).join(' · ') || '道具'))+source;
+    return safe((relicRank[item.name] ? relicRank[item.name] + ' · ' : '') + (good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${armyName(good.armyType)}` : ''].filter(Boolean).join(' · ') || '道具'))+source;
   };
   let body = '', footerAction = '';
   if (group === 'exchange') {
@@ -1334,10 +1339,11 @@ function commandDialog(game) {
       ${cityDevelopment(city)}${roster || '<p class="command-empty">暂无驻城武将</p>'}
       ${cityOrderBook(game, city, { safe, fmt, reportTypeLabel, renderDefender: person => officerRow(game, person, { scouted: true }) })}`;
   }
-  else if (group === 'general' || group === 'general-skill') {
+  else if (group === 'general' || group === 'general-skill' || group === 'drill') {
     const general = city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');
     if (!friendly || !general) body = '<p class="command-empty">这名武将已不在本城。</p>';
     else {
+      if(group==='drill')return drillSheet(game,city,general,ui.drillType,{commandSheet,armyLabel,safe});
       const learning = skillLearningPath({ ...general, isRuler: general.name === city.owner });
       if (group === 'general-skill' && learning.has(ui.generalSkillId)) {
         const id = ui.generalSkillId;
@@ -3836,6 +3842,20 @@ app.addEventListener('click', event => {
       const city=ui.game.city(ui.cityId);
       if (city?.owner===ui.game.player && Object.hasOwn(allocationModes,t.dataset.id)) city.replenish=t.dataset.id;
     }
+    else if (a==='drill-open'){
+      const g=ui.game.generals(ui.cityId).find(p=>p.id===ui.generalId);
+      ui.drillType=g.armsType==='骑兵'?'步兵':'骑兵';
+      ui.commandMenu='drill';
+    }
+    else if (a==='drill-select') ui.drillType=t.dataset.type;
+    else if (a==='drill-back') ui.commandMenu='general';
+    else if (a==='drill-confirm' && ui.commandMenu==='drill' && ui.drillType===t.dataset.type){
+      const result=trainArmy(ui.game,ui.cityId,ui.generalId,ui.drillType,t.dataset.token||null);
+      ui.commandMenu='general';
+      if(result.report)ui.report={items:[result.report]};
+      else ui.toast=result.message;
+      saveProgress();
+    }
     else if (a === 'train') train(ui.game,ui.cityId,ui.generalId,t.dataset.path);
     else if (a === 'view-general') { ui.generalId = t.dataset.id; ui.generalSkillId = null; ui.commandMenu = 'general'; }
     else if (a === 'general-skill-info') {
@@ -4344,6 +4364,7 @@ window.addEventListener('keydown', event => {
   if (ui.confirmScenarios && back('cancel-scenarios')) return;
   if (ui.pendingDistribution && back('cancel-distribution')) return;
   if (ui.pendingOrder && back('cancel-order')) return;
+  if (ui.commandMenu==='drill' && back('drill-back')) return;
   if (ui.commandMenu === 'general-skill') {
     app.querySelector('[data-action="general-skill-back"]')?.click();
     event.preventDefault();

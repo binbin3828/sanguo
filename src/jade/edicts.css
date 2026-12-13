@@ -1284,3 +1284,38 @@
 #app .study-stats b {display:block;font: bold 24px Georgia,serif;color:#134c42}
 #app .study-paths small {display:block;font-size:12px;white-space:nowrap}
 #app .study p {margin:4px 0 0;line-height:1.45;font-size:13px}
+
+/* Troop training shares the campaign paper and the six roster marks. */
+#app .drill-entry button {display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 14px;min-height:48px;
+  background:linear-gradient(110deg,#194d42,#133d37);color:#ffedbc;border:3px double #ba9155}
+#app .drill-entry strong {font:400 21px var(--leaf-title)}
+#app .drill-entry p {font-size:14px;color:#674428;margin:6px 0}
+#app .drill {color:var(--leaf-ink);font-size:15px;line-height:1.5}
+#app .drill-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#app .drill-choices button {display:grid;justify-items:center;align-content:center;padding:5px 0;min-height:58px;
+  border:1px solid #95653490;background:#fbefd56e;color:#1c493f}
+#app .drill-choices .army-label {display:inline-flex;gap:4px;align-items:center;font:700 17px var(--leaf-type);color:inherit}
+#app .drill-choices .army-mark {width:18px;height:18px;color:inherit}
+#app .drill-choices .officer-roster-arm-name {color:inherit;font:inherit}
+#app .drill-choices small {font-size:13px}
+#app .drill-choices button:disabled {opacity:1;color:#705c44;background:#90734816;border-style:dashed}
+#app .drill-choices button[aria-pressed=true] {background:#164e44;color:#fff0be;box-shadow:inset 0 0 0 2px #164e44,inset 0 0 0 3px #d7b478}
+#app .drill p {font-size:14px;margin:7px 0;color:#655237}
+#app .drill p.drill-role {font-weight:600;color:#194b42;text-align:center}
+#app .drill-compare {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;padding-top:8px;border-top:1px solid var(--leaf-stroke)}
+#app .drill-compare>span {font:23px Georgia;color:#a66424}
+#app .drill-compare strong {font-size:16px}
+#app .drill-compare small {font-size:14px;margin-left:6px}
+#app .drill-range {display:grid;grid-template-columns:repeat(7,1fr);gap:1px;width:clamp(78px,12svh,110px);aspect-ratio:1;
+  background:#a38b61;padding:1px;margin:0 auto 4px;grid-template-rows:repeat(7,1fr)}
+#app .drill-range span {background:#fff5df}
+#app .drill-range i {background:#2b7064}
+#app .drill-range b {background:#e8a64b}
+#app .drill p.drill-key {text-align:center;font-size:13px;margin:2px 0 8px}
+#app .drill-changes {margin:0;font-size:15px;color:#214c40;width:100%}
+#app .drill-changes div {display:grid;grid-template-columns:4.7em 1fr;padding:6px 0;border-top:1px solid var(--leaf-stroke)}
+#app .drill-changes dt {font-weight:700}
+#app .drill-changes dd {margin:0;display:flex;flex-wrap:wrap;column-gap:10px}
+#app .drill-changes dd span {white-space:nowrap}
+#app .drill p.drill-cost {color:#174c42;font-size:16px;text-align:center;padding:6px;background:#2e735a10;border-block:1px solid var(--leaf-stroke);font-weight:700}
+#app .drill-changes .drill-warn,#app .drill p.drill-warn {color:#933722}

@@ -1,3 +1,4 @@
+import { validateDrill } from './ArmyTraining.js';
 import { validateFields } from './BattleArts.js';
 import { validateRivalBattle } from './RivalBattle.js';
 import { validateLedger } from './TreasureLedger.js';
@@ -113,6 +114,7 @@ function normalizeState(snapshot) {
           (general.status !== 'active' && (general.owner || general.troops !== 0)) ||
           !Number.isFinite(general.force) || !Number.isFinite(general.intelligence) || !Array.isArray(general.equipment) || general.equipment.length > 2) throw new Error('武将数据损坏');
       if(state.ruleset==='baye2') {
+        validateDrill(state,general);
         const {capturedAt,parley}=general;
         const now=state.year*12+state.month;
         if(capturedAt!==undefined && (general.status!=='captive' || !Number.isInteger(capturedAt) || capturedAt<0 || capturedAt>now))
@@ -166,6 +168,7 @@ function normalizeState(snapshot) {
         general.status !== 'active' || !general.owner || !Number.isFinite(general.troops) || general.troops < 0 ||
         !Array.isArray(general.equipment) || general.equipment.length > 2 ||
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');
+    validateDrill(state,general);
     personIds.add(general.id);
     general.equipment.forEach(validItem);
   }

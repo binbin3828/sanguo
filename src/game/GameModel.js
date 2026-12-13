@@ -1,3 +1,4 @@
+import { isArcherWeapon, equipmentRestriction, sealError, switchArmy, trainRival } from './ArmyTraining.js';
 import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
 import { resolveRivalBattle } from './RivalBattle.js';
 import { defenseLine, lineScore } from './DefenseLine.js';
@@ -33,15 +34,6 @@ const COUNTER_DAMAGE_MULTIPLIER = .25;
 const ENEMY_SKILL_ATTACK_THRESHOLD = 1.10;
 const SEARCH_SPECIAL_DIALOGUE_CHANCE = .25;
 const DELEGATED_SEARCH_REPORT_MONTHS = 36;
-const isArcherWeapon = name => name === '诸葛连弩' || name === '火药弹';
-
-function equipmentRestriction(name, armsType) {
-  if (name === '骠骑玄铁枪' && armsType !== '骑兵' && armsType !== '极兵') return '需要骑兵或极兵';
-  if (isArcherWeapon(name) && armsType !== '弓兵') return '需要弓兵';
-  if (name === '走舸' && armsType !== '水军' && armsType !== '水兵') return '仅水军可装备';
-  return '';
-}
-
 function returnsOnRestore(name, armsType) {
   return (name === '火药弹' || name === '走舸') && equipmentRestriction(name, armsType);
 }
@@ -368,6 +360,7 @@ export class GameModel {
     const restriction = equipmentRestriction(good.name, general.armsType);
     if (good.name === '走舸' && restriction) return restriction;
     if (good.type !== '使用' && general.equipment.length >= 2) return '这名武将已装备两件道具';
+    if (good.armyType && this.state.ruleset==='baye2') return sealError(this,general,good);
     if (good.name === '铁骑兵符' && this.force(general) < 90) return '需要武力至少 90';
     if (good.name === '太玄兵符' && this.intelligence(general) < 90) return '需要智力至少 90';
     if (good.armyType) {
@@ -395,7 +388,10 @@ export class GameModel {
     if (error) throw new Error(error);
     if (good.type === '使用') {
       if(this.state.ruleset==='baye2') consumeItem(this.state,city,general,item);
-      if (good.armyType) general.armsType = good.armyType;
+      if (good.armyType) {
+        if(this.state.ruleset==='baye2')switchArmy(this,city,general,good.armyType);
+        else general.armsType = good.armyType;
+      }
       general.force += good.force || 0;
       general.intelligence += good.intelligence || 0;
     } else {
@@ -417,8 +413,9 @@ export class GameModel {
       const loyaltyBefore = general.loyalty;
       const { item, good } = this.grantCityItem(city, general, itemId);
       this.log(`${city.name}将${item.name}赏赐给${general.name}。`);
+      const returned = good.armyType && general.drill?.returned?.length ? '，'+general.drill.returned.join('、')+'已退回府库' : '';
       const result = good.type === '使用'
-        ? `使用${item.name}${good.armyType ? `，兵种变为${general.armsType}` : `，武力 ${this.force(general)}、智力 ${this.intelligence(general)}`}`
+        ? `使用${item.name}${good.armyType ? `，兵种变为${general.armsType}${returned}` : `，武力 ${this.force(general)}、智力 ${this.intelligence(general)}`}`
         : `装备${item.name}`;
       return this.report({ type: '道具', cityId: city.id, personId: general.id, personName: general.name }, `${general.name}${result}；忠诚 ${general.loyalty}。`,
         { status: 'success', label: '已赏赐', summary: `${result}。`,
@@ -1991,7 +1988,10 @@ export class GameModel {
   }
 
   runAI(events) {
-    if (this.state.ruleset==='baye2') return runRivalCouncil(this,events,battleFoodConsumption,MAX_BATTLE_GENERALS);
+    if (this.state.ruleset==='baye2'){
+      for(const city of this.cities)trainRival(this,city);
+      return runRivalCouncil(this,events,battleFoodConsumption,MAX_BATTLE_GENERALS);
+    }
     const rulers = new Map(this.cities.flatMap(city => city.generals
       .filter(general => general.status === 'active' && general.name === general.owner)
       .map(general => [general.name, general])));
