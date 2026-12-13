@@ -1,3 +1,4 @@
+import { leads, inquiryGain, checkLead } from './Discovery.js';
 const intelligenceOrders = new Set(['search', 'investigate', 'farm', 'trade']);
 const diplomaticOrders = new Set(['alienate', 'canvass', 'counterespionage', 'induce']);
 const routineOrders = new Set(['govern', 'patrol', 'recruit', 'exchange', 'transport', 'scout']);
@@ -19,6 +20,17 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
   if (type === 'battle') {
     hint = '按当前兵力';
     compare = (a, b) => compareOfficerTroops(game, a.general, b.general);
+  } else if(type==='investigate' && game.state?.ruleset==='baye2') {
+    const city=game.city(cityId);
+    const lead=leads(city).find(l=>l.id===targetId);
+    hint='按主办进度';
+    for(const row of ranked) if(lead) {
+      const reason=checkLead(game,city,lead,row.general);
+      const gain=inquiryGain(game,row.general,lead);
+      row.score=reason?0:gain;
+      if(row.available) row.reason=reason?'仅可协办':'主办 +'+gain;
+    }
+    compare=byScore;
   } else if (intelligenceOrders.has(type)) {
     hint = ['farm','trade'].includes(type) ? '按政治' : '按实际智力';
     compare = byScore;

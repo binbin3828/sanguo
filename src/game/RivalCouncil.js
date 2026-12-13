@@ -1,3 +1,4 @@
+import { leads, checkLead } from './Discovery.js';
 import { planDomesticDelegation } from './DomesticDelegation.js';
 import { reinforce } from './Reinforcement.js';
 import { isFront } from './Governance.js';
@@ -61,7 +62,9 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
     const start={money:city.money,food:city.food,troops:view.totalTroops(city)};
     reinforce(view,city,'strength');
     resupply(view,city);
-    if(!city.calamity && !city.famine && !view.treasureLead(city)) {
+    const hasInquiry=leads(city).some(lead=>view.availableGenerals(city.id,'investigate')
+      .some(person=>!checkLead(view,city,lead,person)));
+    if(!city.calamity && !city.famine && !hasInquiry) {
       march(game,view,city,foodCost,maxOfficers);
       const captive=city.generals.find(p=>p.status==='captive');
       const envoy=view.availableGenerals(city.id,'surrender').sort((a,b)=>view.persuasion(b)-view.persuasion(a))[0];
@@ -75,7 +78,7 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
     const plan=planDomesticDelegation(view,city,view.rules,settings);
     for(const o of plan.orders) {
       if(o.type==='banquet') view.treatGeneral(city.id,o.personId);
-      else issue(view,city,o.type,{id:o.personId},{recruitAmount:o.amount,targetId:o.targetId});
+      else issue(view,city,o.type,{id:o.personId},{recruitAmount:o.amount,targetId:o.targetId,direction:o.direction});
     }
     city.councilCursor=plan.cursor;
     game.onCouncil?.({cityId:city.id,start,end:{money:city.money,food:city.food,troops:view.totalTroops(city,true)},

@@ -36,7 +36,8 @@ import { generalIntroduction } from './game/GeneralProfiles.js';
 import { isEdictBook, edictBook, edictDevelopment } from './jade/edicts.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience } from './game/MonthAudience.js?v=jade';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
-import { treasureRumour } from './game/TreasureClues.js';
+import { directions, leads, searchReason, setTracking, checkLead } from './game/Discovery.js';
+import { discoveryArchive, discoveryPanel, pursuitPreview, askInformant } from './jade/DiscoveryPanel.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { syncMusic, musicEnabled, toggleMusic } from './game/Music.js';
@@ -84,6 +85,11 @@ function setDisabledReason(button, reason) {
 function orderSubmitReason(game, pending) {
   if (!pending.selectedIds.length) return '未选武将';
   const city = game.city(pending.cityId);
+  if(pending.type==='search') return searchReason(game,city,pending.direction);
+  if(pending.type==='investigate' && pending.continueInquiry && city.tracking && city.tracking.id!==pending.targetId)
+    return '已有逐月委派，请先撤回或选仅本月';
+  if(pending.type==='investigate') return checkLead(game,city,leads(city).find(l=>l.id===pending.targetId),
+    city.generals.find(p=>p.id===pending.selectedIds[0]));
   if (pending.type === 'battle') {
     return battleCargoPlan(game, pending).reason;
   }
@@ -436,7 +442,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   </section></div>`;
 }
 
-const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout', 'investigate']);
+const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout', 'search']);
 const STRATEGY_ORDER_NOTES = {
   search: '寻访结果在月末呈报。',
   surrender: '确认后按勾选顺序立即劝降。有人成功即停，未尝试的武将仍可接令。',
@@ -455,7 +461,7 @@ function orderInstructions(type) {
   const { money, stamina } = ORDER_RULES[type];
   const cost = money ? `每将 ${money} 金 · ` : '';
   const effort = type === 'surrender' ? `尝试时消耗 ${stamina} 体力` : stamina ? `${stamina} 体力` : '不消耗体力';
-  return `<div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : '可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
+  return `<div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : type==='investigate'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
     ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>`;
 }
 
@@ -466,6 +472,11 @@ function strategyOrderSummary(game, pending) {
   const names = pending.selectedIds.map(id => city.generals.find(person => person.id === id)?.name).filter(Boolean);
   let cost = rule.money ? `支出 ${fmt(count * rule.money)} 金` : '无需花费金币';
   let recruit;
+  if(pending.type==='investigate') {
+    cost=pursuitPreview(game,city,pending);
+    if(names.length) names[0]='主办 '+names[0];
+    if(names.length>1) names[1]='协办 '+names[1];
+  }
   if (pending.type === 'recruit') {
     const amount = pending.recruitAmount;
     const validAmount = Number.isSafeInteger(amount) && amount >= 10 && amount % 10 === 0;
@@ -536,20 +547,6 @@ function syncStrategyOrderSummary() {
   }
 }
 
-function treasureLeadPanel(game, city, type) {
-  if (type !== 'search' && type !== 'investigate') return '';
-  const item = game.treasureLead(city);
-  if (!item) return '';
-  const rumour = treasureRumour(game.good(item.name));
-  if (!rumour) return '';
-  const narrowed = item.treasureLeads[game.player] === 'narrowed';
-  const assigned = game.treasureInvestigator(city);
-  return `<aside class="treasure-lead"><div><strong>${safe(rumour.kind)}线索</strong>
-    <p>${safe(narrowed ? rumour.progress : rumour.text)}</p>
-    ${type === 'investigate' && !narrowed ? '<small>智力越高，越容易在本次追查中寻得宝物。</small>' : ''}</div>
-    ${type === 'search' ? assigned ? `<small>${safe(assigned.personName)}追查中</small>` : '<button type="button" data-action="pursue-treasure">追查 ›</button>' : ''}</aside>`;
-}
-
 function orderPicker(game) {
   const pending = ui.pendingOrder;
   if (!pending) return '';
@@ -574,7 +571,7 @@ function orderPicker(game) {
     </header>
     <div class="strategy-order-scroll">
       ${edictDevelopment(game, city, pending, summary.reason)}
-      ${treasureLeadPanel(game, city, type)}
+      ${['search','investigate'].includes(type)?discoveryPanel(game,city,pending):''}
       ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
         ${recruitFundsShort ? `<small class="recruit-funds-warning">金币不足 · 本城 ${fmt(city.money)} 金，${summary.count ? `已选 ${fmt(summary.count)} 将` : '征兵'}至少需要 ${fmt(minRecruitGold)} 金。</small>`
           : `<small>本月可募 ${fmt(levyQuota(city).remaining)} 兵（受${levyQuota(city).reason}限制）· 每 10 兵 1 金</small>`}
@@ -1161,7 +1158,7 @@ function generalProfile(game, city, general, learning) {
     const effects = equipmentEffects(game, item.name).join(' · ') || game.good(item.name)?.description || '暂无数值加成';
     return `<li class="general-equipment">
       <span class="general-equipment-art" data-equipment-image="${safe(item.name)}" aria-hidden="true">${itemPicture(item.name) || `<span>${officerItemIcon(type)}</span>`}</span>
-      <div><strong>${safe(item.name)}</strong><small>${relicRank[item.name] || type} · ${type}</small><p>${safe(effects)}</p></div>
+      <div><strong>${safe(item.name)}</strong><small>${relicRank[item.name] || type} · ${type}</small><p>${safe(effects)}</p>${item.origin?'<small>得自'+safe(item.origin)+'</small>':''}</div>
     </li>`;
   }).join('');
   const level = general.level || 1;
@@ -1204,6 +1201,9 @@ function commandDialog(game) {
   const group = ui.commandMenu;
   if (!group) return '';
   const city = game.city(ui.cityId);
+  if(group==='discoveries') return commandSheet(city,'访贤问宝',discoveryArchive(game),{
+    group,subtitle:game.player+' · 各地传闻',backAction:'command-back',backLabel:'返回军情'
+  });
   if (group==='realm') return commandSheet(city,'天下治略',governanceList(game),{
     group,subtitle:game.player+' · 治下 '+game.ownedCities().length+' 城',backAction:'command-back',backLabel:'返回军情'
   });
@@ -1226,8 +1226,9 @@ function commandDialog(game) {
   const ownReason = friendly ? '' : '非己方城池';
   const goodDetail = item => {
     const good = game.good(item.name);
-    if (relicText[item.name]) return safe([relicRank[item.name], ...equipmentEffects(game,item.name)].join(' · '));
-    return safe((relicRank[item.name] ? relicRank[item.name] + ' · ' : '') + (good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${good.armyType}` : ''].filter(Boolean).join(' · ') || '道具'));
+    const source=item.origin?' · 得自'+safe(item.origin):'';
+    if (relicText[item.name]) return safe([relicRank[item.name], ...equipmentEffects(game,item.name)].join(' · '))+source;
+    return safe((relicRank[item.name] ? relicRank[item.name] + ' · ' : '') + (good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${good.armyType}` : ''].filter(Boolean).join(' · ') || '道具'))+source;
   };
   let body = '', footerAction = '';
   if (group === 'exchange') {
@@ -1320,6 +1321,7 @@ function commandDialog(game) {
     }
   }
   else if (group === 'intel') body = `<button class="realm-entry" data-action="open-command" data-id="realm"><strong>天下治略</strong><span>分城方针 · 军务授权　›</span></button>
+    <button class="realm-entry" data-action="open-command" data-id="discoveries"><strong>访贤问宝</strong><span>打听人物 · 追查线索　›</span></button>
     <div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
     <div class="command-detail-title">月末纪事</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `政令 ${world.reports?.length || 0} · 天下 ${monthWorldEvents(world).length} · 灾情 ${monthDisasters(world).length}`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
     <div class="command-detail-title">政令留档</div>${game.reports.length ? `<ul class="story-archive">${game.reports.slice(0, 12).map((report,index) => reportIndex(game,report,index)).join('')}</ul>` : '<p class="command-empty">暂无记录</p>'}
@@ -1409,7 +1411,7 @@ function cityDelegationStrategy() {
     <div class="city-delegation-strategy-body">
       <header><h2 id="city-delegation-title">政令托管策略</h2><button type="button" data-action="city-delegation-close" aria-label="关闭说明">×</button></header>
       <p>月底为本城未接令的武将安排政令。</p>
-      <p>先救灾保粮，再追查宝物线索、执行分城方针。</p>
+      <p>先救灾，再追查已知线索、执行分城方针。每城每月最多寻访一次。</p>
       <p>预留金之外够付时，为体力低于 8 的武将安排宴请。</p>
       <p class="city-delegation-strategy-note">军情 → 天下治略可改方针，另行授权募兵与补兵。</p>
     </div>
@@ -1730,6 +1732,7 @@ function gameHelpDialog() {
     <h2 id="play-help-title">游戏帮助</h2>
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
+      <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。军情中可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
       <div><dt>行军与战斗</dt><dd>选中我军武将，点高亮格移动。移动后可攻击、施计或待机。点天气图标可查看天气对计谋的影响。</dd></div>
       <div><dt>保存与读取</dt><dd>从「选项 → 游戏存档」保存或读取战局。存档保存在当前浏览器，可导出备份。</dd></div>
@@ -1760,8 +1763,9 @@ function monthDelegationPreview(plans) {
   const cost = plans.reduce((sum, plan) => sum + plan.cost, 0);
   const cities = plans.map(plan => {
     const peopleByType = new Map();
-    for (const { type, personName, amount, targetName, food } of plan.orders) {
-      const label = type === 'banquet' ? '宴请' : ORDER_RULES[type].label;
+    for (const { type, personName, amount, targetName, food, direction } of plan.orders) {
+      const label = type === 'banquet' ? '宴请' : type==='search' && direction && direction!=='balanced'
+        ? directions[direction][0] : ORDER_RULES[type].label;
       if (!peopleByType.has(label)) peopleByType.set(label, []);
       peopleByType.get(label).push(personName+(food ? ' → '+targetName+' '+fmt(food)+' 粮' : amount ? ' ＋'+fmt(amount)+' 兵' : targetName ? ' · '+targetName : ''));
     }
@@ -1771,7 +1775,7 @@ function monthDelegationPreview(plans) {
     const summary = [...peopleByType].map(([label, people]) => `${label} ${fmt(people.length)}`).join(' · ') || '没有待托管政令';
     const warnings = [
       plan.untreated && '灾情尚未安排治理',
-      plan.idle && `${fmt(plan.idle)} 将体力不足，未安排宴请`,
+      plan.idle && `${fmt(plan.idle)} 将本月休整`,
       plan.foodWarning && `下次收粮前后还需补 ${fmt(plan.shortage)} 粮`,
       plan.reliefReason,
       plan.levyReason && '未募兵 · '+plan.levyReason
@@ -3657,7 +3661,7 @@ app.addEventListener('click', event => {
       saveProgress();
     }
     else if (a === 'command-back' && ui.commandMenu==='realm-edit') { ui.realm=null; ui.commandMenu='realm'; }
-    else if (a === 'command-back' && ui.commandMenu==='realm') ui.commandMenu='intel';
+    else if (a === 'command-back' && ['realm','discoveries'].includes(ui.commandMenu)) ui.commandMenu='intel';
     else if (a === 'battle-prepare-distribution') ui.commandMenu = 'distribution';
     else if (a === 'auto-replenish') {
       const city=ui.game.city(ui.cityId);
@@ -3766,13 +3770,20 @@ app.addEventListener('click', event => {
       ui.pendingOrder = { type, cityId: city.id, selectedIds: [], returnMenu: ui.commandMenu, recruitAmount: type === 'recruit' ? maxRecruitAmount(city) : 0, recruitManual: false };
       ui.commandMenu = null;
     }
-    else if (a === 'pursue-treasure' && ui.pendingOrder?.type === 'search') {
-      const searchDraft = ui.pendingOrder;
-      const city = ui.game.city(searchDraft.cityId);
-      const item = ui.game.treasureLead(city);
-      if (item && !ui.game.treasureInvestigator(city)) {
-        ui.pendingOrder = { type: 'investigate', cityId: city.id, targetId: item.id, selectedIds: [], searchDraft };
-      }
+    else if (a==='search-direction' && ui.pendingOrder?.type==='search') ui.pendingOrder.direction=t.dataset.id;
+    else if (a==='inquiry-period' && ui.pendingOrder?.type==='investigate') ui.pendingOrder.continueInquiry=t.dataset.id==='1';
+    else if (['inquiry-pause','inquiry-resume','inquiry-stop'].includes(a)) {
+      setTracking(ui.game,ui.game.city(Number(t.dataset.id)),a.slice(8));
+      ui.toast=a==='inquiry-stop'?'已撤回委派，保留进度':a==='inquiry-pause'?'已暂停委派':'已恢复逐月追查';
+    }
+    else if (a==='pursue-treasure') {
+      const searchDraft=ui.pendingOrder;
+      const city=ui.game.city(Number(t.dataset.city));
+      const lead=leads(city)[Number(t.dataset.id)];
+      if(city.owner!==ui.game.player || !lead || ui.game.treasureInvestigator(city)) throw Error('本月无法追查');
+      ui.pendingOrder={type:'investigate',cityId:city.id,targetId:lead.id,selectedIds:[],searchDraft,
+        continueInquiry:!city.tracking || city.tracking.id===lead.id,returnMenu:ui.commandMenu};
+      ui.commandMenu=null;
     }
     else if (a === 'menu-surrender-target') { ui.pendingOrder = { type: 'surrender', cityId: ui.cityId, targetId: t.dataset.id, selectedIds: [], returnMenu: 'captives' }; ui.commandMenu = null; }
     else if (a === 'menu-distribute-general' || a === 'general-distribute') {
@@ -3833,6 +3844,7 @@ app.addEventListener('click', event => {
       const id = t.dataset.id;
       if (selected.includes(id)) selected.splice(selected.indexOf(id), 1);
       else if (ui.pendingOrder.type === 'battle' && selected.length >= MAX_BATTLE_GENERALS) throw new Error(`最多选择 ${MAX_BATTLE_GENERALS} 名出征武将`);
+      else if(ui.pendingOrder.type==='investigate' && selected.length===2) throw Error('仅可加派一名协办');
       else if (SINGLE_GENERAL_ORDERS.has(ui.pendingOrder.type)) selected.splice(0, selected.length, id);
       else selected.push(id);
       if (ui.pendingOrder.type === 'recruit') {
@@ -3855,7 +3867,7 @@ app.addEventListener('click', event => {
     else if (a === 'submit-order') {
       const pending = ui.pendingOrder;
       if (!pending?.selectedIds.length) throw new Error('请选择执行武将');
-      const selectedIds = ['battle', 'surrender'].includes(pending.type) ? pending.selectedIds :
+      const selectedIds = ['battle', 'surrender','investigate'].includes(pending.type) ? pending.selectedIds :
         ui.game.rankedGenerals(pending.cityId, pending.type, { targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner })
           .filter(item => pending.selectedIds.includes(item.general.id)).map(item => item.general.id);
       if (pending.type === 'battle') {
@@ -3864,7 +3876,7 @@ app.addEventListener('click', event => {
         ui.toast = order.result;
       }
       else {
-        const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
+        const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { continueInquiry:pending.continueInquiry, recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
         const acknowledgements = ORDER_ACKNOWLEDGEMENTS[pending.type];
         if (acknowledgements) {
           const recent = [];
@@ -4207,6 +4219,10 @@ window.addEventListener('resize', () => {
 document.fonts?.addEventListener('loadingdone', fitOfficerEquipment);
 
 app.addEventListener('input', event => {
+  if(event.target.matches('[data-ask-officer]')) {
+    app.querySelector('[data-answer]').textContent=askInformant(ui.game,event.target.value);
+    return;
+  }
   if (event.target.matches('[data-battle-cargo]') && ui.pendingOrder?.type === 'battle') {
     const key = event.target.dataset.battleCargo;
     ui.pendingOrder[key] = event.target.value === '' ? NaN : Number(event.target.value);

@@ -5,7 +5,7 @@ import { recoverySummary } from './Recovery.js';
 import { allocationModes } from './Reinforcement.js';
 
 export const policies = {
-  balanced: ['均衡发展','轮流寻访、开垦、寻访、招商，跨月接续。'],
+  balanced: ['均衡发展','兼顾寻访、开垦与招商，每月最多寻访一次。'],
   farming: ['农业重镇','优先开垦保粮，粮足后兼顾招商与寻访。'],
   commerce: ['商业重镇','优先招商筹款，商贸兴旺后转寻访和开垦。'],
   military: ['军事重镇','增加可募兵额，重视军费与粮草。募兵须另授权。'],
@@ -75,6 +75,9 @@ export function assignPolicy(game, scope, patch) {
 export function resetAdministration(game, city) {
   delete city.recovery;
   delete city.councilCursor;
+  delete city.tracking;
+  delete city.inquiries;
+  delete city.searchMisses;
   delete city.replenish;
   delete city.domesticDelegation;
   const policy = game.state.newCityPolicy;

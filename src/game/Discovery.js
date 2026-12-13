@@ -1,0 +1,187 @@
+import { relicRank } from './Relics.js';
+import { charismaOf } from './Cultivation.js';
+import { treasureRumour } from './TreasureClues.js';
+
+export const directions = {
+  balanced: ['均衡',8,17,5,20,10,40],
+  talent: ['访贤',12,28,2,8,10,40],
+  treasure: ['寻宝',3,7,8,32,10,40]
+};
+export const itemTier=name=>relicRank[name] || '传世';
+const legends={
+  方天画戟:['辕门旧影','老军认得辕门旧物，愿领我等循旧营访其下落。'],
+  青龙刀:['寒月龙吟','渡口夜里屡有龙吟，船家说水下藏着一口宝刀。'],
+  倚天剑:['青锋照壁','城中剑师识得一幅古拓，残缺的铭文还在旧宅。'],
+  孙子兵法:['竹简遗篇','学舍老人有一卷残简，散落的篇章尚在乡间。'],
+  鬼谷子:['云谷问道','樵子遇山中隐士讲纵横之术，记住了入谷的路。'],
+  赤兔:['赤霞逐日','牧人看见一匹赤驹追着晚霞驰过长坡。'],
+  绝影:['月下无踪','月下马蹄如雨，却不留影踪。马倌正在附近寻访。'],
+  诸葛连弩:['巧匠遗作','散落的木牍上留有工匠印记，循迹或能寻回原物。'],
+  白羽扇:['羽落茅庐','溪边茅庐旧主人留下了一柄羽扇，守庐人正等有缘人。']
+};
+
+// Legendary encounters are revealed by holding the city, never by a random search.
+export function localLegend(game,city) {
+  if(!city.owner || !city.generals.some(g=>g.owner===city.owner && g.status==='active')) return;
+  const known=leads(city);
+  const target=city.items.find(i=>hidden(i) && legends[i.name] && !known.some(l=>l.id===i.id));
+  if(!target) return;
+  remember(city,'treasure',target);
+  if(city.owner===game.player) game.log(city.name+' · '+legends[target.name][0]+'。可在军情「访贤问宝」追查。');
+}
+
+const direct={良品:6,精品:3,珍宝:1};
+const pick=(game,list)=>list[game.roll(list.length)];
+function weighted(game,weights) {
+  let value=game.roll(weights.reduce((a,b)=>a+b,0));
+  return weights.findIndex(n=>(value-=n)<0);
+}
+
+export function validateDiscovery(city) {
+  if(city.searchMisses!==undefined && (!city.searchMisses || typeof city.searchMisses!=='object' ||
+    Array.isArray(city.searchMisses) || Object.entries(city.searchMisses).some(([key,n])=>
+      !Object.hasOwn(directions,key) || !Number.isInteger(n) || n<0 || n>2))) throw Error('寻访记录损坏');
+  const seen=new Set();
+  if(city.inquiries!==undefined && !Array.isArray(city.inquiries)) throw Error('线索格式损坏');
+  for(const l of city.inquiries||[]) {
+    if(!l || !['treasure','talent'].includes(l.kind) || typeof l.name!=='string' ||
+      typeof l.id!=='string' || !l.id || seen.has(l.id) || l.owner!==city.owner ||
+      !Number.isInteger(l.progress) || l.progress<0 || l.progress>=100) throw Error('线索进度损坏');
+    seen.add(l.id);
+  }
+  const track=city.tracking;
+  if(track!==undefined && (!track || typeof track.actor!=='string' || !track.actor ||
+    typeof track.paused!=='boolean' || !leads(city).some(l=>l.id===track.id))) throw Error('追查委派损坏');
+}
+const free=p=>p.status==='free' && !p.owner;
+const hidden=i=>!i.found;
+export function leadTarget(city,lead) {
+  if (!lead || lead.owner!==city.owner) return;
+  return lead.kind==='talent' ? city.generals.find(p=>free(p)&&p.id===lead.id) :
+    city.items.find(i=>hidden(i)&&i.id===lead.id);
+}
+export function leads(city) {
+  const list=(city.inquiries||[]).filter(l=>leadTarget(city,l));
+  // A rumour inherited from an earlier campaign may still live on the item.
+  for(const item of city.items) {
+    const stage=item.treasureLeads?.[city.owner];
+    if(!item.found && stage && !list.some(l=>l.id===item.id))
+      list.push({kind:'treasure',owner:city.owner,id:item.id,name:item.name,progress:stage==='narrowed'?75:0});
+  }
+  return list;
+}
+export function reviewLeads(game,city) {
+  const live=leads(city);
+  for(const old of city.inquiries||[]) {
+    if (old.owner===game.player && !live.includes(old))
+      game.log(city.name+'的'+old.name+'线索已中断，已撤回追查。');
+  }
+  city.inquiries=live;
+  const track=city.tracking;
+  if(track && !live.some(l=>l.id===track.id)) delete city.tracking;
+}
+export function setTracking(game,city,mode) {
+  if(!city || city.owner!==game.player || game.state.pendingMonth || game.battle || !city.tracking)
+    throw new Error('委派已失效');
+  if(mode==='stop') delete city.tracking;
+  else city.tracking.paused=mode==='pause';
+}
+export function inquiryGain(game,person,lead,assist=false) {
+  const talent=lead.kind==='talent';
+  const stat=talent?charismaOf(person):game.intelligence(person);
+  return 25+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
+}
+export function disclosure(game,city,lead) {
+  const target=leadTarget(city,lead);
+  if(!target) return '旧闻已失效';
+  if(target.patron) {
+    const waiting=game.state.arrivals?.some(a=>a.general.name===target.patron && a.year>game.state.year);
+    return '须请'+target.patron+'亲自前来'+(waiting?'，此人尚未登场':'');
+  }
+  if(lead.kind==='talent') return '据闻'+target.name+'隐居于'+city.name+'，寻到住处即可登门延请。';
+  if(legends[target.name]) return legends[target.name].join(' · ');
+  return treasureRumour(game.good(target.name))?.text || '当地故老曾见过'+target.name+'。';
+}
+export function checkLead(game,city,lead,actor) {
+  const target=leadTarget(city,lead);
+  if(!target) return '线索已失效';
+  if(target.patron && target.patron!==actor?.name) return disclosure(game,city,lead);
+  return '';
+}
+function candidates(city,actor) {
+  const known=new Set(leads(city).map(l=>l.id));
+  const people=city.generals.filter(p=>free(p)&&!known.has(p.id));
+  const items=city.items.filter(i=>hidden(i)&&itemTier(i.name)!=='神器'&&!known.has(i.id));
+  const access=o=>!o.patron || o.patron===actor?.name;
+  const directItems=items.filter(i=>access(i)&&direct[itemTier(i.name)]);
+  return [people.filter(access),people,directItems,items];
+}
+export function searchReason(game,city,direction='balanced') {
+  if (!Object.hasOwn(directions,direction)) return '请选择寻访方向';
+  if(game.orders.some(o=>o.cityId===city.id && o.type==='search')) return '本月已派人寻访';
+  const [,people,,items]=candidates(city);
+  if ((direction==='treasure'||!people.length) && (direction==='talent'||!items.length))
+    return '此方向暂无新消息，休整不耗令';
+  return '';
+}
+const reply=(text,status,label)=>({text,detail:{status,label,summary:text}});
+const matched=(direction,index)=>index<4 && (direction==='balanced'||(index<2?'talent':'treasure')===direction);
+function remember(city,kind,target) {
+  const lead={id:target.id,kind,name:target.name,owner:city.owner,progress:0};
+  (city.inquiries??=[]).push(lead);
+  return lead;
+}
+export function investigateArea(game,city,actor,direction='balanced') {
+  const lists=candidates(city,actor);
+  const weights=directions[direction].slice(1).map((w,i)=>i<4&&!lists[i].length?0:w);
+  if(!weights.slice(0,4).some((w,i)=>w && matched(direction,i))) return null;
+  const misses=city.searchMisses??={};
+  const pity=(misses[direction]||0)>=2;
+  const index=weighted(game,pity?weights.map((w,i)=>matched(direction,i)&&i%2?w:0):weights);
+  misses[direction]=matched(direction,index)?0:(misses[direction]||0)+1;
+  if(index===4) {
+    const before=city.loyalty;
+    city.loyalty=Math.min(100,before+3);
+    if(city.loyalty>before) return reply('走访乡里，调停乡争。民忠 +'+(city.loyalty-before)+'。','success','乡里解纷');
+  }
+  if(index>=4) {
+    const key=game.roll(2)?'food':'money';
+    const amount=Math.min((key==='money'?30000:65535)-city[key],10+game.roll(21));
+    if(amount<=0 || game.roll(3)===0) return reply('此行暂无新消息。','empty','无所得');
+    city[key]+=amount;
+    const result=reply('乡老相赠 '+amount+(key==='money'?' 金':' 粮')+'。','success','寻得物资');
+    result.detail.metrics=[{label:key==='money'?'寻得金钱':'寻得粮草',value:amount}];
+    return result;
+  }
+  if(index===2) {
+    const kinds=Object.keys(direct).filter(k=>lists[2].some(i=>itemTier(i.name)===k));
+    const tier=kinds[weighted(game,kinds.map(k=>direct[k]))];
+    return game.discoverItem(city,pick(game,lists[2].filter(i=>itemTier(i.name)===tier)));
+  }
+  const target=pick(game,lists[index]);
+  if(index===0) {
+    const result=game.meetOfficer(city,actor,target);
+    if(result.detail.status==='lead') remember(city,'talent',target);
+    return result;
+  }
+  const lead=remember(city,index===1?'talent':'treasure',target);
+  const result=reply('访得'+target.name+'的下落。'+disclosure(game,city,lead),'lead','访得线索');
+  result.detail.nextStep='军情 · 访贤问宝中可委派追查';
+  return result;
+}
+export function followLead(game,city,actor,order) {
+  reviewLeads(game,city);
+  const lead=city.inquiries.find(l=>l.id===order.targetId);
+  if(checkLead(game,city,lead,actor)) return null;
+  const target=leadTarget(city,lead);
+  const gain=inquiryGain(game,actor,lead,order.assisted);
+  lead.progress=Math.min(100,lead.progress+gain);
+  if(lead.progress<100) return reply(lead.name+' · 追查 '+lead.progress+' / 100，本月推进 '+gain+'。','lead','循迹追查');
+  city.inquiries=city.inquiries.filter(l=>l!==lead);
+  if(city.tracking?.id===lead.id) delete city.tracking;
+  if(lead.kind==='talent') return game.meetOfficer(city,actor,target,true);
+  const title=legends[target.name]?.[0];
+  const result=game.discoverItem(city,target,true);
+  if(title) result.detail.dialogue=title+'一事终于有了着落。'+target.name+'已送入'+city.name+'府库。';
+  return result;
+}

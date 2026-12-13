@@ -58,3 +58,21 @@
   #app .realm-entry span,#app .realm-row span:nth-child(3) {font-size:12px}
   #app .realm-row strong {font-size:14px}
 }
+
+/* 访贤问宝 */
+#app .inquiry {color:#3b3023; font-size:15px;line-height:1.5; min-width:0; padding:4px 1px 10px}
+#app .inquiry :is(button,input,summary) {font:inherit;min-height:44px}
+#app .inquiry button {padding:4px; color:#154e42;border:1px solid #ae9061;background:#fff9e9b0}
+#app .inquiry input {display:block;width:100%;font-size:16px;padding:4px 9px;border:1px solid #ae9061;color:#211812;background:#fff9ea}
+#app .inquiry p {margin:6px 0; font-size:14px; color:#503a29}
+#app .inquiry summary {cursor:pointer; line-height:44px;font-weight:700;color:#185449}
+#app .inquiry .blocked {color:#9d351c;font-weight:700}
+#app .inquiry small {font-size:14px; display:block; color:#745338}
+#app .inquiry-entry {border-block-start:1px solid #99724380;padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px}
+#app .inquiry-entry > :not(strong,span) {grid-column:1/-1}
+#app .inquiry-entry strong {color:#214f45}
+#app .inquiry-entry progress {display:block; width:100%; height:6px; margin-top:3px; accent-color:#225b4e}
+#app .inquiry-tools {display:flex;gap:6px;margin-top:6px}
+#app .inquiry-tools button {flex:1}
+#app .inquiry-tools [data-action=pursue-treasure] {background:#18483f; color:#ffe5ae; flex:1.6}
+#app .inquiry .realm-options button[aria-pressed=true] {background:#18483f; color:#ffe5ae}

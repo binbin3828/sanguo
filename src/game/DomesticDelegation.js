@@ -1,3 +1,4 @@
+import { leads, checkLead, searchReason } from './Discovery.js';
 import { planRelief } from './Convoy.js';
 import { charismaOf, politicsOf } from './Cultivation.js';
 import { governanceSettings, planLevy } from './Governance.js';
@@ -74,25 +75,37 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
     if (type === 'farm') recordDevelopment(type, member);
   };
 
+  const modern=game.state.ruleset==='baye2';
+  const direction=settings.policy==='talent' ? settings.treasures?'treasure':'talent' : 'balanced';
+  let canSearch=modern && civil && !searchReason(game,city,direction);
+  if(modern && !game.treasureInvestigator(city)) {
+    const track=city.tracking;
+    const pending=leads(city).filter(l=>track ? !track.paused && track.id===l.id : civil);
+    for(const lead of pending) {
+      const eligible=standby.filter(m=>(!track || track.actor===m.person.id) && !checkLead(game,city,lead,m.person));
+      const scout=eligible.find(m=>m.stamina>=rules.investigate.stamina) ||
+        (civil && remaining>=BANQUET_COST && eligible.find(needsRest));
+      if(!scout) continue;
+      if(scout.stamina<rules.investigate.stamina) banquet(scout);
+      assign('investigate',scout);
+      Object.assign(orders.at(-1),{targetId:lead.id,targetName:lead.name});
+      break;
+    }
+  }
+
   if (civil && lowFood && canDevelop('farm')) assignPriority('farm');
   if (civil && city.loyalty < 50) assignPriority('patrol');
   if (civil && !hadDisaster && city.disaster < (settings.policy === 'frontier' ? 65 : 40)) assignPriority('govern');
 
   for (const member of standby) {
     if (!civil || remaining < BANQUET_COST) break;
+    if(modern && !canDevelop('farm') && !canDevelop('trade') &&
+      (!canSearch || standby.some(m=>m.stamina>=rules.search.stamina))) break;
     if (needsRest(member)) banquet(member);
   }
   if (game.state.ruleset === 'baye2') {
     const {policy} = settings;
     let cursor = city.domesticDelegation?.cursor ?? city.councilCursor ?? 0;
-    const clue = civil && game.treasureLead(city);
-    if (clue && !game.treasureInvestigator(city)) {
-      const scout = standby.find(m=>m.stamina >= rules.investigate.stamina);
-      if (scout) {
-        assign('investigate',scout);
-        Object.assign(orders.at(-1),{targetId:clue.id,targetName:clue.name});
-      }
-    }
 
     let levyReason = '';
     if (settings.recruit) {
@@ -124,17 +137,19 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
     };
     const cycle = cycles[policy];
     const ready = standby.filter(m=>civil && m.stamina>=rules.search.stamina);
-    const idle = civil ? standby.length - ready.length : 0;
+    let idle = civil ? standby.length - ready.length : 0;
     while (ready.length) {
       const preferred = cycle[cursor];
-      const type = preferred === 'search' || canDevelop(preferred) ? preferred :
-        canDevelop('farm') ? 'farm' : canDevelop('trade') ? 'trade' : 'search';
+      const type = (preferred==='search' ? canSearch : canDevelop(preferred)) ? preferred :
+        canDevelop('farm') ? 'farm' : canDevelop('trade') ? 'trade' : canSearch ? 'search' : null;
+      if(!type) { idle+=ready.length; break; }
       const score = p => type !== 'search' ? politicsOf(p) :
         policy === 'talent' && !settings.treasures ? game.intelligence(p)+charismaOf(p) : game.intelligence(p);
       ready.sort((a,b)=>score(b.person)-score(a.person) || compareOfficerNames(a.person,b.person));
       const member = ready.shift();
       reserve(type,member,rules[type].money);
       if (type !== 'search') recordDevelopment(type,member);
+      else { canSearch=false; orders.at(-1).direction=direction; }
       cursor = (cursor+1)%cycle.length;
     }
     const cost = orders.reduce((sum,o)=>sum+o.cost,0);

@@ -19,6 +19,7 @@ function fixture(count=3) {
   const game=GameModel.restore({ruleset:'baye2',version:8,scenarioId:2,year:208,month:1,player:ruler,goods:[],
     cities:[home,{...home,id:1,name:'汉中',generals:[]},{...home,id:2,name:'洛阳',owner:'曹操',generals:[]}],
     itemSystemInitialized:true,messages:[]});
+  game.city(0).generals.push({...game.city(0).generals[0],name:'访客',id:'vis',status:'free',owner:null});
   game.runAI=()=>{};
   game.searchCity=()=>({text:'寻访未有所获。',detail:{status:'empty',label:'无所得'}});
   return game;
@@ -54,8 +55,10 @@ test('追查锁定本城真实目标，手动已派则不重复，魅力与智�
   game.action(0,'investigate','乙',{targetId:'horse'});
   assignPolicy(game,0,{treasures:true});
   const remaining=game.domesticDelegationPlans()[0].orders;
-  assert.equal(remaining[0].personId,'甲');
-  assert.ok(remaining.every(o=>o.type==='search'&&o.personId!=='乙'));
+  assert.ok(remaining.some(o=>o.personId==='甲'));
+  assert.equal(remaining.filter(o=>o.type==='search').length,0);
+  assert.ok(remaining.every(o=>o.personId!=='乙' && ['farm','trade'].includes(o.type)));
+  assert.equal(search.direction,'talent');
 });
 
 test('募兵与补兵独立授权，预览与结算一致，暂停仅一月，设置随档',()=>{

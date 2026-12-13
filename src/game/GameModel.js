@@ -14,6 +14,7 @@ import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, re
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
+import { localLegend, leads, checkLead, reviewLeads, searchReason, investigateArea, followLead } from './Discovery.js';
 import { treasureRumour } from './TreasureClues.js';
 import { compareOfficerCombat, generalCombatScore } from './OfficerRosterOrder.js';
 import { BANQUET_COST, BANQUET_STAMINA, DOMESTIC_ROUTINE_ORDERS, planDomesticDelegation } from './DomesticDelegation.js?v=20261212-delegation-rest';
@@ -389,7 +390,7 @@ export class GameModel {
       general.force += good.force || 0;
       general.intelligence += good.intelligence || 0;
     } else {
-      general.equipment.push({ id: item.id, name: item.name });
+      general.equipment.push({ id: item.id, name: item.name, ...(item.origin && {origin:item.origin}) });
     }
     city.items.splice(index, 1);
     general.loyalty = this.loyaltyAfterItemGrant(city, general);
@@ -926,8 +927,23 @@ export class GameModel {
     if (selected.some(general => !general)) throw new Error('所选武将本月无法执行该指令');
     const captive = type === 'surrender' ? city.generals.find(general => general.id === options.targetId && general.status === 'captive') : null;
     if (type === 'surrender' && !captive) throw new Error('请选择本城俘虏');
-    if (['exchange', 'transport', 'scout', 'investigate'].includes(type) && selected.length !== 1) throw new Error(`${rule.label}只能选择一名执行武将`);
-    if (type === 'investigate') {
+    const modern=this.state.ruleset==='baye2';
+    if (modern && type==='search') {
+      if(selected.length!==1) throw new Error('普通寻访只需一名武将');
+      const reason=searchReason(this,city,options.direction);
+      if(reason) throw new Error(reason);
+    }
+    if (modern && type==='investigate') {
+      if(selected.length>2) throw new Error('最多一人主办、一人协办');
+      const lead=leads(city).find(l=>l.id===options.targetId);
+      const reason=checkLead(this,city,lead,selected[0]);
+      if(reason) throw new Error(reason);
+      if(this.treasureInvestigator(city)) throw new Error('本月已派人追查');
+      if(options.continueInquiry && city.tracking && city.tracking.id!==lead.id)
+        throw new Error('本城已有逐月委派，请先撤回或选仅本月');
+    }
+    if ((['exchange','transport','scout'].includes(type) || (!modern && type==='investigate')) && selected.length !== 1) throw new Error(`${rule.label}只能选择一名执行武将`);
+    if (!modern && type === 'investigate') {
       if (!options.targetId || this.treasureLead(city)?.id !== options.targetId) throw new Error('这条宝物线索已失效');
       if (this.treasureInvestigator(city)) throw new Error('本月已派武将追查这条线索');
     }
@@ -981,6 +997,8 @@ export class GameModel {
     if (type === 'trade' && city.commerce >= city.commerceLimit) throw new Error('商业已达上限');
     if (type === 'govern' && city.disaster >= 100 && !city.calamity && !city.famine) throw new Error('防灾已达上限');
     if (type === 'patrol' && city.loyalty >= 100 && city.population >= city.populationLimit) throw new Error('民忠和人口均已达上限');
+    if(modern && type==='investigate' && options.continueInquiry)
+      city.tracking={id:options.targetId,actor:selected[0].id,paused:false};
     const issued = [];
     for (const general of selected) {
       const atLimit = type === 'farm' && city.farming >= city.farmingLimit ||
@@ -999,7 +1017,14 @@ export class GameModel {
       general.stamina -= rule.stamina;
       const order = { type, cityId: city.id, personId: general.id, personName: general.name, resolved: !MONTH_END_ORDERS.has(type) };
       if (captive) order.targetId = captive.id;
-      if (type === 'investigate') order.targetId = options.targetId;
+      if (type === 'investigate') {
+        order.targetId = options.targetId;
+        if (selected.length===2) {
+          if(general===selected[0]) order.assisted=true;
+          else order.assistant=true;
+        }
+      }
+      if(modern && type==='search') order.direction=options.direction??'balanced';
       if (DIPLOMACY_TYPES.has(type)) {
         order.targetId = diplomacyTarget.id;
         order.targetCityId = diplomacyTargetCity.id;
@@ -1283,8 +1308,21 @@ export class GameModel {
         }
         continue;
       }
-      const result = order.type === 'investigate' ? this.investigateTreasure(city, general, order.targetId) : this.searchCity(city, general);
-      if (result.detail.status === 'empty') {
+      const modern=this.state.ruleset==='baye2';
+      if (order.assistant) { order.resolved=true; continue; }
+      let result = order.type === 'investigate'
+        ? modern ? followLead(this,city,general,order) : this.investigateTreasure(city, general, order.targetId)
+        : this.searchCity(city, general, order.direction);
+      if(!result) {
+        const participants=[general];
+        if(order.assisted) {
+          const helper=this.orders.find(o=>o.assistant && o.cityId===city.id && o.targetId===order.targetId);
+          participants.push(city.generals.find(p=>p.id===helper?.personId));
+        }
+        for(const p of participants) if(p) p.stamina=Math.min(100,p.stamina+this.rules[order.type].stamina);
+        result={text:'消息已过时，行动中止，已返还体力。',detail:{status:'cancelled',label:'行动中止'}};
+      }
+      if (!modern && result.detail.status === 'empty') {
         // Wait until every search and battle has settled before choosing a real remaining item.
         order.emptySearch = true;
         if (!order.ai) reports.push(order);
@@ -1351,6 +1389,7 @@ export class GameModel {
 
   discoverItem(city, item, describe = false) {
     item.found = true;
+    if(this.state.ruleset==='baye2') item.origin=city.name+(describe?'追查':'寻访')+' · '+this.state.year+'年'+this.state.month+'月';
     delete item.treasureLeads;
     if (city.owner === this.player) recordCampaignItem(this.state, item.name, true);
     let text = `寻得${item.name}，已入${city.name}道具库。`;
@@ -1370,7 +1409,8 @@ export class GameModel {
     return Math.max(baseLevel, Math.min(15, Math.floor(median) - 4));
   }
 
-  searchCity(city, general) {
+  searchCity(city, general, direction) {
+    if(this.state.ruleset==='baye2') return investigateArea(this,city,general,direction);
     const outcome = this.roll(4), intelligence = this.intelligence(general);
     const nothing = { text: '寻访未有所获。', detail: { status: 'empty', label: '无所得' } };
     if (outcome >= 2) {
@@ -1396,8 +1436,13 @@ export class GameModel {
     const candidates = city.generals.filter(person => person.status === 'free' && !person.owner);
     if (!candidates.length) return nothing;
     const found = candidates[this.roll(candidates.length)];
+    return this.meetOfficer(city,general,found);
+  }
+
+  meetOfficer(city,general,found,guaranteed=false) {
+    const intelligence=this.intelligence(general);
     const appeal = this.state.ruleset === 'baye2' ? Math.round((intelligence + charismaOf(general))/2) : intelligence;
-    if (found.patron ? found.patron !== general.name : this.roll(110) >= appeal) {
+    if (found.patron ? found.patron !== general.name : !guaranteed && this.roll(110) >= appeal) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
       const detail = { status: 'lead', summary: text };
       let line;
@@ -1511,7 +1556,8 @@ export class GameModel {
 
   domesticDelegationPlans() {
     const committed=new Map();
-    const plans=this.ownedCities().filter(({domesticDelegation:d}) => !d?.paused && (d?.enabled || d?.recruit || d?.routeId!=null))
+    const plans=this.ownedCities().filter(({domesticDelegation:d,tracking}) => !d?.paused &&
+      (d?.enabled || d?.recruit || d?.routeId!=null || tracking && !tracking.paused))
       .map(city => planDomesticDelegation(this, city, this.rules, undefined, committed));
     for (const p of plans) if(committed.has(p.cityId)) {
       p.shortage=Math.max(0,p.shortage-committed.get(p.cityId));
@@ -1523,15 +1569,16 @@ export class GameModel {
   applyDomesticDelegation() {
     const reports = [];
     for (const plan of this.domesticDelegationPlans()) {
-      for (const { type, personId, targetId, amount, food } of plan.orders) {
+      for (const { type, personId, targetId, amount, food, direction } of plan.orders) {
         if (type === 'banquet') reports.push(this.treatGeneral(plan.cityId, personId));
         else {
-          const order = this.action(plan.cityId, type, personId, {targetId,recruitAmount:amount,food,money:0,troops:0});
+          const order = this.action(plan.cityId, type, personId, {targetId,recruitAmount:amount,food,money:0,troops:0,direction});
           if (type === 'search') order.delegatedSearch = true;
           if (order.resolved) reports.push(this.reports[0]);
         }
       }
       const settings = this.city(plan.cityId).domesticDelegation;
+      if(!settings) continue;
       if (this.state.ruleset === 'baye2') settings.cursor = plan.cursor;
       else settings.nextDevelopment = plan.nextDevelopment;
     }
@@ -1565,6 +1612,10 @@ export class GameModel {
     const enteringMonth = month % 12 + 1;
     if (enteringMonth === 1) this.addAnnualArrivals(year + 1, events);
     for (const city of this.cities) {
+      if(this.state.ruleset==='baye2') {
+        if(city.inquiries?.length) reviewLeads(this,city);
+        localLegend(this,city);
+      }
       if (enteringMonth % 3 === 0 && city.money < 30000) city.money += Math.floor(city.commerce / 2);
       if (city.owner) city.money = Math.min(30000, city.money);
       city.food += this.monthlyFoodBalance(city);
@@ -2731,7 +2782,10 @@ export class GameModel {
   installSuccessor(ruler, successor) {
     if (ruler === this.player) this.state.player = successor.name;
     for (const city of this.cities) {
-      if (city.owner === ruler) city.owner = successor.name;
+      if (city.owner === ruler) {
+        city.owner = successor.name;
+        for(const lead of city.inquiries||[]) if(lead.owner===ruler) lead.owner=successor.name;
+      }
       const inherited = city.items.find(item => hasTreasureLead(item, ruler));
       if (inherited && successor.name !== ruler) {
         for (const item of city.items) {

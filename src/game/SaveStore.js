@@ -1,3 +1,4 @@
+import { validateDiscovery, directions } from './Discovery.js';
 import { validateRecovery } from './Recovery.js';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 import { treasureRumour } from './TreasureClues.js';
@@ -77,6 +78,7 @@ function normalizeState(snapshot) {
     ids.add(city.id);
     names.add(city.name);
     city.items.forEach(item => { validItem(item); if (typeof item.found !== 'boolean') throw new Error('城池道具状态损坏'); });
+    if(state.ruleset==='baye2') validateDiscovery(city);
     const informedRulers = new Set();
     for (const item of city.items) {
       if (item.treasureLeads == null) continue;
@@ -99,8 +101,13 @@ function normalizeState(snapshot) {
     }
   }
   const expeditionIds = new Set();
+  const visits=new Set();
   for (const order of state.orders) {
     if (order.resolved) continue;
+    if(state.ruleset==='baye2' && order.type==='search') {
+      if(visits.has(order.cityId) || !Object.hasOwn(directions,order.direction??'balanced')) throw Error('寻访方向或次数损坏');
+      visits.add(order.cityId);
+    }
     if (order.type==='transport') {
       const route=order.convoy;
       if (!ids.has(order.cityId) || !ids.has(order.targetId) || order.cityId===order.targetId ||

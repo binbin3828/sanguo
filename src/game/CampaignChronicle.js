@@ -124,6 +124,8 @@ export function campaignSummary(state, scenario) {
 
   const undiscovered = state.cities.flatMap(city => city.items.filter(item => item.found === false).map(item => ({ item, city: city.name })));
   const knownLeads = undiscovered.flatMap(({ item, city }) => {
+    const pursuit=state.cities.find(c=>c.name===city)?.inquiries?.find(l=>l.owner===state.player && l.id===item.id);
+    if(pursuit) return [{name:item.name,city,clue:'追查进度 '+pursuit.progress+' / 100'}];
     const stage = item.treasureLeads?.[state.player];
     if (!stage) return [];
     const clue = treasureRumour(state.goods.find(good => good.name === item.name));
