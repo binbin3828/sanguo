@@ -1,3 +1,4 @@
+import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
 import { assignPolicy, levyQuota, policies } from './game/Governance.js';
@@ -2824,19 +2825,34 @@ function saveProgress() {
   }
 }
 
-window.addEventListener('pagehide', ()=>{if(quickOpen) leaveQuickBattle(false);saveProgress();});
+window.addEventListener('pageshow',()=>{if(ui.game?.state.rivalBattle)render()});
+window.addEventListener('pagehide', ()=>{suspendRivalBattle();if(quickOpen) leaveQuickBattle(false);saveProgress();});
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) {
+    suspendRivalBattle();
     stopAutoBattle();
     if(quickOpen) leaveQuickBattle(false);
     saveProgress();
-  } else if (ui.screen==='battle' && !ui.battleAnimating) {
+  } else if(ui.game?.state.rivalBattle) render();
+  else if (ui.screen==='battle' && !ui.battleAnimating) {
     render();
     scheduleEnemyTurnIfReady();
   }
 });
 
 function render() {
+  if(ui.game) ui.game.deferRivalBattles=true;
+  if(ui.game?.state.rivalBattle && ui.screen==='game'){
+    releaseMonthAudience?.();
+    releaseMonthAudience=null;
+    showRivalBattle(app,ui.game,saveProgress,()=>{
+      const reveal=continueAfterReports();
+      saveProgress();
+      if(reveal)return void revealBattle(render());
+      render();
+    });
+    return;
+  }
   if (ui.game && !ui.battleReplay && ['battle','game'].includes(ui.screen)) {
     clearTimeout(saveTimer);
     saveTimer=setTimeout(saveProgress,500);
@@ -2976,6 +2992,7 @@ function loadSlot(slot) {
   const save = slot===0 ? readCheckpoint() : readSlot(slot);
   if (!save) throw new Error('此位置尚无存档');
   const restored = GameModel.restore(save.state, ui.catalog);
+  restored.deferRivalBattles=true;
   const pending = restored.state.pendingMonth;
   const pendingReport = !restored.battle && Number.isInteger(pending?.lastBattleReportIndex) && restored.state.lastBattleReport;
   if (!pendingReport) restored.startNextSiege();
@@ -4331,6 +4348,7 @@ window.addEventListener('keydown', event => {
 });
 
 window.bayeBack = () => {
+  if(ui.game?.state.rivalBattle && suspendRivalBattle(true)){saveProgress();return true;}
   const modal = app.querySelector('dialog[open]');
   if (modal) { modal.close(); return true; }
   const handled = !window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));

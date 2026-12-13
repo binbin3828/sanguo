@@ -3,6 +3,17 @@ import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, dista
 import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 
+// The terrain is fixed for a battle. Only the reverse cost field is shared,
+// never occupancy, legal steps, threats, weather or combat outcomes.
+const coreFields=new WeakMap();
+function marchField(battle,unit,goal) {
+  if(!battle.cityDefense || goal!==battle.map.objective) return distanceField(battle,unit,goal);
+  let fields=coreFields.get(battle.map);
+  if(!fields) coreFields.set(battle.map,fields=new Map());
+  if(!fields.has(unit.armsType)) fields.set(unit.armsType,distanceField(battle,unit,goal));
+  return fields.get(unit.armsType);
+}
+
 const COMMANDER_RESERVE = .25;
 // The largest attack and skill masks fit inside a 9×9 square.
 const MAX_STRIKE_DISTANCE = 8;
@@ -60,7 +71,7 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
     : [...enemies].sort((a, b) => distance(a, unit) - distance(b, unit))[0];
   const goal = battle.mode === 'attack' || returning ? core : focus;
   const hold = line && !returning && line.nearest>line.radius+1;
-  let field = goal && !hold ? distanceField(battle, unit, goal) : null;
+  let field = goal && !hold ? marchField(battle, unit, goal) : null;
   if (field && !Number.isFinite(fieldDistance(field, unit)) && focus && focus !== goal) field = distanceField(battle, unit, focus);
   const startDistance = field ? fieldDistance(field, unit) : Infinity;
 

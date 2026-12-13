@@ -1,3 +1,4 @@
+import { validateRivalBattle } from './RivalBattle.js';
 import { validateLedger } from './TreasureLedger.js';
 import { validateRoute } from './RelicStories.js';
 import { validateDiscovery, directions } from './Discovery.js';
@@ -175,6 +176,8 @@ function normalizeState(snapshot) {
   if (!Array.isArray(state.pendingSieges) || state.pendingSieges.some(siege =>
     !ids.has(siege.sourceId) || !ids.has(siege.targetId) || !Array.isArray(siege.generalIds))) throw Error('待处理战斗损坏');
   validateBattle(state,ids,personIds);
+  if(state.rivalBattle) validateBattle({...state,battle:state.rivalBattle},ids,personIds);
+  validateRivalBattle(state);
   return state;
 }
 

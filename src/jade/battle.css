@@ -764,3 +764,21 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 #app .quick-battle p {font-size:15px;line-height:1.65;color:#553f27;margin:12px 0}
 #app .quick-battle .order-dialog-actions {display:flex;gap:9px;margin:0}
 #app .quick-battle .order-dialog-actions button {flex:1;min-height:48px;padding-inline:6px}
+/* Month-end courier. The name and round are public, the armies are not. */
+#app .jade-courier {
+  position:fixed;inset:0;display:flex;justify-content:center;align-items:end;
+  background:linear-gradient(0deg,#0d2927 2%,#14312de6 23%,transparent 78%),url(../assets/jade/cover.webp) center 40%/cover;
+  color:#fff2d0;text-align:center;overflow:auto;
+}
+.jade-courier article {width:min(88vw,450px);margin:auto 0;padding:clamp(20px,38dvh,460px) 0 max(25px,env(safe-area-inset-bottom))}
+.jade-courier small,.jade-courier h2,.jade-courier p {text-shadow:0 1px 5px #132520,0 0 18px #12261dec}
+.jade-courier small {font:600 15px/1.45 var(--jade-body);letter-spacing:.12em}
+.jade-courier h2 {font:400 clamp(26px,8vw,40px)/1.5 var(--jade-font);margin:12px 0}
+.jade-courier p {font:500 16px/1.6 var(--jade-body);margin:16px 0 22px;font-variant-numeric:tabular-nums}
+.jade-courier button {min-width:112px;min-height:46px;border:1px solid #e9c680;background:#19392cbf;color:inherit;font:600 17px/1.5 var(--jade-body);letter-spacing:.12em}
+.courier-road {height:1px;background:linear-gradient(90deg,transparent,#edc07e,transparent);margin:auto;width:83%;position:relative}
+.courier-road::before {content:'';position:absolute;top:-3px;left:49%;width:7px;height:7px;background:#fff6c1;box-shadow:0 0 12px 2px #ffbd57;transform:rotate(45deg)}
+@media(prefers-reduced-motion:no-preference){
+  .jade-courier:not(.paused) .courier-road::before {animation:courier-ride 2.5s ease-in-out infinite alternate}
+}
+@keyframes courier-ride {from{left:8%}to{left:90%}}

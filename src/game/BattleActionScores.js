@@ -1,6 +1,6 @@
 import { strikePlan } from './StrikePlan.js';
 import { supportValue } from './BattleArts.js';
-import { attackDamage, distance, availableSkills, skillError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { attackDamage, distance, availableSkills, skillTargetError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -51,11 +51,12 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
     // A scripted dash leaves the core vacant even though no move order was issued.
     if (battle.cityDefense && skill.id==='dragonPass' && distance(unit,battle.map.objective)===0 &&
         battle.mode===(unit.side==='player'?'defend':'attack')) continue;
-    for (const target of battle.units) {
-      if (skillError(battle, unit, skill.id, target) !== null) continue;
+    const eligible=battle.units.filter(target=>(skill.target==='ally')===(unit.side===target.side) &&
+      skillTargetError(battle,unit,skill.id,target)===null);
+    for (const target of eligible) {
       if (autoBattle && (skill.id === 'reinforce' || skill.id === 'reinforcements') &&
         target.troops / battleTroopCapacity(target) >= REINFORCEMENT_THRESHOLD) continue;
-      const affected = skill.area ? battle.units.filter(other => skillError(battle, unit, skill.id, other) === null) : [target];
+      const affected = skill.area ? eligible : [target];
       let benefit = 0;
       let cleansedControl = 0;
       for (const recipient of affected) {

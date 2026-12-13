@@ -296,13 +296,12 @@ export function canAttack(battle, unit, target) {
 export function availableSkills(battle, unit) {
   if (!alive(unit)) return [];
   return [...skillLearningPath(unit)].map(([id, level]) => ({
-    id, level, ...BATTLE_SKILLS[id], available: skillError(battle, unit, id) === null
+    id, level, ...BATTLE_SKILLS[id], available: castingError(battle,unit,id,level)===null
   }));
 }
 
-export function skillError(battle, unit, skillId, target = null) {
+function castingError(battle,unit,skillId,level) {
   const skill = BATTLE_SKILLS[skillId];
-  const level = unit && skillLearningPath(unit).get(skillId);
   if (!skill || !level) return '此武将未习得该计谋';
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
   if (!canAct(unit)) return '该部队当前无法行动';
@@ -312,6 +311,17 @@ export function skillError(battle, unit, skillId, target = null) {
   if (unit.mp < skill.cost) return '计谋点不足';
   if (!skill.weather[weatherIndex(battle)]) return `${battle.weather}天气无法施展${skill.name}`;
   if (!skill.sourceTerrain[terrainOf(battle, unit)]) return '当前地形无法施展该计谋';
+  return null;
+}
+
+export function skillError(battle,unit,skillId,target=null) {
+  const error=castingError(battle,unit,skillId,unit && skillLearningPath(unit).get(skillId));
+  return error || skillTargetError(battle,unit,skillId,target);
+}
+
+// Use only after the caster has passed the same checks at this position.
+export function skillTargetError(battle,unit,skillId,target) {
+  const skill=BATTLE_SKILLS[skillId];
   if (skill.target === 'none' || !target) return null;
   if (!alive(target) || !skillRangeContains(battle, unit, skillId, target)) return '目标不在施展范围';
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';

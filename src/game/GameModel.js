@@ -1,3 +1,4 @@
+import { resolveRivalBattle } from './RivalBattle.js';
 import { defenseLine, lineScore } from './DefenseLine.js';
 import { validateCompanies, tactics } from './Companies.js';
 import { rememberMarch } from './RivalStrategy.js';
@@ -1228,7 +1229,7 @@ export class GameModel {
     const queue = [...this.orders.filter(order => order.type !== 'battle' && order.type !== 'investigate'),
       ...this.orders.filter(order => order.type === 'investigate'), ...this.orders.filter(order => order.type === 'battle')];
     for (const order of queue) {
-      if (this.battle || this.state.succession) break;
+      if (this.battle || this.state.rivalBattle || this.state.succession) break;
       // Older saves can still contain surrender orders paid for when they were issued.
       if (order.resolved || (!MONTH_END_ORDERS.has(order.type) && order.type !== 'surrender')) continue;
       const city = this.city(order.cityId);
@@ -1661,10 +1662,10 @@ export class GameModel {
 
   finishPendingMonth() {
     const pending = this.state.pendingMonth;
-    if (!pending || this.battle || this.state.succession || this.startNextSiege()) return null;
+    if (!pending || this.battle || this.state.rivalBattle || this.state.succession || this.startNextSiege()) return null;
     const { year, month, events } = pending;
     pending.reports.push(...this.resolveOrders(events));
-    if (this.battle || this.state.succession) return null;
+    if (this.battle || this.state.rivalBattle || this.state.succession) return null;
     const reports = this.settleEmptySearches(pending.reports);
     const before = new Map(pending.before);
     this.settleMonthlyAIGrowth();
@@ -1750,6 +1751,7 @@ export class GameModel {
   }
 
   startNextSiege() {
+    if (this.state.rivalBattle) return null;
     const queue = this.state.pendingSieges || [];
     while (!this.battle && !this.state.succession && !this.state.winner && queue.length) {
       const next = queue.shift();
@@ -1879,11 +1881,11 @@ export class GameModel {
     }
   }
 
-  resolveAIExpedition({ source, target, attackers, food }, events) {
+  resolveAIExpedition({ source, target, attackers, food, money=0 }, events) {
+    if(this.state.ruleset==='baye2') return resolveRivalBattle(this,{source,target,attackers,food,money},events);
     const defenders = this.battleDefenders(target).slice(0, MAX_BATTLE_GENERALS);
     const strength = generals => generals.reduce((total, general) => total + general.troops, 0);
     const attack = strength(attackers), defense = strength(defenders);
-    if(this.state.ruleset==='baye2') for(const p of [...attackers,...defenders]) p.foughtThisMonth=true;
     const roll = Math.floor(this.random() * 101);
     const won = !defense || (attack > defense
       ? roll >= (Math.floor(attack / 2) > defense ? 30 : food > target.food ? 40 : 60)
@@ -1891,7 +1893,6 @@ export class GameModel {
     target.food = Math.min(65535, food + target.food);
     this.applyBattleDamage(target);
     const previousOwner = target.owner, attackerOwner = attackers[0].owner;
-    rememberMarch(this,source,target,attackerOwner,won);
     const capturedRuler = won ? this.occupyCity(target, [{ source, attackers }], defenders) : null;
     const aftermath = this.resolveBattleLosers(won ? target : source, target, won ? defenders : attackers);
     for (const ruler of new Set([capturedRuler, ...aftermath.rulers].filter(Boolean))) this.handleLostRuler(ruler, events);
@@ -2102,7 +2103,7 @@ export class GameModel {
     } else if (target.owner === this.player) {
       this.startDefenseBattle(source, target, attackers, food);
     } else {
-      this.resolveAIExpedition({ source, target, attackers, food }, events);
+      this.resolveAIExpedition({ source, target, attackers, food, money }, events);
     }
   }
 
@@ -2110,7 +2111,7 @@ export class GameModel {
     this.openJointAttackBattle(target, [{ source, attackers: selected, tactic }], playerSupply, playerMoney);
   }
 
-  openJointAttackBattle(target, columns, playerSupply, playerMoney) {
+  openJointAttackBattle(target, columns, playerSupply, playerMoney, rival=false) {
     const fromId = columns[0].source.id, toId = target.id;
     const jointAttack = columns.length > 1;
     const attackColumns = jointAttack || columns[0].attackers.length > MAX_BATTLE_GENERALS
@@ -2133,7 +2134,7 @@ export class GameModel {
     const playerUnits = [];
     const attackCommanderIds = [];
     for (const [index, { source, attackers }] of columns.entries()) {
-      const units = this.battleUnits(attackers, 'player', map.deployments[index].spawns, this.player, playerUnits.length);
+      const units = this.battleUnits(attackers, 'player', map.deployments[index].spawns, rival?attackers[0].owner:this.player, playerUnits.length);
       if (jointAttack) for (const unit of units) unit.originCityId = source.id;
       if (units.length) attackCommanderIds.push(units[0].id);
       playerUnits.push(...units);
@@ -2150,6 +2151,7 @@ export class GameModel {
     target.food = 0;
     this.state.battle = {
       version: 2, mode: 'attack', cityDefense:this.state.ruleset==='baye2', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
+      ...(rival?{rival:{ruler:columns[0].attackers[0].owner,selectedId:null,steps:0}}:{}),
       ...(jointAttack ? { attackSourceIds: columns.map(({ source }) => source.id), attackCommanderIds } : {}),
       map, turn: 1, turnLimit: 30,
       rngState: (this.roll(0x100000000,'war') ^ fromId * 101 ^ toId * 65537) >>> 0,
@@ -2933,9 +2935,11 @@ export class GameModel {
     const source = this.city(battle.fromId), target = this.city(battle.toId);
     const attackerSide = playerAttacks ? 'player' : 'enemy';
     const attackersWin = winner === attackerSide;
-    recordCampaignHoldings(this.state);
-    recordCampaignBattle(this.state, battle, winner, target,
-      (battle.attackSourceIds ?? [source.id]).map(id => this.city(id).name));
+    if(!battle.rival) {
+      recordCampaignHoldings(this.state);
+      recordCampaignBattle(this.state, battle, winner, target,
+        (battle.attackSourceIds ?? [source.id]).map(id => this.city(id).name));
+    }
     const foodSettled = battle.supplies.player + battle.supplies.enemy;
     const moneySettled = (battle.money?.player || 0) + (battle.money?.enemy || 0);
     if (target.owner) this.applyBattleDamage(target);
@@ -2962,7 +2966,7 @@ export class GameModel {
       if (!columns.has(city.id)) columns.set(city.id, { source: city, attackers: [] });
       columns.get(city.id).attackers.push(general);
     }
-    if(!playerAttacks) for(const column of columns.values())
+    if(!playerAttacks || battle.rival) for(const column of columns.values())
       rememberMarch(this,column.source,target,column.attackers[0]?.owner,attackersWin);
     const capturedRuler = attackersWin ? this.occupyCity(target, [...columns.values()], defenderGenerals) : null;
     const loser = winner === 'player' ? 'enemy' : 'player';
@@ -2974,14 +2978,25 @@ export class GameModel {
     const rulers = aftermath.flatMap(result => result.rulers);
     if (capturedRuler) captured.push(capturedRuler);
     losses[loser] += armies[loser].reduce((sum, { unit, general }) => sum + unit.troops - general.troops, 0);
-    const events = this.state.pendingMonth?.events;
-    if (attackersWin && events) events.push({ type: 'capture', playerBattle: true, ruler: target.owner, cityId: target.id,
+    const events = this.state.pendingMonth?.events ?? this.rivalEvents;
+    if (battle.rival) {
+      const ruler=battle.rival.ruler;
+      const text=attackersWin ? `${ruler}从${source.name}出兵，历时 ${battle.turn} 回合攻下${target.name}。` :
+        `${battle.targetOwner}守住${target.name}，第 ${battle.turn} 回合击退${ruler}军。`;
+      events?.push({type:attackersWin?'capture':'military',battleOutcome:attackersWin?'captured':'defended',
+        ruler:target.owner,cityId:target.id,round:battle.turn,text});
+      this.log(text);
+    } else if (attackersWin && events) events.push({ type: 'capture', playerBattle: true, ruler: target.owner, cityId: target.id,
       text: `${target.owner}攻占${target.name}。` });
     for (const ruler of new Set([capturedRuler, ...rulers].filter(Boolean))) this.handleLostRuler(ruler, events);
     this.updateGovernors();
-    this.log(`${target.name}${attackersWin ? '被攻占' : '守城成功'}（${reason}）。`);
+    if(!battle.rival) this.log(`${target.name}${attackersWin ? '被攻占' : '守城成功'}（${reason}）。`);
     if(this.state.ruleset==='baye2') for(const {general} of [...armies.player,...armies.enemy]) general.foughtThisMonth=true;
     const wounded = this.state.ruleset === 'baye2' ? admitWounded(this,armies,winner,retreated) : [];
+    if(battle.rival) {
+      this.state.battle=null;
+      return true;
+    }
     this.state.lastBattleReport = {
       wounded, cityId: target.id, mode: battle.mode, attackSourceIds: battle.attackSourceIds,
       winner, reason, retreated, losingSide: loser, escaped, captured, fallen,
