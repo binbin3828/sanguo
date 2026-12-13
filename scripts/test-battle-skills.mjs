@@ -5,6 +5,7 @@ import { SKILLS, alive, canAct, reachableTiles, skillDamage, skillError } from '
 import { GameModel } from '../src/game/GameModel.js';
 import { SKILL_CUES, battleSkillCue } from '../src/game/BattleSkillVfx.js';
 import { skillAudioCues, skillAudioSampleRate } from '../src/game/BattleSkillAudio.js';
+import { actionCues, uiCues, skillAudioCues as shanhe, skillAudioSampleRate as bankRate } from '../src/game/ShanheAudio.js';
 import { battleStatusMarkup, battleStatusNames } from '../src/game/BattleStatusArt.js';
 import { OFFICER_RETREAT_DIALOGUE } from '../src/game/OfficerDialogue.js';
 import { skillFixture } from './battle-skill-fixtures.mjs';
@@ -63,7 +64,33 @@ test('44 个计谋各有独立演出和起落节奏', () => {
   assert.ok(Object.values(SKILL_CUES).every(cue => cue.windup >= 300 && cue.windup + cue.tail <= 1600));
 });
 
-test('44 个计谋的起手和命中均来自瓦岗山试听页，素材区域有效', () => {
+test('山河有声覆盖全部计谋、天变、战场和界面，采样切片独立且非静音', () => {
+  for (const id of Object.keys(SKILLS)) {
+    const [ratio, cast, hit] = shanhe[id];
+    assert.ok(ratio > 0 && ratio < .5 && cast && hit, id);
+  }
+  for (const id of ['晴','阴','风','雨','冰雹']) assert.ok(shanhe['weather-' + id][2]);
+  assert.equal(shanhe.failed[1], null);
+  const banks = {
+    skills: Object.values(shanhe).flatMap(([, cast, hit]) => [cast, hit].filter(Boolean)),
+    actions: Object.values(actionCues), ui: Object.values(uiCues)
+  };
+  for (const [name, cues] of Object.entries(banks)) {
+    const wav = readFileSync(new URL('../src/assets/audio/battle/sh-' + name + '.wav', import.meta.url));
+    assert.equal(wav.readUInt32LE(24), bankRate);
+    assert.equal(wav.readUInt16LE(22), 1);
+    assert.equal(wav.readUInt16LE(34), 16);
+    let previousEnd = 0;
+    for (const [offset, length, id] of cues.sort((a,b) => a[0]-b[0])) {
+      assert.ok(offset >= previousEnd && length > 0, id);
+      previousEnd = offset + length;
+      assert.ok(44 + previousEnd * 2 <= wav.length, id);
+      assert.ok(wav.subarray(44 + offset * 2, 44 + previousEnd * 2).some(v => v), id);
+    }
+  }
+});
+
+test('旧版瓦岗山试听素材保留有效的原始索引', () => {
   const wav = readFileSync(new URL('../src/assets/audio/battle/skill-wagang-sprite.wav', import.meta.url));
   const originals = readdirSync(new URL('../docs/assets/wagang-audio/', import.meta.url));
   assert.equal(wav.readUInt32LE(24), skillAudioSampleRate);

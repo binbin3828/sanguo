@@ -1,4 +1,4 @@
-import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playBattleSkillSound, battleSkillSoundRatio, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261211-skill-wagang-heal';
+import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playBattleSkillSound, battleSkillSoundRatio, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261213-shanhe';
 import { attackChoreography, attackPose, paintAttackFrames } from './BattleAttackVfx.js';
 
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
@@ -402,7 +402,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       if (attack && !reduced && time >= attack.release) playRelease();
       if (cue && !reduced && !skillReleasePlayed && time >= contact * battleSkillSoundRatio(audioId)) {
         skillReleasePlayed = true;
-        playBattleSkillSound(audioId, 'release', speed);
+        playBattleSkillSound(audioId, 'release', speed, effect.failed);
       }
       if (time >= contact) apply();
       if (time >= experienceStart) {

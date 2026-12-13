@@ -1,4 +1,4 @@
-import { playButtonSound } from './InterfaceAudio.js?v=20261211-skill-wagang-heal';
+import { playButtonSound, playRewardSound } from './InterfaceAudio.js?v=20261213-shanhe';
 import { chooseDialogue, DISASTER_DIALOGUE } from './OfficerDialogue.js';
 
 import { tellOrders } from '../jade/orderStories.js';
@@ -96,7 +96,7 @@ function disasterShot(event, game, variation) {
   const uprising = calamity === 'rebellion' || result.includes('暴动');
   const kind = flood ? '水灾' : drought ? '旱灾' : uprising ? '暴动' : calamity === 'famine' ? '饥荒' : '灾情';
   const landscape = { 水灾:'dispatch/flood.webp', 旱灾:'dispatch/dry-fields.webp', 饥荒:'dispatch/dry-fields.webp', 暴动:'dispatch/market-unrest.webp' };
-  return { place, result, category: '城池灾情', kind, title:place + (flood ? '水急' : kind), land:landscape[kind] || valley, rain:flood,
+  return { place, result, reward: 'unrest', category: '城池灾情', kind, title:place + (flood ? '水急' : kind), land:landscape[kind] || valley, rain:flood,
     speaker:event.governor || '报信使', role:place + (event.governor ? '太守' : '来使'),
     line: chooseDialogue(DISASTER_DIALOGUE[kind], variation) };
 }
@@ -186,6 +186,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
   const city = immediate && world.kind === 'recruit' && game.city(world.items[0].cityId);
   const distribute = city && city.owner === game.player && game.generals(city.id).some(person => !game.onExpedition(person.id));
   const same = resume?.world === world;
+  const heardRewards = same ? resume.heardRewards : new Set();
   let index = same ? Math.min(resume.index, scenes.length - 1) : 0;
   let timer, running = same ? resume.running : !immediate && !history && monthAutoplay();
   pick('date').textContent = history ? world.year + ' 年 ' + world.month + ' 月' : '';
@@ -200,6 +201,10 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
   function show(animate) {
     clearTimeout(timer);
     const shot = scenes[index], last = index === scenes.length - 1;
+    if (!history && shot.reward && !heardRewards.has(index)) {
+      heardRewards.add(index);
+      playRewardSound(shot.reward);
+    }
     const bulletin = shot.category === '天下纪事';
     const speaker = shot.speaker || '传令官';
     const officer = !bulletin && (officers.find(p => p.name === speaker) ||
@@ -288,6 +293,6 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
   return () => {
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', schedule);
-    return { world, index, running };
+    return { world, index, running, heardRewards };
   };
 }

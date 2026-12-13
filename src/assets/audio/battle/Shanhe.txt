@@ -1,0 +1,39 @@
+山河有声 · 试听卷 01
+游戏选用版，单声道 44.1 kHz、16 位 PCM WAV。战场音效按出手和命中分段播放。
+01A sh-city 棋落木案
+02B sh-officer 佩玉应声
+03A sh-order 令印落案
+04B sh-treasure 玉弦流光
+05A sh-join 琴迎故人
+06A sh-sword 疾斩
+07B sh-lance 铁骑冲锋
+08A sh-fire 飞火
+09B sh-thunder 沉雷
+10B sh-reinforce 援军入阵
+火攻、雷暴和援兵已按原演出节奏拆分，收录在 sh-skills.wav 中。
+
+卷二 · 战场与政令
+sh-skills.wav 收录 44 计起手和结果、五种天变、石阵持续、状态解除和施计失败。
+sh-actions.wav 收录弓兵、极兵、玄兵、水军水陆两种普攻、行军、升级和退场。
+sh-ui.wav 收录界面操作、政令反馈及战场指令。
+以上三组均为单声道 24 kHz PCM 16 位，切片位置见 src/game/ShanheAudio.js。
+第二批本地生成采样种子 824 至 838，另叠加下列 CC0 素材与第一批录音。
+artisticdude / Bow.wav，Ogrebane 上传的 Battle Sound Effects
+https://opengameart.org/content/battle-sound-effects
+Stable Audio 3 Small-SFX 本地生成，采用 Stability AI 官方 TFLite 版，DiT w8a8、T5Gemma fp16、SAME-S fp32。授权按 Stability AI Community License，发行前请按主体与用途核对条款。
+https://huggingface.co/stabilityai/stable-audio-3-optimized
+https://github.com/Stability-AI/stable-audio-3/tree/main/optimized/tflite
+
+以下素材仅用于本地剪辑、分层混音，不用于训练。均按 CC0 1.0 提供。
+Kenney / Interface Sounds · 界面短音
+https://opengameart.org/content/interface-sounds
+Versilian Studios / VS Chamber Orchestra Community Edition · 竖琴、大鼓。录音 Sam Gossner、Simon Dalzell，采样剪辑 Elan Hickler。
+https://github.com/sgossner/VSCO-2-CE
+LEGIT Audio / Fire Staff Sound Effects · 火焰、掠过声
+https://opengameart.org/content/fire-staff-sound-effects
+AntumDeluge / Fire Crackling · 火苗细节
+https://opengameart.org/content/fire-crackling
+StarNinjas / 20 Sword Sound Effects · 近战撞击
+https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+Ben Jaszczak 和 Brian Nelson（Still North Media） / Crossbow Bolt Pass · 掠空声，由项目内 CC0 版节选
+https://creativecommons.org/publicdomain/zero/1.0/

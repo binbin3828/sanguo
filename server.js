@@ -8,6 +8,16 @@ const root = __dirname;
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || '127.0.0.1';
 const files = new Set([
+  '/src/assets/audio/battle/sh-city.wav',
+  '/src/assets/audio/battle/sh-officer.wav',
+  '/src/assets/audio/battle/sh-order.wav',
+  '/src/assets/audio/battle/sh-treasure.wav',
+  '/src/assets/audio/battle/sh-join.wav',
+  '/src/assets/audio/battle/sh-sword.wav',
+  '/src/assets/audio/battle/sh-lance.wav',
+  '/src/assets/audio/battle/sh-skills.wav',
+  '/src/assets/audio/battle/sh-actions.wav',
+  '/src/assets/audio/battle/sh-ui.wav',
   '/index.html', '/styles.css', '/data/dat.xml',
   '/src/assets/images/campaign-shanchuan.webp', '/src/assets/images/campaign-home.webp', '/src/assets/images/campaign-title-wordmark.webp',
   '/src/assets/images/campaign-world-map.webp', '/src/assets/images/campaign-world-header.webp',

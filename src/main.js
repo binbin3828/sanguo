@@ -30,7 +30,7 @@ import { treasureRumour } from './game/TreasureClues.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { syncMusic, musicEnabled, toggleMusic } from './game/Music.js';
-import { playButtonSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
+import { playButtonSound, playUiSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261213-shanhe';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
@@ -2751,6 +2751,7 @@ function loadSlot(slot) {
   const save = readSlot(slot);
   if (!save) throw new Error('此位置尚无存档');
   ui.game = GameModel.restore(save.state, ui.catalog);
+  playUiSound('load');
   ui.game.startNextSiege();
   Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [] });
   commandScroll.clear();
@@ -2817,14 +2818,15 @@ function selectMapDestination(targetId) {
 
 async function animateBattleMarch(path, stepDuration = 165) {
   if (path.length < 2 || document.hidden) return;
-  playBattleMarchSound();
+  const battle = ui.battleReplay || ui.game?.battle;
+  const start = path[0];
+  const unit = battle && occupantAt(battle, start.x, start.y);
+  const water = battle && path.some(({ x, y }) => ['river', 'ford'].includes(tileAt(battle, x, y)));
+  playBattleMarchSound(unit?.armsType, water, (path.length - 1) * stepDuration / 1000 + .09);
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
-  const battle = ui.battleReplay || ui.game?.battle;
-  const start = path[0];
   const source = grid?.querySelector(`[data-x="${start.x}"][data-y="${start.y}"]`);
-  const unit = battle && occupantAt(battle, start.x, start.y);
   if (unit && viewport?.jadeLayer) return viewport.jadeLayer.march(unit, path, stepDuration);
   if (!source || !viewport || !source.animate || !unit) return;
   const cell = source.getBoundingClientRect().width;
@@ -3305,7 +3307,7 @@ app.addEventListener('click', event => {
       if (event.isTrusted) playButtonSound(t);
       return;
     }
-    if (event.isTrusted) playButtonSound(t);
+    if (event.isTrusted && !['map-pick', 'save-slot', 'load-slot', 'confirm-save-action'].includes(a)) playButtonSound(t);
     if (a === 'save-chronicle' && ui.game?.state.winner === 'victory') {
       const state = ui.game.state;
       const status = app.querySelector('.chronicle-save-status');
@@ -3367,6 +3369,7 @@ app.addEventListener('click', event => {
         if (listSlots()[slot - 1]?.save || listSlots()[slot - 1]?.error) ui.saveConfirm = { slot, mode: 'save' };
         else {
           writeSlot(slot, ui.game.state);
+          playUiSound('save');
           ui.saveMenu = false;
           ui.toast = `战局已保存到存档 ${slot}。`;
           if (ui.screen === 'battle') nextFocus = '[data-action="battle-more"]';
@@ -3402,6 +3405,7 @@ app.addEventListener('click', event => {
       const { slot, mode } = ui.saveConfirm;
       if (mode === 'load') return loadSlot(slot);
       writeSlot(slot, ui.game.state);
+      playUiSound('save');
       ui.saveConfirm = null;
       ui.saveMenu = false;
       ui.toast = `战局已保存到存档 ${slot}。`;
@@ -3425,6 +3429,7 @@ app.addEventListener('click', event => {
         if (candidate <= distance) { distance = candidate; nearest = button; }
       }
       if (!nearest) return;
+      if (event.isTrusted) playButtonSound(nearest);
       selectMapCity(nearest.dataset.id);
     }
     else if (a === 'city') selectMapCity(t.dataset.id);

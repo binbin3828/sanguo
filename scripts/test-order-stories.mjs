@@ -155,9 +155,11 @@ test('宝物线索与追查成功分开，只在找到实物后给出名称及�
   assert.equal(clue.line,reports[0].result);
   assert.match(clue.result,/追查/);
   assert.equal(clue.highlight,'');
+  assert.equal(clue.reward, 'clue');
   g.issueOrders(0,'investigate',['诸葛亮'],{targetId:'book'});
   const [[found]]=tell(g,rolls([0],()=>g.resolveOrders()));
   assert.equal(found.highlight,'六韬');
+  assert.equal(found.reward, 'treasure');
   assert.match(found.line,/六韬/);
   assert.equal(found.result,'智力提升。');
 });
@@ -200,6 +202,8 @@ test('招降与招揽当面劝说，答复之前不泄露成败，君主亲往�
         assert.equal(ask.metrics.length,0);
         assert.equal(ask.result,'');
         assert.equal(answer.speaker,'张辽');
+        assert.equal(ask.reward, undefined);
+        assert.equal(answer.reward, success ? 'join' : undefined);
         if (name==='刘备') assert.doesNotMatch(ask.line,/我家主公|奉命/);
         if (type==='surrender') assert.equal(answer.line,reports[0].resultDetail.reply.line);
         openings.push(ask.line);
@@ -219,10 +223,13 @@ test('寻访人物先请出仕，保留指定引荐人线索，成功后才展�
   assert.match(offer.line,/^黄月英，/);
   assert.equal(answer.line,reports[0].resultDetail.reply.line);
   assert.match(answer.line,/卧龙/);
+  assert.equal(answer.reward, undefined);
   assert.equal(answer.metrics.length,0);
   g.issueOrders(0,'search',['诸葛亮']);
   const [[invite,join]]=tell(g,rolls([.3,0,0,0],()=>g.resolveOrders()));
   assert.equal(invite.speaker,'诸葛亮');
+  assert.equal(invite.reward, undefined);
+  assert.equal(join.reward, 'join');
   assert.equal(join.speaker,'黄月英');
   assert.equal(invite.metrics.length,0);
   assert.equal(numbers(join).忠诚,70);

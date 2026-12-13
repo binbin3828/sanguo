@@ -1,72 +1,18 @@
-import { skillAudioCues, skillAudioSampleRate } from './BattleSkillAudio.js?v=20261211-skill-wagang-heal';
-
-// A few damped resonances and a soft noise transient give each click a wooden attack.
-const sampleRate = 22050;
-const cues = {
-  tap: { duration: .058, strikes: [{ at: 0, tone: 360, level: .26 }] },
-  select: { duration: .076, strikes: [{ at: 0, tone: 535, level: .25 }] },
-  back: { duration: .071, strikes: [{ at: 0, tone: 264, level: .24 }] },
-  confirm: { duration: .135, strikes: [{ at: 0, tone: 286, level: .29 }, { at: .034, tone: 468, level: .22 }] }
-};
-const battleCues = {
-  sword: { duration: .27, strikes: [{ at: 0, tone: 116, level: .36 }, { at: .018, tone: 793, level: .16 }] },
-  bow: { duration: .18, strikes: [{ at: 0, tone: 170, level: .38 }, { at: .012, tone: 512, level: .12 }] },
-  lance: { duration: .24, strikes: [{ at: 0, tone: 100, level: .37, decay: 37 }, { at: .017, tone: 680, level: .17 }] },
-  harpoon: { duration: .33, strikes: [
-    { at: 0, tone: 146, level: .31, noise: 1.05, noiseDecay: 39 },
-    { at: .037, tone: 313, level: .14, noise: 1.4, noiseDecay: 33 },
-    { at: .083, tone: 248, level: .065, noise: 1.2, noiseDecay: 41 }
-  ] },
-  halberd: { duration: .38, strikes: [
-    { at: 0, tone: 78, level: .47, decay: 25, noise: 1.1, noiseDecay: 70 },
-    { at: .012, tone: 340, level: .18, decay: 30 },
-    { at: .064, tone: 123, level: .12, decay: 36 }
-  ] },
-  mysticRelease: { duration: .31, strikes: [
-    { at: 0, tone: 416, level: .17, decay: 23, noise: .95, noiseDecay: 49 },
-    { at: .033, tone: 624, level: .12, decay: 27 },
-    { at: .052, tone: 929, level: .095, decay: 32 }
-  ] },
-  mystic: { duration: .36, strikes: [
-    { at: 0, tone: 125, level: .30, decay: 27 },
-    { at: .013, tone: 485, level: .15, decay: 24 },
-    { at: .069, tone: 706, level: .12, decay: 25 }
-  ] },
-
-};
+import { actionCues, uiCues, skillAudioCues, skillAudioSampleRate } from './ShanheAudio.js';
 
 const confirmations = new Set([
   'start', 'load-slot', 'save-slot', 'submit-order', 'save-distribution',
   'battle-preview-confirm', 'battle-turn'
 ]);
 const selections = new Set(['scenario', 'ruler', 'city', 'unit', 'choose-general', 'battle-skill-pick']);
-const battleAttackClips = {
-  骑兵: 'attack-cavalry', 极兵: 'attack-cavalry',
-  步兵: 'attack-infantry', 水军: 'attack-navy', 水兵: 'attack-navy', 弓兵: 'attack-archer'
+const skillAudioSprite = 'sh-skills';
+// These two takes have the windup and the strike in a single recording.
+const strikes = {
+  步兵: ['sh-sword', .108, .65],
+  骑兵: ['sh-lance', .127, .65]
 };
-const mysticArcane = {
-  charge: { clip: 'mystic-arcane-charge', duration: 350 },
-  release: { clip: 'mystic-arcane-launch', duration: 250 },
-  impact: { clip: 'mystic-arcane-impact' }
-};
-// Match the audition's gains and trim each clip's quiet lead to line up with the animation.
-const weaponAttacks = {
-  步兵: { release: 'infantry-sword-release', offset: .009, gain: .32 },
-  骑兵: { release: 'cavalry-lance-release', offset: .093, gain: .40 },
-  弓兵: { release: 'archer-bow-release', offset: .029, gain: .36 }
-};
-const eliteCues = {
-  charge: { clip: 'elite-halberd-charge', gain: .47, duration: 416 },
-  release: { clip: 'elite-halberd-release', gain: .59 }
-};
-const skillAudioSprite = 'skill-wagang-sprite';
-const wavBattleClips = new Set([
-  skillAudioSprite,
-  'weapon-impact', 'heavy-impact', 'officer-defeat', 'officer-level-up',
-  ...Object.values(mysticArcane).map(cue => cue.clip),
-  ...Object.values(eliteCues).map(cue => cue.clip), ...Object.values(weaponAttacks).map(cue => cue.release)
-]);
-const battleClips = new Set([skillAudioSprite, 'march', 'bolt-pass', ...wavBattleClips, ...Object.values(battleAttackClips)]);
+const interfaceClips = new Set(['sh-ui', 'sh-city', 'sh-officer', 'sh-order', 'sh-treasure', 'sh-join']);
+const battleClips = ['sh-actions', skillAudioSprite, 'sh-sword', 'sh-lance'];
 const soundPreferenceKey = 'sanguo-baye-sound-effects';
 let soundEnabled = true;
 try { soundEnabled = globalThis.localStorage?.getItem(soundPreferenceKey) !== 'off'; }
@@ -74,7 +20,6 @@ catch { /* Audio still works when browser storage is unavailable. */ }
 let context;
 let output;
 let lastPlayed = -Infinity;
-const buffers = new Map();
 const sampleBuffers = new Map();
 
 export const soundEffectsEnabled = () => soundEnabled;
@@ -82,7 +27,7 @@ export const soundEffectsEnabled = () => soundEnabled;
 export function setSoundEffectsEnabled(enabled) {
   soundEnabled = enabled;
   if (output) output.gain.value = enabled ? 1 : 0;
-  if (enabled && globalThis.document?.body.classList.contains('battling')) void prepareBattleSkillAudio();
+  if (enabled && globalThis.document?.body.classList.contains('battling')) prepareBattleSounds();
   try { globalThis.localStorage?.setItem(soundPreferenceKey, enabled ? 'on' : 'off'); }
   catch { /* Keep the setting for this session if it cannot be saved. */ }
 }
@@ -98,11 +43,9 @@ function audioContext() {
   return context;
 }
 
-function loadBattleSample(audio, clip) {
+function loadSample(audio, clip) {
   if (!sampleBuffers.has(clip)) {
-    const extension = wavBattleClips.has(clip) ? 'wav' : 'mp3';
-    const url = new URL(`../assets/audio/battle/${clip}.${extension}`, import.meta.url);
-    if (clip === skillAudioSprite) url.searchParams.set('v', '20261211-skill-wagang-heal');
+    const url = new URL(`../assets/audio/battle/${clip}.wav`, import.meta.url);
     const pending = fetch(url).then(response => {
       if (!response.ok) throw new Error(`音效载入失败 (${response.status})`);
       return response.arrayBuffer();
@@ -116,10 +59,10 @@ function loadBattleSample(audio, clip) {
 }
 
 export function prepareBattleSounds() {
-  if (!soundEnabled || sampleBuffers.size === battleClips.size || document.hidden) return;
+  if (!soundEnabled || document.hidden) return;
   try {
     const audio = audioContext();
-    if (audio) for (const clip of battleClips) loadBattleSample(audio, clip);
+    if (audio) for (const clip of battleClips) loadSample(audio, clip);
   } catch {
     // A missing audio device does not block the battle.
   }
@@ -128,30 +71,31 @@ export function prepareBattleSounds() {
 export function prepareBattleSkillAudio() {
   try {
     const audio = soundEnabled && audioContext();
-    return audio ? loadBattleSample(audio, skillAudioSprite) : Promise.resolve(null);
+    return audio ? loadSample(audio, skillAudioSprite) : Promise.resolve(null);
   } catch {
     return Promise.resolve(null);
   }
 }
 
-function playBattleSample(clip, volume, offset = 0, speed = 1, fallback, duration) {
+function playSample(clip, volume, offset = 0, duration) {
   if (!soundEnabled || !clip || document.hidden) return;
   const requestedAt = performance.now();
   try {
     const audio = audioContext();
     if (!audio) return;
     const running = audio.state === 'running' ? Promise.resolve() : audio.resume();
-    void Promise.all([running, loadBattleSample(audio, clip)]).then(([, buffer]) => {
-      if (!soundEnabled || document.hidden || performance.now() - requestedAt > 150) return;
-      if (!buffer) {
-        fallback?.();
-        return;
-      }
+    void Promise.all([running, loadSample(audio, clip)]).then(([, buffer]) => {
+      if (!soundEnabled || document.hidden || performance.now() - requestedAt > (interfaceClips.has(clip) ? 500 : 150)) return;
+      if (!buffer) return;
       const source = audio.createBufferSource();
       const gain = audio.createGain();
       gain.gain.value = volume;
+      if (duration != null) {
+        const end = audio.currentTime + duration;
+        gain.gain.setValueAtTime(volume, end - Math.min(.035, duration / 4));
+        gain.gain.linearRampToValueAtTime(0, end);
+      }
       source.buffer = buffer;
-      source.playbackRate.value = 1 / speed;
       source.connect(gain);
       gain.connect(output);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
@@ -163,81 +107,53 @@ function playBattleSample(clip, volume, offset = 0, speed = 1, fallback, duratio
   }
 }
 
-export function playBattleChargeSound(shape, duration) {
-  const cue = shape === 'mystic'
-    ? mysticArcane.charge
-    : shape === 'halberd' && eliteCues.charge;
+// Durations in the index are PCM frames, independent of the device sample rate.
+// Trim accelerated windups from the front, leaving the attack transient in sync.
+function slice(bank, cue, gain, seconds = Infinity, keepEnd = false) {
   if (!cue) return;
-  const { clip, gain = 1, duration: sampleDuration } = cue;
-  playBattleSample(clip, gain, 0, duration / sampleDuration);
+  const [frame, count] = cue;
+  const length = count / skillAudioSampleRate;
+  const duration = Math.min(length, seconds);
+  if (duration <= 0) return;
+  const offset = frame / skillAudioSampleRate + (keepEnd ? length - duration : 0);
+  playSample(bank, gain, offset, duration);
+}
+
+function action(name, gain, seconds, keepEnd) {
+  slice('sh-actions', actionCues[name], gain, seconds, keepEnd);
+}
+
+export function playBattleChargeSound(shape, duration) {
+  action(shape + 'Load', .34, duration / 1000, true);
 }
 
 export function playBattleAttackSound(armsType, offset = 0, speed = 1, { shape, flightTime } = {}) {
-  const fallback = () => playDefaultBattleAttackSound(armsType, offset, speed);
-  if (shape === 'mystic') {
-    const { clip, duration } = mysticArcane.release;
-    playBattleSample(clip, 1, 0, speed * (flightTime ?? duration) / duration, fallback);
+  if (strikes[armsType]) {
+    const [clip, contact, gain] = strikes[armsType];
+    const lead = Math.min(contact, (flightTime ?? contact * 1000) * speed / 1000);
+    playSample(clip, gain, contact - lead, shape ? lead : undefined);
     return;
   }
-  if (shape === 'harpoon') {
-    playBattleSample('bolt-pass', .36, 0, speed, fallback);
+  if (!shape) {
+    const form = { 弓兵:'bow', 极兵:'halberd', 玄兵:'mystic', 水军:'harpoon', 水兵:'harpoon' };
+    action((form[armsType] || 'short') + 'Hit', .52);
     return;
   }
-  if (shape === 'halberd') {
-    const { clip, gain } = eliteCues.release;
-    playBattleSample(clip, gain, 0, speed, fallback);
-    return;
-  }
-  const weapon = weaponAttacks[armsType];
-  if (weapon) {
-    playBattleSample(weapon.release, weapon.gain, weapon.offset, speed, fallback);
+  const key = shape === 'sword' ? 'short' : shape;
+  action(key + 'Out', .39, flightTime == null ? Infinity : flightTime * speed / 1000);
+}
+
+export function playBattleImpactSound(shape, { armsType, lethal, shortBlade }) {
+  if (strikes[armsType]) {
+    const [clip, contact, gain] = strikes[armsType];
+    playSample(clip, lethal ? gain * 1.12 : gain, contact);
   } else {
-    fallback();
+    action((shortBlade ? 'short' : shape) + 'Hit', lethal ? .65 : .55);
   }
 }
 
-function playDefaultBattleAttackSound(armsType, offset = 0, speed = 1) {
-  if (armsType === '玄兵') {
-    playSynthesizedBattleCue('mysticRelease');
-    return;
-  }
-  playBattleSample(battleAttackClips[armsType], .55, offset, speed);
-}
-
-export function playBattleImpactSound(shape, { armsType, lethal, reduced, shortBlade }) {
-  const fallback = reduced ? () => playDefaultBattleAttackSound(armsType) : () => playSynthesizedBattleCue(shape);
-  const weapon = weaponAttacks[armsType];
-  if (shape === 'mystic') {
-    playBattleSample(mysticArcane.impact.clip, 1, 0, 1, fallback);
-  } else if (shape === 'halberd') {
-    playBattleSample('heavy-impact', .45, 0, 1, fallback);
-  } else if (shortBlade || shape === 'harpoon') {
-    playBattleSample('weapon-impact', .36, .013, 1, fallback);
-  } else if (weapon) {
-    playBattleSample(lethal ? 'heavy-impact' : 'weapon-impact', weapon.gain, lethal ? 0 : .013, 1, fallback);
-  } else {
-    fallback();
-  }
-}
-
-function playSynthesizedBattleCue(cue) {
-  if (!soundEnabled || document.hidden) return;
-  try {
-    const audio = audioContext();
-    if (audio?.state !== 'running') return;
-    if (!buffers.has(cue)) buffers.set(cue, synthesizeCue(audio, battleCues[cue]));
-    const source = audio.createBufferSource();
-    source.buffer = buffers.get(cue);
-    source.connect(output);
-    source.onended = () => source.disconnect();
-    source.start();
-  } catch {
-    // A local audio failure does not affect the strike.
-  }
-}
-
-export function playBattleMarchSound() {
-  playBattleSample('march', .42);
+export function playBattleMarchSound(armsType, water, seconds) {
+  action(water ? 'row' : armsType === '骑兵' ? 'ride' : 'march', .29, seconds);
 }
 
 export function battleSkillSoundRatio(id) {
@@ -245,27 +161,35 @@ export function battleSkillSoundRatio(id) {
 }
 
 export function playBattleSkillSound(id, stage, speed = 1, failed = false) {
-  const cue = skillAudioCues[failed ? 'failed' : id]?.[stage === 'release' ? 1 : 2];
+  const release = stage === 'release';
+  const cue = skillAudioCues[failed ? 'failed' : id]?.[release ? 1 : 2];
   if (!cue) return;
-  const [startFrame, frameCount] = cue;
-  const offset = startFrame / skillAudioSampleRate;
-  const length = frameCount / skillAudioSampleRate;
-  const duration = speed < .7 ? Math.min(length, .48) : length;
-  playBattleSample(skillAudioSprite, .86, offset, 1, null, duration);
+  const limit = release ? cue[1] / skillAudioSampleRate * speed : speed < .7 ? .62 : Infinity;
+  slice(skillAudioSprite, cue, release ? .37 : .56, limit, release);
 }
 
 export function playOfficerDefeatSound() {
-  playBattleSample('officer-defeat', .48);
+  action('defeat', .37);
 }
 
 export function playOfficerLevelUpSound() {
-  playBattleSample('officer-level-up', .48);
+  action('level', .36);
 }
 
+const uiActions = {
+  'open-command':'open', 'next-world-report':'next', 'previous-world-report':'next',
+  'confirm-month':'month', 'battle-wait':'wait', 'battle-turn':'turn', start:'start'
+};
+
 function buttonCue(button) {
-  const action = button.dataset.action;
+  const action = button.dataset.action || '';
+  if (Object.hasOwn(uiActions, action)) return uiActions[action];
+  if (action === 'city') return 'sh-city';
+  if (action === 'unit' || button.matches('.officer-roster-row:not([aria-pressed="true"])')) return 'sh-officer';
+  if (['submit-order', 'confirm-personnel-review', 'confirm-treat-batch', 'deploy-defenders'].includes(action)) return 'sh-order';
   if (action === 'tile') {
-    return button.matches('.player,.reachable,.targetable') ? 'select' : null;
+    if (button.matches('.player')) return 'sh-officer';
+    return button.matches('.reachable,.targetable') ? 'focusTile' : null;
   }
   if (confirmations.has(action) || action.startsWith('confirm-')) return 'confirm';
   if (action === 'menu' || action === 'scenarios' || /^(cancel|close)-|-(cancel|close|undo)(-|$)/.test(action)) return 'back';
@@ -273,25 +197,15 @@ function buttonCue(button) {
   return 'tap';
 }
 
-function synthesizeCue(audio, { duration, strikes }) {
-  const buffer = audio.createBuffer(1, Math.ceil(duration * sampleRate), sampleRate);
-  const samples = buffer.getChannelData(0);
-  for (const { at, tone, level, decay = 63, noise: noiseLevel = .67, noiseDecay = 148 } of strikes) {
-    const start = Math.round(at * sampleRate);
-    let noise = 0;
-    let seed = 21713;
-    for (let i = start; i < samples.length; i++) {
-      const time = (i - start) / sampleRate;
-      const phase = 2 * Math.PI * tone * time;
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      noise += .32 * (seed / 2147483648 - 1 - noise);
-      const body = .66 * Math.sin(phase) + .23 * Math.sin(phase * 1.61) + .11 * Math.sin(phase * 2.27);
-      const attack = Math.min(1, time / .0015);
-      const release = Math.min(1, (samples.length - 1 - i) / (sampleRate * .008));
-      samples[i] += level * attack * release * (body * Math.exp(-decay * time) + noiseLevel * noise * Math.exp(-noiseDecay * time));
-    }
-  }
-  return buffer;
+export function playUiSound(name) {
+  const gain = { tap:.18, select:.24, back:.21, next:.16, focusTile:.26, start:.4, turn:.39 };
+  slice('sh-ui', uiCues[name], gain[name] ?? .32);
+}
+
+export function playRewardSound(reward) {
+  if (reward === 'join') playSample('sh-join', .39);
+  else if (reward === 'treasure') playSample('sh-treasure', .38);
+  else playUiSound(reward);
 }
 
 export function playButtonSound(control) {
@@ -302,22 +216,9 @@ export function playButtonSound(control) {
   const now = performance.now();
   if (now - lastPlayed < 35) return;
   lastPlayed = now;
-  try {
-    if (!audioContext()) return;
-    const play = () => {
-      if (!soundEnabled) return;
-      if (!buffers.has(cue)) buffers.set(cue, synthesizeCue(context, cues[cue]));
-      const source = context.createBufferSource();
-      source.buffer = buffers.get(cue);
-      source.connect(output);
-      source.onended = () => source.disconnect();
-      source.start();
-    };
-    if (context.state === 'running') play();
-    else void context.resume().then(() => {
-      if (performance.now() - now < 250 && !document.hidden) play();
-    }).catch(() => {});
-  } catch {
-    // Audio availability should never prevent an action from running.
+  if (interfaceClips.has(cue)) {
+    playSample(cue, cue === 'sh-order' ? .51 : .36);
+    return;
   }
+  playUiSound(cue);
 }

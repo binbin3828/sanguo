@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { SKILLS } from '../src/game/BattleCore.js';
-import { skillAudioCues, skillAudioSampleRate } from '../src/game/BattleSkillAudio.js';
+import { skillAudioCues, skillAudioSampleRate } from '../src/game/ShanheAudio.js';
 import { browserAudioCapture, clipWithAudio, peakForCue } from './battle-skill-audio-capture.mjs';
 
 const root = resolve('.');
@@ -19,7 +19,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const hook = `
 import { skillFixture } from '/scripts/battle-skill-fixtures.mjs';
-import { soundEffectsEnabled as soundOn, prepareBattleSkillAudio } from '/src/game/InterfaceAudio.js?v=20261211-skill-wagang-heal';
+import { soundEffectsEnabled as soundOn, prepareBattleSkillAudio } from '/src/game/InterfaceAudio.js?v=20261213-shanhe';
 window.skillQa = {
   async setup(id, side = 'player', roll = 0, dense = false) {
     stopAutoBattle();

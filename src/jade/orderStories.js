@@ -135,7 +135,7 @@ function searchScene(r, scene, seed, ruler) {
     return conversation(scene, opening, visitor, d.reply?.line);
   }
   if (d.status === 'lead' || d.label === '访得线索') {
-    return [{ ...scene, importantResult: true, line: text || d.dialogue || d.label }];
+    return [{ ...scene, reward: 'clue', importantResult: true, line: text || d.dialogue || d.label }];
   }
   if (d.status === 'empty' || text === '寻访未有所获。') {
     return [{ ...scene, line: pick(['城里走了一圈，这趟没什么收获。', '问过几户人家，都没有消息。', '这趟空手而回，我改日再访。'], seed) }];
@@ -253,6 +253,7 @@ function reportScene(r, game, orderLabel, seed) {
     const event = actualRelief(r);
     if (event) {
       line = relief[event];
+      scene.reward = 'relief';
       scene.importantResult = true;
     } else if (type === '宴请') {
       if (d.dialogue) line = d.dialogue;
@@ -299,6 +300,11 @@ export function tellOrders(reports, game, orderLabel, month = 0) {
   for (const r of reports || []) {
     if (!r) continue;
     const entry = reportScene(r, game, orderLabel, month + entries.length);
+    const result = heard(r);
+    if (!acknowledged(r) && result.status === 'success' && entry.length) {
+      if (result.joinedName) entry.at(-1).reward = 'join';
+      else if (result.itemName && ['search', 'investigate'].includes(r.type)) entry.at(-1).reward = 'treasure';
+    }
     entries.push(entry);
     if (r.type !== 'recruit' || heard(r).status !== 'success' || acknowledged(r)) continue;
     const shot = entry[0];
