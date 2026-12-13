@@ -39,6 +39,6 @@ const assert=require('node:assert/strict');
     });
     assert.ok(sheet);
     require('node:fs').writeFileSync('test-results/vanguard.jpg',Buffer.from(sheet.split(',')[1],'base64'));
-    console.log('十绝技共 30 个采样帧绘制通过');
+    console.log('十二绝技共 36 个采样帧绘制通过');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

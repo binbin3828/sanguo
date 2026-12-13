@@ -282,6 +282,8 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-side .battle-status-labels>span { background:#1d463f; border-radius:2px; color:#fff0c6 }
 .battle-viewport:not(.jade-viewport) .tile.field-friendly {outline:2px solid #ecd283;outline-offset:-2px}
 .battle-viewport:not(.jade-viewport) .tile.field-hostile {outline:2px solid #89bfe4;outline-offset:-2px}
+.battling .battle-side .battle-status-labels>span.battle-state-tenVictories {background:#8c3427}
+.battling .battle-side .battle-status-labels>span.battle-state-hawkWatch {background:#233d62}
 .battling .battle-side .battle-status-labels>span.battle-state-eightGates {background:#593775}
 .battling .battle-side .battle-status-labels>span.battle-state-weiBanner {background:#7c481b}
 .battling .battle-side .battle-status-labels>span.battle-state-riverWall {background:#12506b}

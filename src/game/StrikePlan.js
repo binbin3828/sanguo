@@ -1,4 +1,5 @@
 import { alive, actionBlocked, canAttack, counterattackChance, distance, normalAttackDamage, tileAt } from './BattleCore.js';
+import { focusField } from './Formations.js';
 import { strongPoint, pinned } from './BattleArts.js';
 import { extraHits } from './Relics.js';
 
@@ -23,6 +24,11 @@ export function strikePlan(battle, source, target, multiplier = 1) {
     if (flank) flank.losses = Math.min(guard.troops-shared,flank.losses);
     secondary.unshift({unit:guard,losses:shared,reason:'护卫分担'});
   }
+  // Only the direct hit benefits. Splash, guard sharing and counters never
+  // inherit the extra damage or spend additional charges.
+  const mark=focusField(battle,source,target);
+  const bonus=mark?Math.min(360,Math.ceil(damage*.4)):0;
+  damage+=bonus;
   const candidate = guard || target;
   const remaining = candidate.troops - (guard
     ? secondary.reduce((sum,h)=>sum+(h.unit === guard ? h.losses : 0),0) : damage);
@@ -30,5 +36,5 @@ export function strikePlan(battle, source, target, multiplier = 1) {
   const riposte = Boolean((guard || target.holding) && !candidate.guardSpent && !pinned(candidate) &&
     alive(responder) && canAttack(battle,responder,source));
   const chance = riposte ? 1 : guard ? 0 : counterattackChance(battle,responder,source);
-  return {damage,secondary,candidate,responder,riposte,chance};
+  return {damage,mark,bonus,secondary,candidate,responder,riposte,chance};
 }

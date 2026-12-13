@@ -73,7 +73,11 @@ function paintRecovery(ctx, target, time, contact, cell) {
 
 function feedbackLabels(effect, entries, frame, speed) {
   const label = (text, point, tone = 'condition') => labelElement(frame, { text, tone }, point);
-  if (effect.failed) return [label('施计失败', effect.from)];
+  if (effect.failed) return [label(effect.spentField?'鹰视反制 · 阵破':'施计失败', effect.from)];
+  if (effect.field) {
+    const labels={hawkWatch:'反制待发',tenVictories:'破绽 · 两次',weiBanner:'魏武 · 攻防',riverWall:'江东 · 固守',eightGates:'八阵 · 困敌'};
+    return [label(labels[effect.field.id],effect.to)];
+  }
   const labels = [];
   for (const entry of entries) {
     if (entry.loss) {

@@ -1,7 +1,8 @@
-import {isFormation,fieldScore} from './Formations.js';
+import {isRiverTile} from './TerrainKinds.js';
+import {counterField,isFormation,makeField,beneficiaries} from './Formations.js';
 import { strikePlan } from './StrikePlan.js';
 import { supportValue } from './BattleArts.js';
-import { attackDamage, distance, availableSkills, skillTargetError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -50,7 +51,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
   let best = null;
   for (const skill of availableSkills(battle, unit)) {
     if (signatureOnly && !skill.resolveCost) continue;
-    if (!skill.available || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
+    if (!skill.available || counterField(battle,unit,skill) || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
     // A scripted dash leaves the core vacant even though no move order was issued.
     if (battle.cityDefense && skill.id==='dragonPass' && distance(unit,battle.map.objective)===0 &&
         battle.mode===(unit.side==='player'?'defend':'attack')) continue;
@@ -101,4 +102,28 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
     }
   }
   return best;
+}
+
+export function fieldScore(battle,source,target,id) {
+  const field=makeField(id,source,target);
+  const members=beneficiaries(battle,field);
+  if(id==='hawkWatch'){
+    const risks=members.filter(u=>availableSkills(battle,{...u,acted:false})
+      .some(skill=>skill.available && skill.target==='enemy' && !skill.resolveCost));
+    return risks.length?Math.min(570,Math.max(...risks.map(u=>(u.intelligence||0)*3))+risks.length*90):0;
+  }
+  if(id==='tenVictories'){
+    const allies=battle.units.filter(u=>alive(u) && u.side===source.side && u.id!==source.id &&
+      !u.status?.stone && !u.status?.confusion && distance(u,target)<=4);
+    const support=allies.reduce((n,u)=>n+(!u.acted && distance(u,target)<=2?1.2:.65),0);
+    return Math.min(target.troops*.24,240*Math.min(2,support));
+  }
+  if(id==='eightGates')return members.reduce((s,u)=>s+Math.min(240,75+u.troops*.09)+
+    (distance(u,battle.map.objective)<=2?100:0),0);
+  const foes=battle.units.filter(u=>alive(u) && u.side!==source.side);
+  return members.reduce((s,u)=>{
+    if(!foes.some(enemy=>distance(enemy,u)<=4))return s;
+    const water=id==='riverWall' && isRiverTile(tileAt(battle,u.x,u.y));
+    return s+Math.min(290,60+u.troops*.11)*(water?1.4:1);
+  },0);
 }

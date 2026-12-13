@@ -185,7 +185,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       const cells=fieldCells(battle,field);
       const filled=new Set(cells.map(pointKey));
       const trap=field.id==='eightGates';
-      const color=trap?0x66348c:field.id==='riverWall'?0x086478:0x986016;
+      const color=field.id==='hawkWatch'?0x203663:field.id==='tenVictories'?0x973325:trap?0x66348c:field.id==='riverWall'?0x086478:0x986016;
       const border=field.side==='player'?0xffeda0:0x9bcaff;
       for(const p of cells){
         const face=corner(p.x,p.y);
@@ -194,6 +194,13 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       }
       const origin=at(center);
       // A fixed compass distinguishes a trapping field from a moving banner.
+      if(field.id==='tenVictories'){
+        const {x,y}=origin;
+        for(const dx of [-1,1])for(const dy of [-1,1]){
+          marks.moveTo(x+dx*9,y+dy*10).lineTo(x+dx*19,y+dy*10).lineTo(x+dx*19,y+dy*4)
+            .stroke({color:0xffd27c,width:2});
+        }
+      }
       if(trap){
         for(const r of [19,15])marks.ellipse(origin.x,origin.y,r,r*.68)
           .stroke({color:border,width:1.45,alpha:.95});

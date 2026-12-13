@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(new URL('?battleMap=襄阳&arts=ready',process.env.GAME_URL || 'http://127.0.0.1:8080/').href);
   await page.locator('[data-action="battle-skill-open"]').waitFor({timeout:15000});
-  const runs=await page.evaluate(async()=>{
+  const runs=await page.evaluate(async ready=>{
     const {loadCatalog}=await import('/src/game/GameData.js');
     const {artPractice,practiceCities}=await import('/src/game/ArtPractice.js');
     const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -18,9 +18,9 @@ const assert=require('node:assert/strict');
     const original=JSON.stringify(data);
     const runs=[];
     for(const name of practiceCities){
-      const game=artPractice(data,name);
+      const game=artPractice(data,name,ready);
       if(checkpoint(game.state))throw Error('演练污染存档');
-      const fields={name,actions:0,arts:[],turn:1};
+      const fields={name,ready,actions:0,arts:[],turn:1};
       const cast=game.battleSkillForSide.bind(game);
       game.battleSkillForSide=(id,skill,...rest)=>{
         if(arts[skill])fields.arts.push([game.battle.turn,skill]);
@@ -46,7 +46,7 @@ const assert=require('node:assert/strict');
     }
     if(original!==JSON.stringify(data))throw Error('污染原剧本');
     return runs;
-  });
+  },process.env.READY==='1');
   console.log(JSON.stringify(runs));
   assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>/baye2-(save|auto)/.test(k))),false);

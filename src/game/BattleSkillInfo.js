@@ -30,6 +30,7 @@ export function battleSkillInfo(id, level) {
   }
   const conditions = [level > 1 ? `武将达到 ${level} 级` : '武将已习得此计谋'];
   conditions.push(isFormation(id) && skill.target==='ally' ? '以自身为中心，同一阵法不能重复开启' :
+    id==='tenVictories' ? '选择三格内的敌军，城墙阻挡施展' :
     id==='eightGates' ? '选择三格内无奇门的敌军，城墙阻挡施展' : skill.target === 'none' ? '无需选择目标' :
     skill.target === 'ally' ? '选择施展范围内的我军' : '选择施展范围内的敌军');
   if (id === 'surround') conditions.push('目标相邻格须有我军');

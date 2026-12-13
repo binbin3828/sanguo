@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
 import {artId,validateFields} from '../src/game/BattleArts.js';
-import {attackDamage,skillDamage,reachableTiles,skillError,battleTroopCapacity} from '../src/game/BattleCore.js';
-import {fieldCells,fieldMultiplier,fieldStatuses,makeField} from '../src/game/Formations.js';
+import {BATTLE_SKILLS as skills,attackDamage,skillDamage,reachableTiles,skillError,battleTroopCapacity} from '../src/game/BattleCore.js';
+import {strikePlan} from '../src/game/StrikePlan.js';
+import {fieldCells,fieldMultiplier,fieldStatuses,makeField,counterField} from '../src/game/Formations.js';
 import {bestSkill} from '../src/game/BattleActionScores.js';
 import {battleSkillInfo} from '../src/game/BattleSkillInfo.js';
 
@@ -168,4 +169,130 @@ test('阵法存档拒绝伪造主将、敌我、越界、无限时长或叠阵',
   u.level=12;
   u.personId=null;
   assert.throws(()=>validateFields(b),/阵法/);
+});
+
+test('鹰视狼顾只反制一次合法对敌普通计谋，不掷骰、不返还、不额外扣费',()=>{
+  for(const side of ['player','enemy']){
+    const {b,u,v,g,ally,cast}=board('司马懿',side);
+    Object.assign(v,{x:4,mp:100,armsType:'步兵',equipmentNames:['白羽扇']});
+    v.mp=5;
+    assert.equal(bestSkill(b,u),null);
+    v.mp=100;
+    assert.equal(bestSkill(b,u)?.skillId,'hawkWatch');
+    cast(u);
+    const watch=b.formations[0];
+    assert.equal(counterField(b,v,skills.fire),watch);
+    validateFields(b);
+    assert.equal(fieldStatuses(b,v)[0].name,'反制·2轮');
+    assert.equal(fieldStatuses(b,ally).length,0);
+    const attempt=()=>g.battleSkillForSide(v.id,'fire',ally.id,v.side,()=>{throw Error('反制不掷骰')});
+    b.weather='雨';
+    assert.throws(attempt,/天气/);
+    assert.equal(b.formations[0],watch);
+    assert.equal(v.mp,100);
+    b.weather='晴';
+    const before=structuredClone(b);
+    const preview=g.battleStrikePreview(v,ally,'fire');
+    assert.equal(preview.success,0);
+    assert.equal(preview.losses,0);
+    assert.equal(preview.countered,true);
+    assert.equal(bestSkill(b,v),null);
+    assert.deepEqual(b,before);
+    attempt();
+    const last=g.takeBattleEffects().at(-1);
+    assert.ok(last.failed);
+    assert.equal(last.spentField,u.id);
+    assert.equal(v.mp,85);
+    assert.equal(v.acted,true);
+    assert.equal(ally.troops,1850);
+    assert.ok(!b.formations);
+    assert.throws(attempt);
+    v.acted=false;
+    assert.equal(skills[bestSkill(b,v).skillId].target,'enemy');
+    g.battleSkillForSide(v.id,'fire',ally.id,v.side,()=>0);
+    assert.ok(ally.troops<1850);
+    assert.equal(v.mp,72);
+  }
+});
+
+test('施计者出圈可正常施计，绝技、我军支援和无目标计不消耗鹰视',()=>{
+  const {b,u,g,v,cast}=board('司马懿');
+  Object.assign(v,{name:'张飞',armsType:'步兵',mp:100});
+  cast(u);
+  assert.ok(!counterField(b,v,skills.fire));
+  v.x=3;v.y=3;
+  for(const id of ['recon','change','longRoar','reinforce','ward']){
+    assert.ok(!counterField(b,v,skills[id]));
+  }
+  assert.ok(counterField(b,v,skills.fire));
+  assert.ok(!counterField(b,u,skills.fire));
+  assert.ok(counterField(b,v,skills.surround));
+  g.beginCombatSide('player');
+  assert.equal(b.formations[0].rounds,1);
+  g.beginCombatSide('player');
+  assert.ok(!b.formations);
+});
+
+test('十胜十败跟随被标者，双向集火仅前两次直接普攻增伤，预览不花次数',()=>{
+  for(const side of ['player','enemy']){
+    const {b,g,u,v,ally,cast}=board('郭嘉',side);
+    v.x=4;
+    assert.equal(bestSkill(b,u)?.skillId,'tenVictories');
+    const base=strikePlan(b,ally,v).damage;
+    b.map.tiles[4][3]='wall';
+    assert.ok(skillError(b,u,'tenVictories',v));
+    b.map.tiles[4][3]='plain';
+    cast(v);
+    const mark=b.formations[0];
+    validateFields(b);
+    assert.equal(mark.charges,2);
+    v.x=5;
+    assert.deepEqual(fieldCells(b,mark),[{x:5,y:4}]);
+    v.x=4;
+    assert.equal(fieldStatuses(b,v)[0].name,'破绽·2次');
+    assert.equal(fieldMultiplier(b,ally,v),1);
+    assert.equal(strikePlan(b,{...ally,troops:30000},v).bonus,360);
+    assert.equal(g.battleStrikePreview(ally,v).losses,base+Math.ceil(base*.4));
+    for(const n of [2,1,0]){
+      const before=v.troops, snapshot=structuredClone(b);
+      const plan=g.battleStrikePreview(ally,v);
+      assert.ok(n?/破绽/.test(plan.note):!plan.note);
+      assert.deepEqual(b,snapshot);
+      g.battleAttack(ally,v);
+      assert.equal(before-v.troops,plan.losses);
+      assert.equal(b.formations?.[0].charges??0,Math.max(0,n-1));
+      assert.equal(mark.charges,2);
+      ally.acted=false;
+    }
+    const effects=g.takeBattleEffects();
+    assert.equal(effects[0].field.charges,2);
+    assert.equal(effects.filter(e=>e.spentField===u.id).length,2);
+  }
+});
+
+test('十胜十败不强化反击、附伤、合围或计谋，存档不可伪造次数和阵营',()=>{
+  const {b,u,v,ally,cast}=board('郭嘉');
+  v.x=4;
+  ally.equipmentNames=['方天画戟'];
+  const flank={...v,id:'enemy-1',y:3};
+  b.units.push(flank);
+  const original=strikePlan(b,ally,v);
+  assert.equal(original.secondary.length,1);
+  const fire=skillDamage(b,ally,v,'fire');
+  const surround=skillDamage(b,ally,v,'surround');
+  cast(v);
+  const f=b.formations[0];
+  assert.equal(skillDamage(b,ally,v,'fire'),fire);
+  assert.equal(skillDamage(b,ally,v,'surround'),surround);
+  assert.ok(surround>0);
+  const cleave=strikePlan(b,ally,v);
+  assert.ok(cleave.damage>original.damage);
+  assert.deepEqual(cleave.secondary,original.secondary);
+  assert.equal(f.charges,2);
+  for(const invalid of [{charges:0},{charges:3},{markedId:ally.id},{markedId:'nobody'}]){
+    assert.throws(()=>validateFields({...b,formations:[{...f,...invalid}]}),/阵法/);
+  }
+  u.troops=0;
+  assert.ok(!strikePlan(b,ally,v).mark);
+  assert.equal(fieldStatuses(b,v).length,0);
 });

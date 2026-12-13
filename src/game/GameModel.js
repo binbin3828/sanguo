@@ -1,4 +1,4 @@
-import { isFormation, makeField, advanceFields, beneficiaries } from './Formations.js';
+import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
 import { resolveRivalBattle } from './RivalBattle.js';
 import { defenseLine, lineScore } from './DefenseLine.js';
 import { validateCompanies, tactics } from './Companies.js';
@@ -2343,6 +2343,12 @@ export class GameModel {
       if (skillError(battle, attacker, skillId, target) || SKILLS[skillId].target === 'none') return null;
     } else if (attackError(battle, attacker, target)) return null;
 
+    const countered=skillId && counterField(battle,attacker,SKILLS[skillId]);
+    if(countered)return {
+      countered:true, note:'鹰视狼顾将抵消此计，消耗 '+SKILLS[skillId].cost+' 点及本次行动。',
+      losses:0,healing:0,supplyLoss:0,additionalTargets:0,combinedLoss:0,combinedHealing:0,
+      secondary:[],defeated:false,chance:0,counterLoss:0,success:0
+    };
     const strike = skillId ? null : strikePlan(battle,attacker,target);
     const damage = skillId ? skillDamage(battle, attacker, target, skillId) : strike.damage;
     const skill = SKILLS[skillId];
@@ -2362,8 +2368,11 @@ export class GameModel {
     let note='';
     if(field){
       const count=beneficiaries(battle,field).length;
-      note=(skillId==='eightGates'?'困敌 ':'护持 ')+count+' 队 · 两格 · 两轮';
+      if(skillId==='hawkWatch')note='阵内敌军 '+count+' 队 · 两格 · 两轮 · 反制一次';
+      else if(skillId==='tenVictories')note='破绽 · 两轮内强化两次普攻';
+      else note=(skillId==='eightGates'?'困敌 ':'护持 ')+count+' 队 · 两格 · 两轮';
     }
+    if(strike?.mark)note='破绽增伤已计入 · 可用 '+strike.mark.charges+' 次';
     if(skillId==='crescent' && losses<target.troops) note=push?'击退一格':'退路受阻，仅重击';
     if(skillId==='ironRide') note=chargeLength(attacker)?'冲锋 '+chargeLength(attacker)+' 格':'未获冲锋加成';
     if(skillId==='loneHunt') note=isolated(battle,target)?'孤军重创':'有友军接应';
@@ -2395,6 +2404,12 @@ export class GameModel {
     const before = target.troops;
     target.troops = Math.max(0, target.troops - damage);
     const effect = this.recordBattleHit(unit, target, before);
+    if(strike.mark){
+      spendField(this.battle,strike.mark);
+      const next=this.battle.formations?.find(f=>f.sourceId===strike.mark.sourceId);
+      if(effect)effect.spentField=strike.mark.sourceId;
+      this.battleLog('十胜十败，'+target.name+'露出破绽，'+(next?'还可追击一次。':'标记消失。'));
+    }
     this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, before - target.troops, damage > before), effect);
     unit.acted = true;
     const facing = unit.facing;
@@ -2448,6 +2463,20 @@ export class GameModel {
     if (skill.resolveCost) unit.resolve = resolveValue(unit) - skill.resolveCost;
     unit.mp -= skill.cost;
     unit.acted = true;
+    // A legal hostile cast can intentionally draw out the watch. The cost is
+    // paid once, before any success roll, refund, splash or status change.
+    const trap=counterField(battle,unit,skill);
+    if(trap){
+      spendField(battle,trap);
+      this.battleLog('司马懿以鹰视狼顾反制'+unit.name+'的'+skill.name+'，消耗 '+skill.cost+' 计谋点，阵法已破。');
+      if(effect){
+        effect.failed=true;
+        effect.spentField=trap.sourceId;
+        effect.skillPoints={unitId:unit.id,value:unit.mp};
+        this.battleEffects.push(effect);
+      }
+      return;
+    }
     const failed = !skill.resolveCost && rollSkill(battle) >= skillSuccessChance(unit, target, skillId);
     // A completed cast uses this unit's only action for the turn.
     const refund = !failed && unit.equipmentNames?.includes('白羽扇') ? Math.min(2, skill.cost) : 0;
@@ -2464,13 +2493,14 @@ export class GameModel {
     if (refund) this.battleLog(`${unit.name}的白羽扇返还 ${refund} 点计谋点。`);
     if(isFormation(skillId)){
       const field=makeField(skillId,unit,target);
-      battle.formations=[...(battle.formations||[]),field];
+      battle.formations=[...(battle.formations||[]).filter(f=>fieldCenter(battle,f)),field];
       const affectedUnits=beneficiaries(battle,field);
       if(effect){
         effect.field=field;
         for(const u of affectedUnits)effect.impacts.push(this.battleImpact(u,u.troops));
       }
-      this.battleLog(unit.name+'布下'+skill.name+'，阵内'+affectedUnits.length+'队，持续两轮。');
+      this.battleLog(skillId==='tenVictories'?'郭嘉识破'+target.name+'的破绽，两轮内可集火两次。':
+        unit.name+'布下'+skill.name+'，阵内'+affectedUnits.length+'队，持续两轮。');
       this.battleExperience(unit,8,effect);
     } else if (skillId === 'change') {
       battle.weather = nextWeather(battle);

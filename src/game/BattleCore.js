@@ -1,4 +1,4 @@
-import {blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
+import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
 import { capacity } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
@@ -233,7 +233,7 @@ export function skillRangeContains(battle, unit, skillId, target) {
   if (!skill || !unit || !target || skill.target === 'none') return false;
   if (tileAt(battle, target.x, target.y) === 'wall') return false;
   if (WALL_BLOCKED_SKILLS.has(skillId) && wallBlocks(battle, unit, target)) return false;
-  if ((skillId === 'redCliffs' || skillId==='eightGates') && wallBlocks(battle,unit,target)) return false;
+  if ((skillId === 'redCliffs' || skillId==='eightGates' || skillId==='tenVictories') && wallBlocks(battle,unit,target)) return false;
   if (skillId === 'dragonPass') {
     const landing = passDestination(unit,target);
     const blocked = point => [null,'wall','river','ford'].includes(tileAt(battle,point.x,point.y));
@@ -309,7 +309,7 @@ function castingError(battle,unit,skillId,level) {
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
   if (skillId === 'dragonPass' && pinned(unit)) return '被束缚时不能穿阵';
-  if (isFormation(skillId) && battle.formations?.some(f=>f.sourceId===unit.id)) return '阵法仍在生效';
+  if (isFormation(skillId) && battle.formations?.some(f=>f.sourceId===unit.id && fieldCenter(battle,f))) return '阵法仍在生效';
   if (skill.resolveCost && resolveValue(unit) < skill.resolveCost) return '战意未满';
   if (unit.mp < skill.cost) return '计谋点不足';
   if (!skill.weather[weatherIndex(battle)]) return `${battle.weather}天气无法施展${skill.name}`;

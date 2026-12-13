@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
  try {
-  const cases=[['曹操','weiBanner',320],['孙权','riverWall',430],['诸葛亮','eightGates',360],['刘备','benevolence',320]];
+  const cases=[['曹操','weiBanner',320],['孙权','riverWall',430],['诸葛亮','eightGates',360],['刘备','benevolence',320],['司马懿','hawkWatch',320],['郭嘉','tenVictories',360]];
   for(const [name,id,width] of cases){
     if(process.env.ONLY && !process.env.ONLY.includes(id))continue;
     const page=await browser.newPage({viewport:{width,height:width*2},isMobile:true,hasTouch:true});
@@ -26,7 +26,12 @@ const assert=require('node:assert/strict');
       const {checkpoint}=await import('/src/game/SaveStore.js');
       const {tileAt}=await import('/src/game/BattleCore.js');
       const data=await loadCatalog();
-      const g=new GameModel(data,2,name==='诸葛亮'?'刘备':name,208);
+      const wei=name==='司马懿' || name==='郭嘉';
+      const g=new GameModel(data,name==='郭嘉'?1:2,wei?'曹操':name==='诸葛亮'?'刘备':name,208);
+      if(name==='郭嘉'){
+        const p=g.ownedCities().flatMap(c=>c.generals).find(p=>p.name===name);
+        Object.assign(p,{status:'active',owner:g.state.player,loyalty:90});
+      }
       const city=g.ownedCities().find(c=>g.generals(c.id).some(p=>p.name===name));
       const hero=g.generals(city.id).find(p=>p.name===name);
       const friend=g.generals(city.id).find(p=>p!==hero);
@@ -35,25 +40,31 @@ const assert=require('node:assert/strict');
       hero.level=12;
       hero.troops=1800;
       friend.troops=1200;
-      g.openAttackBattle(city,target,[hero,friend],500,0);
+      const reserve=id==='tenVictories'?g.generals(city.id).find(p=>p!==hero && p!==friend):null;
+      if(reserve)reserve.troops=800;
+      g.openAttackBattle(city,target,reserve?[hero,friend,reserve]:[hero,friend],500,0);
       const b=g.battle;
-      const [u,a,v]=b.units;
+      const [u,a]=b.units,v=b.units.find(unit=>unit.side==='enemy');
+      if(id==='tenVictories'){
+        a.armsType='步兵';
+        v.troops=v.initialTroops=1350;
+      }
       if(u.resolve!==28)throw Error(name+'无战法');
       u.resolve=100;
       if(id==='benevolence'){
         u.troops=500;a.troops=600;a.status={dread:1};
       }
       for(let y=5;y<b.map.height-4;y++)for(let x=5;x<b.map.width-5;x++){
-        if(b.units.slice(3).some(p=>Math.abs(x-p.x)+Math.abs(y-p.y)<=6))continue;
+        if(b.units.filter(p=>![u,a,v].includes(p)).some(p=>Math.abs(x-p.x)+Math.abs(y-p.y)<=6))continue;
         if([0,1,2].some(i=>[null,'wall'].includes(tileAt(b,x+i,y))))continue;
         Object.assign(u,{x,y});
         Object.assign(a,{x:x+1,y});
         Object.assign(v,{x:x+2,y});
-        const target=id==='eightGates'?v:u;
+        const target=id==='eightGates'||id==='tenVictories'?v:u;
         const preview=g.battleStrikePreview(u,target,id);
         if(!preview)continue;
         checkpoint(g.state);
-        return {x:target.x,y:target.y,total:preview.combinedHealing};
+        return {x:target.x,y:target.y,enemy:{x:v.x,y:v.y},total:preview.combinedHealing,friend:{x:a.x,y:a.y}};
       }
       throw Error('找不到合法阵心');
     },{name,id});
@@ -63,11 +74,11 @@ const assert=require('node:assert/strict');
     await shot('info');
     await page.locator('.battle-skill-dialog button').tap();
     await page.locator('[data-action=battle-skill-pick][data-id='+id+']').tap();
-    if(id==='benevolence'||id==='eightGates')await tile(scene).evaluate(el=>el.click());
+    if(['benevolence','eightGates','tenVictories'].includes(id))await tile(scene).evaluate(el=>el.click());
     const panel=page.locator('.battle-forecast');
     await panel.waitFor();
     await page.locator('.jade-viewport').waitFor();
-    assert.match(await panel.innerText(),id==='benevolence'?/恢复/:/两格/);
+    assert.match(await panel.innerText(),id==='benevolence'?/恢复/:id==='tenVictories'?/破绽/:/两格/);
     if(id!=='benevolence')assert.equal(await page.locator('[data-field-preview]').count(),1);
     await shot('preview');
     await tap('battle-preview-confirm');
@@ -88,13 +99,29 @@ const assert=require('node:assert/strict');
       assert.equal(state.id,id);
       assert.equal(state.rounds,2);
       assert.equal(await page.locator('.field-friendly').count(),state.cells);
-      if(id==='eightGates')await tile(scene).evaluate(el=>el.click());
+      if(id==='tenVictories')assert.equal(state.cells,1);
+      if(['eightGates','tenVictories','hawkWatch'].includes(id))await tile(scene.enemy).evaluate(el=>el.click());
       await tap('battle-status-info');
       const status=page.locator('#battle-status-panel');
       assert.match(await status.innerText(),/剩 2 轮/);
       const box=await status.boundingBox();
       assert.ok(box && box.y>=0 && box.x>=0 && box.x+box.width<=width);
       await shot('status');
+      if(id==='tenVictories'){
+        await tap('battle-status-close');
+        await tile(scene.friend).evaluate(el=>el.click());
+        await tap('battle-attack');
+        await tile(scene.enemy).evaluate(el=>el.click());
+        assert.match(await panel.innerText(),/破绽增伤已计入/);
+        await shot('strike');
+        await tap('battle-preview-confirm');
+        await page.waitForFunction(()=>[0,1].some(i=>JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))?.state?.battle?.formations?.[0]?.charges===1));
+        await load();
+        await tile(scene.enemy).evaluate(el=>el.click());
+        await tap('battle-status-info');
+        assert.match(await status.innerText(),/剩 2 轮、1 次/);
+        await shot('remaining');
+      }
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);

@@ -20,13 +20,17 @@ const longShot = Array.from({length:9},(_,y)=>Array.from({length:9},(_,x)=>{
 
 const aura = (id,cue) => art(formations[id].name,cue,'ally',false,0,
   ['000','010','000'],formations[id].description);
+const threeSteps=['0001000','0011100','0111110','1112111','0111110','0011100','0001000'];
 export const arts = {
+  hawkWatch: aura('hawkWatch','seal'),
+  tenVictories: art(formations.tenVictories.name,'trap','enemy',false,0,
+    threeSteps,formations.tenVictories.description),
   benevolence: art('仁者无敌','harmony','ally',true,500,['111','111','111'],
     '为自身和周围八格友军恢复至多500名本场伤兵。兵力不超过带兵上限四成时增至900。解除异常，保留奇门。不能复活退场者。'),
   weiBanner: aura('weiBanner','ward'),
   riverWall: aura('riverWall','ward'),
   eightGates: art(formations.eightGates.name,'stone','enemy',false,0,
-    ['0001000','0011100','0111110','1112111','0111110','0011100','0001000'],formations.eightGates.description),
+    threeSteps,formations.eightGates.description),
   crescent: art('青龙偃月','onslaught','enemy',false,1,adjacent,
     '重击相邻一敌。若其仍有兵力，沿直线击退一格。背靠友军、城墙或边界可挡退。城池与水域内外均不移位。'),
   longRoar: {...art('长坂怒吼','tyranny','enemy',true,1,surrounding,
@@ -47,7 +51,7 @@ export const arts = {
     ['000','010','000'],
     '固守至下次己方行动，受到的普攻减伤三成，桥梁、城门、浅滩减伤五成。可反击一次射程内的普攻。'),
   redCliffs: {...art('赤壁业火','wildfire','enemy',false,1050,
-    ['0001000','0011100','0111110','1112111','0111110','0011100','0001000'],
+    threeSteps,
     '焚烧一支敌军。下次己方行动前，仍在场的燃烧部队向相邻四格敌军各蔓延450伤害。分散队形、涉水、降雨或冰雹可阻断。'),
     weather:[100,100,115,0,0],targetTerrain:[100,100,100,100,100,100,100,0]},
   dragonPass: art('七进七出', 'breakFormation', 'enemy', false, 1,
@@ -105,10 +109,14 @@ export function supportValue(battle,unit,target,id) {
 export function validateFields(battle){
   if(battle.formations===undefined)return;
   const fields=battle.formations;
-  if(!Array.isArray(fields) || fields.length>6)throw Error('战场阵法记录损坏');
+  if(!Array.isArray(fields) || fields.length>10)throw Error('战场阵法记录损坏');
   const seen=new Set();
   for(const f of fields){
     const u=battle.units.find(unit=>unit.id===f?.sourceId);
+    if(f?.id==='tenVictories'){
+      const target=battle.units.find(unit=>unit.id===f.markedId);
+      if(!target || target.side===f.side || ![1,2].includes(f.charges))throw Error('战场阵法记录损坏');
+    } else if(f?.charges!=null || f?.markedId!=null)throw Error('战场阵法记录损坏');
     if(!u || !hasArt(u) || !Object.hasOwn(formations,f.id) || u.side!==f.side || artId(u)!==f.id ||
       ![1,2].includes(f.rounds) || seen.has(u.id) ||
       f.id==='eightGates' && (!Number.isInteger(f.x) || !Number.isInteger(f.y) || !battle.map.tiles[f.y]?.[f.x] || battle.map.tiles[f.y][f.x]==='wall'))

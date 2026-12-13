@@ -1,4 +1,5 @@
-import {isFormation,fieldScore} from './Formations.js';
+import {fieldScore} from './BattleActionScores.js';
+import {counterField,isFormation} from './Formations.js';
 import { pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import {
@@ -63,7 +64,7 @@ function measureThreat(battle, threats, target, considerSkills = false) {
       const normal = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? attackDamage(battle, origin, target) : 0;
       let expected = normal;
       if (considerSkills && range <= maxSkillDistance) for (const skill of skills) {
-        if (skillError(battle, origin, skill.id, target)) continue;
+        if (counterField(battle,origin,skill) || skillError(battle, origin, skill.id, target)) continue;
         const damage = skillDamage(battle, origin, target, skill.id);
         const chance = skillSuccessChance(origin, target, skill.id);
         // Enemy selection and casting are both probabilistic. Keep the separate kill check.
@@ -291,7 +292,7 @@ function tacticalOptions(battle, unit, players, enemies, skills, threats) {
   for (const enemy of enemies) if (!attackError(battle, unit, enemy)) options.push(attackOption(battle, unit, enemy));
   for (const skill of skills) {
     if (skill.target === 'ally' && harmfulAllyCondition(skill.condition)) continue;
-    if (skillError(battle, unit, skill.id)) continue;
+    if (counterField(battle,unit,skill) || skillError(battle, unit, skill.id)) continue;
     options.push(...skillOptions(battle, unit, skill, skill.target === 'ally' ? players : enemies, threats));
   }
   return options;
