@@ -30,6 +30,8 @@ import { EXPEDITION_NEIGHBORS } from './game/MapData.js';
 import { insetTile } from './jade/battle/overview.js';
 import { playBattleCue } from './game/BattleEffects.js?v=jade2';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
+import { nextPlayer, executeAutoOrder } from './game/BattleSimulation.js';
+import { quickBattlePanel, startQuickBattle } from './jade/QuickBattle.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
 import { generalIntroduction } from './game/GeneralProfiles.js';
@@ -56,6 +58,8 @@ let battlePointer = null;
 let battleDragAt = 0;
 let battleReplayEnemyId = null;
 let autoEnemyTurnPending = false;
+let quickOpen=false;
+let stopQuick=null;
 let autoBattleEnabled = false;
 let autoBattleTimer = null;
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -397,7 +401,7 @@ function companyPicker(game,city,draft,defense=false) {
   const reserves=roll?.reserves.filter(p=>!draft.selectedIds.includes(p.id)) || [];
   const caption=team ? `${companies[slot]} · 可用 ${roll.selectedIds.length}/${team.members.length}` : '保存常用阵容';
   return `<section class="company"><button class="company-toggle" data-action="company-toggle" aria-expanded="${!!draft.teamOpen}">
-    <b>编队 · ${tactics[tactic]}</b><span>${caption} ${draft.teamOpen?'▴':'▾'}</span></button>
+    <b>${draft.delegate?'委派':'编队'} · ${tactics[tactic]}</b><span>${caption} ${draft.teamOpen?'▴':'▾'}</span></button>
     ${draft.teamOpen?`<div class="realm-options supply">${choose(companies,'company-slot',slot)}</div>
     <p>${team?safe(team.members.map((p,i)=>p.name+(i===0?'（主帅）':'')).join('、'))+' · '+tactics[team.tactic]:'选择武将后可保存，首位任主帅，按入选顺序补兵。'}</p>
     ${absent?`<p class="company-missing">${absent}</p>`:''}
@@ -405,7 +409,9 @@ function companyPicker(game,city,draft,defense=false) {
       <button data-action="company-save" ${draft.selectedIds.length?'':'disabled'}>${draft.overwrite?'确认覆盖':team?'替换编队':'保存编队'}</button></div>
     ${draft.loadedSlot===slot && reserves.length?`<p>候补</p><div class="realm-options">${reserves.map(p=>`<button data-action="${defense?'choose-defender':'choose-general'}" data-id="${safe(p.id)}">${safe(p.name)}</button>`).join('')}</div>`:''}
     <div class="realm-options">${choose(tactics,'company-tactic',tactic)}</div>
-    <p>自动作战 · ${{steady:'兼顾推进与自保',charge:'加快推进，愿意承担风险',guard:'优先避险，保护主帅'}[tactic]}。合围时以首路战术为准。</p>`:''}</section>`;
+    <p>自动作战 · ${{steady:'兼顾推进与自保',charge:'加快推进，愿意承担风险',guard:'优先避险，保护主帅'}[tactic]}。合围时以首路战术为准。</p>
+    <div class="realm-options pair">${choose({manual:'亲自指挥',delegate:'委派快算'},'company-control',draft.delegate?'delegate':'manual')}</div>
+    ${draft.delegate?'<p>本战自动快算，可以接管。'+(defense?'':'合围时须各路均委派。')+'</p>':''}`:''}</section>`;
 }
 
 function expeditionPicker(game, pending, city, ranked, hint) {
@@ -1906,10 +1912,7 @@ function advanceBattleSelection(completedId = null) {
   if (scheduleEnemyTurnIfReady()) return true;
   const battle = ui.game?.battle;
   if (!battle || ui.screen !== 'battle') return false;
-  const players = battle.units.filter(unit => unit.side === 'player');
-  const completedIndex = players.findIndex(unit => unit.id === completedId);
-  const next = Array.from({ length: players.length }, (_, offset) =>
-    players[(completedIndex + 1 + offset) % players.length]).find(canAct);
+  const next = nextPlayer(battle,completedId);
   if (!next) return false;
   selectBattleUnit(next.id, true);
   return false;
@@ -1937,6 +1940,7 @@ function battleHeader(battle, city, dialogOpen) {
       <div class="battle-more">
         <button class="button quiet" type="button" data-action="battle-more" aria-expanded="${ui.battleMoreOpen}" aria-controls="battle-more-menu" ${busy ? 'disabled' : ''}>更多<i aria-hidden="true"></i></button>
         <div class="battle-more-menu" id="battle-more-menu" role="group" aria-label="战场操作" ${ui.battleMoreOpen ? '' : 'hidden'}>
+          ${btn('快算本战', 'quick-open', 'quiet')}
           ${btn('战场纪事', 'battle-log', 'quiet')}
           ${musicButton('button quiet')}
           ${btn('保存战局', 'save', 'quiet')}
@@ -2374,6 +2378,7 @@ async function revealBattle(terrain) {
   battleLoading = false;
   shell.inert = false;
   overlay.remove();
+  if(acceptBattleDelegation())return;
   if (restoreFocus) shell.querySelector('.battle-grid .tile.selected')?.focus({ preventScroll: true });
 }
 
@@ -2426,7 +2431,7 @@ function battleScreen() {
   if (!b) { ui.screen = 'game'; return gameScreen(); }
   if (b.deployment) return defenseDeployment(g, b);
   const to = g.city(b.toId);
-  const dialogOpen = ui.battleOverviewOpen || ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen || ui.battleSkillInfoId;
+  const dialogOpen = quickOpen || ui.battleOverviewOpen || ui.battleLogOpen || ui.saveMenu || ui.retreatConfirm || ui.battleTerrainOpen || ui.battleSkillInfoId;
   if (!ui.unitId && !ui.battleReplay && !ui.battleAnimating && !autoBattleEnabled) {
     const selected = b.units.find(unit => unit.side === 'player' && canAct(unit));
     ui.unitId = selected?.id || null;
@@ -2581,6 +2586,7 @@ function updateBattleWeather(weather) {
 }
 
 function battlePanels(game, battle) {
+  if(quickOpen) return quickBattlePanel(battle,safe(game.city(battle.toId).name),!!stopQuick);
   const interactions = [];
   if (ui.battleTerrainOpen && ui.battleInspectTile) {
     interactions.push(battleTerrainDialog(battle, ui.battleInspectTile));
@@ -2751,11 +2757,20 @@ function drawBattleOverview() {
 
 let saveTimer;
 let saveWarning = false;
+function playableSnapshot() {
+  const state=ui.game.state;
+  const b=state.battle;
+  if(!b || b.deployment)return state;
+  const id=stopQuick?stopQuick.selectedId:ui.unitId;
+  const actor=b.units.find(u=>u.id===id && u.side==='player' && canAct(u));
+  // A partially moved officer must retain priority on resuming auto orders.
+  return actor ? {...state,battle:{...b,resumeUnitId:actor.id}} : state;
+}
 function saveProgress() {
   clearTimeout(saveTimer);
   if (!ui.game || !['game','battle'].includes(ui.screen)) return;
   try {
-    checkpoint(ui.game.state);
+    checkpoint(playableSnapshot());
     saveWarning = false;
   } catch {
     if (!saveWarning) {
@@ -2769,10 +2784,11 @@ function saveProgress() {
   }
 }
 
-window.addEventListener('pagehide', saveProgress);
+window.addEventListener('pagehide', ()=>{if(quickOpen) leaveQuickBattle(false);saveProgress();});
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) {
     stopAutoBattle();
+    if(quickOpen) leaveQuickBattle(false);
     saveProgress();
   } else if (ui.screen==='battle' && !ui.battleAnimating) {
     render();
@@ -2960,9 +2976,15 @@ function loadSlot(slot) {
   ui.battleFocus = null;
   ui.battleFocusSourceId = null;
   ui.screen = ui.game.battle ? 'battle' : 'game';
+  if(restored.battle?.resumeUnitId) {
+    const b=restored.battle;
+    const resume=b.units.find(u=>u.id===b.resumeUnitId && u.side==='player' && canAct(u));
+    delete b.resumeUnitId;
+    if(resume)selectBattleUnit(resume.id,true);
+  }
   ui.toast = '';
   render();
-  if (ui.screen === 'battle') scheduleEnemyTurnIfReady();
+  if (ui.screen === 'battle' && !acceptBattleDelegation()) scheduleEnemyTurnIfReady();
 }
 
 function selectMapCity(id) {
@@ -3351,6 +3373,54 @@ function startBattleEffects(action, { resetSelection = false } = {}) {
   return true;
 }
 
+function acceptBattleDelegation() {
+  const b=ui.game?.battle;
+  if(!b || b.deployment || b.delegate!==true || ui.screen!=='battle')return false;
+  delete b.delegate;
+  if(document.hidden)return false;
+  beginQuickBattle();
+  return true;
+}
+
+function beginQuickBattle() {
+  quickOpen=true;
+  Object.assign(ui,{battleInspectId:null,battleInspectTile:null,battlePreview:null,battleSkillId:null,battleMode:'move'});
+  stopQuick=startQuickBattle({
+    game:ui.game,selectedId:ui.unitId,root:app,
+    onEnd:()=>leaveQuickBattle(),
+    onError:error=>{
+      console.error('快算中止',error);
+      ui.toast='快算已停止，返回手动指挥。';
+      leaveQuickBattle();
+    }
+  });
+  render();
+  app.querySelector('[data-action="quick-stop"]')?.focus({preventScroll:true});
+}
+
+function leaveQuickBattle(paint=true) {
+  if(!quickOpen)return;
+  quickOpen=false;
+  const selected=stopQuick?.stop();
+  if(stopQuick) {
+    stopQuick=null;
+    const b=ui.game.battle;
+    ui.unitId=null;
+    if(!b) {
+      ui.screen='game';
+      showBattleReport(ui.game.state.lastBattleReport.cityId);
+    } else {
+      const next=b.units.find(u=>u.id===selected && canAct(u)) || nextPlayer(b,null);
+      if(next)selectBattleUnit(next.id,true);
+    }
+    saveProgress();
+  }
+  if(paint) {
+    render();
+    if(ui.screen==='battle')app.querySelector('[data-action="battle-more"]')?.focus({preventScroll:true});
+  }
+}
+
 function stopAutoBattle() {
   autoBattleEnabled = false;
   if (autoBattleTimer !== null) clearTimeout(autoBattleTimer);
@@ -3391,22 +3461,14 @@ function runAutoBattleStep() {
       void finishBattleMarch(plan, unit.id);
       return;
     }
-    if (plan.type === 'skill') {
-      if (!startBattleEffects(() => ui.game.battleSkill(unit.id, plan.skillId, plan.targetId))) {
+    if (plan.type === 'attack' || plan.type === 'skill') {
+      if (!startBattleEffects(() => executeAutoOrder(ui.game,plan))) {
         if (!advanceBattleSelection(unit.id)) render();
         queueAutoBattleStep();
       }
       return;
     }
-    if (plan.type === 'attack') {
-      const target = battle.units.find(item => item.id === plan.targetId);
-      if (!startBattleEffects(() => ui.game.battleAttack(unit, target))) {
-        if (!advanceBattleSelection(unit.id)) render();
-        queueAutoBattleStep();
-      }
-      return;
-    }
-    ui.game.battleWait(unit.id);
+    executeAutoOrder(ui.game,plan);
     if (!advanceBattleSelection(unit.id)) render();
     queueAutoBattleStep();
   } catch (error) {
@@ -3448,6 +3510,7 @@ app.addEventListener('click', event => {
     ui.toast = '';
     const a = t.dataset.action;
     let nextFocus;
+    if(quickOpen && a!=='quick-stop' && a!=='quick-start') return;
     if (a === 'city-delegation-info') {
       showCityDelegationStrategy(t.getAttribute('aria-expanded') === 'false');
       return;
@@ -3552,7 +3615,7 @@ app.addEventListener('click', event => {
         if (!ui.game) throw new Error('请先进入战局');
         if (listSlots()[slot - 1]?.save || listSlots()[slot - 1]?.error) ui.saveConfirm = { slot, mode: 'save' };
         else {
-          writeSlot(slot, ui.game.state);
+          writeSlot(slot, playableSnapshot());
           playUiSound('save');
           ui.saveMenu = false;
           ui.toast = `战局已保存到存档 ${slot}。`;
@@ -3588,7 +3651,7 @@ app.addEventListener('click', event => {
     else if (a === 'confirm-save-action') {
       const { slot, mode } = ui.saveConfirm;
       if (mode === 'load') return loadSlot(slot);
-      writeSlot(slot, ui.game.state);
+      writeSlot(slot, playableSnapshot());
       playUiSound('save');
       ui.saveConfirm = null;
       ui.saveMenu = false;
@@ -3816,6 +3879,7 @@ app.addEventListener('click', event => {
       if(a==='company-toggle') draft.teamOpen=!draft.teamOpen;
       if(a==='company-slot') draft.slot=t.dataset.id;
       if(a==='company-tactic') draft.tactic=t.dataset.id;
+      if(a==='company-control') draft.delegate=t.dataset.id==='delegate';
       if(a==='company-save') {
         if(ui.game.state.companies?.[slot] && !draft.overwrite) draft.overwrite=true;
         else {
@@ -3872,7 +3936,7 @@ app.addEventListener('click', event => {
           .filter(item => pending.selectedIds.includes(item.general.id)).map(item => item.general.id);
       if (pending.type === 'battle') {
         const { food, money } = battleCargoPlan(ui.game, pending);
-        const order = ui.game.queueExpedition(pending.cityId, pending.targetId, selectedIds, { food, money, tactic:pending.tactic });
+        const order = ui.game.queueExpedition(pending.cityId, pending.targetId, selectedIds, { food, money, tactic:pending.tactic, delegate:pending.delegate });
         ui.toast = order.result;
       }
       else {
@@ -3959,6 +4023,13 @@ app.addEventListener('click', event => {
       unavailableBattleFigureSheets.clear();
       return void revealBattle(render());
     }
+    else if(a==='quick-open' && ui.game.battle && !ui.game.battle.deployment) {
+      ui.battleMoreOpen=false;
+      quickOpen=true;
+      nextFocus='[data-action="quick-stop"]';
+    }
+    else if(a==='quick-stop') return leaveQuickBattle();
+    else if(a==='quick-start' && quickOpen && !stopQuick) return beginQuickBattle();
     else if (a === 'battle-auto-toggle') {
       if (autoBattleEnabled) {
         stopAutoBattle();
@@ -4163,6 +4234,7 @@ window.addEventListener('keydown', event => {
   if (ui.screen==='rulers' && back('scenarios')) return;
   if (ui.screen==='scenarios' && back('menu')) return;
   if (ui.screen !== 'battle') return;
+  if (quickOpen) { event.preventDefault(); leaveQuickBattle(); return; }
   if (autoBattleEnabled) { stopAutoBattle(); event.preventDefault(); if(!ui.battleAnimating) render(); return; }
   if (ui.battleSkillInfoId) {
     app.querySelector('.battle-skill-dialog button')?.click();

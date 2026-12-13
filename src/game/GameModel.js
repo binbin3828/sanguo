@@ -1969,6 +1969,7 @@ export class GameModel {
     if (!Number.isSafeInteger(playerMoney) || playerMoney < 0 || playerMoney > source.money) throw new Error(`携带金钱须为 0 至 ${source.money} 的整数`);
     const order = this.orderExpedition(source, target, selected, playerSupply, playerMoney);
     if(Object.hasOwn(tactics,cargo.tactic)) order.tactic=cargo.tactic;
+    if(cargo.delegate===true) order.delegate=true;
     this.log(`${order.personName}${order.result}`);
     return order;
   }
@@ -2007,7 +2008,10 @@ export class GameModel {
       food += order.cargo.food;
       money += order.cargo.money;
     }
-    if (columns.size) this.openJointAttackBattle(target, [...columns.values()], food, money);
+    if (columns.size) {
+      this.openJointAttackBattle(target, [...columns.values()], food, money);
+      if(this.battle && orders.every(o=>o.delegate===true)) this.battle.delegate=true;
+    }
     return reports;
   }
 
@@ -2034,6 +2038,7 @@ export class GameModel {
       }
     } else if (playerAttacks) {
       this.openAttackBattle(source, target, attackers, food, money, order.tactic);
+      if(this.battle && order.delegate===true) this.battle.delegate=true;
     } else if (target.owner === this.player) {
       this.startDefenseBattle(source, target, attackers, food);
     } else {
@@ -2149,6 +2154,7 @@ export class GameModel {
     battle.units.unshift(...this.battleUnits(selected, 'player', battle.map.defenderSpawns, this.player));
     faceStartingFormations(battle);
     battle.tactic = battle.deployment.tactic || 'steady';
+    if(battle.deployment.delegate===true) battle.delegate=true;
     delete battle.deployment;
     this.finishBattleIfNeeded();
   }

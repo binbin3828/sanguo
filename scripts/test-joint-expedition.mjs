@@ -11,7 +11,7 @@ const sourceNames = ['宛城', '江夏'];
 const sourceIds = sourceNames.map(cityId);
 const targetId = cityId('襄阳');
 
-function fixture(attackerCount = 2, defenderCount = 2, sourceCount = 2) {
+function fixture(attackerCount = 2, defenderCount = 2, sourceCount = 2, delegation = []) {
   const city = (name, owner, count) => ({
     id: cityId(name), name, owner, food: 2000, money: 100, troops: 0, items: [],
     farming: 100, commerce: 100, population: 1000, populationLimit: 2000, disaster: 100, loyalty: 80,
@@ -28,10 +28,22 @@ function fixture(attackerCount = 2, defenderCount = 2, sourceCount = 2) {
   game.runAI = () => {};
   for (const [index, sourceId] of sourceIds.slice(0, sourceCount).entries()) {
     game.queueExpedition(sourceId, targetId, game.generals(sourceId).map(general => general.id),
-      { food: 300 + index * 100, money: 20 + index * 10 });
+      { food: 300 + index * 100, money: 20 + index * 10, delegate:delegation[index] });
   }
   return game;
 }
+
+test('只在每路均委派时快算合围，单路选项与战术可跨存档保留',()=>{
+  for (const choices of [[true],[false],[false,true],[true,false],[true,true]]) {
+    const game=fixture(2,2,choices.length,choices);
+    assert.deepEqual(game.orders.map(o=>!!o.delegate),choices);
+    game.endMonth();
+    assert.equal(!!game.battle.delegate,choices.every(Boolean));
+    const copy=GameModel.restore(game.state);
+    assert.equal(!!copy.battle.delegate,choices.every(Boolean));
+    assert.equal(copy.battle.tactic,game.battle.tactic);
+  }
+});
 
 test('合围守军按可出战人数分队，每队最多十将，共享粮草和战果', () => {
   for (const [available, expected] of [[1, [1]], [12, [7, 5]], [23, [10, 10]]]) {
