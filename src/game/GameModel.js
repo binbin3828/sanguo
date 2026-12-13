@@ -11,7 +11,7 @@ import { assignPolicy, governorFor, levyQuota, resetAdministration, validateGove
 import { audience, parleyChance, clearParley, decline } from './Captivity.js';
 import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
-import { resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
+import { validateResolve, awakeningPlan, cleansingArt, ART_LEVEL, AWAKEN_LEVEL, artId, resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
 import { studyRivals } from './OfficerStudy.js';
@@ -304,10 +304,7 @@ export class GameModel {
           unit.maxMp = maxMp;
         }
         if (hasArt(unit)) {
-          if ((unit.resolve != null && (!Number.isInteger(unit.resolve) || unit.resolve < 0 || unit.resolve > 100)) ||
-              (unit.hitsTaken != null && (!Number.isInteger(unit.hitsTaken) || unit.hitsTaken < 0 || unit.hitsTaken > 2))) {
-            throw new Error('战意记录损坏');
-          }
+          validateResolve(unit);
           unit.resolve ??= 28;
           unit.hitsTaken ??= 0;
         }
@@ -2304,6 +2301,13 @@ export class GameModel {
         general.level++;
         Object.assign(attacker, this.promotionStats(general, general.level));
         attacker.maxMp = battleMaxMp(attacker);
+        const art=artId(attacker);
+        if (art && general.level===ART_LEVEL) {
+          attacker.resolve=28;
+          attacker.hitsTaken=0;
+          this.battleLog(general.name+'习得'+SKILLS[art].name+'。');
+        }
+        if (art && general.level===AWAKEN_LEVEL) this.battleLog(general.name+'的'+SKILLS[art].name+'已觉醒。');
         leveled = true;
         if (effect) effect.promotion = { unitId: attacker.id, level: general.level, maxMp: attacker.maxMp };
       }
@@ -2407,7 +2411,8 @@ export class GameModel {
     }
     const landing = skillId === 'dragonPass' ? passDestination(attacker,target) : null;
     const secondary = strike?.secondary || [];
-    return { losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
+    const awakening = skill?.resolveCost ? awakeningPlan(battle,attacker,skillId,target,damage) : null;
+    return { awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
       success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
   }
 
@@ -2477,6 +2482,7 @@ export class GameModel {
     const push = skillId==='crescent' ? knockback(battle,unit,target,skillDamage(battle,unit,target,skillId)) : null;
     const surrounding = skillId === 'surround' ? surroundAttackers(battle, unit, target) : [];
     if (effect && surrounding.length) effect.origins = surrounding.map(({ x, y }) => ({ x, y }));
+    const awakening = skill.resolveCost ? awakeningPlan(battle,unit,skillId,target,skillDamage(battle,unit,target,skillId)) : null;
     if (skill.resolveCost) unit.resolve = resolveValue(unit) - skill.resolveCost;
     unit.mp -= skill.cost;
     unit.acted = true;
@@ -2547,7 +2553,7 @@ export class GameModel {
         const before = recipient.troops;
         const power = skillDamage(battle, unit, recipient, skillId);
         // Ordinary skills replace the recipient's condition. Surround is a chain of attacks.
-        const cleansed = skill.target === 'ally' && (!skill.resolveCost || skillId === 'springCure' || skillId==='benevolence') && disabledBy(recipient);
+        const cleansed = skill.target === 'ally' && (!skill.resolveCost || cleansingArt(skillId)) && disabledBy(recipient);
         const afflicted = skill.condition && !recipient.status?.[skill.condition];
         recipient.status = skillStatus(recipient,skillId);
         if (skillId === 'surround') {
@@ -2586,6 +2592,12 @@ export class GameModel {
       const lastTarget = affected.at(-1);
       this.battleExperience(unit, skillId === 'surround' ? Math.floor(experience / 2)
         : combatExperience(level, lastTarget.level || 1, experience), effect);
+    }
+    if (awakening) {
+      if (awakening.holding) unit.holding=true;
+      for (const {unitId,value} of awakening.points) battle.units.find(u=>u.id===unitId).mp=value;
+      if (effect) effect.awakening=awakening;
+      this.battleLog(unit.name+' · '+awakening.note+'。');
     }
     if (effect) this.battleEffects.push(effect);
     if (push) {

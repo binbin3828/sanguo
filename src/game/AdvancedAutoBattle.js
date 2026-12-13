@@ -1,8 +1,8 @@
 import {chargeDirection} from './ArmyBranches.js';
-import {fieldScore} from './BattleActionScores.js';
+import {fieldScore,worthRescuing} from './BattleActionScores.js';
 import {counterField,isFormation} from './Formations.js';
-import { pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
-import { strikePlan } from './StrikePlan.js';
+import { awakeningPlan, cleansingArt, pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
+import { heldDamage, strikePlan } from './StrikePlan.js';
 import {
   alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
   recoveryLimit, counterattackChance, distance, distanceField, battleMovementBudget,
@@ -62,7 +62,7 @@ function measureThreat(battle, threats, target, considerSkills = false) {
     const options = [];
     for (const origin of origins) {
       const range = distance(origin, target);
-      const normal = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? normalAttackDamage(battle, origin, target) : 0;
+      const normal = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? heldDamage(battle,target,normalAttackDamage(battle, origin, target)) : 0;
       let expected = normal;
       if (considerSkills && range <= maxSkillDistance) for (const skill of skills) {
         if (counterField(battle,origin,skill) || skillError(battle, origin, skill.id, target)) continue;
@@ -224,18 +224,34 @@ function attackOption(battle, unit, enemy) {
     score: damageValue(battle, enemy, damage) + bonus - counter * chance * 1.2 - (counter >= unit.troops ? 400 : 0) };
 }
 
+function projectArt(battle,unit,skill,target,changes) {
+  if (!skill.resolveCost) return 0;
+  const plan=awakeningPlan(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id));
+  const caster={...(changes.get(unit.id) || unit),acted:true,resolve:0};
+  if (plan?.holding) caster.holding=true;
+  changes.set(unit.id,caster);
+  for (const {unitId,value} of plan?.points || []) {
+    const before=changes.get(unitId) || battle.units.find(u=>u.id===unitId);
+    changes.set(unitId,{...before,mp:value});
+  }
+  return plan?.score || 0;
+}
+
 function skillOptions(battle, unit, skill, targets, threats) {
   const affected = targets.filter(target => !skillError(battle, unit, skill.id, target));
   if (!affected.length) return [];
   if(isFormation(skill.id)){
-    return affected.map(target=>({type:'skill',unitId:unit.id,targetId:target.id,skillId:skill.id,
-      changes:new Map([[unit.id,{...unit,acted:true,resolve:0}]]),chance:1,victory:false,
-      score:fieldScore(battle,unit,target,skill.id)})).filter(plan=>plan.score>0);
+    return affected.flatMap(target=>{
+      const changes=new Map(), base=fieldScore(battle,unit,target,skill.id);
+      if (base<=0) return [];
+      return [{type:'skill',unitId:unit.id,targetId:target.id,skillId:skill.id,changes,chance:1,victory:false,
+        score:base+projectArt(battle,unit,skill,target,changes)}];
+    });
   }
   // An area skill uses the selected target for the success roll, then affects all legal recipients.
   const choices = skill.area ? [affected.reduce((best, target) =>
     skillSuccessChance(unit, target, skill.id) > skillSuccessChance(unit, best, skill.id) ? target : best)] : affected;
-  return choices.map(target => {
+  return choices.filter(target=>worthRescuing(battle,unit,skill.id,skill.area?affected:[target])).map(target => {
     const changes = new Map();
     let value = 0;
     for (const recipient of skill.area ? affected : [target]) {
@@ -252,6 +268,8 @@ function skillOptions(battle, unit, skill, targets, threats) {
         const urgency = recipient.troops < 400 ? 1.28 : 1;
         value += gain * (isCommander ? 1.08 : .64) * urgency;
         if (actionBlocked(recipient) && !status.stone && !status.confusion) value += isCommander ? 260 : 105;
+        if (cleansingArt(skill.id) && !actionBlocked(recipient) &&
+            (recipient.status?.silence || pinned(recipient))) value+=90;
         if (skill.condition === 'ward' && !recipient.status?.ward && !recipient.moved && !recipient.acted &&
           threats.some(({ enemy }) => distance(enemy, recipient) <= 3)) value += 38;
         changes.set(recipient.id, { ...recipient, troops: recipient.troops + gain, status });
@@ -279,6 +297,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
       value += loss * .15 + (remaining > 0 && loss === remaining ? 550 : 0);
     }
     if (skill.id === 'dragonPass') changes.set(unit.id, {...unit,...passDestination(unit,target),resolve:0,acted:true});
+    if (value>0) value+=projectArt(battle,unit,skill,target,changes);
     const chance = skillSuccessChance(unit, target, skill.id);
     const victory = skill.target === 'enemy' && (battle.mode === 'defend' &&
       changes.has(enemyCommanderId) && !alive(changes.get(enemyCommanderId)) ||

@@ -8,13 +8,15 @@ export function activeGuard(battle,target) {
     alive(u) && !actionBlocked(u) && distance(u,target) === 1);
 }
 
+export function heldDamage(battle,target,damage) {
+  if (!target.holding) return damage;
+  return Math.ceil(damage * (strongPoint(tileAt(battle,target.x,target.y)) ? .5 : .7));
+}
+
 // Pure single-action plan. Only the original direct attack can be intercepted.
 export function strikePlan(battle, source, target, multiplier = 1) {
   const traits=[];
-  let damage = normalAttackDamage(battle, source, target, multiplier,traits);
-  if (target.holding) {
-    damage = Math.ceil(damage * (strongPoint(tileAt(battle,target.x,target.y)) ? .5 : .7));
-  }
+  let damage = heldDamage(battle,target,normalAttackDamage(battle, source, target, multiplier,traits));
   const guard = activeGuard(battle,target);
   const shared = guard ? Math.min(guard.troops-1, Math.floor(damage/2)) : 0;
   damage -= shared;

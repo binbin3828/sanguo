@@ -2,7 +2,7 @@ import {masteryOf} from './Cultivation.js';
 import {validateStudies} from './OfficerStudy.js';
 import {activeBranch, validateBranches} from './ArmyBranches.js';
 import { validateDrill } from './ArmyTraining.js';
-import { validateFields } from './BattleArts.js';
+import { validateFields, validateResolve } from './BattleArts.js';
 import { validateRivalBattle } from './RivalBattle.js';
 import { validateLedger } from './TreasureLedger.js';
 import { validateRoute } from './RelicStories.js';
@@ -41,6 +41,7 @@ function validateBattle(state, ids, people) {
         !['player','enemy'].includes(unit.side) || !nonnegative(unit.troops) || !nonnegative(unit.initialTroops) ||
         !nonnegative(unit.mp) || !nonnegative(unit.maxMp) || unit.mp>unit.maxMp ||
         unit.personId!=null && (!people.has(unit.personId) || deployed.has(unit.personId))) throw Error('战场武将损坏');
+    validateResolve(unit);
     const person=roster.get(unit.personId);
     if(unit.studies!==undefined || unit.mastery!==masteryOf(person))throw Error('战场修习记录损坏');
     if(unit.branches!==undefined || unit.branch!==(person && activeBranch(person)) ||

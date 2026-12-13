@@ -1,6 +1,6 @@
 import {activeBranch,mysticBoost,advisorBoost} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
-import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
+import { arts, cleansingArt, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
 import { capacity } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
@@ -230,7 +230,7 @@ export function attackRangeContains(battle, unit, target) {
 const WALL_BLOCKED_SKILLS = new Set([
   'charge', 'trample', 'onslaught', 'assault', 'ambush', 'struggle', 'deathmatch',
   'surround', 'tyranny', 'breakFormation', 'duel', 'breakEnemy', 'rout',
-  'ram', 'fireShip', 'logs', 'rock', 'peerless', 'longRoar'
+  'ram', 'fireShip', 'logs', 'rock', 'peerless', 'longRoar', 'breakingRanks'
 ]);
 
 export function skillRangeContains(battle, unit, skillId, target) {
@@ -339,7 +339,7 @@ export function skillTargetError(battle,unit,skillId,target) {
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
   if (skillId==='eightGates' && target.status?.ward) return '奇门可破八阵，请改选其他敌军';
-  if ((skillId === 'springCure' || skillId==='benevolence' || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
+  if ((cleansingArt(skillId) || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
       !disabledBy(target) && target.troops >= recoveryLimit(target)) return '该部队无需救治';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
@@ -481,7 +481,7 @@ export function isolated(battle,target) {
 export function skillStatus(recipient,skillId) {
   const skill=BATTLE_SKILLS[skillId], previous=recipient.status || {};
   if(skillId==='longRoar') return {...previous,dread:1};
-  if(skillId==='springCure' || skillId==='benevolence') return previous.ward?{ward:previous.ward}:{};
+  if(cleansingArt(skillId)) return previous.ward?{ward:previous.ward}:{};
   if(skill.resolveCost || skillId==='surround') return previous;
   const result=skill.condition?{[skill.condition]:1}:{};
   if(skill.target==='enemy' && previous.dread) result.dread=1;
@@ -490,6 +490,7 @@ export function skillStatus(recipient,skillId) {
 
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
   if (skillId==='benevolence' && target.troops<=battleTroopCapacity(target)*.4) amount=900;
+  if (skillId === 'breakingRanks') return attackDamage(battle,source,target,1.35) + 120;
   if (skillId === 'crescent') return attackDamage(battle,source,target,2) + 200;
   if (skillId === 'longRoar') return attackDamage(battle,source,target,.75) + 90;
   if (skillId === 'peerless') return attackDamage(battle,source,target,1.35) + 140;

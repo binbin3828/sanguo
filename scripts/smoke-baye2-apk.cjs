@@ -58,6 +58,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await page.locator('[data-ruler="刘备"]').first().tap();
    await tap('start');await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
+   await tap('general-skill-info','dragonPass');
+   assert.match(await page.locator('.general-skill-info').innerText(),/20 级自动觉醒 · 回锋/);
+   await tap('general-skill-back');
    await tap('study-open');
    assert.match(await page.locator('.lesson').innerText(),/5 级解锁/);
    await tap('command-back');await tap('drill-open');await tap('drill-confirm');
@@ -66,9 +69,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
    assert.match(await page.locator('.general-profile-head').innerText(),/骑兵/);
+   assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、武将修习预览、转兵、刷新续玩通过，已读取',assets.size,'项资源');
+   console.log('包内开局、战法觉醒说明、武将修习预览、转兵、刷新续玩通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

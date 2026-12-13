@@ -95,12 +95,12 @@ for(const side of ['player','enemy']){
   });
 }
 
-test('普通普攻对攻守双方入账，换日生效，普通武将没有绝技',()=>{
+test('普通普攻对攻守双方入账，换日生效，普通武将也有一项战法',()=>{
   const {a,b,c,battle,game}=fixture();
   b.name='华佗';a.resolve=28;b.resolve=28;
   game.battleAttack(a,b);
   assert.equal(a.resolve,43);assert.equal(b.resolve,36);
-  assert.ok(!availableSkills(battle,c).some(s=>s.resolveCost));
+  assert.equal(availableSkills(battle,c).filter(s=>s.resolveCost).length,1);
   assert.match(battleSkillInfo('dragonPass',12).effects,/穿/);
   assert.match(battleSkillInfo('springCure',12).effects,/解除/);
   game.endBattleTurn();

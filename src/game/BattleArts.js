@@ -1,3 +1,4 @@
+import { officers } from './OfficerDefinitions.js';
 import {formations} from './Formations.js';
 
 // Signature arts share targeting and effect playback with ordinary tactics.
@@ -22,6 +23,12 @@ const aura = (id,cue) => art(formations[id].name,cue,'ally',false,0,
   ['000','010','000'],formations[id].description);
 const threeSteps=['0001000','0011100','0111110','1112111','0111110','0011100','0001000'];
 export const arts = {
+  breakingRanks: art('陷阵突击','assault','enemy',false,1,
+    ['00100','01110','11011','01110','00100'],
+    '突击两格内的一支敌军，造成强化普攻伤害。不能穿墙，不移动自身，不触发反击。'),
+  fieldAid: art('同袍相济','reinforcements','ally',false,650,
+    ['00100','01110','11111','01110','00100'],
+    '救治自身或两格内一队友军，恢复至多650名本场伤兵，解除异常并保留奇门。'),
   hawkWatch: aura('hawkWatch','seal'),
   tenVictories: art(formations.tenVictories.name,'trap','enemy',false,0,
     threeSteps,formations.tenVictories.description),
@@ -65,7 +72,49 @@ const signature = new Map([
   ['刘备','benevolence'],...Object.entries(formations).map(([id,f])=>[f.hero,id]),
   ['关羽','crescent'],['张飞','longRoar'],['吕布','peerless'],['马超','ironRide'],['黄忠','eagleEye'],['张辽','loneHunt'],
   ['赵云','dragonPass'],['华佗','springCure'],['典韦','tigerGuard'],['周仓','bridgeStand'],['周瑜','redCliffs']]);
-export const artId = unit => unit?.leadership != null && unit.personId !== null && signature.get(unit.name);
+// Assign once from base attributes so gear, training and promotions never swap an art.
+const assigned = new Map(signature);
+for (const [name, [, , force, intelligence]] of Object.entries(officers)) {
+  if (!assigned.has(name)) assigned.set(name, force >= intelligence ? 'breakingRanks' : 'fieldAid');
+}
+export const artId = unit => unit?.leadership != null && unit.personId !== null && assigned.get(unit.name);
+export const cleansingArt = id => id==='springCure' || id==='benevolence' || id==='fieldAid';
+export const AWAKEN_LEVEL = 20;
+
+const riposte = {name:'回锋', description:'施展后固守至下次己方行动，普攻减伤三成，桥梁、城门、浅滩减伤五成，可反击一次射程内的普攻。'};
+const drain = {name:'断策', description:'目标若未退场，削减其至多 12 点计谋点。'};
+const rally = {name:'聚策', description:'自身及两格内友军中，计谋点缺口最大的三队各恢复至多 6 点。'};
+export const awakenings = {
+  breakingRanks:riposte, dragonPass:riposte, longRoar:riposte, peerless:riposte, ironRide:riposte, loneHunt:riposte,
+  crescent:drain, eagleEye:drain, redCliffs:drain,
+  fieldAid:rally, springCure:rally, benevolence:rally, tigerGuard:rally, bridgeStand:rally,
+  hawkWatch:rally, tenVictories:rally, weiBanner:rally, riverWall:rally, eightGates:rally
+};
+
+// Snapshot before spending resolve, displacement or promotion. No persistent second skill.
+export function awakeningPlan(battle, unit, id, target, damage = 0) {
+  if (!(unit.level >= AWAKEN_LEVEL) || !id || artId(unit)!==id) return null;
+  const kind=awakenings[id];
+  if (kind===riposte) {
+    const point = id==='dragonPass' ? passDestination(unit,target) : unit;
+    const close = battle.units.filter(u=>u.side!==unit.side && u.troops>0 && !u.status?.rout &&
+      (u!==target || u.troops>damage) && Math.abs(u.x-point.x)+Math.abs(u.y-point.y)<=3).length;
+    return {holding:true,points:[],note:'回锋 · 自身固守',score:Math.min(2,close)*65};
+  }
+  if (kind===drain) {
+    const amount=target.troops>damage ? Math.min(12,target.mp || 0) : 0;
+    return amount ? {points:[{unitId:target.id,value:target.mp-amount}],note:'断策 · 敌计谋点 −'+amount,score:amount*4} : null;
+  }
+  if (kind!==rally) return null;
+  const missing=u=>u.maxMp-u.mp;
+  const near=battle.units.filter(u=>u.side===unit.side && u.personId!==null && u.troops>0 &&
+    !u.status?.rout && Math.abs(u.x-unit.x)+Math.abs(u.y-unit.y)<=2 && missing(u)>0)
+    .sort((a,b)=>missing(b)-missing(a)).slice(0,3);
+  if (!near.length) return null;
+  const points=near.map(u=>({unitId:u.id,value:u.mp+Math.min(6,missing(u))}));
+  const amount=points.reduce((sum,p,i)=>sum+p.value-near[i].mp,0);
+  return {points,note:'聚策 · '+near.length+' 队计谋点共 +'+amount,score:amount*3};
+}
 export const hasArt = unit => Boolean(artId(unit)) && unit.level >= ART_LEVEL;
 export const resolveValue = unit => hasArt(unit) ? Math.min(100, Math.max(0, unit.resolve ?? 28)) : 0;
 export const pinned = unit => Boolean(unit.status?.bind || unit.status?.dread);
@@ -104,6 +153,12 @@ export function supportValue(battle,unit,target,id) {
     return Math.min(unit.troops*.4, (priority ? 260 : 110) * Math.min(3,foes.length));
   }
   return 0;
+}
+
+export function validateResolve(unit) {
+  if ((unit.resolve !== undefined && (!Number.isInteger(unit.resolve) || unit.resolve<0 || unit.resolve>100)) ||
+      (unit.hitsTaken !== undefined && (!Number.isInteger(unit.hitsTaken) || unit.hitsTaken<0 || unit.hitsTaken>2)) ||
+      (unit.holding !== undefined && typeof unit.holding!=='boolean')) throw Error('战意记录损坏');
 }
 
 export function validateFields(battle){

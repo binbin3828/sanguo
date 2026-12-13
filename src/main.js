@@ -9,7 +9,7 @@ import { assignPolicy, levyQuota, policies } from './game/Governance.js';
 import { governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
 import { recoverySummary } from './game/Recovery.js';
 import { activeGuard } from './game/StrikePlan.js';
-import { hasArt, resolveValue } from './game/BattleArts.js';
+import { ART_LEVEL, artId, AWAKEN_LEVEL, awakenings, cleansingArt, hasArt, resolveValue } from './game/BattleArts.js';
 import './jade/webview.js';
 import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
@@ -1195,11 +1195,12 @@ function generalProfile(game, city, general, learning) {
     </li>`;
   }).join('');
   const level = general.level || 1;
-  const skills = [...learning].sort((a, b) => a[1] - b[1]).map(([id, unlock]) => {
+  const art=artId(general);
+  const skills = [...learning].sort((a, b) => Number(b[0]===art)-Number(a[0]===art) || a[1]-b[1]).map(([id, unlock]) => {
     const skill = SKILLS[id];
     const learned = level >= unlock;
     return `<li><button type="button" class="general-skill${learned ? '' : ' is-locked'}" data-action="general-skill-info" data-id="${id}" aria-label="查看${safe(skill.name)}：${learned ? '已习得' : `${unlock} 级解锁`}">
-      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? '绝技 · 战意 100' : `${skill.cost} 计谋点`) : `${unlock} 级解锁`}</small></span>
+      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? (level>=AWAKEN_LEVEL?'已觉醒 · 战意 100':'绝技 · 战意 100') : `${skill.cost} 计谋点`) : `${unlock} 级解锁`}</small></span>
       <span class="general-skill-info-icon" aria-hidden="true">ⓘ</span>
     </button></li>`;
   }).join('');
@@ -1225,7 +1226,7 @@ function generalProfile(game, city, general, learning) {
         <ul class="general-equipment-list">${equipment}</ul>
       </section>
       <section aria-labelledby="general-skills-title">
-        <h3 id="general-skills-title" class="general-profile-section-title">计谋</h3>
+        <h3 id="general-skills-title" class="general-profile-section-title">${art?`战法与计谋 <small>${level>=AWAKEN_LEVEL?awakenings[art].name+'已觉醒':level>=ART_LEVEL?AWAKEN_LEVEL+' 级觉醒':ART_LEVEL+' 级习得战法'}</small>`:'计谋'}</h3>
         ${skills ? `<ul class="general-skill-list">${skills}</ul>` : '<p class="command-empty">暂无可习得的计谋</p>'}
       </section>
     </div>
@@ -1360,7 +1361,7 @@ function commandDialog(game) {
         const level = learning.get(id);
         const skill = { id, level, ...SKILLS[id] };
         const reason = (general.level || 1) < level ? `尚未习得 · ${level} 级解锁` : '';
-        return commandSheet(city, skill.name, `<div class="general-skill-info">${skillInfoContent(skill, reason)}</div>`, {
+        return commandSheet(city, skill.name, `<div class="general-skill-info">${skillInfoContent(skill, reason, general)}</div>`, {
           group, backAction: 'general-skill-back', backLabel: '返回武将'
         });
       }
@@ -1781,7 +1782,8 @@ function gameHelpDialog() {
     <h2 id="play-help-title">游戏帮助</h2>
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
-      <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、15 级精修。可在「军情 → 全军修习」一次补选立志与精修。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
+      <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。点战法旁的 ⓘ 可查看觉醒效果。</dd></div>
+      <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、12 级习得战法、15 级精修、20 级战法自动觉醒。可在「军情 → 全军修习」一次补选立志与精修。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。军情中可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
       <div><dt>行军与战斗</dt><dd>选中我军武将，点高亮格移动。移动后可攻击、施计或待机。点天气图标可查看天气对计谋的影响。</dd></div>
@@ -2293,11 +2295,13 @@ function battleSkillDiagram(skill) {
   </figure>`;
 }
 
-function skillInfoContent(skill, reason) {
+function skillInfoContent(skill, reason, caster) {
+  const awakening=awakenings[skill.id];
   const { effects, conditions } = battleSkillInfo(skill.id, skill.level);
   return `${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
         <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null || skill.resolveCost ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
+        ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
         <div><dt>消耗</dt><dd>${skill.resolveCost ? '消耗 100 战意与本次行动，必定成功。首回合 28，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。' : `${skill.cost} 计谋点及本回合行动。失败也会消耗。`}</dd></div>
         <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
@@ -2312,7 +2316,7 @@ function battleSkillDialog(battle, chosen, id) {
   return `<div class="report-overlay" data-action="battle-skill-info-close">
     <section class="report-dialog battle-skill-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-skill-info-title">
       <h2 id="battle-skill-info-title">${safe(skill.name)}</h2>
-      <div class="battle-skill-copy">${skillInfoContent(skill, reason)}</div>
+      <div class="battle-skill-copy">${skillInfoContent(skill, reason, chosen)}</div>
       ${btn('返回计谋', 'battle-skill-info-close', 'primary')}
     </section>
   </div>`;
@@ -2332,7 +2336,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const support = {tigerGuard:'相邻时分担一半普攻伤害',bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'};
-    const results = [impact, forecast.note, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', ['springCure','benevolence'].includes(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const results = [impact, forecast.note, forecast.awakening?.note, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' : SKILL_CONDITION_TEXT[skill?.condition],
       forecast.additionalTargets && (forecast.combinedHealing ? `共 ${forecast.additionalTargets+1} 队恢复 ${fmt(forecast.combinedHealing)} 兵` : forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
       (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
@@ -2350,7 +2354,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
   } else if (skills.length && mode === 'skills') {
     context = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
       <div class="battle-skill-list">${skills.map(item => `<div class="battle-skill-option${item.resolveCost ? ' is-art' : ''}">
-        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.resolveCost ? `战意 ${resolveValue(chosen)} / 100` : `${item.cost} 计谋点`}${item.available && counterField(battle,chosen,item)?'<span class="battle-skill-list-reason">会被反制</span>':item.available || (item.resolveCost && skillError(battle,chosen,item.id)==='战意未满') ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
+        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.resolveCost ? `${chosen.level>=AWAKEN_LEVEL?awakenings[item.id].name+' · ':''}战意 ${resolveValue(chosen)} / 100` : `${item.cost} 计谋点`}${item.available && counterField(battle,chosen,item)?'<span class="battle-skill-list-reason">会被反制</span>':item.available || (item.resolveCost && skillError(battle,chosen,item.id)==='战意未满') ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
         <button type="button" data-action="battle-skill-info" data-id="${item.id}" aria-label="查看${safe(item.name)}说明" aria-haspopup="dialog">ⓘ</button>
       </div>`).join('')}</div></section>`;
   }
@@ -3309,7 +3313,13 @@ function playBattleExchange(effect, quick) {
         if (unit) {
           unit.mp = effect.skillPoints.value;
           unit.acted = true;
+          if (effect.artId) unit.resolve=0;
+          if (effect.awakening?.holding) unit.holding=true;
         }
+      }
+      for (const {unitId,value} of effect.awakening?.points || []) {
+        const recipient=ui.battleReplay.units.find(u=>u.id===unitId);
+        if (recipient) recipient.mp=value;
       }
       refreshBattleUnitDetail();
     },

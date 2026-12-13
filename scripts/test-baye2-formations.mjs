@@ -196,7 +196,8 @@ test('鹰视狼顾只反制一次合法对敌普通计谋，不掷骰、不返�
     assert.equal(preview.success,0);
     assert.equal(preview.losses,0);
     assert.equal(preview.countered,true);
-    assert.equal(bestSkill(b,v),null);
+    assert.equal(bestSkill(b,v)?.skillId,'breakingRanks');
+    assert.equal(bestSkill(b,{...v,resolve:99}),null);
     assert.deepEqual(b,before);
     attempt();
     const last=g.takeBattleEffects().at(-1);
