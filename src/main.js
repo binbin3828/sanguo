@@ -15,6 +15,7 @@ import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
 import { allocationModes, reinforcementPlan } from './game/Reinforcement.js';
 import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
+import {bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
 import {careerEntry,careerRoster,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
 import { openingResolve, tacticCost, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
@@ -460,7 +461,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
           <button data-action="battle-cargo-preset" data-id="${key}" data-amount="${stock}" aria-label="${key === 'food' ? '带上全部粮食' : '带上全部金钱'}" ${stock < Math.max(1, min) ? 'disabled' : ''}>全带</button></div>
       </div>`).join('')}</div>
       <p class="battle-cargo-preview${cargo.reason ? ' is-invalid' : ''}" data-battle-cargo-preview aria-live="polite">${safe(cargo.preview)}</p></div>
-      <div class="expedition-summary"><strong>已选 ${selectedCount} 将</strong><span>${selectedCount ? `带兵 ${fmt(cargo.troops)}` : '先选武将'}</span></div>
+      <div class="expedition-summary"><strong>已选 ${selectedCount} 将</strong>${bondButton(game,pending,city)}<span>${selectedCount ? `带兵 ${fmt(cargo.troops)}` : '先选武将'}</span></div>
       <div class="strategy-sheet-actions"><button class="button strategy-sheet-back" data-action="cancel-order">上一步</button>
         <button class="button campaign-touch primary" data-action="submit-order" ${orderSubmitReason(game, pending) ? 'disabled' : ''}>确认出征</button></div>
     </footer>
@@ -752,6 +753,7 @@ function siegeReportDialog(game, { battle, title, won }) {
       <p class="siege-report-reason">${safe(summary)}</p>
     </header>
     <div class="dispatch-report-body siege-report-body">
+      ${battle.newHonors?.length?`<h3>新获荣誉</h3>${battle.newHonors.map(h=>`<p>${safe(h.name)}　${safe(h.titles.join("、"))}</p>`).join("")}`:""}
       <h3>兵力损失</h3>
       <dl class="siege-report-losses">
         <div><dt>我军</dt><dd><strong>${fmt(battle.playerLoss)}</strong><small>兵</small></dd></div>
@@ -2484,7 +2486,7 @@ function defenseDeployment(game, battle) {
     </div>
     <footer class="strategy-order-dock">
       <div class="defense-strength" aria-live="polite">
-        <div><strong>${guard?'核心 · '+safe(guard.name):'待选守将'}</strong><strong>已选 ${selectedIds.length} 将 · ${fmt(troops)} 兵</strong></div>
+        <div><strong>${guard?'核心 · '+safe(guard.name):'待选守将'}</strong>${bondButton(game,battle.deployment,city,true)}<strong>已选 ${selectedIds.length} 将 · ${fmt(troops)} 兵</strong></div>
         <div><span>军粮 ${fmt(food)}${need?' · 每回合耗 '+need:''}</span>
           <span class="${turns<=8?'is-low':''}">${!guard?'':turns<battle.turnLimit?'预计第 '+turns+' 回合粮尽':'粮够 '+battle.turnLimit+' 回合'}</span></div>
       </div>
@@ -2712,7 +2714,7 @@ function battlePanels(game, battle) {
         <dl><div><dt>当前天气</dt><dd>${battleWeatherBadge(battle.weather)}</dd></div>
           <div><dt>明日预报</dt><dd>${battle.forecast ? battleWeatherBadge(battle.forecast) : '暂无'}</dd></div></dl>
       </div>
-      <div class="battle-log-entries" role="region" aria-label="回合记录" tabindex="0">${entries || `<p>${describe(battle.message)}</p>`}</div>
+      <div class="battle-log-entries" role="region" aria-label="回合记录" tabindex="0">${fieldBonds(battle)}${entries || `<p>${describe(battle.message)}</p>`}</div>
       ${btn('返回战场', 'battle-log-close', 'primary')}
     </div></div>`);
   }
@@ -3643,6 +3645,10 @@ app.addEventListener('click', event => {
   try {
     ui.toast = '';
     const a = t.dataset.action;
+    if (a === 'deployment-bonds') {
+      showDeploymentBonds(app,ui.game,ui.pendingOrder);
+      return;
+    }
     if (a === 'officer-career') {
       const state = ui.game?.state;
       const record = ui.screen === 'chronicle' ? ui.chronicleRecord :
@@ -3651,7 +3657,7 @@ app.addEventListener('click', event => {
       const officer = record ? record.officers.find(o=>o.id===id) : state?.chronicle?.officers[id];
       if (officer) {
         const live = !record && ui.game.cities.flatMap(c=>c.generals).find(g=>g.id===id && g.owner===state.player);
-        showCareer(app,live ? {...officer,level:live.level} : officer,record?.endedAt,{safe,fmt,generalPortrait});
+        showCareer(app,live ? {...officer,level:live.level} : officer,record?.endedAt,{safe,fmt,generalPortrait,game:record?null:ui.game,record});
       }
       return;
     }

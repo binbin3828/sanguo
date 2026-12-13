@@ -1,3 +1,4 @@
+import {attackBondFactor,spellBond} from './OfficerBonds.js';
 import {activeBranch,mysticBoost,advisorBoost} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, cleansingArt, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
@@ -447,6 +448,7 @@ export function branchMultiplier(battle,source,target,notes){
 export function normalAttackDamage(battle, source, target, multiplier = 1, notes) {
   const charge = source.leadership != null && source.moveDistance >= 3 && source.equipmentNames?.includes('赤兔');
   multiplier*=branchMultiplier(battle,source,target,notes);
+  multiplier*=attackBondFactor(battle,source,target,notes);
   const damage = attackDamage(battle, source, target, charge ? multiplier * 1.15 : multiplier);
   return heartMirrorReady(target) ? Math.ceil(damage * 2 / 3) : damage;
 }
@@ -507,6 +509,9 @@ export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKI
   const factors = [skill.weather[weatherIndex(battle)], skill.targetArmy[armyIndex(target)],
     skill.targetTerrain[terrainOf(battle, target)], skill.sourceTerrain[terrainOf(battle, source)]];
   const result = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
+  if(amount===skill.power && spellBond(battle,source,skillId,skill)){
+    return Math.round(result*(mysticBoost(source,skillId)?1.15:1)*1.12);
+  }
   if(mysticBoost(source,skillId))return Math.round(result*1.15);
   return skill.target === 'ally' && source.leadership != null && source.equipmentNames?.includes('青囊书')
     ? Math.floor(result * 1.2) : result;

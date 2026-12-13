@@ -1,3 +1,5 @@
+import {honorsFor} from '../game/OfficerHonors.js';
+import {careerPages} from './officerLegacy.js';
 import {careerBattles,merit} from '../game/OfficerCareer.js';
 
 const stamp=d=>d.year+'年'+d.month+'月';
@@ -8,7 +10,8 @@ export function careerEntry(state,g,safe){
   const o=state.chronicle?.officers[g.id];
   if(!o || g.owner!==state.player || g.status!=='active')return '';
   const c=o.career;
-  const note=c && !c.partial && careerBattles(c)?o.battles+' 战 '+c.wins+' 胜':stamp(o.joinedAt)+' 入仕';
+  const title=honorsFor(c).find(h=>h.earned)?.title;
+  const note=title?'荣誉 · '+title:'荣誉与羁绊';
   return '<button type="button" class="study-entry career-entry" data-action="officer-career" data-id="'+safe(g.id)+'"><strong>个人生涯</strong><span>'+note+'　›</span></button>';
 }
 
@@ -58,7 +61,8 @@ function renderEvent(e,safe,fmt){
     (detail?'<div class="career-contribution">'+detail+'</div>':'')+'</li>';
 }
 
-export function showCareer(app,officer,ending,{safe,fmt,generalPortrait}){
+export function showCareer(app,officer,ending,tools){
+  const {safe,fmt,generalPortrait}=tools;
   if(!officer || app.querySelector('dialog[open]'))return;
   const c=officer.career;
   const events=(c?.events||[]).map(e=>({...e,date:month(e.when)}));
@@ -70,8 +74,10 @@ export function showCareer(app,officer,ending,{safe,fmt,generalPortrait}){
   dialog.setAttribute('aria-labelledby','career-name');
   dialog.innerHTML='<header>'+generalPortrait(officer)+'<div><h2 id="career-name">'+safe(officer.name)+' <small>个人生涯</small></h2>'+
     '<span>'+safe(subtitle)+'</span></div><form method="dialog"><button aria-label="关闭生涯" autofocus>×</button></form></header>'+
-    '<section>'+statistics(c,fmt,officer.battles)+(timeline?'<h3>生涯纪要</h3><ol>'+timeline+'</ol>':'')+
-    (c?'<p class="career-note">仅记在我方效力期间的经历。纪要保留最近 12 战及各类近期要事，统计持续累计。</p>':'')+'</section>';
+    '<section></section>';
+  const content=statistics(c,fmt,officer.battles)+(timeline?'<h3>生涯纪要</h3><ol>'+timeline+'</ol>':'')+
+    (c?'<p class="career-note">仅记在我方效力期间的经历。纪要保留最近 12 战及各类近期要事，统计持续累计。</p>':'');
+  careerPages(dialog,content,officer,ending,tools);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
   app.append(dialog);

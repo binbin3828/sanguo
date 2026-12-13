@@ -18,7 +18,8 @@ import { studyRivals } from './OfficerStudy.js';
 import { openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
-import { careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
+import {openBonds,refreshBonds,spellBond,studentFor} from './OfficerBonds.js';
+import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
 import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
@@ -1188,7 +1189,7 @@ export class GameModel {
           const gain=city[field]-before;
           const bonus=gain>0 ? Math.min(civicBonus(general),Math.max(0,100-loyalty)) : 0;
           if(bonus) city.loyalty+=bonus;
-          if(gain>0)civicDeed(this.state,general,city[field]===city[field+'Limit']?label+'发展至上限':'');
+          if(gain>0)civicDeed(this.state,general,city[field]===city[field+'Limit']?label+'发展至上限':'','administration');
           const morale=bonus?'，惠民使民忠增加 '+bonus:'';
           this.report(order, label+' '+before+' → '+city[field]+'，实际增加 '+gain+morale+'；支出 '+rule.money+' 金。',
             { status:'success', dialogue:'本城'+label+'已增 '+gain+morale+'。',
@@ -1211,7 +1212,7 @@ export class GameModel {
           delete city.calamity;
           delete city.famine;
           city.disaster = clamp(city.disaster + 1 + Math.floor(this.random() * 4), 0, 100);
-          if(event || city.disaster>before)civicDeed(this.state,general,event?'解除'+event:'');
+          if(event || city.disaster>before)civicDeed(this.state,general,event?'解除'+event:'','administration');
           this.report(order, `防灾 ${before} → ${city.disaster}，实际增加 ${city.disaster - before}；支出 ${rule.money} 金。${event ? `已解除${event}。` : ''}`,
             { status: 'success', dialogue: event ? `${event}已解，城中防灾已增 ${city.disaster - before}。` : `城中防灾已增 ${city.disaster - before}。`,
               metrics: [change('防灾', before, city.disaster), metric('支出', rule.money, '金')] });
@@ -1222,7 +1223,7 @@ export class GameModel {
           const loyaltyBefore = city.loyalty, populationBefore = city.population;
           city.loyalty = clamp(city.loyalty + 1 + Math.floor(this.random() * 4), 0, 100);
           city.population = Math.min(city.populationLimit, city.population + 100);
-          if(city.population>populationBefore || city.loyalty>loyaltyBefore)civicDeed(this.state,general);
+          if(city.population>populationBefore || city.loyalty>loyaltyBefore)civicDeed(this.state,general,'','administration');
           this.report(order, `民忠 ${loyaltyBefore} → ${city.loyalty}（+${city.loyalty - loyaltyBefore}），人口 ${populationBefore} → ${city.population}（+${city.population - populationBefore}）；支出 ${rule.money} 金。`,
             { status: 'success', dialogue: `巡城已毕，民忠增加 ${city.loyalty - loyaltyBefore}。`,
               metrics: [change('民忠', loyaltyBefore, city.loyalty), change('人口', populationBefore, city.population), metric('支出', rule.money, '金')] });
@@ -1745,6 +1746,7 @@ export class GameModel {
       city.acted = false;
       delete city.drafted;
       if (city.domesticDelegation?.paused) city.domesticDelegation.paused = false;
+      const student=this.state.ruleset==='baye2' && studentFor(city);
       for (const general of city.generals) {
         const rested = this.state.ruleset==='baye2' && !this.orderFor(general.id) && !general.foughtThisMonth;
         const staminaRecovery = (this.state.ruleset==='baye2' ? (rested ? 20 : 8) : 4) +
@@ -1752,7 +1754,8 @@ export class GameModel {
         delete general.foughtThisMonth;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
-        const monthlyExperience = (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        if(general===student)recordTuition(this.state,city,general);
+        const monthlyExperience = (general===student?6:0) + (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
@@ -2202,6 +2205,7 @@ export class GameModel {
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
     this.battleLog(`出征携带 ${playerSupply} 粮、${playerMoney} 金；当前兵力每回合耗粮 ${playerNeed}。`);
+    if (defenders.length && enemySupply) openBonds(this.battle,text=>this.battleLog(text));
     if (!defenders.length) this.finishBattle('player', '城内无可出战守军');
     else if (!enemySupply) this.finishBattle('player', '敌军粮草耗尽');
     else this.finishBattleIfNeeded();
@@ -2260,6 +2264,7 @@ export class GameModel {
     battle.tactic = battle.deployment.tactic || 'steady';
     if(battle.deployment.delegate===true) battle.delegate=true;
     delete battle.deployment;
+    openBonds(battle,text=>this.battleLog(text));
     this.finishBattleIfNeeded();
   }
 
@@ -2426,6 +2431,8 @@ export class GameModel {
       else if(skillId==='tenVictories')note='破绽 · 两轮内强化两次普攻';
       else note=(skillId==='eightGates'?'困敌 ':'护持 ')+count+' 队 · 两格 · 两轮';
     }
+    const synergy=skill && spellBond(battle,attacker,skillId,skill);
+    if(synergy)note=[note,synergy.title].filter(Boolean).join(' · ');
     if(strike?.mark)note=(note?note+' · ':'')+'破绽增伤已计入 · 可用 '+strike.mark.charges+' 次';
     if(skillId==='crescent' && losses<target.troops) note=push?'击退一格':'退路受阻，仅重击';
     if(skillId==='ironRide') note=chargeLength(attacker)?'冲锋 '+chargeLength(attacker)+' 格':'未获冲锋加成';
@@ -2549,6 +2556,8 @@ export class GameModel {
       return;
     }
     creditCast(this.state, unit, !!skill.resolveCost);
+    const synergy=spellBond(battle,unit,skillId,skill);
+    if(synergy)this.battleLog(synergy.title+' · '+unit.name+'的'+skill.name+'威力提高。');
     if (refund) this.battleLog(`${unit.name}的白羽扇返还 ${refund} 点计谋点。`);
     if(isFormation(skillId)){
       const field=makeField(skillId,unit,target);
@@ -2867,6 +2876,7 @@ export class GameModel {
     if (!battle.supplies.player) { this.finishBattle('enemy', '我军粮草耗尽'); return; }
     if (!battle.supplies.enemy) { this.finishBattle('player', '敌军粮草耗尽'); return; }
     battle.turn++;
+    refreshBonds(battle,text=>this.battleLog(text));
     const stateChanges = new Map();
     battle.units.forEach(unit => {
       delete unit.chargeDir;
@@ -3154,6 +3164,7 @@ export class GameModel {
       return true;
     }
     this.state.lastBattleReport = {
+      ...(battle.newHonors?.length ? {newHonors:battle.newHonors} : {}),
       wounded, cityId: target.id, mode: battle.mode, attackSourceIds: battle.attackSourceIds,
       winner, reason, retreated, losingSide: loser, escaped, captured, fallen,
       round: battle.turn, playerLoss: losses.player, enemyLoss: losses.enemy,

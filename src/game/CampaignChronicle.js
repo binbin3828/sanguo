@@ -1,3 +1,4 @@
+import { teamBonds } from './OfficerBonds.js';
 import { enlist, settleCareer, validCareer } from './OfficerCareer.js';
 import { treasureRumour } from './TreasureClues.js';
 
@@ -26,6 +27,7 @@ export function beginCampaignChronicle(state) {
     cast: state.cities.flatMap(city => city.generals.map(({ id, name }) => ({ id, name })))
   };
   recordCampaignHoldings(state);
+  for (const o of Object.values(state.chronicle.officers)) if (o.career) o.career.original = true;
 }
 
 export function recordCampaignArrival(state, general) {
@@ -75,11 +77,15 @@ export function recordCampaignBattle(state, battle, winner, city, sources, reaso
   const won = winner === 'player', defending = battle.mode === 'defend';
   chronicle.totals[defending ? (won ? 'defenseWins' : 'defenseLosses') : (won ? 'attackWins' : 'attackLosses')]++;
   const deployed = battle.units.filter(unit => unit.side === 'player' && unit.personId);
-  if (battle.units.some(unit => unit.side === 'enemy')) {
+  // A city with no garrison or no starting provisions falls without a fight.
+  if (battle.initialSupplies?.enemy !== 0 && battle.initialSupplies?.player !== 0 &&
+      battle.units.some(unit => unit.side === 'enemy' && unit.initialTroops !== 0)) {
+    const team = teamBonds(deployed, defending);
     for (const unit of deployed) {
       if (!Object.hasOwn(chronicle.officers, unit.personId)) continue;
       chronicle.officers[unit.personId].battles++;
-      settleCareer(state, battle, unit, won, city.name, reason);
+      const titles = settleCareer(state, battle, unit, won, city.name, reason, team);
+      if (titles?.length) (battle.newHonors ??= []).push({ name: unit.name, titles });
     }
   }
   const leader = deployed[0];

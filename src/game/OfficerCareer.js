@@ -1,3 +1,6 @@
+import {confer,honors,pendingHonors} from './OfficerHonors.js';
+import {bonds} from './OfficerBonds.js';
+
 // Per-officer history belongs to this campaign. Combat counters stay on the
 // deployed unit until settlement, independently of animation and replay.
 const date=s=>{const {year,month}=s.pendingMonth||s; return year*12+month-1};
@@ -13,6 +16,20 @@ export const careerBattles=c=>c.attacks+c.defenses;
 export const merit=c=>c.wins*2+c.cores*3+c.routed*3+c.rescues+c.guards+c.deeds+Math.floor(c.damage/500)+Math.floor(c.healed/300);
 export const careerFor=(s,id)=>Object.hasOwn(s.chronicle?.officers||{},id)?s.chronicle.officers[id].career:null;
 
+function validMilestones(c){
+  if(c.original!==undefined && (typeof c.original!=='boolean' || (c.original && (!c.serving || c.returns))))return false;
+  if(c.lastStand!==undefined && (c.lastStand!==true || !c.defenseWins))return false;
+  if(c.bestRout!==undefined && (!validNumber(c.bestRout) || c.bestRout>c.routed))return false;
+  if(c.administration!==undefined && (!validNumber(c.administration) || c.administration>c.deeds))return false;
+  if(c.distinctions!==undefined && (!c.distinctions || typeof c.distinctions!=='object' || Array.isArray(c.distinctions) ||
+    !Object.entries(c.distinctions).every(([id,n])=>validNumber(n) && n>=c.since &&
+      honors.some(h=>h.id===id && id!=='founder' && h.count(c,false)>=h.goal))))return false;
+  if(c.companions!==undefined && (!c.companions || typeof c.companions!=='object' || Array.isArray(c.companions) ||
+    !Object.entries(c.companions).every(([id,n])=>bonds.some(b=>b.id===id) && validNumber(n) &&
+      (id==='mentor'||n<=careerBattles(c)))))return false;
+  return true;
+}
+
 export function validCareer(c){
   return c===undefined || (validCounters(c,totals) && typeof c.serving==='boolean' && validNumber(c.since) &&
     c.recruits+c.finds<=c.deeds && c.wins-c.defenseWins<=c.attacks &&
@@ -20,9 +37,10 @@ export function validCareer(c){
     c.cores<=c.wins-c.defenseWins && c.streak<=c.longest && c.longest<=c.wins &&
     Array.isArray(c.events) && c.events.length<=45 && c.events.every(e=>e && typeof e.kind==='string' && Object.hasOwn(limits,e.kind) &&
       (e.kind!=='battle' || (typeof e.won==='boolean' && validCounters(e.result,combat))) &&
-      validNumber(e.when) && typeof e.city==='string' && typeof e.text==='string' && e.text.length<=240));
+      validNumber(e.when) && typeof e.city==='string' && typeof e.text==='string' && e.text.length<=240) && validMilestones(c));
 }
 export function validateService(battle){
+  if(battle?.bondRules!==undefined && (battle.bondRules!==1 || battle.deployment))throw Error('战场羁绊记录损坏');
   for(const u of battle?.units||[]){
     if(u.service!==undefined && (battle.rival || u.side!=='player' || !u.personId || !validCounters(u.service,combat)))
       throw Error('战场个人战绩损坏');
@@ -66,6 +84,7 @@ export function leaveService(s,g,text,city){
   const c=careerFor(s,g.id);
   if(!c?.serving)return;
   c.serving=false;
+  c.original=false;
   if(text==='被俘')c.captures++;
   add(s,c,'service',city??place(s,g),text);
 }
@@ -74,10 +93,30 @@ export function civicDeed(s,g,text,kind){
   if(!mine(s,g))return;
   const c=careerFor(s,g.id);
   if(!c?.serving)return;
+  const pending=pendingHonors(c);
   c.deeds++;
   if(kind==='recruit')c.recruits++;
   if(kind==='find')c.finds++;
+  if(kind==='administration')c.administration=(c.administration||0)+1;
+  confer(c,date(s),pending);
   if(text)add(s,c,'civic',place(s,g),text);
+}
+
+function countBond(c,id){
+  const counts=c.companions??={};
+  counts[id]=(counts[id]||0)+1;
+}
+
+export function recordTuition(s,city,student){
+  if(!mine(s,student))return;
+  const teacher=city.generals.find(g=>g.name==='诸葛亮' && mine(s,g));
+  if(!teacher)return;
+  for(const g of [teacher,student]){
+    const c=careerFor(s,g.id);
+    if(!c?.serving)continue;
+    countBond(c,'mentor');
+    if(c.companions.mentor===1)careerEvent(s,g,g===student?'师从诸葛亮':'传授兵法于姜维');
+  }
 }
 
 export function careerLevel(s,g,artName,city){
@@ -115,11 +154,16 @@ export function creditImpact(s,u,target,before,cleansed=false){
   }
 }
 
-export function settleCareer(s,battle,unit,won,city,reason){
+export function settleCareer(s,battle,unit,won,city,reason,team){
   const c=careerFor(s,unit.personId);
   if(!c?.serving || s.practice || battle.rival)return;
   const defense=battle.mode==='defend';
+  const pending=pendingHonors(c);
   const a=unit.service || zero(combat);
+  // Older records only retain the last twelve battles. Preserve the known peak.
+  c.bestRout=Math.max(c.bestRout??Math.max(0,...c.events.filter(e=>e.kind==='battle').map(e=>e.result.routed)),a.routed);
+  if(defense && won && s.cities.filter(t=>t.owner===s.player).length===1)c.lastStand=true;
+  if(battle.bondRules)for(const b of team)if(b.names.includes(unit.name))countBond(c,b.id);
   for(const k of combat)c[k]+=a[k];
   c[defense?'defenses':'attacks']++;
   if(won){
@@ -134,4 +178,5 @@ export function settleCareer(s,battle,unit,won,city,reason){
   const role=defense?'守城':battle.attackSourceIds?.length>1?'合围':'攻城';
   const text=role+' · '+(entered?'亲取城池核心':reason || (won?'获胜':'战败'));
   add(s,c,'battle',city,text,{won,result:{...a}});
+  return confer(c,date(s),pending);
 }

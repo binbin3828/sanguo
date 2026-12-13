@@ -60,7 +60,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
    await tap('officer-career');
    assert.match(await page.locator('.career-scroll[open]').innerText(),/加入刘备麾下/);
-   await page.locator('.career-scroll button').tap();
+   const topics=page.locator('.career-scroll nav button');
+   await topics.nth(1).tap();
+   assert.equal(await page.locator('.honor-row').count(),11);
+   await topics.nth(2).tap();
+   assert.match(await page.locator('.bond-group').first().innerText(),/五虎协击/);
+   await page.locator('.career-scroll form button').tap();
    await page.locator('.career-scroll').waitFor({state:'detached'});
    await tap('general-skill-info','dragonPass');
    assert.match(await page.locator('.general-skill-info').innerText(),/20 级自动觉醒 · 回锋/);
@@ -78,12 +83,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
    assert.match(await page.locator('.general-profile-head').innerText(),/骑兵/);
-   assert.ok(assets.has('src/game/OfficerCareer.js'));
+   for(const file of ['game/OfficerHonors','game/OfficerBonds','jade/officerLegacy','game/OfficerCareer'])
+     assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩通过，已读取',assets.size,'项资源');
+   console.log('包内开局、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

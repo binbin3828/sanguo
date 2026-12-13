@@ -1447,3 +1447,52 @@
 }
 #app .career-roster button strong{color:#14503f;text-align:right;min-width:68px}
 #app .career-roster .general-arm-frame{width:40px;height:40px;border:1px solid #be9f74;border-radius:3px}
+
+/* Personal distinctions and companions */
+#app .career-scroll nav {
+  display:flex;flex:none;gap:0;padding:0 10px;background:#eee3cd;border-bottom:1px solid #c8aa77;
+}
+#app .career-scroll nav button{
+  flex:1;min-height:44px;padding:0;background:none;border:none;border-bottom:3px solid transparent;
+  box-shadow:none;border-radius:0;color:#645038;font:600 15px var(--jade-body);
+}
+#app .career-scroll nav button[aria-pressed=true]{color:#184b40;border-color:#1e5949}
+#app .honor-ribbon{display:flex;align-items:center;gap:6px;padding-top:12px;flex-wrap:wrap}
+#app .honor-ribbon b{
+  background:#8c3824;color:#fff2cf;font:500 15px var(--jade-body);padding:4px 8px;border:1px solid #85422a;
+  box-shadow:inset 0 0 0 1px #eabb77;border-radius:2px;
+}
+#app .honor-row{
+  display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 2px;
+  border-top:1px solid #b0824655;color:#564738;gap:3px;
+}
+#app .honor-row strong{font:400 20px var(--jade-font)}
+#app .honor-row span{font-size:14px}
+#app .honor-row small{grid-column:1/-1;font-size:13px;color:#705134}
+#app .honor-row.earned{color:#89341d;background:linear-gradient(90deg,#e5be7045,transparent);padding-left:10px}
+#app .honor-row.earned span{color:#175140}
+#app .career-scroll .bond-group{padding:12px 0 8px;border-bottom:1px solid #b0824655}
+#app .career-scroll .bond-group h3{display:inline-block;font-size:21px;margin:0 10px 0 0}
+#app .career-scroll .bond-group>small{font-size:13px;color:#8a3d21}
+#app .career-scroll .bond-group p{margin:7px 0;color:#44321d;font-size:15px;line-height:1.65}
+#app .bond-members{display:grid;grid-template-columns:1fr 1fr;gap:7px 4px;margin:9px 0}
+#app .bond-members div{display:flex;gap:7px;align-items:center}
+#app .bond-members small{display:block;font-size:13px;color:#755433}
+#app .bond-members .general-arm-frame{width:43px;height:43px}
+#app .strategy-order-dock button.bond-button{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:54px;min-height:30px;padding:0 4px;background:#1c5043;color:#fff0c7;
+  border:1px solid #b89354;font:600 13px var(--jade-body);box-shadow:none;border-radius:3px;white-space:nowrap;
+}
+#app .battle-log-entries details summary{font-weight:700;line-height:44px;cursor:pointer}
+#app .battle-log-entries .bond-group h3{font-size:16px;margin:5px 0}
+#app .battle-log-entries .bond-group p{margin:4px 0}
+
+#app .career-scroll.has-career-pages{height:min(88dvh,760px)}
+#app .career-scroll.has-career-pages section{flex:1}
+#app .career-scroll .bond-group p{text-wrap:pretty}
+#app .battle-log-entries .bond-group{margin-bottom:10px}
+@media(max-width:370px){
+  #app .defense-strength>div:first-child:has(.bond-button) strong{font-size:13px}
+  #app .defense-strength>div:first-child:has(.bond-button){column-gap:3px}
+}

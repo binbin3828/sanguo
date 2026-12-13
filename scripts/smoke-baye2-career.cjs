@@ -43,12 +43,21 @@ const assert=require('node:assert/strict');
         assert.equal((content.match(/守军溃败/g)||[]).length,12);
         assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelector('section').scrollHeight>el.clientHeight));
         if(process.env.SCREEN)await page.screenshot({path:'test-results/career-'+width+'.jpg'});
+        await modal.locator('nav button').nth(1).tap();
+        assert.equal(await modal.locator('.honor-row').count(),11);
+        assert.match(await modal.locator('.earned').allInnerTexts().then(a=>a.join(' ')),/不动如山|妙手回春/);
+        if(process.env.SCREEN)await page.screenshot({path:'test-results/honors-'+width+'.jpg'});
+        await modal.locator('nav button').nth(2).tap();
+        assert.match(await modal.innerText(),/五虎协击/);
+        assert.equal(await modal.locator('.bond-members .general-arm-frame').count(),4);
+        if(process.env.SCREEN)await page.screenshot({path:'test-results/bonds-'+width+'.jpg'});
+        await modal.locator('nav button').first().tap();
         await modal.locator('summary').tap();
         await modal.locator('li').last().scrollIntoViewIfNeeded();
         assert.ok(await page.evaluate(()=>window.bayeBack()));
         await modal.waitFor({state:'hidden'});
         await tap('officer-career');
-        await modal.locator('button').tap();
+        await modal.locator('form button').tap();
         await modal.waitFor({state:'hidden'});
         assert.equal(await page.locator('.general-profile').count(),1);
         await loadIntel();
@@ -64,7 +73,21 @@ const assert=require('node:assert/strict');
           await modal.waitFor({state:'hidden'});
           assert.ok(await page.locator('.career-roster[open]').isVisible());
         }
-        console.log(width,'生涯、突破、累计、滚动、返回通过');
+        await page.reload();
+        await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+        await tap('open-command','military');
+        await tap('start-map-order','battle');
+        await page.locator('.map-city:not(:disabled)').first().tap();
+        const roster=page.locator('[data-action="choose-general"]:not(:disabled)');
+        for(const name of ['赵云','关羽','张飞'])await roster.filter({hasText:name}).first().tap();
+        if(process.env.SCREEN)await page.screenshot({path:'test-results/bond-pick-'+width+'.jpg'});
+        await tap('deployment-bonds');
+        assert.match(await modal.innerText(),/五虎协击/);
+        assert.match(await modal.innerText(),/桃园结义/);
+        assert.ok(await page.evaluate(()=>window.bayeBack()));
+        await modal.waitFor({state:'hidden'});
+        assert.match(await page.locator('.expedition-summary').innerText(),/已选 3 将/);
+        console.log(width,'生涯、荣誉、羁绊、出征预览与返回通过');
       }finally{console.log(errors);await page.close();assert.deepEqual(errors,[])}
     }
   }finally{await browser.close()}
