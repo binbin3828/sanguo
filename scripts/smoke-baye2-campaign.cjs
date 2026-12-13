@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
+    const runs=await page.evaluate(async({supply,trace,potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
       const {canAct}=await import('/src/game/BattleCore.js');
       const {createBattleRun}=await import('/src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -17,6 +17,7 @@ const assert=require('node:assert/strict');
       const {GameModel,battleFoodConsumption}=await import('/src/game/GameModel.js');
       const {writeSlot,readSlot,checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');
       const {assignPolicy,policies}=await import('/src/game/Governance.js');
+      const {frontSupplyPlan,dispatchFrontSupply}=await import('/src/game/FrontSupply.js');
       const data=await loadCatalog();
       const runs=[];
       for(let run=0;run<sets;run++) for (const s of data.scenarios) {
@@ -154,6 +155,14 @@ const assert=require('node:assert/strict');
               game.queueExpedition(city.id,target.id,troops.map(u=>u.id));
               targets.add(target.id);
             }
+            if(supply && crown){
+              const selected=frontSupplyPlan(game).flatMap(f=>f.columns);
+              if(selected.length){
+                dispatchFrontSupply(game,selected);
+                record.dispatches=(record.dispatches||0)+selected.length;
+                record.grain=(record.grain||0)+selected.reduce((n,c)=>n+c.food,0);
+              }
+            }
             const plan=JSON.stringify(game.domesticDelegationPlans());
             restore('月初');
             if(JSON.stringify(game.domesticDelegationPlans())!==plan)throw Error('读档改变了本月安排');
@@ -222,6 +231,9 @@ const assert=require('node:assert/strict');
                     if(u.branch)record.branches[u.branch]=(record.branches[u.branch]||0)+1;
                   }
                   const count=side=>opening.units.filter(u=>u.side===side).reduce((n,u)=>n+u.troops,0);
+                  const snapshot=trace && {month:month+1,mode:opening.mode,city:game.city(opening.toId).name,
+                    own:count('player'),foe:count('enemy'),food:opening.supplies.player,enemyFood:opening.supplies.enemy,
+                    party:opening.units.filter(u=>u.side==='player').length,opposition:opening.units.filter(u=>u.side==='enemy').length};
                   const first=!record.first && {mode:opening.mode,month:month+1,player:count('player'),enemy:count('enemy'),
                     playerFood:opening.supplies.player,enemyFood:opening.supplies.enemy};
                   // Trace actual formations as well as outcomes, without consuming game RNG.
@@ -293,6 +305,10 @@ const assert=require('node:assert/strict');
                   }
                   if(test) record.compared++;
                   if(game.battle) throw Error('战局未结束');
+                  if(trace){
+                    const {winner,reason,round,playerLoss,enemyLoss}=game.state.lastBattleReport;
+                    console.log(JSON.stringify({...snapshot,winner,reason,round,playerLoss,enemyLoss}));
+                  }
                   if(first) {
                     const {winner,reason,round}=game.state.lastBattleReport;
                     record.first={...first,winner,reason,round};
@@ -328,7 +344,7 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
     assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {

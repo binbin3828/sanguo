@@ -6,7 +6,8 @@ import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
 import { assignPolicy, levyQuota, policies } from './game/Governance.js';
-import { governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
+import {dispatchFrontSupply,frontSupplyPlan} from './game/FrontSupply.js';
+import { frontSupplySheet, governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
 import { recoverySummary } from './game/Recovery.js';
 import { activeGuard } from './game/StrikePlan.js';
 import { ART_LEVEL, artId, AWAKEN_LEVEL, awakenings, cleansingArt, hasArt, resolveValue } from './game/BattleArts.js';
@@ -1257,6 +1258,7 @@ function commandDialog(game) {
   if(group==='discoveries') return commandSheet(city,'访贤问宝',discoveryArchive(game),{
     group,subtitle:game.player+' · 各地传闻',backAction:'command-back',backLabel:'返回军情'
   });
+  if (group==='front-supply') return frontSupplySheet(game,city,ui.supplyDraft,{commandSheet,btn});
   if (group==='realm') return commandSheet(city,'天下治略',governanceList(game),{
     group,subtitle:game.player+' · 治下 '+game.ownedCities().length+' 城',backAction:'command-back',backLabel:'返回军情'
   });
@@ -1863,6 +1865,8 @@ function monthEndDialog(game) {
   const nextMonth = month % 12 + 1;
   const nextYear = nextMonth === 1 ? year + 1 : year;
   const {plans,supply} = monthlyInstructions(game);
+  const requests=frontSupplyPlan(game).filter(f=>f.columns.length);
+  const dispatched=game.orders.filter(o=>o.frontSupply && !o.resolved);
   ui.approvedOrders = JSON.stringify(plans);
   const due = game.ownedCities().reduce((n,c)=>n+recoverySummary(c,game.state).due,0);
   const assigned = new Set(plans.flatMap(plan=>plan.orders.map(order=>order.personId)));
@@ -1877,6 +1881,8 @@ function monthEndDialog(game) {
       ${available ? `<p class="month-end-warning">还有 <strong>${fmt(available)}</strong> 名武将未接令</p>` : ''}
       ${supply.length ? `<p class="month-end-note">自动补兵 · ${supply.length} 将，共调拨 ${fmt(supply.reduce((n,r)=>n+r.amount,0))} 后备兵</p>` : ''}
       ${due ? `<p class="month-end-note">伤兵归队 · 预计战后有 ${fmt(due)} 人康复，下月可分配。</p>` : ''}
+      ${dispatched.length?'<p class="month-end-note">前线筹粮 · 已派 '+dispatched.length+' 路，共 '+fmt(dispatched.reduce((n,o)=>n+o.cargo.food,0))+' 粮</p>':''}
+      ${requests.length?'<button type="button" class="month-grain" data-action="front-supply"><span>'+requests.length+' 城可补粮</span><span>前线筹粮 ›</span></button>':''}
       ${monthDelegationPreview(plans)}
       <p class="month-end-note">将结算本月政令与出征。若有战斗，战后进入下月。</p>
     </div>
@@ -3859,6 +3865,33 @@ app.addEventListener('click', event => {
       ui.commandMenu = returnMenu || (type === 'transport' ? 'transport' : type === 'move' ? 'personnel' : 'military');
     }
     else if (a === 'open-command') { endMapOrder(); ui.personnelReview = null; ui.disposalSelection = []; ui.commandMenu = t.dataset.id; }
+    else if (a === 'front-supply') {
+      ui.supplyDraft={fronts:frontSupplyPlan(ui.game),excluded:new Set(),month:ui.confirmMonth};
+      ui.confirmMonth=false;
+      ui.commandMenu='front-supply';
+      commandScroll.delete(ui.cityId+'-front-supply');
+    }
+    else if (a === 'supply-toggle') {
+      const id=Number(t.dataset.id),excluded=ui.supplyDraft.excluded;
+      if(!excluded.delete(id))excluded.add(id);
+    }
+    else if (a === 'supply-all') {
+      const draft=ui.supplyDraft;
+      if(draft.excluded.size)draft.excluded.clear();
+      else draft.excluded=new Set(draft.fronts.flatMap(f=>f.columns.map(c=>c.from)));
+    }
+    else if (a === 'supply-back' || a === 'supply-send') {
+      const {month,fronts,excluded}=ui.supplyDraft;
+      if(a==='supply-send'){
+        const selected=fronts.flatMap(f=>f.columns).filter(c=>!excluded.has(c.from));
+        const orders=dispatchFrontSupply(ui.game,selected);
+        ui.toast='已派 '+orders.length+' 路粮队，月底送达';
+        saveProgress();
+      }
+      ui.supplyDraft=null;
+      ui.commandMenu=month?null:'realm';
+      ui.confirmMonth=month;
+    }
     else if (a === 'realm-edit') {
       ui.realm = governanceDraft(ui.game,t.dataset.id);
       ui.commandMenu = 'realm-edit';
@@ -4504,6 +4537,7 @@ window.addEventListener('keydown', event => {
   }
   if (showCityDelegationStrategy(false, true)) { event.preventDefault(); return; }
   if (ui.screen === 'game' && closePlayMenu(true)) { event.preventDefault(); return; }
+  if (ui.screen==='game' && ui.commandMenu==='front-supply' && back('supply-back'))return;
   if (ui.screen==='game' && ui.commandMenu && (back('command-back') || back('close-command'))) return;
   if (ui.screen==='rulers' && back('scenarios')) return;
   if (ui.screen==='scenarios' && back('menu')) return;

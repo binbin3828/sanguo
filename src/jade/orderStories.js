@@ -277,6 +277,9 @@ function reportScene(r, game, orderLabel, seed) {
   } else if (type === 'move' && redirect) {
     scene.importantResult = true;
     line = (target || '原定驻地') + '已易主，我已带人马改赴' + redirect + '。';
+  } else if (type === 'transport' && d.status === 'warning') {
+    scene.importantResult = true;
+    line = d.summary || text;
   } else if (type === 'transport' && d.status === 'failure') {
     scene.importantResult = true;
     line = d.label === '途中遇劫' ? '途中遇劫，押送的物资都折在路上了。' : '道路已失守，这批物资没能送到。';
@@ -294,11 +297,22 @@ function reportScene(r, game, orderLabel, seed) {
   return [{ ...scene, line }];
 }
 
-// One entry per order in display order. A conversation may have two speakers.
+// Preserve order, combining routine supply deliveries at the first successful convoy.
 export function tellOrders(reports, game, orderLabel, month = 0) {
   const entries = [], batches = new Map();
+  // Pool routine deliveries while preserving each exceptional outcome and the full ledger.
+  const convoys=(reports||[]).filter(r=>r?.type==='transport' && heard(r).frontSupply && heard(r).status==='success');
+  let pooled=false;
+  const convoyTotal=convoys.reduce((n,r)=>n+heard(r).arrived,0);
   for (const r of reports || []) {
     if (!r) continue;
+    if(convoys.length>1 && convoys.includes(r)){
+      if(!pooled)entries.push([{type:'transport',speaker:'粮官',kind:'前线筹粮',
+        line:'主公，'+convoys.length+' 支粮队已平安抵达，前线共收到 '+convoyTotal.toLocaleString('zh-CN')+' 粮。',
+        result:[...new Set(convoys.map(c=>game.city(c.destinationId)?.name).filter(Boolean))].join('、')}]);
+      pooled=true;
+      continue;
+    }
     const entry = reportScene(r, game, orderLabel, month + entries.length);
     const result = heard(r);
     if (!acknowledged(r) && result.status === 'success' && entry.length) {

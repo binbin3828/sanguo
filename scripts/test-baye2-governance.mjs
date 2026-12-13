@@ -1,3 +1,5 @@
+import {frontSupplyPlan,dispatchFrontSupply} from '../src/game/FrontSupply.js';
+import {tellOrders} from '../src/jade/orderStories.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
@@ -271,4 +273,129 @@ test('新风险不擅自接受，目的地易主或道路被切断时原路退�
     assert.equal(game.city(0).troops,400);
     assert.equal(game.city(1).food,3000);
   }
+});
+
+function frontier(){
+  const game=fixture();
+  game.adjacent=c=>c.id===0?[game.city(1)]:c.id===1?[game.city(0),game.city(2)]:[game.city(1)];
+  game.city(1).food=5;
+  game.city(1).generals=[{...game.city(0).generals[0],cityId:1,name:'将',id:'将',troops:4000}];
+  game.city(0).generals[1].leadership=95;
+  return game;
+}
+
+test('前线筹粮只预览，指定安全线仍不走险道，确认后占用真实武将和资源',()=>{
+  const game=frontier();
+  assignPolicy(game,0,{routeId:1});
+  assert.equal(frontSupplyPlan(game)[0].columns.length,0);
+  assert.equal(game.domesticDelegationPlans()[0].orders.length,0);
+  assignPolicy(game,0,{routeId:null});
+  const before=JSON.stringify(game.state);
+  const [f]=frontSupplyPlan(game),[c]=f.columns;
+  assert.equal(JSON.stringify(game.state),before);
+  assert.equal(c.person,'乙');
+  assert.equal(f.reserve,31*24+1);
+  assert.equal(c.food,f.need);
+  assert.ok(c.risk>0);
+  dispatchFrontSupply(game,[c]);
+  assert.equal(game.city(0).food,3000-c.food);
+  assert.equal(game.city(1).food,5);
+  assert.equal(game.city(0).generals[1].stamina,92);
+  assert.equal(game.orderFor('乙').type,'transport');
+  assert.equal(frontSupplyPlan(game)[0].need,0);
+  assert.throws(()=>dispatchFrontSupply(game,[c]),/变化/);
+  assert.equal(game.orders.length,1);
+  assert.deepEqual(GameModel.restore(game.state).orders[0].convoy,game.orders[0].convoy);
+  game.random=()=>0;
+  const reports=game.resolveOrders([]);
+  assert.equal(game.city(1).food,5+c.food-Math.floor(c.food*c.loss/100));
+  assert.equal(reports[0].resultDetail.status,'warning');
+  assert.match(tellOrders(reports,game,()=> '输送')[0][0].line,/遇劫/);
+});
+
+test('筹粮排除灾城、暂停、追查者和已接令者，保留腹地自身口粮',()=>{
+  const game=frontier(),city=game.city(0);
+  const plan=()=>frontSupplyPlan(game)[0].columns;
+  city.famine=true;
+  assert.equal(plan().length,0);
+  delete city.famine;
+  assignPolicy(game,0,{paused:true});
+  assert.equal(plan().length,0);
+  assignPolicy(game,0,{paused:false});
+  city.tracking={actor:'乙'};
+  game.action(0,'farm','甲');
+  assert.equal(plan()[0].person,'丙');
+  city.food=100;
+  const [offer]=plan();
+  assert.ok(offer.food<=50);
+  assert.ok(game.foodOutlook(city,city.food-offer.food).minimum>game.garrisonFoodConsumption(city));
+  city.food=1;
+  assert.equal(plan().length,0);
+});
+
+test('多城调运整批复核，过期、重复、改量均不扣资源，正常到货合报',()=>{
+  const game=frontier();
+  const second=structuredClone(game.city(0));
+  second.id=3;second.name='棉竹';second.food=600;
+  second.generals=[{...second.generals[0],id:'丁',name:'丁',cityId:3}];
+  game.city(0).food=800;
+  game.cities.push(second);
+  game.adjacent=c=>c.id===1?[0,2,3].map(i=>game.city(i)):[game.city(1)];
+  const cols=frontSupplyPlan(game)[0].columns;
+  assert.equal(cols.length,2);
+  const before=JSON.stringify(game.state);
+  for(const selection of [[...cols,cols[0]],[cols[0],{...cols[1],food:5000}]]){
+    assert.throws(()=>dispatchFrontSupply(game,selection),/变化/);
+    assert.equal(JSON.stringify(game.state),before);
+  }
+  second.famine=true;
+  assert.throws(()=>dispatchFrontSupply(game,cols),/变化/);
+  assert.equal(game.orders.length,0);
+  delete second.famine;
+  dispatchFrontSupply(game,cols);
+  game.random=()=>0.99;
+  const results=game.resolveOrders([]);
+  assert.equal(results.length,2);
+  const stories=tellOrders(results,game,()=> '输送');
+  assert.equal(stories.length,1);
+  assert.match(stories[0][0].line,/700 粮/);
+  assert.equal(game.city(1).food,705);
+});
+
+test('在途粮抵扣筹粮缺口但不预付，重复打开不再要求同一笔粮',()=>{
+  const game=frontier();
+  const gap=frontSupplyPlan(game)[0].need;
+  game.action(0,'transport','甲',{targetId:1,food:150,money:0,troops:0});
+  const [front]=frontSupplyPlan(game);
+  assert.equal(front.need,gap-150);
+  assert.equal(front.stock,5);
+  assert.equal(front.transit,150);
+  assert.equal(front.columns.length,0);
+  assert.equal(front.garrison+front.reserve,front.need+front.stock+front.transit);
+});
+
+test('前线筹粮不在战中、月结、终局和旧规则下发令，无通路不借用敌城',()=>{
+  const game=frontier();
+  const chosen=frontSupplyPlan(game)[0].columns;
+  for(const key of ['battle','pendingMonth','winner','succession']){
+    game.state[key]={};
+    assert.deepEqual(frontSupplyPlan(game),[]);
+    assert.throws(()=>dispatchFrontSupply(game,chosen),/变化/);
+    delete game.state[key];
+  }
+  game.adjacent=c=>c.id===1?[game.city(2)]:[];
+  assert.equal(frontSupplyPlan(game)[0].columns.length,0);
+  game.state.ruleset='classic';
+  assert.deepEqual(frontSupplyPlan(game),[]);
+  assert.equal(game.orders.length,0);
+});
+
+test('供粮城仅派一队，多路同时确认后不会把途中遇劫合入平安回报',()=>{
+  const game=frontier();
+  const normal={type:'transport',destinationId:1,personName:'甲',resultDetail:{frontSupply:true,status:'success',arrived:240}};
+  const raided={...normal,resultDetail:{frontSupply:true,status:'warning',arrived:70,summary:'途中遇劫，损失 30 粮。'}};
+  const scenes=tellOrders([normal,raided,normal],game,()=> '输送');
+  assert.equal(scenes.length,2);
+  assert.match(scenes[0][0].line,/480 粮/);
+  assert.match(scenes[1][0].line,/损失 30 粮/);
 });

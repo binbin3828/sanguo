@@ -1311,7 +1311,8 @@ export class GameModel {
         const {summary,delivered,lost,status}=deliverConvoy(order.ai?perspective(this,order.owner):this,order);
         if(order.ai) continue;
         const loss = Object.values(lost).some(Boolean) ? `损失 ${lost.food} 粮、${lost.money} 金、${lost.troops} 兵。` : '';
-        reports.push(this.report(order,summary+loss,{status,summary:summary+loss,metrics:cargoMetrics(delivered)}));
+        const supply=order.frontSupply ? {frontSupply:true,arrived:delivered.food} : {};
+        reports.push(this.report(order,summary+loss,{status,summary:summary+loss,metrics:cargoMetrics(delivered),...supply}));
         this.log(`${order.personName}押送辎重，${order.result}`);
         continue;
       }
