@@ -1,3 +1,4 @@
+import { careerEvent } from './OfficerCareer.js';
 // A promotion is a specialization of the existing army, not a new movement table.
 // Keep one choice per learned army. Only the current choice travels to combat.
 export const BRANCH_LEVEL=10;
@@ -49,6 +50,7 @@ export function promoteArmy(game,cityId,personId,id){
   const g=city?.generals.find(p=>p.id===personId);
   if(!g || !game.player || city.owner!==game.player || g.owner!==game.player)throw Error('请选择本城武将');
   applyBranch(game,g,id);
+  careerEvent(game.state,g,'进阶为'+armyTitle(g));
   const message=g.name+'进阶为'+armyTitle(g);
   game.log(message+'。');
   return message;

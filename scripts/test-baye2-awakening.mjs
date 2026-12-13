@@ -142,3 +142,15 @@ test('阵法可恢复计谋点，不重置行动，拒绝非法战意或固守�
   for (const invalid of [{resolve:101},{hitsTaken:3},{holding:'true'}])
     assert.throws(()=>validateResolve({...u,...invalid}),/战意/);
 });
+
+test('真实施放按友军实得记一次救援，技能预览不写战绩',()=>{
+  const {g,u,a,cast}=board('孙乾');
+  u.personId='孙乾';
+  g.state.chronicle={officers:{孙乾:{career:{serving:true}}}};
+  a.troops-=240;
+  a.status={silence:1};
+  g.battleStrikePreview(u,a,'fieldAid');
+  assert.equal(u.service,undefined);
+  cast(a);
+  assert.deepEqual([u.service.healed,u.service.arts,u.service.rescues],[240,1,1]);
+});

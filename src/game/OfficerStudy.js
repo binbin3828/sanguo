@@ -1,3 +1,4 @@
+import { careerEvent } from './OfficerCareer.js';
 import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, politicsOf, charismaOf, masteryOf, battleMaxMp} from './Cultivation.js';
 
 export const talents={
@@ -98,12 +99,19 @@ function apply(city,g,plan){
   }
 }
 
+function studyAndRecord(game,city,g,plan){
+  const changes=Object.keys(nodes).filter(key=>plan.studies[key]?.id!==g.studies?.[key]?.id)
+    .map(key=>nodes[key].name+' · '+nodes[key].choices[plan.studies[key].id][0]);
+  apply(city,g,plan);
+  careerEvent(game.state,g,changes.join('、'));
+}
+
 export function studyOfficer(game,cityId,id,choices){
   const city=game.city(cityId), g=city?.generals.find(p=>p.id===id);
   if(!game.player || !g || g.owner!==game.player || city.owner!==game.player)throw Error('请选择本城武将');
   const plan=studyPreview(game,g,choices);
   if(!plan.changes.length)throw Error('请选择新的修习项目');
-  apply(city,g,plan);
+  studyAndRecord(game,city,g,plan);
   const text=g.name+'修习'+plan.changes.join('、')+(plan.returned?'，'+plan.returned+' 兵归城':'');
   game.log(text+'。');
   return text;
@@ -133,7 +141,7 @@ export function studyBatch(game,tokens){
   const rows=studyRoster(game).filter(row=>bulkEligible(row)&&selected.has(row.token));
   if(!rows.length || rows.length!==tokens.length)throw Error('名册已变，请重新选择');
   const plans=rows.map(({g,choices})=>studyPreview(game,g,choices));
-  rows.forEach(({city,g},i)=>apply(city,g,plans[i]));
+  rows.forEach(({city,g},i)=>studyAndRecord(game,city,g,plans[i]));
   const text=rows.length+' 将完成修习';
   game.log(text+'。');
   return text;

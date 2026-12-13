@@ -18,6 +18,7 @@ import { studyRivals } from './OfficerStudy.js';
 import { openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
+import { careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
 import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
@@ -159,6 +160,7 @@ export class GameModel {
     const game = Object.create(GameModel.prototype);
     game.state = copy(snapshot);
     restoreStreams(game.state);
+    if (Object.values(game.state.chronicle?.officers || {}).some(o => !validCareer(o?.career))) throw Error('武将生涯记录损坏');
     if (!validCampaignChronicle(game.state.chronicle)) delete game.state.chronicle;
     // The former 建宁 keeps its city ID and contents in existing saves.
     for (const city of game.state.cities) if (city.name === '建宁') city.name = '豫章';
@@ -324,6 +326,16 @@ export class GameModel {
     for (const order of game.orders) {
       if (order.traveler && !order.resolved) returnRestrictedEquipment(order.traveler, game.city(order.cityId));
     }
+    validateService(game.state.battle);
+    validateService(game.state.rivalBattle);
+    const history = game.state.chronicle?.officers;
+    if (history && Object.values(history).some(o => !o.career)) {
+      const resume = g => {
+        if (Object.hasOwn(history, g.id) && !history[g.id].career) recordCampaignOfficer(game.state, g);
+      };
+      for (const city of game.cities) city.generals.forEach(resume);
+      for (const order of game.orders) if (!order.resolved && order.traveler) resume(order.traveler);
+    }
     game.state.version = 8;
     return game;
   }
@@ -399,6 +411,7 @@ export class GameModel {
     general.loyalty = this.loyaltyAfterItemGrant(city, general);
     if (city.owner === this.player) recordCampaignItem(this.state, item.name);
     recordCampaignOfficer(this.state, general);
+    careerEvent(this.state, general, (good.type === '使用' ? '领用' : '获赐') + item.name, 'award', city.name);
     return { item, good };
   }
 
@@ -431,6 +444,7 @@ export class GameModel {
       city.items.push({ ...item, found: true });
       recordCampaignItem(this.state, item.name);
       recordCampaignOfficer(this.state, general);
+      careerEvent(this.state, general, item.name + '收归府库', 'service', city.name);
       if (general.name !== this.player) general.loyalty = clamp(general.loyalty - 20, 0, 100);
       this.log(`${city.name}没收${general.name}的${item.name}。`);
       const dialogue = general.name === this.player ? ''
@@ -441,20 +455,22 @@ export class GameModel {
     }
     throw new Error('未知道具操作');
   }
-  captureGeneral(general) {
+  captureGeneral(general, location) {
     clearParley(general);
     if(this.state.ruleset==='baye2') general.capturedAt=monthIndex(this.state);
     general.focus = false;
     recordCampaignOfficer(this.state, general);
+    leaveService(this.state, general, '被俘', location);
     general.formerOwner = general.owner;
     general.owner = null;
     general.status = 'captive';
     general.troops = 0;
   }
-  releaseGeneral(general) {
+  releaseGeneral(general, reason = '离队') {
     clearParley(general);
     general.focus = false;
     recordCampaignOfficer(this.state, general);
+    leaveService(this.state, general, reason);
     general.owner = null;
     general.formerOwner = null;
     general.status = 'free';
@@ -476,6 +492,7 @@ export class GameModel {
       general.owner = owner;
       general.formerOwner = null;
       general.status = 'active';
+      recordCampaignOfficer(this.state, general);
     }
     return liberated;
   }
@@ -608,6 +625,7 @@ export class GameModel {
     const loyaltyBefore = captive.loyalty;
     const dialogue = this.officerDialogue('surrender', officer, captive.name);
     if (this.attemptSurrender(officer, captive)) {
+      civicDeed(this.state, officer, '劝降' + captive.name);
       this.log(`${officer.name}劝降${captive.name}成功，已加入${city.name}。`);
       const released = remaining ? `其余 ${remaining} 名武将无需劝降，仍可接令。` : '';
       return this.report(order, `${captive.name}接受招降，成为我方武将，忠诚 ${captive.loyalty}。${released}`,
@@ -670,6 +688,7 @@ export class GameModel {
       }
       if (officer.owner === this.player) {
         recordCampaignHoldings(this.state);
+        civicDeed(this.state, officer, '说服' + targetOwner + '率' + enemyCities.length + '城归顺');
         recordCampaignCityGain(this.state, 'diplomacy', enemyCities.map(city => city.name), officer);
       }
       this.checkWinner();
@@ -691,6 +710,7 @@ export class GameModel {
       sourceCity.generals.splice(sourceCity.generals.indexOf(target), 1);
       if (sourceCity.governor === target.name) sourceCity.governor = sourceCity.generals.find(person => person.owner === targetOwner && person.status === 'active')?.name || targetOwner;
       target.focus = false;
+      leaveService(this.state, target, '改投' + officer.owner, targetCity.name);
       target.owner = officer.owner;
       target.formerOwner = null;
       target.status = 'active';
@@ -698,6 +718,7 @@ export class GameModel {
       target.cityId = order.cityId;
       this.city(order.cityId).generals.push(target);
       recordCampaignOfficer(this.state, target);
+      civicDeed(this.state, officer, '招揽' + target.name);
       return { status: 'success', label: '武将加入', joinedName: target.name, text: `招揽成功：${target.name}离开${targetOwner}，加入${officer.owner}，忠诚 ${target.loyalty}。`,
         summary: `${target.name}离开${targetOwner}，已加入${officer.owner}。`, metrics: [metric('忠诚', target.loyalty)] };
     }
@@ -708,7 +729,10 @@ export class GameModel {
       this.changeCustody(targetCity);
       targetCity.governor = target.name;
       for (const general of targetCity.generals) {
-        if (general.owner === targetOwner && general.status === 'active') { general.focus=false; general.owner = target.name; }
+        if (general.owner === targetOwner && general.status === 'active') {
+          leaveService(this.state, general, '随城自立', targetCity.name);
+          general.focus=false; general.owner = target.name;
+        }
       }
       return { status: 'success', label: '太守自立', text: `策反成功：${target.name}反叛${targetOwner}，在${targetCity.name}自立。该城守将转而效忠新主。` };
     }
@@ -792,7 +816,7 @@ export class GameModel {
         const returnedTroops = general.troops;
         if (returnedTroops) city.troops += returnedTroops;
         const destination = destinations[Math.floor(this.random() * destinations.length)];
-        this.releaseGeneral(general);
+        this.releaseGeneral(general, '被流放');
         general.cityId = destination.id;
         destination.generals.push(general);
         result = `${general.name}已被流放，成为在野武将，去向不明${returnedTroops ? `；原带 ${returnedTroops} 兵已归还本城后备兵` : ''}。`;
@@ -1164,6 +1188,7 @@ export class GameModel {
           const gain=city[field]-before;
           const bonus=gain>0 ? Math.min(civicBonus(general),Math.max(0,100-loyalty)) : 0;
           if(bonus) city.loyalty+=bonus;
+          if(gain>0)civicDeed(this.state,general,city[field]===city[field+'Limit']?label+'发展至上限':'');
           const morale=bonus?'，惠民使民忠增加 '+bonus:'';
           this.report(order, label+' '+before+' → '+city[field]+'，实际增加 '+gain+morale+'；支出 '+rule.money+' 金。',
             { status:'success', dialogue:'本城'+label+'已增 '+gain+morale+'。',
@@ -1186,6 +1211,7 @@ export class GameModel {
           delete city.calamity;
           delete city.famine;
           city.disaster = clamp(city.disaster + 1 + Math.floor(this.random() * 4), 0, 100);
+          if(event || city.disaster>before)civicDeed(this.state,general,event?'解除'+event:'');
           this.report(order, `防灾 ${before} → ${city.disaster}，实际增加 ${city.disaster - before}；支出 ${rule.money} 金。${event ? `已解除${event}。` : ''}`,
             { status: 'success', dialogue: event ? `${event}已解，城中防灾已增 ${city.disaster - before}。` : `城中防灾已增 ${city.disaster - before}。`,
               metrics: [change('防灾', before, city.disaster), metric('支出', rule.money, '金')] });
@@ -1196,6 +1222,7 @@ export class GameModel {
           const loyaltyBefore = city.loyalty, populationBefore = city.population;
           city.loyalty = clamp(city.loyalty + 1 + Math.floor(this.random() * 4), 0, 100);
           city.population = Math.min(city.populationLimit, city.population + 100);
+          if(city.population>populationBefore || city.loyalty>loyaltyBefore)civicDeed(this.state,general);
           this.report(order, `民忠 ${loyaltyBefore} → ${city.loyalty}（+${city.loyalty - loyaltyBefore}），人口 ${populationBefore} → ${city.population}（+${city.population - populationBefore}）；支出 ${rule.money} 金。`,
             { status: 'success', dialogue: `巡城已毕，民忠增加 ${city.loyalty - loyaltyBefore}。`,
               metrics: [change('民忠', loyaltyBefore, city.loyalty), change('人口', populationBefore, city.population), metric('支出', rule.money, '金')] });
@@ -1379,6 +1406,10 @@ export class GameModel {
         }
         for(const p of participants) if(p) p.stamina=Math.min(100,p.stamina+this.rules[order.type].stamina);
         result={text:'消息已过时，行动中止，已返还体力。',detail:{status:'cancelled',label:'行动中止'}};
+      }
+      if (result.detail.status === 'success') {
+        if (result.detail.joinedName) civicDeed(this.state, general, '访得' + result.detail.joinedName, 'recruit');
+        else if (result.detail.itemName) civicDeed(this.state, general, '寻得' + result.detail.itemName, 'find');
       }
       if (!modern && result.detail.status === 'empty') {
         // Wait until every search and battle has settled before choosing a real remaining item.
@@ -1728,6 +1759,7 @@ export class GameModel {
         if (general.experience < GENERAL_LEVEL_EXPERIENCE) continue;
         general.level++;
         general.experience -= GENERAL_LEVEL_EXPERIENCE;
+        careerLevel(this.state, general, SKILLS[artId(general)]?.name);
       }
     }
     recordCampaignHoldings(this.state);
@@ -2299,6 +2331,7 @@ export class GameModel {
         Object.assign(attacker, this.promotionStats(general, general.level));
         attacker.maxMp = battleMaxMp(attacker);
         const art=artId(attacker);
+        if (!this.battle.rival) careerLevel(this.state, general, SKILLS[art]?.name, this.city(this.battle.toId)?.name);
         if (art && general.level===ART_LEVEL) {
           attacker.resolve=openingResolve(attacker);
           attacker.hitsTaken=0;
@@ -2346,6 +2379,7 @@ export class GameModel {
   }
 
   recordBattleHit(attacker, target, before, kind = 'attack') {
+    creditImpact(this.state, attacker, target, before);
     attacker.facing = battleFacing(attacker, target);
     target.facing = battleFacing(target, attacker);
     if (!this.battleEffects) return null;
@@ -2437,6 +2471,7 @@ export class GameModel {
     for (const hit of secondary) {
       const previous = hit.unit.troops;
       hit.unit.troops -= hit.losses;
+      if (hit.reason === '护卫分担' && hit.losses > 0) creditGuard(this.state, hit.unit);
       this.recordBattleHit(unit, hit.unit, previous, 'attack');
       this.battleLog(`${hit.reason}，${hit.unit.name}损失 ${hit.losses} 兵。`);
     }
@@ -2513,6 +2548,7 @@ export class GameModel {
       }
       return;
     }
+    creditCast(this.state, unit, !!skill.resolveCost);
     if (refund) this.battleLog(`${unit.name}的白羽扇返还 ${refund} 点计谋点。`);
     if(isFormation(skillId)){
       const field=makeField(skillId,unit,target);
@@ -2556,11 +2592,16 @@ export class GameModel {
         const cleansed = skill.target === 'ally' && (!skill.resolveCost || cleansingArt(skillId)) && disabledBy(recipient);
         const afflicted = skill.condition && !recipient.status?.[skill.condition];
         recipient.status = skillStatus(recipient,skillId);
+        if (!recipient.status?.stone) delete recipient.stoneSource;
+        else if (skill.condition === 'stone' && unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice)
+          recipient.stoneSource = unit.id;
         if (skillId === 'surround') {
           for (const ally of surrounding) {
             const damage = attackDamage(battle, ally, recipient);
             experience += strikeExperience(ally.level || 1, recipient.level || 1, Math.min(recipient.troops, damage), damage > recipient.troops);
-            recipient.troops = Math.max(0, recipient.troops - damage);
+            const prior = recipient.troops;
+            recipient.troops = Math.max(0, prior - damage);
+            creditImpact(this.state, ally, recipient, prior);
           }
         } else if (skill.target === 'ally') recipient.troops += Math.max(0, Math.min(recoveryLimit(recipient) - before, power));
         else if (power) recipient.troops = Math.max(0, before - power);
@@ -2572,8 +2613,10 @@ export class GameModel {
           this.battleLog(`${unit.name}横刀守隘。`);
         } else if (skillId === 'redCliffs' && alive(recipient)) {
           recipient.ember = unit.side;
+          if (unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice) recipient.emberSource = unit.id;
           this.battleLog(`${recipient.name}身陷业火，须远离友军或涉水灭火。`);
         }
+        if (skillId !== 'surround') creditImpact(this.state, unit, recipient, before, cleansed);
         const change = recipient.troops - before;
         if (change < 0) takeHit(recipient);
         if (change || cleansed || afflicted) effective = true;
@@ -2753,6 +2796,8 @@ export class GameModel {
       // Roar lasts for exactly one opposing phase, regardless of who went first.
       if(unit.side!==side && unit.status?.dread) delete unit.status.dread;
       if (unit.ember !== side) continue;
+      const caster = unit.emberSource && battle.units.find(u => u.id === unit.emberSource);
+      delete unit.emberSource;
       delete unit.ember;
       if (!alive(unit)) continue;
       if (['雨','冰雹'].includes(battle.weather) || fireproof(tileAt(battle,unit.x,unit.y))) {
@@ -2765,6 +2810,7 @@ export class GameModel {
             fireproof(tileAt(battle,other.x,other.y))) continue;
         const before = other.troops;
         other.troops = Math.max(0,before-450);
+        creditImpact(this.state, caster, other, before);
         this.battleLog(`业火蔓延，${other.name}损失 ${before-other.troops} 兵。`);
         if (this.battleEffects) impacts.push(this.battleImpact(other,before));
       }
@@ -2836,7 +2882,8 @@ export class GameModel {
         const loss = Math.floor(before / 8);
         unit.troops -= loss;
         this.battleLog(`${unit.name}受石阵影响损失 ${loss} 兵${recovered ? '，随后脱离石阵' : ''}。`);
-        if (recovered) delete statuses.stone;
+        if (unit.stoneSource) creditImpact(this.state, battle.units.find(u => u.id === unit.stoneSource), unit, before);
+        if (recovered) { delete statuses.stone; delete unit.stoneSource; }
       }
       if (statuses.bind && recovered) delete statuses.bind;
       if (statuses.confusion && recovered) delete statuses.confusion;
@@ -2957,11 +3004,12 @@ export class GameModel {
           if(this.state.ruleset==='baye2') item.recovered=target.name+' · 战后收存'+general.name+'遗物';
           target.items.push({...item,found:true});
         }
+        leaveService(this.state, general, '阵亡', target.name);
         origin.generals.splice(origin.generals.indexOf(general), 1);
         general.troops = 0;
         fallen.push(general.name);
       } else {
-        this.captureGeneral(general);
+        this.captureGeneral(general, target.name);
         if (origin !== target) this.stationExpedition(origin, target, [general]);
         captured.push(general.name);
       }
@@ -3022,6 +3070,7 @@ export class GameModel {
       if (order.owner === ruler) order.owner = successor.name;
     }
     successor.loyalty = 100;
+    careerEvent(this.state, successor, '继任' + ruler + '，统领全军', 'service');
     this.log(`${successor.name}接任${ruler}，继掌其余城池。`);
   }
 
@@ -3045,7 +3094,7 @@ export class GameModel {
     if(!battle.rival) {
       recordCampaignHoldings(this.state);
       recordCampaignBattle(this.state, battle, winner, target,
-        (battle.attackSourceIds ?? [source.id]).map(id => this.city(id).name));
+        (battle.attackSourceIds ?? [source.id]).map(id => this.city(id).name), reason);
     }
     const foodSettled = battle.supplies.player + battle.supplies.enemy;
     const moneySettled = (battle.money?.player || 0) + (battle.money?.enemy || 0);

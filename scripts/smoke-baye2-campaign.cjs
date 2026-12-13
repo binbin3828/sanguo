@@ -348,6 +348,13 @@ const assert=require('node:assert/strict');
         await page.reload();
         await tap('open-chronicle-archive');
         await tap('view-chronicle');
+        await tap('officer-career');
+        const career=page.locator('.career-scroll[open]');
+        assert.match(await career.innerText({timeout:4000}),/随军一统天下/);
+        assert.equal(await career.locator('.career-tally dd').count(),4);
+        if(process.env.SCREEN)await page.screenshot({path:'test-results/career-victory.jpg'});
+        await career.locator('button').tap();
+        await career.waitFor({state:'hidden'});
         assert.equal(await summary.innerText(),text);
         console.log('一统天下、保存纪事、重启回看通过');
       }

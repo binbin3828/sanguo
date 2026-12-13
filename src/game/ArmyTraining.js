@@ -1,3 +1,4 @@
+import { careerEvent } from './OfficerCareer.js';
 import {activeBranch,normalizeArmy,armyTitle,branches,BRANCH_LEVEL} from './ArmyBranches.js';
 import { recordCampaignOfficer } from './CampaignChronicle.js';
 import { BATTLE_SKILLS, skillLearningPath, movementBudget, battleMovementBudget, attackRangeContains } from './BattleCore.js';
@@ -109,6 +110,7 @@ export function switchArmy(game,city,g,type){
   if(city.owner===game.player){
     game.log(text+'。');
     recordCampaignOfficer(game.state,g);
+    careerEvent(game.state,g,from+'转为'+type);
   }
   return text;
 }

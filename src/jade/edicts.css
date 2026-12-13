@@ -1377,3 +1377,73 @@
 #app .academy-row button[aria-pressed=true] i {background:#984229;color:white;display:grid;place-items:center}
 #app .academy-row button[aria-pressed=true] i::after {content:'';width:6px;height:12px;border:solid #fff9df;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 #app .academy-row button.focus-study {color:#993719}
+
+/* Officer biography, shared with the final campaign archive. */
+#app .general-profile .career-entry {
+  background:linear-gradient(100deg,#e0c18d38,transparent);
+  color:#174e42;border:solid #b993596e;border-width:1px 0;box-shadow:none;padding-inline:4px;
+}
+#app .chronicle-collection [data-action=officer-career] {
+  display:grid;justify-items:center;gap:4px;background:none;color:inherit;border:none;
+  width:100%;min-width:0;padding:0;box-shadow:none;font:inherit;
+}
+#app .career-scroll {
+  width:min(95vw,490px);max-width:none;max-height:88vh;
+  max-height:calc(95dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin:auto;padding:0;border:1px solid #967140;border-radius:5px;overflow:hidden;
+  color:#332717;background:#fcf6e9;box-shadow:0 14px 48px #130c06a6;
+  font:500 15px/1.5 var(--jade-body);font-variant-numeric:tabular-nums;text-align:left;
+}
+#app .career-scroll[open]{display:flex;flex-direction:column}
+#app .career-scroll::backdrop{background:#15170fd1}
+#app .career-scroll header {
+  display:flex;align-items:center;gap:10px;flex:none;padding:13px 9px 13px 14px;
+  background:linear-gradient(95deg,#103b35 12%,#133d35ef 55%,#194237ad),url('../assets/jade/edicts/chapter.webp') center/cover;
+  color:#fff2d2;border-bottom:2px solid #c89c58;
+}
+#app .career-scroll .general-arm-frame{width:60px;height:60px;flex:none;border:1px solid #e8c98e;border-radius:3px}
+#app .career-scroll header span{font-size:13px}
+#app .career-scroll form{margin:0 0 0 auto}
+#app .career-scroll form button{width:44px;height:44px;padding:0;background:none;border:none;box-shadow:none;font:30px/1 sans-serif;color:inherit}
+#app .career-scroll :is(h2,h3){font:400 25px var(--jade-font);color:inherit;margin:0}
+#app .career-scroll h2 small{font:500 14px var(--jade-body);color:#f4cd8f;white-space:nowrap}
+#app .career-scroll section{padding:0 15px 12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#app .career-scroll dl{display:grid;gap:0;margin:0}
+#app .career-scroll dd{margin:0;font-weight:700;color:#18493e}
+#app .career-tally{grid-template-columns:repeat(4,1fr);text-align:center;padding:14px 0;border-bottom:1px solid #af915f80}
+#app .career-tally div+div{border-left:1px solid #af915f55}
+#app .career-tally dd{font-size:22px}
+#app .career-tally div:last-child dd{color:#a33c21}
+#app .career-scroll .career-data{grid-template-columns:1fr 1fr;column-gap:16px;margin-top:6px}
+#app .career-data div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 3px;padding:6px 0;border-bottom:1px solid #af915f38;font-size:14px}
+#app .career-data dd{margin-left:auto}
+#app .career-scroll summary{color:#805225;line-height:44px;cursor:pointer}
+#app .career-scroll p{color:#695537;font-size:14px;margin:8px 0}
+#app .career-scroll h3{margin:6px 0;color:#174e42;font-size:22px}
+#app .career-scroll ol{margin:12px 0 14px 5px;border-left:1px solid #af915f99;padding:0 0 0 15px;list-style:none}
+#app .career-scroll li{position:relative;margin-bottom:13px;overflow-wrap:anywhere}
+#app .career-scroll li::before{content:'';position:absolute;top:6px;left:-19px;width:7px;height:7px;background:#a87939;transform:rotate(45deg)}
+#app .career-scroll li small{display:block;color:#795632;margin-bottom:3px;font-size:13px}
+#app .career-scroll li b{color:#195449;margin-right:7px}
+#app .career-scroll .career-note{font-size:13px}
+@media(max-width:370px){
+  #app .career-scroll section{padding-inline:10px}
+  #app .career-scroll .career-data{column-gap:10px}
+  #app .career-data div{font-size:13px}
+  #app .career-scroll header{gap:6px;padding-left:9px}
+  #app .career-scroll .general-arm-frame{width:48px;height:48px}
+}
+
+#app .career-scroll li .career-result{display:inline-block;min-width:23px;text-align:center;color:#ffefd1;background:#215648;border-radius:2px}
+#app .career-scroll .career-contribution{display:flex;gap:2px 12px;flex-wrap:wrap;color:#624a2c;font-size:14px;margin-top:4px}
+#app .career-scroll .career-contribution span{white-space:nowrap}
+
+#app .career-roster summary{cursor:pointer;list-style:none}
+#app .career-roster summary::-webkit-details-marker{display:none}
+#app .career-roster button{
+  display:grid;align-items:center;grid-template-columns:40px 1fr auto auto;gap:8px;width:100%;padding:6px 0;
+  border:none;border-bottom:1px solid #af915f55;background:none;box-shadow:none;color:#392718;text-align:left;
+  font:500 14px var(--jade-body);
+}
+#app .career-roster button strong{color:#14503f;text-align:right;min-width:68px}
+#app .career-roster .general-arm-frame{width:40px;height:40px;border:1px solid #be9f74;border-radius:3px}

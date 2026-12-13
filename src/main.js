@@ -15,6 +15,7 @@ import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
 import { allocationModes, reinforcementPlan } from './game/Reinforcement.js';
 import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
+import {careerEntry,careerRoster,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
 import { openingResolve, tacticCost, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
@@ -1207,6 +1208,7 @@ function generalProfile(game, city, general, learning) {
   return `<div class="general-profile">
     <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
+    ${careerEntry(game.state,general,safe)}
     ${trainingPanel(game,general)}
     ${studyEntry(general)}
     ${drillEntry(general,safe)}
@@ -1375,6 +1377,7 @@ function commandDialog(game) {
     body = `<button class="realm-entry" data-action="open-command" data-id="realm"><strong>天下治略</strong><span>分城方针 · 军务授权　›</span></button>
     <button class="realm-entry" data-action="open-command" data-id="discoveries"><strong>访贤问宝</strong><span>打听人物 · 追查线索　›</span></button>
     <button class="realm-entry" data-action="study-roster"><strong>全军修习</strong><span>待修习 ${students.length} 将${ready?' · 可突破 '+ready+' 将':''}　›</span></button>
+    ${careerRoster(game.state,safe,fmt,generalPortrait)}
     <div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
     <div class="command-detail-title">月末纪事</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `政令 ${world.reports?.length || 0} · 天下 ${monthWorldEvents(world).length} · 灾情 ${monthDisasters(world).length}`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
     <div class="command-detail-title">政令留档</div>${game.reports.length ? `<ul class="story-archive">${game.reports.slice(0, 12).map((report,index) => reportIndex(game,report,index)).join('')}</ul>` : '<p class="command-empty">暂无记录</p>'}
@@ -1622,11 +1625,13 @@ const chronicleDate = ({ year, month }) => `${year} 年 ${month} 月`;
 
 function chronicleRoster({ officers }) {
   const roster = officers.filter(officer => officer.active);
-  if (!roster.length) return '';
+  const former = officers.filter(officer => !officer.active);
+  const group = rows => `<ul class="chronicle-list chronicle-collection">${rows.map(officer => `<li><button type="button" data-action="officer-career" data-id="${safe(officer.id)}" aria-label="查看${safe(officer.name)}的个人生涯">${generalPortrait(officer)}
+      <strong>${safe(officer.name)}</strong><small>LV.${fmt(officer.level)}</small></button></li>`).join('')}</ul>`;
   return `<section class="chronicle-section" aria-labelledby="chronicle-officers">
     <h2 id="chronicle-officers">终局武将</h2>
-    <ul class="chronicle-list chronicle-collection">${roster.map(officer => `<li>${generalPortrait(officer)}
-      <strong>${safe(officer.name)}</strong><small>LV.${fmt(officer.level)}</small></li>`).join('')}</ul>
+    <p>点按头像查看个人生涯</p>${group(roster)}
+    ${former.length ? `<details><summary>曾效力，终局已离队　${former.length} 将</summary>${group(former)}</details>` : ''}
   </section>`;
 }
 
@@ -3638,6 +3643,18 @@ app.addEventListener('click', event => {
   try {
     ui.toast = '';
     const a = t.dataset.action;
+    if (a === 'officer-career') {
+      const state = ui.game?.state;
+      const record = ui.screen === 'chronicle' ? ui.chronicleRecord :
+        state?.winner === 'victory' ? campaignSummary(state,ui.catalog.scenarios[state.scenarioId]) : null;
+      const id = t.dataset.id;
+      const officer = record ? record.officers.find(o=>o.id===id) : state?.chronicle?.officers[id];
+      if (officer) {
+        const live = !record && ui.game.cities.flatMap(c=>c.generals).find(g=>g.id===id && g.owner===state.player);
+        showCareer(app,live ? {...officer,level:live.level} : officer,record?.endedAt,{safe,fmt,generalPortrait});
+      }
+      return;
+    }
     let nextFocus;
     if(quickOpen && a!=='quick-stop' && a!=='quick-start') return;
     if (a === 'city-delegation-info') {
@@ -4452,7 +4469,7 @@ document.addEventListener('click', event => {
 }, true);
 
 window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return;
+  if (event.key !== 'Escape' || app.querySelector('.career-scroll[open]')) return;
   const back = action => {
     const button=app.querySelector('[data-action="'+action+'"]:not(:disabled)');
     if(!button) return false;

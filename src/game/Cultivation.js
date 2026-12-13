@@ -1,3 +1,4 @@
+import { careerEvent } from './OfficerCareer.js';
 import { officers } from './OfficerDefinitions.js';
 
 export const grades = ['绝世','传奇','名将','良将','骁将'];
@@ -52,6 +53,7 @@ export function train(game,cityId,id,path) {
     const count = new Set(active.filter(p => p.focus).map(p => p.id)).size;
     if (!g.focus && count>=3) throw new Error('重点培养最多三人，请先撤下一人');
     g.focus=!g.focus;
+    if(g.focus)careerEvent(game.state,g,'列为重点培养');
     return;
   }
   if (!Object.hasOwn(disciplines,path)) throw new Error('培养方向无效');
@@ -59,6 +61,7 @@ export function train(game,cityId,id,path) {
   if (game.orderFor(id) || g.trainedMonth===game.state.year*12+game.state.month) throw new Error('下月可调整培养');
   g.trainedMonth=game.state.year*12+game.state.month;
   g.path=path;
+  careerEvent(game.state,g,'改修'+disciplines[path][0]);
   const extra=Math.max(0,g.troops-game.maxTroops(g));
   if(extra){g.troops-=extra;city.troops+=extra;}
 }
