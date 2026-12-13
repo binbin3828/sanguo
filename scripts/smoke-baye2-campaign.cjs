@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({supply,trace,potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
+    const runs=await page.evaluate(async({advice,supply,trace,potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
       const {canAct}=await import('/src/game/BattleCore.js');
       const {createBattleRun}=await import('/src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -17,6 +17,7 @@ const assert=require('node:assert/strict');
       const {GameModel,battleFoodConsumption}=await import('/src/game/GameModel.js');
       const {writeSlot,readSlot,checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');
       const {assignPolicy,policies}=await import('/src/game/Governance.js');
+      const {recommendMarch,marchScout}=await import('/src/game/MarchCouncil.js');
       const {frontSupplyPlan,dispatchFrontSupply}=await import('/src/game/FrontSupply.js');
       const data=await loadCatalog();
       const runs=[];
@@ -114,6 +115,33 @@ const assert=require('node:assert/strict');
                   const destination=reachable.sort((a,b)=>forces(a)-forces(b))[0];
                   game.issueOrders(city.id,'move',party.map(p=>p.id),{targetId:destination.id});
                   incoming.set(destination.id,(incoming.get(destination.id)||0)+party.reduce((sum,p)=>sum+p.troops,0));
+                  continue;
+                }
+                if(advice){
+                  // Consult the same public briefing as the player. Scout at most one city per turn.
+                  const vacant=open.find(t=>!t.owner&&!targets.has(t.id));
+                  const border=open.filter(t=>t.owner);
+                  const age=t=>{
+                    const intel=game.cityIntel(t);
+                    return intel?(game.state.year-intel.year)*12+game.state.month-intel.month:Infinity;
+                  };
+                  const check=border.sort((a,b)=>age(b)-age(a))[0];
+                  if(!vacant && check && age(check)>1 && city.money>=100 && forces(city)>=3000){
+                    const scout=marchScout(game,city,check,[]);
+                    if(scout && !scout.troops){
+                      game.action(city.id,'scout',scout.id,{targetId:check.id});
+                      record.playerScouts=(record.playerScouts||0)+1;
+                    }
+                  }
+                  const target=vacant || border.filter(t=>age(t)<=1).sort((a,b)=>game.cityIntel(a).totalTroops-game.cityIntel(b).totalTroops)[0] || check;
+                  if(!target)continue;
+                  const plan=recommendMarch(game,city,target);
+                  if(!plan.ids)continue;
+                  const {combined,rounds,risks}=plan.review;
+                  if(target.owner && (combined<2200 || rounds<14 || risks.includes('孤军出战') ||
+                    (age(target)<=1 ? combined<game.cityIntel(target).totalTroops : combined<5000)))continue;
+                  game.queueExpedition(city.id,target.id,plan.ids,{food:plan.food});
+                  targets.add(target.id);
                   continue;
                 }
                 const ready=game.availableGenerals(city.id,'battle').sort((a,b)=>b.troops-a.troops);
@@ -344,7 +372,7 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{advice:process.env.ADVICE==='1',supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
     assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {

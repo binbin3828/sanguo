@@ -1496,3 +1496,15 @@
   #app .defense-strength>div:first-child:has(.bond-button) strong{font-size:13px}
   #app .defense-strength>div:first-child:has(.bond-button){column-gap:3px}
 }
+
+/* 出征参谋 */
+#app .march-briefing{border-block:1px solid #95673465;background:linear-gradient(90deg,#f0e3c776,transparent);padding:2px 0 2px 8px;color:#53391f;font-size:15px;line-height:1.4}
+#app .march-briefing>div,#app .march-briefing p{display:flex;align-items:center;gap:4px;justify-content:space-between;min-height:38px;margin:0}
+#app .march-briefing>div+div{border-top:1px solid #95673434}
+#app .march-briefing button{flex:none;min-height:44px;min-width:76px;font:bold 16px/1.3 var(--jade-body);padding:4px 9px;border:0;color:#185447;background:transparent;box-shadow:none}
+#app .march-briefing button.march-adopt{color:#fff4d7;background:#1c5346;outline:1px solid #cfb076;outline-offset:-4px;border-radius:2px}
+#app .march-briefing p,#app .march-risk{color:#8d3519}
+#app .expedition-sheet .march-risk{font:bold 14px/1.35 var(--jade-body);margin:0}
+#app .expedition-sheet .march-risk[hidden]{display:none}
+#app .expedition-sheet .battle-cargo-preview{line-height:1.35;color:#1b5045}
+#app .expedition-sheet .battle-cargo-preview.is-invalid{color:#8d3519}

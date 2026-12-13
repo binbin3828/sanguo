@@ -1,3 +1,5 @@
+import {marchReview,marchScout,recommendMarch} from '../src/game/MarchCouncil.js';
+import {battleFoodConsumption} from '../src/game/BattleCore.js';
 import {frontSupplyPlan,dispatchFrontSupply} from '../src/game/FrontSupply.js';
 import {tellOrders} from '../src/jade/orderStories.js';
 import { test } from 'node:test';
@@ -398,4 +400,75 @@ test('供粮城仅派一队，多路同时确认后不会把途中遇劫合入�
   assert.equal(scenes.length,2);
   assert.match(scenes[0][0].line,/480 粮/);
   assert.match(scenes[1][0].line,/损失 30 粮/);
+});
+
+function campaign(count=3) {
+  const g=fixture(count);
+  g.adjacent=c=>c.id===2?[g.city(0),g.city(1)]:[g.city(2)];
+  return g;
+}
+
+test('出征参谋只读已知情报，侦报隔月提示、易主失效',()=>{
+  const g=campaign(),c=g.city(0),t=g.city(2);
+  const before=JSON.stringify(g.state),plan=recommendMarch(g,c,t);
+  assert.equal(JSON.stringify(g.state),before);
+  assert.equal(plan.review.intel,null);
+  t.troops=18000;
+  t.food=1;
+  assert.deepEqual(recommendMarch(g,c,t),plan);
+  const scout=marchScout(g,c,t,plan.ids);
+  assert.ok(scout && !plan.ids.includes(scout.id));
+  g.action(0,'scout',scout.id,{targetId:2});
+  assert.equal(marchScout(g,c,t,[]),undefined);
+  t.troops=10;
+  const review=()=>marchReview(g,c,t,plan.ids);
+  assert.equal(review().intel.totalTroops,18000);
+  assert.ok(review().risks.includes('兵力居劣'));
+  g.state.month++;
+  assert.ok(review().risks.includes('侦报已过月'));
+  assert.ok(!review().risks.includes('兵力居劣'));
+  t.owner='孙权';
+  assert.equal(review().intel,null);
+});
+
+test('出征参谋为孤城多留兵，后备兵不抵守军，仍允许手动倾巢出击',()=>{
+  const g=campaign(8),c=g.city(0),t=g.city(2);
+  assert.equal(recommendMarch(g,c,t).review.keep,120);
+  g.city(1).owner='孙权';
+  const plan=recommendMarch(g,c,t);
+  assert.equal(plan.review.keep,200);
+  assert.equal(plan.review.remaining,2);
+  assert.equal(plan.ids.length,6);
+  const ids=g.generals(0).map(p=>p.id);
+  const review=marchReview(g,c,t,ids,c.food);
+  assert.equal(review.home,0);
+  assert.ok(review.risks.includes('无人守城'));
+  assert.ok(review.risks.includes('本城恐断粮'));
+  assert.equal(g.queueExpedition(0,2,ids,{food:c.food}).personIds.length,8);
+});
+
+test('合围按两路兵力合计耗粮，扣除友军已带粮草，已出征者不计留守',()=>{
+  const g=campaign(),c=g.city(0),t=g.city(2);
+  g.city(1).generals.push({...g.generals(0)[0],name:'援',id:'援',cityId:1,troops:700});
+  g.queueExpedition(1,2,['援'],{food:100});
+  const plan=recommendMarch(g,c,t);
+  assert.equal(plan.review.combined,900);
+  assert.equal(plan.food,30*battleFoodConsumption(900)+1-100);
+  assert.equal(plan.review.rounds,30);
+  assert.equal(plan.review.joined,true);
+  g.queueExpedition(0,2,plan.ids,{food:plan.food});
+  assert.equal(marchReview(g,c,t,[],1).home,100);
+  assert.match(recommendMarch(g,c,t).reason,/分兵/);
+});
+
+test('缺粮时提醒，不自动抽空粮仓，无主城只派轻兵',()=>{
+  const g=campaign(),c=g.city(0),t=g.city(2);
+  c.food=1;
+  assert.match(recommendMarch(g,c,t).reason,/补粮/);
+  assert.ok(marchReview(g,c,t,['甲'],1).risks.includes('军粮偏少'));
+  c.food=3000;
+  g.generals(0)[1].troops=25;
+  t.owner=null;
+  assert.deepEqual(recommendMarch(g,c,t).ids,['乙']);
+  assert.equal(marchScout(g,c,t,[]),undefined);
 });

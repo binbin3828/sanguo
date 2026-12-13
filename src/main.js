@@ -6,6 +6,7 @@ import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
 import { assignPolicy, levyQuota, policies } from './game/Governance.js';
+import {marchReview,marchScout,recommendMarch} from './game/MarchCouncil.js';
 import {dispatchFrontSupply,frontSupplyPlan} from './game/FrontSupply.js';
 import { frontSupplySheet, governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
 import { recoverySummary } from './game/Recovery.js';
@@ -88,7 +89,39 @@ function battleCargoPlan(game, pending) {
   const reason = !Number.isSafeInteger(food) || food < 1 ? '粮食数量无效' : food > city.food ? '粮食不足' : !Number.isSafeInteger(money) || money < 0 ? '金币数量无效' : money > city.money ? '金币不足' : '';
   const endurance = need ? `约 ${Math.floor(food / need)} 回合 · ` : '';
   const preview = reason || `${endurance}城中余 ${fmt(city.food - food)} 粮`;
-  return { troops, need, food, money, reason, preview };
+  if(game.state.ruleset!=='baye2')return {troops,need,food,money,reason,preview};
+  const target=game.city(pending.targetId);
+  const review=marchReview(game,city,target,pending.selectedIds,food);
+  const {remaining,home,rounds,joined,risks}=review;
+  const time=target.owner && troops ? (joined?'合军粮约 ':'粮约 ')+rounds+' 回合 · ':'';
+  const summary=time+'留守 '+remaining+' 将 '+fmt(home)+' 兵 · 余粮 '+fmt(city.food-food);
+  return {troops,need,food,money,reason,review,preview:reason || summary,warning:risks.join(' · ')};
+}
+
+function updateMarchFood(game,draft){
+  if(draft.foodManual)return;
+  const city=game.city(draft.cityId);
+  const plan=battleCargoPlan(game,draft);
+  const amount=draft.advised && plan.review ? plan.review.suggested : plan.need*30+1;
+  draft.food=Math.min(city.food,Math.max(1,amount));
+}
+
+function marchBriefing(game,city,pending,review){
+  const target=game.city(pending.targetId);
+  const advice=recommendMarch(game,city,target);
+  const {intel,age}=review;
+  const scout=marchScout(game,city,target,pending.selectedIds);
+  const report=!target.owner?'无主城 · 建议轻装进驻':!intel?'敌情未明':
+    (age===0?'本月侦报':intel.year+' 年 '+intel.month+' 月旧报')+' · '+fmt(intel.totalTroops)+' 兵';
+  const {money,stamina}=game.rules.scout;
+  const prompt=scout && scout.id===pending.scoutId;
+  const detail=advice.reason || (city.generals.find(g=>g.id===advice.ids[0]).name+'领军 · '+advice.ids.length+' 将 '+fmt(advice.food)+' 粮');
+  return `<div class="march-briefing">
+    <div><span>${safe(report)}</span>${scout?'<button data-action="march-scout">'+(prompt?'确认侦察':'侦察')+'</button>':''}</div>
+    ${prompt?'<p>派'+safe(scout.name)+'侦察，消耗 '+money+' 金、'+stamina+' 体力和本月一令。<button data-action="march-cancel-scout">取消</button></p>':''}
+    <div><span>${safe(detail)}</span><button title="按留守兵力推荐阵容和携粮" class="march-adopt" data-action="march-adopt" ${advice.ids?'':'disabled'}>采纳建议</button></div>
+    ${city.troops || !advice.ids?'<div><span>后备兵 '+fmt(city.troops)+' · 未分配</span><button data-action="march-distribute">分配兵力 ›</button></div>':''}
+  </div>`;
 }
 const reasonText = reason => reason ? `<small class="command-disabled-reason">${safe(reason)}</small>` : '';
 const reasons = (...items) => items.find(Boolean) || '';
@@ -449,6 +482,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>每将 20 体力 · 月底开战</span></div>
+      ${cargo.review?marchBriefing(game,city,pending,cargo.review):''}
       ${companyPicker(game,city,pending)}
       ${battleTactic(battleRegion(destination)?.tactic)}
       ${joint ? '<p class="command-log">已有其他城池出兵攻打此城，月底将一同入场。</p>' : ''}
@@ -461,7 +495,8 @@ function expeditionPicker(game, pending, city, ranked, hint) {
         <div class="battle-cargo-controls"><input id="expedition-${key}" data-battle-cargo="${key}" type="range" min="${min}" max="${stock}" step="1" value="${Number.isFinite(cargo[key]) ? cargo[key] : ''}" ${stock === 0 && key === 'money' ? 'disabled' : ''}>
           <button data-action="battle-cargo-preset" data-id="${key}" data-amount="${stock}" aria-label="${key === 'food' ? '带上全部粮食' : '带上全部金钱'}" ${stock < Math.max(1, min) ? 'disabled' : ''}>全带</button></div>
       </div>`).join('')}</div>
-      <p class="battle-cargo-preview${cargo.reason ? ' is-invalid' : ''}" data-battle-cargo-preview aria-live="polite">${safe(cargo.preview)}</p></div>
+      <p class="battle-cargo-preview${cargo.reason ? ' is-invalid' : ''}" data-battle-cargo-preview aria-live="polite">${safe(cargo.preview)}</p>
+      <p class="march-risk" aria-live="polite" ${cargo.warning?'':'hidden'}>${safe(cargo.warning||'')}</p></div>
       <div class="expedition-summary"><strong>已选 ${selectedCount} 将</strong>${bondButton(game,pending,city)}<span>${selectedCount ? `带兵 ${fmt(cargo.troops)}` : '先选武将'}</span></div>
       <div class="strategy-sheet-actions"><button class="button strategy-sheet-back" data-action="cancel-order">上一步</button>
         <button class="button campaign-touch primary" data-action="submit-order" ${orderSubmitReason(game, pending) ? 'disabled' : ''}>确认出征</button></div>
@@ -1426,7 +1461,7 @@ function commandDialog(game) {
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
   return commandSheet(city, title, body, {
     group, backAction: group === 'general-skill' ? 'general-skill-back' : nested ? 'command-back' : 'close-command',
-    backLabel: group === 'general-skill' ? '返回武将' : nested ? '上一步' : '返回地图', primary: footerAction
+    backLabel: group==='distribution' && ui.mapOrderDraft?.march ? '返回出征' : group === 'general-skill' ? '返回武将' : nested ? '上一步' : '返回地图', primary: footerAction
   });
 }
 
@@ -3653,6 +3688,7 @@ app.addEventListener('click', event => {
   try {
     ui.toast = '';
     const a = t.dataset.action;
+    if(ui.pendingOrder?.scoutId && a!=='march-scout')ui.pendingOrder.scoutId=null;
     if (a === 'deployment-bonds') {
       showDeploymentBonds(app,ui.game,ui.pendingOrder);
       return;
@@ -3930,6 +3966,15 @@ app.addEventListener('click', event => {
       ui.rescue=null; ui.commandMenu=null; ui.report={items:[report]};
       saveProgress();
     }
+    else if((a==='close-command'||a==='command-back') && ui.commandMenu==='distribution' && ui.mapOrderDraft?.march){
+      const draft=ui.mapOrderDraft.march;
+      const available=new Set(ui.game.availableGenerals(draft.cityId,'battle').map(g=>g.id));
+      draft.selectedIds=draft.selectedIds.filter(id=>available.has(id));
+      updateMarchFood(ui.game,draft);
+      delete ui.mapOrderDraft.march;
+      ui.pendingOrder=draft;
+      ui.commandMenu=null;
+    }
     else if(a==='command-back' && ui.commandMenu==='rescue-terms') {ui.rescue=null;ui.commandMenu='rescue';}
     else if(a==='command-back' && ui.commandMenu==='rescue') ui.commandMenu='diplomacy';
     else if (a === 'command-back' && ui.commandMenu==='realm-edit') { ui.realm=null; ui.commandMenu='realm'; }
@@ -4155,8 +4200,31 @@ app.addEventListener('click', event => {
       const general = ui.game.city(pending.cityId).generals.find(person => person.id === pending.personId);
       const result = ui.game.distribute(pending.cityId, pending.personId, pending.amount);
       ui.pendingDistribution = null;
-      ui.commandMenu = ui.mapOrderDraft?.type === 'battle' && mapOrder(ui.game)?.targets.length ? null : 'distribution';
+      ui.commandMenu = ui.mapOrderDraft?.type === 'battle' && !ui.mapOrderDraft.march && mapOrder(ui.game)?.targets.length ? null : 'distribution';
       ui.toast = `${general.name}分配完成，带兵 ${fmt(result.after)}，后备兵剩余 ${fmt(result.reserve)}。`;
+    }
+    else if(a.startsWith('march-') && ui.pendingOrder?.type==='battle'){
+      const game=ui.game,draft=ui.pendingOrder;
+      const city=game.city(draft.cityId),target=game.city(draft.targetId);
+      if(a==='march-distribute'){
+        ui.mapOrderDraft.march=draft;
+        ui.commandMenu='distribution';
+        ui.pendingOrder=null;
+      }else if(a==='march-adopt'){
+        const plan=recommendMarch(game,city,target);
+        if(!plan.ids)throw Error(plan.reason);
+        Object.assign(draft,{selectedIds:plan.ids,food:plan.food,foodManual:false,advised:true,overwrite:false,scoutId:null});
+        delete draft.loadedSlot;
+      }else if(a==='march-scout'){
+        const scout=marchScout(game,city,target,draft.selectedIds);
+        if(!scout)throw Error('暂无可派斥候');
+        if(draft.scoutId===scout.id){
+          game.action(city.id,'scout',scout.id,{targetId:target.id});
+          draft.money=Math.min(draft.money??0,city.money);
+          draft.scoutId=null;
+          saveProgress();
+        }else draft.scoutId=scout.id;
+      }else draft.scoutId=null;
     }
     else if (a.startsWith('company-')) {
       const defense=!!ui.game.battle?.deployment;
@@ -4182,10 +4250,7 @@ app.addEventListener('click', event => {
         draft.selectedIds=roll.selectedIds;
         draft.tactic=roll.tactic;
         draft.loadedSlot=slot;
-        if(!defense&&!draft.foodManual) {
-          const plan=battleCargoPlan(ui.game,draft);
-          draft.food=Math.min(city.food,Math.max(1,plan.need*30+1));
-        }
+        if(!defense)updateMarchFood(ui.game,draft);
         if(!roll.absent.length) draft.teamOpen=false;
         else ui.toast='缺席成员未入阵，请核对首将';
       }
@@ -4206,10 +4271,7 @@ app.addEventListener('click', event => {
         const preferred = ui.pendingOrder.recruitManual ? ui.pendingOrder.recruitAmount : maxAmount;
         ui.pendingOrder.recruitAmount = maxAmount >= 10 ? Math.max(10, Math.min(preferred, maxAmount)) : 0;
       }
-      if (ui.pendingOrder.type === 'battle' && !ui.pendingOrder.foodManual) {
-        const plan = battleCargoPlan(ui.game, ui.pendingOrder);
-        ui.pendingOrder.food = Math.min(ui.game.city(ui.pendingOrder.cityId).food, Math.max(1, plan.need * 30 + 1));
-      }
+      if (ui.pendingOrder.type === 'battle') updateMarchFood(ui.game,ui.pendingOrder);
     }
     else if (a === 'choose-commander' && ui.pendingOrder?.type === 'battle') { ui.pendingOrder.overwrite=false; const ids = ui.pendingOrder.selectedIds; const index = ids.indexOf(t.dataset.id); if (index >= 0) ids.unshift(...ids.splice(index, 1)); }
     else if (a === 'battle-cargo-preset' && ui.pendingOrder?.type === 'battle') {
@@ -4612,6 +4674,11 @@ app.addEventListener('input', event => {
     app.querySelector(`[data-cargo-value="${key}"]`).textContent = fmt(ui.pendingOrder[key]);
     const preview = app.querySelector('[data-battle-cargo-preview]');
     preview.textContent = plan.preview;
+    const warning=app.querySelector('.expedition-sheet .march-risk');
+    if(warning){
+      warning.textContent=plan.warning||'';
+      warning.hidden=!plan.warning;
+    }
     preview.classList.toggle('is-invalid', !!plan.reason);
     app.querySelector('[data-action="submit-order"]').disabled = !!orderSubmitReason(ui.game, ui.pendingOrder);
     return;
