@@ -1,4 +1,4 @@
-import {campaignRounds} from '../game/FrontSupply.js';
+import {campaignRounds,defenseRounds} from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
 import { companies } from '../game/Companies.js';
 import { commandOf, politicsOf } from '../game/Cultivation.js';
@@ -35,7 +35,7 @@ export function governanceList(game) {
     <strong>${groupNames[id]} · ${list.length}</strong><button data-action="realm-edit" data-id="${id}">批量设方针 ›</button></div>
     ${list.map(row).join('')}` : '';
   return `<section class="realm"><button class="realm-default" data-action="realm-edit" data-id="new">新占城池 <strong>${policyName(game.state.newCityPolicy)}　›</strong></button>
-    ${front.length?'<button class="supply-entry" data-action="front-supply">前线筹粮 <strong>调集后方余粮　›</strong></button>':''}
+    ${front.length?'<button class="supply-entry" data-action="front-supply">前线筹粮 <strong>调粮与互济　›</strong></button>':''}
     ${region('front',front)}${region('rear',rear)}
     <p>共 ${cities.length} 城，${active.length} 城委派民政。兵额已扣除后备与本月归队伤兵，粮期按现有驻军估算。</p></section>`;
 }
@@ -97,22 +97,28 @@ export function frontSupplySheet(game,city,draft,{commandSheet,btn}){
   const selected=total.filter(c=>!excluded.has(c.from));
   const sum=list=>list.reduce((n,c)=>n+c.food,0);
   const rows=fronts.map(f=>{
-    const remaining=f.need-sum(f.columns.filter(c=>!excluded.has(c.from)));
+    const selectedFood=sum(f.columns.filter(c=>!excluded.has(c.from)));
+    const remaining=f.need-selectedFood;
+    const relieved=f.urgent && selectedFood+f.transit>0 && selectedFood>=f.relief;
+    const warning=f.needed?'预计 '+f.firstShortage+' 月断粮':f.rounds?'守粮约 '+f.rounds+' 回合':'守粮不足 1 回合';
     const offers=f.columns.map(c=>{
       const picked=!excluded.has(c.from);
       const path=c.road.map(id=>safe(game.city(id).name)).join(' → ');
       return '<button class="supply-route" data-action="supply-toggle" data-id="'+c.from+'" aria-pressed="'+picked+'">'+
         '<b aria-hidden="true">'+(picked?'✓':'')+'</b><span><strong>'+safe(c.source)+' · '+safe(c.person)+'</strong>'+
         '<em>'+fmt(c.food)+' 粮</em><small>'+path+'</small>'+
+        (c.front?'<small>前线互济 · 调后留 '+fmt(game.city(c.from).food-c.food)+' 粮</small>':'')+
         '<small>遇劫率 '+c.risk+'%　遇劫损失 '+fmt(Math.floor(c.food*c.loss/100))+' 粮</small></span></button>';
     }).join('');
     return '<section><div class="realm-caption"><strong>'+safe(f.name)+'</strong><b class="'+(remaining?'short':'ready')+'">'+
       (!f.need?'粮足':remaining?'还缺 '+fmt(remaining)+' 粮':'预计补足')+'</b></div>'+
       '<p>现粮 '+fmt(f.stock)+(f.transit?' · 在途 '+fmt(f.transit):'')+' · 驻军 '+fmt(f.garrison)+' · 出战 '+fmt(f.reserve)+'</p>'+
-      (offers||(!f.need?'':'<small>暂无可用粮队，可手动输送或就地买粮。</small>'))+'</section>';
+      (relieved?'<small>如全数送达，预计可保口粮'+(f.cost?'和 '+defenseRounds+' 回合守粮':'')+'。</small>':
+        f.urgent?'<small class="supply-danger">'+warning+(f.isolated?' · 孤城无援路':'')+'</small>':'')+
+      (offers||(!f.need?'':f.isolated?'<button class="supply-entry" data-action="grain-ledger" data-id="'+f.id+'">查看本城粮账 <strong>就地买粮 ›</strong></button>':'<small>暂无更多粮队，可手动输送或就地买粮。</small>'))+'</section>';
   }).join('');
-  const guide='<p>预留驻军至下次收粮的口粮，另备出战 '+campaignRounds+' 回合用粮。在途粮按足额估算，遇劫或退运后可能缺粮。</p>';
-  const rules='<p>只调本月，月底送达。后方留足口粮，单城最多调出一半。灾城、暂停托管及已有运粮安排的城池不调粮。</p>';
+  const guide='<p>先补驻军口粮，再备 '+campaignRounds+' 回合军粮。缺口已扣在途粮，守粮预警不计险路来粮。</p>';
+  const rules='<p>月底送达。后方最多调半仓。前线留足口粮和 '+campaignRounds+' 回合军粮，最多调三分之一，帮急缺城补至 '+defenseRounds+' 回合。灾城、暂停托管或已安排运粮的城池不调粮。</p>';
   return commandSheet(city,'前线筹粮','<div class="realm supply-plan">'+guide+
     (total.length?'<button class="supply-entry" data-action="supply-all">已选 '+selected.length+' / '+total.length+' 路<strong>'+
       (selected.length===total.length?'取消全选':'全选')+'</strong></button>':'')+rows+rules+'</div>',{

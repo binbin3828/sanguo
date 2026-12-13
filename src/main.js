@@ -7,7 +7,7 @@ import { companies, tactics, companyRoll, saveCompany } from './game/Companies.j
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
 import { assignPolicy, levyQuota, policies } from './game/Governance.js';
 import {marchReview,marchScout,recommendMarch,marchTargets,supportingMarch} from './game/MarchCouncil.js';
-import {dispatchFrontSupply,frontSupplyPlan} from './game/FrontSupply.js';
+import {dispatchFrontSupply,frontSupplyPlan,grainWatch,defenseRounds} from './game/FrontSupply.js';
 import { frontSupplySheet, governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
 import { recoverySummary } from './game/Recovery.js';
 import { activeGuard } from './game/StrikePlan.js';
@@ -1618,6 +1618,7 @@ function mapCityDock(game, city) {
   const forecast = friendly ? game.nextFoodLedger(city).forecast : 0;
   const foodWarning = forecast < 0 ? '预计缺粮' : forecast === 0 ? '预计耗尽' : city.food === 0 ? '当前无粮' : '';
   const enemyCount = friendly ? enemyCities(game, city).length : 0;
+  const alert=enemyCount && game.state.ruleset==='baye2' && grainWatch(game,city).urgent;
   const readyCount = friendly ? game.availableCount(city.id) : 0;
   const hints = friendly ? `<div class="world-city-hints world-city-owned-hints" role="group" aria-label="城池提醒">
     <button type="button" data-action="open-map-panel" data-id="ready" aria-haspopup="dialog">待命 <b>${readyCount}</b> 将</button>
@@ -1636,7 +1637,7 @@ function mapCityDock(game, city) {
   const resources = `<div class="world-city-stats" role="group" aria-label="城池资源">
     <div class="world-city-stat"><span>总兵力</span>${amount(troops)}</div>
     <div class="world-city-stat"><span>后备兵</span>${amount(stock?.troops)}</div>
-    ${friendly ? `<button type="button" class="world-city-stat${foodWarning ? ' is-urgent' : ''}" data-action="open-map-panel" data-id="food" aria-haspopup="dialog"><span>粮草</span>${amount(city.food)}</button>`
+    ${friendly ? `<button type="button" class="world-city-stat${foodWarning || alert ? ' is-urgent' : ''}" data-action="open-map-panel" data-id="food" aria-haspopup="dialog"><span>${alert?'粮草 !':'粮草'}</span>${amount(city.food)}</button>`
       : `<div class="world-city-stat"><span>粮草</span>${amount(intel?.food)}</div>`}
     <div class="world-city-stat"><span>金钱</span>${amount(stock?.money)}</div>
   </div>`;
@@ -1665,16 +1666,27 @@ function mapPanel(game, city, order) {
   let summary = '', body = '';
   if (panel === 'food') {
     const {incoming,harvest,upkeep,forecast}=game.nextFoodLedger(city);
-    const {harvestMonth,minimum,needed} = game.foodOutlook(city);
+    const {harvestMonth,needed} = game.foodOutlook(city);
     const buyReason = reasons(city.money < 5 ? '金币不足' : '', executorReason(game, city, 'exchange'));
-    summary = city.name;
-    body = `<dl class="world-food-ledger"><div><dt>当前库存</dt><dd>${fmt(city.food)} 粮</dd></div>
+    const watch=game.state.ruleset==='baye2' && enemyCities(game,city).length ? grainWatch(game,city) : null;
+    const purchase=watch?.isolated && watch.urgent ? Math.min(watch.gap,exchangeLimit(city,'buy')) : 0;
+    summary = city.name+(watch?.isolated?' · 孤城无援路':'');
+    const buy=`<button class="world-panel-primary" data-action="open-economy" data-id="exchange" data-origin="food" data-amount="${purchase}" ${buyReason?'disabled':''}>${buyReason?'买粮 · '+safe(buyReason):purchase?'买粮 '+fmt(purchase)+' · '+fmt(purchase*5)+' 金　›':'买粮'}</button>`;
+    const upkeepNote=needed?'口粮缺 '+fmt(needed)+' 粮':'口粮充足';
+    const siegeNote=watch?.cost && watch.gap?'，连同 '+defenseRounds+' 回合守粮共缺 '+fmt(watch.gap):'';
+    const guard=watch?.cost?`<strong>守城${watch.rounds?'约 '+watch.rounds+' 回合':'不足 1 回合'}</strong> · 每回合 ${fmt(watch.cost)} 粮`:'';
+    body = `<div class="guard-stock${watch?.urgent || needed?' short':''}">${guard}
+        <p>至 ${harvestMonth} 月收粮，${upkeepNote}${siegeNote}${siegeNote?' 粮':''}。</p>
+        ${purchase && purchase<watch.gap && !buyReason?'<p>现有 '+fmt(city.money)+' 金，最多可买 '+fmt(purchase)+' 粮。</p>':''}
+      </div>
+      ${watch?.urgent?buy:''}
+      <dl class="world-food-ledger"><div><dt>当前库存</dt><dd>${fmt(city.food)} 粮</dd></div>
       <div><dt>在途粮草</dt><dd>${fmt(incoming.food)} 粮${incoming.uncertain?' · 另有 '+fmt(incoming.uncertain)+' 粮途经前线':''}</dd></div>
       <div><dt>下月收粮</dt><dd>+${fmt(harvest)} 粮</dd></div><div><dt>驻军粮耗</dt><dd>−${fmt(upkeep)} 粮</dd></div>
       <div><dt>${forecast < 0 ? '预计缺口' : '结算后预计库存'}</dt><dd>${fmt(Math.abs(forecast))} 粮</dd></div></dl>
-      <p>至 ${harvestMonth} 月收粮结算，${needed ? `还需补 ${fmt(needed)} 粮才能避免断粮` : `最低余粮 ${fmt(minimum)}`}。</p>
-      <p>${grainHorizon(game,city,city.food)}。计入归队伤兵、在途驻军与安全运粮。前线来粮暂不计入。断粮时驻军减半。</p>
-      <button class="world-panel-primary" data-action="open-economy" data-id="exchange" data-origin="food" ${buyReason ? 'disabled' : ''}>买粮${buyReason ? ` · ${safe(buyReason)}` : ''}</button>`;
+      <p>${grainHorizon(game,city,city.food)}。断粮时驻军减半。</p>
+      <p>${guard?'守城按带兵最多的前 '+MAX_BATTLE_GENERALS+' 将估算。':''}月耗计入归队伤兵和调入驻军，险路来粮不计入余粮。</p>
+      ${watch?.urgent?'':buy}`;
   } else if (panel === 'ready') {
     const ready = sortGenerals(game, game.availableGenerals(city.id));
     summary = city.name;
@@ -1971,7 +1983,13 @@ function monthEndDialog(game) {
   const nextMonth = month % 12 + 1;
   const nextYear = nextMonth === 1 ? year + 1 : year;
   const {plans,supply} = monthlyInstructions(game);
-  const requests=frontSupplyPlan(game).filter(f=>f.columns.length);
+  const fronts=frontSupplyPlan(game);
+  const requests=fronts.filter(f=>f.columns.length);
+  const alarms=fronts.filter(f=>f.isolated && f.urgent);
+  const warnings=alarms.map(f=>{
+    const risk=f.needed?'预计 '+f.firstShortage+' 月断粮':f.rounds?'守粮约 '+f.rounds+' 回合':'守粮不足 1 回合';
+    return `<button type="button" class="month-grain isolated-grain" data-action="grain-ledger" data-id="${f.id}"><span>${safe(f.name)}孤城 · ${risk}</span><span>查粮 ›</span></button>`;
+  });
   const dispatched=game.orders.filter(o=>o.frontSupply && !o.resolved);
   ui.approvedOrders = JSON.stringify(plans);
   const due = game.ownedCities().reduce((n,c)=>n+recoverySummary(c,game.state).due,0);
@@ -1984,6 +2002,8 @@ function monthEndDialog(game) {
       <div class="month-end-dates">${date(year, month)}<span aria-hidden="true">→</span>${date(nextYear, nextMonth)}</div>
     </header>
     <div class="month-end-body">
+      ${warnings[0]||''}
+      ${warnings.length>1?'<details><summary>另有 '+(warnings.length-1)+' 座孤城缺粮</summary>'+warnings.slice(1).join('')+'</details>':''}
       ${available ? `<p class="month-end-warning">还有 <strong>${fmt(available)}</strong> 名武将未接令</p>` : ''}
       ${supply.length ? `<p class="month-end-note">自动补兵 · ${supply.length} 将，共调拨 ${fmt(supply.reduce((n,r)=>n+r.amount,0))} 后备兵</p>` : ''}
       ${due ? `<p class="month-end-note">伤兵归队 · 预计战后有 ${fmt(due)} 人康复，下月可分配。</p>` : ''}
@@ -3972,6 +3992,15 @@ app.addEventListener('click', event => {
       ui.commandMenu = returnMenu || (type === 'transport' ? 'transport' : type === 'move' ? 'personnel' : 'military');
     }
     else if (a === 'open-command') { endMapOrder(); ui.personnelReview = null; ui.disposalSelection = []; ui.commandMenu = t.dataset.id; }
+    else if (a==='grain-ledger'){
+      const city=ui.game.city(Number(t.dataset.id));
+      if(city?.owner!==ui.game.player)throw Error('该城已非我方城池');
+      ui.confirmMonth=false;
+      ui.supplyDraft=null;
+      endMapOrder();
+      selectMapCity(city.id);
+      ui.mapPanel='food';
+    }
     else if (a === 'front-supply') {
       ui.supplyDraft={fronts:frontSupplyPlan(ui.game),excluded:new Set(),month:ui.confirmMonth};
       ui.confirmMonth=false;
@@ -3987,7 +4016,7 @@ app.addEventListener('click', event => {
       if(draft.excluded.size)draft.excluded.clear();
       else draft.excluded=new Set(draft.fronts.flatMap(f=>f.columns.map(c=>c.from)));
     }
-    else if (a === 'supply-back' || a === 'supply-send') {
+    else if (a === 'supply-back' || a === 'supply-send' || (a==='close-command' && ui.commandMenu==='front-supply')) {
       const {month,fronts,excluded}=ui.supplyDraft;
       if(a==='supply-send'){
         const selected=fronts.flatMap(f=>f.columns).filter(c=>!excluded.has(c.from));
@@ -4213,7 +4242,7 @@ app.addEventListener('click', event => {
     }
     else if (a === 'open-economy') {
       const type = t.dataset.id;
-      ui.economyDraft = type === 'exchange' ? { type, origin: t.dataset.origin, cityId: ui.cityId, direction: 'buy', amount: exchangeDefault(ui.game.city(ui.cityId), 'buy') } : { type, cityId: ui.cityId, targetId: null, food: 0, money: 0, troops: 0 };
+      ui.economyDraft = type === 'exchange' ? { type, origin: t.dataset.origin, cityId: ui.cityId, direction: 'buy', amount: Number(t.dataset.amount) || exchangeDefault(ui.game.city(ui.cityId), 'buy') } : { type, cityId: ui.cityId, targetId: null, food: 0, money: 0, troops: 0 };
       ui.commandMenu = type;
     }
     else if (a === 'economy-direction') { ui.economyDraft.direction = t.dataset.id; ui.economyDraft.amount = exchangeDefault(ui.game.city(ui.economyDraft.cityId), t.dataset.id); }

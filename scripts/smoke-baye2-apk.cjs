@@ -85,6 +85,15 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    assert.match(await page.locator('.general-profile-head').innerText(),/骑兵/);
    await page.reload();
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+   await tap('open-map-panel','food');
+   assert.match(await page.locator('.world-map-dialog').innerText(),/守城约/);
+   await tap('close-map-panel');
+   await tap('open-command','intel');
+   await tap('open-command','realm');
+   await tap('front-supply');
+   assert.match(await page.locator('.supply-plan').innerText(),/前线留足口粮/);
+   await tap('supply-back');
+   await tap('close-command');
    await tap('open-command','military');
    await tap('start-map-order','battle');
    await tap('open-map-panel','destinations');
@@ -100,7 +109,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内开局、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

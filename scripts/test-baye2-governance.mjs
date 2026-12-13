@@ -1,6 +1,6 @@
 import {marchReview,marchScout,recommendMarch,marchTargets,supportingMarch} from '../src/game/MarchCouncil.js';
 import {battleFoodConsumption} from '../src/game/BattleCore.js';
-import {frontSupplyPlan,dispatchFrontSupply} from '../src/game/FrontSupply.js';
+import {frontSupplyPlan,dispatchFrontSupply,grainWatch,defenseRounds} from '../src/game/FrontSupply.js';
 import {tellOrders} from '../src/jade/orderStories.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -551,4 +551,98 @@ test('空城带足初期防守粮，已有进驻令时不重复建议，敌情�
   const pick=marchTargets(other,other.city(0))[0];
   assert.equal(pick.action,'attack');
   assert.equal(pick.plan.ids.length,2);
+});
+
+function twoFronts(){
+  const g=frontier();
+  g.adjacent=c=>g.cities.filter(other=>other!==c);
+  return g;
+}
+
+test('前线互济只补急缺，不靠在途粮转手，送出后保留一月口粮和出战粮',()=>{
+  const g=twoFronts(),city=g.city(0),target=g.city(1);
+  const before=JSON.stringify(g.state);
+  const [request]=frontSupplyPlan(g);
+  assert.equal(JSON.stringify(g.state),before);
+  const [c]=request.columns;
+  assert.equal(c.front,true);
+  assert.equal(request.isolated,false);
+  assert.equal(c.food,request.relief);
+  assert.equal(c.food+target.food,request.garrison+request.cost*defenseRounds);
+  assert.ok(c.food<=Math.floor(city.food/3));
+  assert.ok(g.foodOutlook(city,city.food-c.food).minimum>grainWatch(g,city).reserve+g.garrisonFoodConsumption(city));
+  dispatchFrontSupply(g,[c]);
+  assert.equal(g.orders.length,1);
+  assert.equal(target.food,5);
+  const next=frontSupplyPlan(g).find(f=>f.id===target.id);
+  assert.equal(next.relief,0);
+  assert.equal(next.urgent,true);
+  assert.equal(next.rounds,0);
+  assert.equal(frontSupplyPlan(g).flatMap(f=>f.columns).length,0);
+  assert.throws(()=>dispatchFrontSupply(g,[c]),/变化/);
+  g.random=()=>0.99;
+  g.resolveOrders([]);
+  assert.equal(target.food,5+c.food);
+  assert.equal(grainWatch(g,target).urgent,false);
+});
+
+test('前线只出三分之一，留守不足、非急缺、无令或路线改变时不派粮',()=>{
+  const g=twoFronts(),city=g.city(0),target=g.city(1);
+  const plan=()=>frontSupplyPlan(g).flatMap(f=>f.columns);
+  city.food=900;
+  assert.equal(plan()[0].food,300);
+  target.food=500;
+  assert.ok(grainWatch(g,target).need>0);
+  assert.equal(plan().length,0);
+  target.food=5;
+  const chosen=plan();
+  city.food=180;
+  assert.equal(plan().length,0);
+  assert.throws(()=>dispatchFrontSupply(g,chosen),/变化/);
+  city.food=900;
+  for(const p of g.generals(0))p.stamina=0;
+  assert.equal(plan().length,0);
+  for(const p of g.generals(0))p.stamina=100;
+  g.adjacent=c=>c.id===2?[city,target]:[g.city(2)];
+  assert.equal(plan().length,0);
+  assert.throws(()=>dispatchFrontSupply(g,chosen),/变化/);
+  assert.equal(g.orders.length,0);
+});
+
+test('后方能补足缺口时不抽调前线，后方不足才补差额',()=>{
+  const g=twoFronts(),rear=structuredClone(g.city(0));
+  rear.id=3;rear.name='后方';
+  rear.generals=[{...rear.generals[0],name:'押',id:'押',cityId:3}];
+  g.cities.push(rear);
+  g.adjacent=c=>c===rear?[g.city(1)]:g.cities.filter(t=>t!==c && (t!==rear || c.id===1));
+  const offers=()=>frontSupplyPlan(g).find(f=>f.id===1);
+  assert.deepEqual(offers().columns.map(c=>c.from),[3]);
+  rear.food=400;
+  const request=offers();
+  assert.deepEqual(request.columns.map(c=>c.from),[3,0]);
+  assert.equal(request.columns.reduce((s,c)=>s+c.food,0),request.relief);
+  dispatchFrontSupply(g,request.columns);
+  assert.equal(g.orders.length,2);
+});
+
+test('孤城口粮未断仍提示守城粮，十四回合边界留一粮，空城不虚报战耗',()=>{
+  const g=frontier(),city=g.city(1);
+  g.adjacent=()=>[g.city(2)];
+  const watch=()=>grainWatch(g,city);
+  city.food=31*defenseRounds;
+  assert.equal(watch().isolated,true);
+  assert.equal(watch().needed,0);
+  assert.equal(watch().shortDefense,true);
+  assert.equal(watch().rounds,13);
+  city.food++;
+  assert.equal(watch().urgent,false);
+  city.food=59;
+  assert.equal(watch().rounds,1);
+  assert.equal(watch().firstShortage,3);
+  city.generals[0].troops=0;
+  assert.equal(watch().rounds,null);
+  assert.equal(watch().urgent,false);
+  city.food=1;
+  assert.equal(watch().urgent,true);
+  assert.equal(watch().firstShortage,2);
 });
