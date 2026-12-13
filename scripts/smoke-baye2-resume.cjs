@@ -51,6 +51,7 @@ const assert=require('node:assert/strict');
     await page.locator('[data-action=load-slot][data-slot="0"]').tap();
     const report=page.locator('.battle-dispatch');
     assert.match(await report.innerText(),/撤离/);
+    assert.match(await report.innerText(),/江夏收治 24 人，下月起分 2 个月归队/);
     assert.match(await report.innerText(),/208 年 1 月/);
   }
   if(process.env.REPORT_SCREEN)await page.screenshot({path:process.env.REPORT_SCREEN});

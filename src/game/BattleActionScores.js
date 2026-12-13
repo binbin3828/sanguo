@@ -1,6 +1,6 @@
 import { strikePlan } from './StrikePlan.js';
 import { supportValue } from './BattleArts.js';
-import { attackDamage, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { attackDamage, distance, availableSkills, skillError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -49,7 +49,7 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
             benefit += supportValue(battle,unit,recipient,skill.id);
             continue;
           }
-          benefit += Math.min(power, Math.max(0, battleTroopCapacity(recipient) - recipient.troops));
+          benefit += Math.min(power, Math.max(0, recoveryLimit(recipient) - recipient.troops));
           if (skill.id === 'springCure' || (autoBattle && (skill.id === 'remedy' || skill.id === 'ward'))) {
             cleansedControl += replacedControlValue(recipient, skill.condition);
           }

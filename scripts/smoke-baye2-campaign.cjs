@@ -22,6 +22,10 @@ const assert=require('node:assert/strict');
         const restore=where=>{
           stage=where;
           const snapshot=game.state;
+          for (const c of snapshot.cities) {
+            const assets=[c.food,c.money,c.troops,c.population,...c.generals.map(p=>p.troops)];
+            if(assets.some(n=>!Number.isSafeInteger(n)||n<0))throw Error(c.name+' 资源异常 '+JSON.stringify(assets));
+          }
           const slot=record.saves++%3+1;
           writeSlot(slot,snapshot);
           checkpoint(snapshot);

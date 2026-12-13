@@ -318,9 +318,16 @@ export function skillError(battle, unit, skillId, target = null) {
   if (skillId === 'tigerGuard' && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
-  if (skillId === 'springCure' && !disabledBy(target) && target.troops >= battleTroopCapacity(target)) return '该部队无需救治';
+  if ((skillId === 'springCure' || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
+      !disabledBy(target) && target.troops >= recoveryLimit(target)) return '该部队无需救治';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
+}
+
+// Capacity is for the HUD. Only casualties from this battle are healable.
+export function recoveryLimit(unit) {
+  const limit = battleTroopCapacity(unit);
+  return unit.leadership != null && Number.isFinite(unit.initialTroops) ? Math.min(limit,unit.initialTroops) : limit;
 }
 
 export function battleTroopCapacity(unit) {

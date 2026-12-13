@@ -25,7 +25,7 @@ export const arts = {
     '贯穿相邻敌军，造成强化普攻伤害，移至其正后方。不触发普攻附伤和反击。须有空地，不能穿墙、涉水或在被缚时施展。'),
   springCure: art('妙手回春', 'reinforcements', 'ally', true, 850,
     ['00100','01110','11111','01110','00100'],
-    '为自身及两格内友军各补充至多850兵，解除石阵、混乱、禁咒与束缚。保留奇门，不救已退场者。')
+    '为自身及两格内友军各救治至多850名本场伤兵，解除石阵、混乱、禁咒与束缚。保留奇门，不救已退场者。')
 };
 const signature = new Map([['赵云','dragonPass'],['华佗','springCure'],['典韦','tigerGuard'],['周仓','bridgeStand'],['周瑜','redCliffs']]);
 export const artId = unit => unit?.leadership != null && unit.personId !== null && signature.get(unit.name);

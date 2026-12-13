@@ -1,3 +1,4 @@
+import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
@@ -7,7 +8,7 @@ import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, battleTroopCapacity, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { treasureRumour } from './TreasureClues.js';
 import { compareOfficerCombat, generalCombatScore } from './OfficerRosterOrder.js';
@@ -601,6 +602,7 @@ export class GameModel {
         : `劝降失败：需我方城池数至少为${targetOwner}的两倍（我方 ${ourCities.length} 城，对方 ${enemyCities.length} 城）。`,
         summary: enoughPower ? `${targetOwner}拒绝归顺（性格：${CHARACTER_NAMES[target.character] || '未知'}）。` : `我方城池数须至少达到${targetOwner}的两倍。` };
       for (const city of enemyCities) {
+        delete city.recovery;
         delete city.replenish;
         delete city.domesticDelegation;
         city.owner = officer.owner;
@@ -649,6 +651,7 @@ export class GameModel {
     }
     if (type === 'counterespionage' && this.rollDiplomacy(officer, target, type)) {
       if (target.name === targetOwner || targetCity.governor !== target.name) return { status: 'failure', text: '目标不是敌方城池太守。' };
+      delete targetCity.recovery;
       delete targetCity.replenish;
       delete targetCity.domesticDelegation;
       targetCity.owner = target.name;
@@ -1426,14 +1429,32 @@ export class GameModel {
     this.state.arrivals = arrivals.filter(arrival => arrival.year > year);
   }
 
-  seasonalHarvest(city) {
-    const enteringMonth = this.state.month % 12 + 1;
-    return (enteringMonth === 6 || enteringMonth === 10) && city.food < 30000
-      ? Math.min(Math.floor(city.farming / 4), 65535 - city.food) : 0;
+  seasonalHarvest(city, enteringMonth = this.state.month % 12 + 1, stock = city.food) {
+    return (enteringMonth === 6 || enteringMonth === 10) && stock < 30000
+      ? Math.min(Math.floor(city.farming / 4), 65535 - stock) : 0;
   }
 
-  garrisonFoodConsumption(city) {
-    return city.owner ? Math.floor(this.totalTroops(city) / 100) : 0;
+  // Outgoing cargo is already paid. Incoming transports may be lost en route.
+  foodOutlook(city, stock = city.food) {
+    let troops = this.totalTroops(city), minimum = Infinity, safeMonths = 0;
+    let firstShortage = null, harvestMonth = null;
+    for (let i = 0; i < 12; i++) {
+      const entering = (this.state.month + i) % 12 + 1;
+      stock += this.seasonalHarvest(city, entering, stock) - this.garrisonFoodConsumption(city, troops);
+      if (!harvestMonth) {
+        minimum = Math.min(minimum, stock);
+        if (entering === 6 || entering === 10) harvestMonth = entering;
+      }
+      if (!firstShortage && stock <= 0) firstShortage = entering;
+      if (!firstShortage) safeMonths++;
+      if (harvestMonth && firstShortage) break;
+      troops += city.recovery?.[monthIndex(this.state) + i] || 0;
+    }
+    return { minimum, harvestMonth, safeMonths, firstShortage, needed: Math.max(0, 1 - minimum) };
+  }
+
+  garrisonFoodConsumption(city, troops = this.totalTroops(city)) {
+    return city.owner ? Math.floor(troops / 100) : 0;
   }
 
   monthlyFoodBalance(city) {
@@ -1535,6 +1556,8 @@ export class GameModel {
             text: `${city.name}发生${CALAMITY_NAMES[calamity]}。` });
         }
       }
+      const recovered = recoverTroops(city,this.state);
+      if (recovered && city.owner === this.player) this.log(`${city.name}有 ${recovered} 名伤兵康复，已归后备。`);
       city.acted = false;
       for (const general of city.generals) {
         const staminaRecovery = general.equipment.some(item => item.name === '青囊书') ? 8 : 4;
@@ -2143,7 +2166,7 @@ export class GameModel {
     const strike = skillId ? null : strikePlan(battle,attacker,target);
     const damage = skillId ? skillDamage(battle, attacker, target, skillId) : strike.damage;
     const skill = SKILLS[skillId];
-    const healing = skill?.target === 'ally' && damage ? Math.min(battleTroopCapacity(target) - target.troops, damage) : 0;
+    const healing = skill?.target === 'ally' && damage ? Math.max(0,Math.min(recoveryLimit(target) - target.troops, damage)) : 0;
     const losses = skill?.target === 'ally' ? 0 : Math.min(target.troops, damage);
     const supplyLoss = skill?.supplies ? Math.min(battle.supplies[target.side],
       skillDamage(battle, attacker, target, skillId, skill.supplies)) : 0;
@@ -2279,7 +2302,7 @@ export class GameModel {
             experience += strikeExperience(ally.level || 1, recipient.level || 1, Math.min(recipient.troops, damage), damage > recipient.troops);
             recipient.troops = Math.max(0, recipient.troops - damage);
           }
-        } else if (skill.target === 'ally') recipient.troops += Math.max(0, Math.min(battleTroopCapacity(recipient) - before, power));
+        } else if (skill.target === 'ally') recipient.troops += Math.max(0, Math.min(recoveryLimit(recipient) - before, power));
         else if (power) recipient.troops = Math.max(0, before - power);
         if (skillId === 'tigerGuard') {
           unit.guarding = recipient.id;
@@ -2573,6 +2596,7 @@ export class GameModel {
   occupyCity(target, columns, defenders) {
     const previousOwner = target.owner;
     const leader = columns[0].attackers[0];
+    delete target.recovery;
     delete target.replenish;
     delete target.domesticDelegation;
     target.owner = leader.owner;
@@ -2630,7 +2654,7 @@ export class GameModel {
   handleLostRuler(ruler, events = []) {
     const candidates = this.successionCandidates(ruler);
     if (!candidates.length) {
-      for (const city of this.cities.filter(city => city.owner === ruler)) { city.owner = null; city.governor = ''; }
+      for (const city of this.cities.filter(city => city.owner === ruler)) { delete city.recovery; city.owner = null; city.governor = ''; }
       return;
     }
     if (ruler === this.player) {
@@ -2704,7 +2728,7 @@ export class GameModel {
         general.troops = unit.troops;
         armies[unit.side].push({ unit, general, city });
       } else if (!unit.personId && city === target) target.troops = unit.troops;
-      losses[unit.side] += unit.initialTroops - unit.troops;
+      losses[unit.side] += Math.max(0,unit.initialTroops - unit.troops);
     }
     const defendingSide = playerAttacks ? 'enemy' : 'player';
     const defenderGenerals = armies[defendingSide].map(entry => entry.general);
@@ -2729,8 +2753,9 @@ export class GameModel {
     for (const ruler of new Set([capturedRuler, ...rulers].filter(Boolean))) this.handleLostRuler(ruler, events);
     this.updateGovernors();
     this.log(`${target.name}${attackersWin ? '被攻占' : '守城成功'}（${reason}）。`);
+    const wounded = this.state.ruleset === 'baye2' ? admitWounded(this,armies,winner,retreated) : [];
     this.state.lastBattleReport = {
-      cityId: target.id, mode: battle.mode, attackSourceIds: battle.attackSourceIds,
+      wounded, cityId: target.id, mode: battle.mode, attackSourceIds: battle.attackSourceIds,
       winner, reason, retreated, losingSide: loser, escaped, captured, fallen,
       round: battle.turn, playerLoss: losses.player, enemyLoss: losses.enemy,
       foodUsed: Math.max(0, (battle.initialSupplies?.player ?? battle.supplies.player) - battle.supplies.player),

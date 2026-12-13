@@ -21,7 +21,7 @@ export function battleSkillInfo(id, level) {
       ? skill.target === 'ally' ? '范围内的我军' : '范围内的敌军'
       : skill.target === 'ally' ? '一支我军部队' : '一支敌军部队';
     const results = [
-      skill.power && (skill.target === 'ally' ? '恢复兵力，最多补到带兵上限' : '造成兵力损失'),
+      skill.power && (skill.target === 'ally' ? '救治本场伤兵，最多恢复至入场兵力' : '造成兵力损失'),
       skill.supplies && '削减敌军粮草',
       SKILL_CONDITION_TEXT[skill.condition]
     ].filter(Boolean);

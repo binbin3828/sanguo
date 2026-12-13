@@ -2,7 +2,7 @@ import { passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import {
   alive, canAct, actionBlocked, attackDamage, attackError, battleTerrainEffects,
-  battleTroopCapacity, counterattackChance, distance, distanceField, battleMovementBudget,
+  recoveryLimit, counterattackChance, distance, distanceField, battleMovementBudget,
   reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
@@ -240,7 +240,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
           changes.set(unit.id,{...unit,resolve:0,acted:true,...(skill.id === 'tigerGuard' ? {guarding:recipient.id} : {holding:true})});
           continue;
         }
-        const gain = Math.max(0, Math.min(power, battleTroopCapacity(recipient) - recipient.troops));
+        const gain = Math.max(0, Math.min(power, recoveryLimit(recipient) - recipient.troops));
         const isCommander = battle.mode === 'attack' && recipient.id === commanderId;
         const urgency = recipient.troops < 400 ? 1.28 : 1;
         value += gain * (isCommander ? 1.08 : .64) * urgency;

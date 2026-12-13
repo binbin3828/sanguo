@@ -1,3 +1,4 @@
+import { recoverySummary } from './game/Recovery.js';
 import { activeGuard } from './game/StrikePlan.js';
 import { hasArt, resolveValue } from './game/BattleArts.js';
 import './jade/webview.js';
@@ -108,6 +109,11 @@ function personOrderReason(game, city, person) {
   const order = game.orderFor(person.id);
   return order ? '本月已接令' : city.acted ? '本月已行动' : '';
 }
+function grainHorizon(game, city, stock) {
+  const {safeMonths,firstShortage} = game.foodOutlook(city, stock);
+  return firstShortage ? `按现有驻军可维持 ${safeMonths} 个月，预计 ${firstShortage} 月断粮` : '按现有驻军可维持至少 12 个月';
+}
+
 function economyReason(city, draft) {
   if (draft.type === 'exchange') {
     const max = exchangeLimit(city, draft.direction);
@@ -435,13 +441,14 @@ function strategyOrderSummary(game, pending) {
     const validAmount = Number.isSafeInteger(amount) && amount >= 10 && amount % 10 === 0;
     const people = validAmount ? amount * count : 0;
     cost = people ? `共征 ${fmt(people)} 兵 · 花费 ${fmt(people / 10)} 金` : '每 10 兵花费 1 金';
-    const { carried, capacity } = game.generals(city.id).reduce((total, general) => {
+    const { carried, capacity } = game.generals(city.id).filter(g=>!game.onExpedition(g.id)).reduce((total, general) => {
       total.carried += general.troops;
       total.capacity += game.maxTroops(general);
       return total;
     }, { carried: 0, capacity: 0 });
     const current = carried + city.troops;
-    recruit = { carried, reserve: city.troops, capacity, current, projected: current + people };
+    const {due} = recoverySummary(city,game.state);
+    recruit = { carried, reserve: city.troops, capacity, current, due, projected: current + people + due };
   } else if (pending.type === 'exchange') {
     const buying = pending.direction === 'buy';
     cost = `${buying ? '买入' : '卖出'} ${fmt(pending.amount)} 粮 · ${buying ? '支出' : '获得'} ${fmt(pending.amount * (buying ? 5 : 2))} 金`;
@@ -456,14 +463,14 @@ const strategyOrderPeople = summary => summary.count
   ? [summary.names.join('、'), summary.balance == null && summary.reason].filter(Boolean).join(' · ')
   : '请选择武将';
 
-function recruitCapacityContent({ carried, reserve, capacity, current, projected }) {
+function recruitCapacityContent({ carried, reserve, capacity, current, due, projected }) {
   const difference = capacity - projected;
   const label = difference > 0 ? `还缺 ${fmt(difference)} 兵`
     : difference < 0 ? `可补齐 · 多出 ${fmt(-difference)} 兵` : '正好补齐';
   const currentGap = Math.max(0, capacity - current);
-  return `<div><span>预计总兵力 <b>${fmt(projected)} / ${fmt(capacity)}</b></span>
+  return `<div><span>${due ? '月末预计' : '预计总兵力'} <b>${fmt(projected)} / ${fmt(capacity)}</b></span>
     <b data-recruit-status="${difference > 0 ? 'short' : difference < 0 ? 'surplus' : 'full'}">${label}</b></div>
-    <p>征前缺 ${fmt(currentGap)} 兵 · 已带 ${fmt(carried)} · 后备 ${fmt(reserve)}</p>`;
+    <p>征前缺 ${fmt(currentGap)} 兵 · 已带 ${fmt(carried)} · 后备 ${fmt(reserve)}${due ? ` · 月末归队 ${fmt(due)}` : ''}</p>`;
 }
 
 function syncStrategyOrderSummary() {
@@ -617,6 +624,10 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
         <dl class="battle-dispatch-losses">${losses.map(([label, count, side]) => `<div data-side="${side}"><dt>${label}</dt>
           <dd>${Number.isFinite(count) ? `${dispatchAmount(count, '兵')}<span class="battle-dispatch-loss-bar" aria-hidden="true"><i style="--loss:${Math.max(0, count) * 100 / maxLoss}%"></i></span>` : '—'}</dd>
         </div>`).join('')}</dl>
+      </section>` : ''}
+      ${battle?.wounded?.length ? `<section class="battle-dispatch-section">
+        <h3>伤兵安置</h3>
+        ${battle.wounded.map(w=>`<p>${safe(game.city(w.cityId)?.name)}收治 ${fmt(w.count)} 人，下月起分 ${w.duration} 个月归队。</p>`).join('')}
       </section>` : ''}
       ${stores.length ? `<section class="battle-dispatch-section battle-dispatch-stores" ${hostileSupplies ? 'data-hostile' : ''} aria-labelledby="battle-dispatch-stores">
         <div class="battle-dispatch-section-head"><h3 id="battle-dispatch-stores">${hostileSupplies ? '归入敌城' : `${safe(supplyName)}入库`}</h3>${hostileSupplies ? `<span>${safe(supplyName)}</span>` : ''}</div>
@@ -1172,7 +1183,7 @@ function commandDialog(game) {
     const cost = draft.amount * (draft.direction === 'buy' ? 5 : 2);
     const nextFood = city.food + (draft.direction === 'buy' ? draft.amount : -draft.amount);
     const nextMoney = city.money + (draft.direction === 'buy' ? -cost : cost);
-    body = `<div class="economy-form exchange-form"><p>本城现有 ${fmt(city.food)} 粮、${fmt(city.money)} 金。交易立即生效，需一名武将，消耗 12 体力。</p><div class="economy-options"><button data-action="economy-direction" data-id="buy" class="${draft.direction === 'buy' ? 'selected' : ''}">买粮 · 5 金 / 粮</button><button data-action="economy-direction" data-id="sell" class="${draft.direction === 'sell' ? 'selected' : ''}">卖粮 · 2 金 / 粮</button></div><div class="exchange-quantity"><span>交易粮食</span><strong data-exchange-amount>${fmt(draft.amount)} <small>/ 最多 ${fmt(max)}</small></strong></div><input class="exchange-slider" data-economy-input="amount" type="range" min="${max ? 1 : 0}" max="${max}" step="1" value="${draft.amount}" aria-label="交易粮食数量" ${max ? '' : 'disabled'}><div class="exchange-presets">${presets.map(([amount, label]) => `<button data-action="economy-preset" data-id="${amount}" class="${draft.amount === amount ? 'selected' : ''}">${label}<small>${fmt(amount)} 粮</small></button>`).join('')}</div><div class="economy-preview">${draft.direction === 'buy' ? '支出' : '获得'} ${fmt(cost)} 金 · 交易后 ${fmt(nextFood)} 粮、${fmt(nextMoney)} 金</div></div>`;
+    body = `<div class="economy-form exchange-form"><p>本城现有 ${fmt(city.food)} 粮、${fmt(city.money)} 金。交易立即生效，需一名武将，消耗 12 体力。</p><div class="economy-options"><button data-action="economy-direction" data-id="buy" class="${draft.direction === 'buy' ? 'selected' : ''}">买粮 · 5 金 / 粮</button><button data-action="economy-direction" data-id="sell" class="${draft.direction === 'sell' ? 'selected' : ''}">卖粮 · 2 金 / 粮</button></div><div class="exchange-quantity"><span>交易粮食</span><strong data-exchange-amount>${fmt(draft.amount)} <small>/ 最多 ${fmt(max)}</small></strong></div><input class="exchange-slider" data-economy-input="amount" type="range" min="${max ? 1 : 0}" max="${max}" step="1" value="${draft.amount}" aria-label="交易粮食数量" ${max ? '' : 'disabled'}><div class="exchange-presets">${presets.map(([amount, label]) => `<button data-action="economy-preset" data-id="${amount}" class="${draft.amount === amount ? 'selected' : ''}">${label}<small>${fmt(amount)} 粮</small></button>`).join('')}</div><div class="economy-preview">${draft.direction === 'buy' ? '支出' : '获得'} ${fmt(cost)} 金 · 交易后 ${fmt(nextFood)} 粮、${fmt(nextMoney)} 金 · ${grainHorizon(game,city,nextFood)}</div></div>`;
     footerAction = btn('选执行武将', 'economy-choose-general', 'primary', economyReason(city, draft));
   }
   else if (group === 'transport') {
@@ -1281,11 +1292,12 @@ function commandDialog(game) {
     const preview = plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵${transfer}` : '';
     const auto = reinforcementPlan(game,city);
     const mode=city.replenish || 'off';
+    const recovery=recoverySummary(city,game.state);
     const detail={off:'开启后只动用本城后备兵，不征新兵。',focus:'重点培养武将优先，其余按战力。',strength:'按综合战力依次补满。',fair:'按每位驻将的缺额比例补充。'};
     body = `<section class="study"><strong>月末自动补兵</strong>
       <div class="study-paths" style="grid-template-columns:repeat(4,1fr)">${Object.entries(allocationModes).map(([id,label])=>`<button data-action="auto-replenish" data-id="${id}" aria-pressed="${mode===id}">${label}</button>`).join('')}</div>
       <p>${detail[mode]}${mode==='off'?'':`仅用后备兵，预计补 ${fmt(auto.reduce((n,r)=>n+r.amount,0))} 兵。`}</p></section>
-      <p class="command-log">后备兵 ${fmt(city.troops)}${preview}</p>${officerRoster(rows, '分配兵力', { hint: '按综合战力' }) || '<p class="command-empty">无可分配武将</p>'}`;
+      <p class="command-log">后备兵 ${fmt(city.troops)}${preview}${recovery.total ? ` · 休养 ${fmt(recovery.total)} 人，本月末归队 ${fmt(recovery.due)} 人` : ''}</p>${officerRoster(rows, '分配兵力', { hint: '按综合战力' }) || '<p class="command-empty">无可分配武将</p>'}`;
     const disabled = reasons(ownReason, !plan.assigned ? '当前无需调配' : '');
     footerAction = btn('智能分配', 'distribute-all', 'primary', disabled);
   }
@@ -1431,13 +1443,15 @@ function mapPanel(game, city, order) {
   if (panel === 'food') {
     const harvest = game.seasonalHarvest(city), upkeep = game.garrisonFoodConsumption(city);
     const forecast = city.food + harvest - upkeep;
+    const {harvestMonth,minimum,needed} = game.foodOutlook(city);
     const buyReason = reasons(city.money < 5 ? '金币不足' : '', executorReason(game, city, 'exchange'));
     summary = city.name;
     body = `<dl class="world-food-ledger"><div><dt>当前库存</dt><dd>${fmt(city.food)} 粮</dd></div>
       <div><dt>下月收粮</dt><dd>+${fmt(harvest)} 粮</dd></div><div><dt>驻军粮耗</dt><dd>−${fmt(upkeep)} 粮</dd></div>
       <div><dt>${forecast < 0 ? '预计缺口' : '结算后预计库存'}</dt><dd>${fmt(Math.abs(forecast))} 粮</dd></div></dl>
-      <p>进入 6、10 月收粮，驻军每月耗粮。粮草耗尽时，武将带兵减半。</p>
-      <button class="world-panel-primary" data-action="open-economy" data-id="exchange" ${buyReason ? 'disabled' : ''}>买粮${buyReason ? ` · ${safe(buyReason)}` : ''}</button>`;
+      <p>至 ${harvestMonth} 月收粮结算，${needed ? `还需补 ${fmt(needed)} 粮才能避免断粮` : `最低余粮 ${fmt(minimum)}`}。</p>
+      <p>${grainHorizon(game,city,city.food)}。计入伤兵归队，未计途中物资与战损。断粮时驻军减半。</p>
+      <button class="world-panel-primary" data-action="open-economy" data-id="exchange" data-origin="food" ${buyReason ? 'disabled' : ''}>买粮${buyReason ? ` · ${safe(buyReason)}` : ''}</button>`;
   } else if (panel === 'ready') {
     const ready = sortGenerals(game, game.availableGenerals(city.id));
     summary = city.name;
@@ -1701,6 +1715,7 @@ function monthEndDialog(game) {
   const nextYear = nextMonth === 1 ? year + 1 : year;
   const plans = game.domesticDelegationPlans();
   const supply = game.ownedCities().flatMap(c=>reinforcementPlan(game,c));
+  const due = game.ownedCities().reduce((n,c)=>n+recoverySummary(c,game.state).due,0);
   const delegatedCities = new Set(plans.map(plan => plan.cityId));
   const available = game.ownedCities().reduce((count, city) =>
     count + (delegatedCities.has(city.id) ? 0 : game.availableCount(city.id)), 0);
@@ -1713,6 +1728,7 @@ function monthEndDialog(game) {
     <div class="month-end-body">
       ${available ? `<p class="month-end-warning">还有 <strong>${fmt(available)}</strong> 名武将未接令</p>` : ''}
       ${supply.length ? `<p class="month-end-note">自动补兵 · ${supply.length} 将，共调拨 ${fmt(supply.reduce((n,r)=>n+r.amount,0))} 后备兵</p>` : ''}
+      ${due ? `<p class="month-end-note">伤兵归队 · 预计战后有 ${fmt(due)} 人康复，下月可分配。</p>` : ''}
       ${monthDelegationPreview(plans)}
       <p class="month-end-note">将结算本月政令与出征。若有战斗，战后进入下月。</p>
     </div>
@@ -3548,6 +3564,11 @@ app.addEventListener('click', event => {
       ui.commandMenu = 'general';
     }
     else if (a === 'close-command') { ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; ui.diplomacyAction = null; ui.personnelReview = null; ui.disposalSelection = []; }
+    else if (a === 'command-back' && ui.commandMenu === 'exchange' && ui.economyDraft?.origin === 'food') {
+      ui.commandMenu = null;
+      ui.economyDraft = null;
+      ui.mapPanel = 'food';
+    }
     else if (a === 'command-back') {
       ui.commandMenu = ui.mapOrderDraft?.type === 'battle' && ui.commandMenu === 'distribution' ? null : ui.commandMenu === 'diplomacy-targets' ? 'diplomacy' : ui.commandMenu === 'general' ? 'city' : ['captives', 'execute', 'banish', 'treat-people', 'items'].includes(ui.commandMenu) ? 'personnel' : ['exchange', 'transport'].includes(ui.commandMenu) ? 'domestic' : ui.commandMenu === 'item-people' ? 'give' : ['give', 'confiscate'].includes(ui.commandMenu) ? 'items' : 'military';
       if (ui.commandMenu === 'diplomacy') ui.diplomacyAction = null;
@@ -3609,7 +3630,7 @@ app.addEventListener('click', event => {
     }
     else if (a === 'open-economy') {
       const type = t.dataset.id;
-      ui.economyDraft = type === 'exchange' ? { type, cityId: ui.cityId, direction: 'buy', amount: exchangeDefault(ui.game.city(ui.cityId), 'buy') } : { type, cityId: ui.cityId, targetId: null, food: 0, money: 0, troops: 0 };
+      ui.economyDraft = type === 'exchange' ? { type, origin: t.dataset.origin, cityId: ui.cityId, direction: 'buy', amount: exchangeDefault(ui.game.city(ui.cityId), 'buy') } : { type, cityId: ui.cityId, targetId: null, food: 0, money: 0, troops: 0 };
       ui.commandMenu = type;
     }
     else if (a === 'economy-direction') { ui.economyDraft.direction = t.dataset.id; ui.economyDraft.amount = exchangeDefault(ui.game.city(ui.economyDraft.cityId), t.dataset.id); }
@@ -4066,7 +4087,7 @@ app.addEventListener('input', event => {
     const requested = Number(event.target.value);
     draft[key] = Number.isSafeInteger(requested) && event.target.value !== '' ? requested : 0;
     setDisabledReason(app.querySelector('[data-action="economy-choose-general"]'), economyReason(city, draft));
-    app.querySelector('.economy-preview').textContent = draft.type === 'exchange' ? `${draft.direction === 'buy' ? '支出' : '获得'} ${fmt(draft.amount * (draft.direction === 'buy' ? 5 : 2))} 金 · 交易后 ${fmt(city.food + (draft.direction === 'buy' ? draft.amount : -draft.amount))} 粮、${fmt(city.money + (draft.direction === 'buy' ? -draft.amount * 5 : draft.amount * 2))} 金` : `输送 ${fmt(draft.food)} 粮、${fmt(draft.money)} 金、${fmt(draft.troops)} 后备兵`;
+    app.querySelector('.economy-preview').textContent = draft.type === 'exchange' ? `${draft.direction === 'buy' ? '支出' : '获得'} ${fmt(draft.amount * (draft.direction === 'buy' ? 5 : 2))} 金 · 交易后 ${fmt(city.food + (draft.direction === 'buy' ? draft.amount : -draft.amount))} 粮、${fmt(city.money + (draft.direction === 'buy' ? -draft.amount * 5 : draft.amount * 2))} 金 · ${grainHorizon(ui.game,city,city.food + (draft.direction === 'buy' ? draft.amount : -draft.amount))}` : `输送 ${fmt(draft.food)} 粮、${fmt(draft.money)} 金、${fmt(draft.troops)} 后备兵`;
     if (draft.type === 'transport') app.querySelector(`[data-economy-value="${key}"]`).textContent = fmt(draft[key]);
     if (draft.type === 'exchange') {
       app.querySelector('[data-exchange-amount]').innerHTML = `${fmt(draft.amount)} <small>/ 最多 ${fmt(max)}</small>`;

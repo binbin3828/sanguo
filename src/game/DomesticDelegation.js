@@ -44,9 +44,7 @@ export function planDomesticDelegation(game, city, rules) {
   const goldReserve = Math.max(MINIMUM_GOLD_RESERVE, Math.ceil(city.money / 2));
   remaining = Math.max(0, remaining - goldReserve);
 
-  const month = game.state.month;
-  const monthsUntilHarvest = month < 6 ? 6 - month : month < 10 ? 10 - month : 18 - month;
-  const lowFood = city.food < game.garrisonFoodConsumption(city) * monthsUntilHarvest;
+  const lowFood = game.foodOutlook(city).needed > 0;
   const projected = { farming: city.farming, commerce: city.commerce };
   const canDevelop = type => remaining >= rules[type].money &&
     projected[developmentFields[type]] < city[`${developmentFields[type]}Limit`];

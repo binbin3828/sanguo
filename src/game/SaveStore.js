@@ -1,3 +1,4 @@
+import { validateRecovery } from './Recovery.js';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 import { treasureRumour } from './TreasureClues.js';
 import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
@@ -72,6 +73,7 @@ function normalizeState(snapshot) {
         !Array.isArray(city.generals) || !Number.isFinite(city.troops) || city.troops < 0 ||
         !Number.isFinite(city.money) || !Number.isFinite(city.food) || !Array.isArray(city.items)) throw new Error('城池数据损坏');
     if (city.domesticDelegation !== undefined && typeof city.domesticDelegation?.enabled !== 'boolean') throw new Error('政令托管设置损坏');
+    validateRecovery(city,state);
     ids.add(city.id);
     names.add(city.name);
     city.items.forEach(item => { validItem(item); if (typeof item.found !== 'boolean') throw new Error('城池道具状态损坏'); });
