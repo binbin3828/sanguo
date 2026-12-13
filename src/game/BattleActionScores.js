@@ -1,8 +1,9 @@
+import {artOutcome} from './ArtTactics.js';
 import {isRiverTile} from './TerrainKinds.js';
 import {counterField,isFormation,makeField,beneficiaries} from './Formations.js';
 import { strikePlan } from './StrikePlan.js';
-import { disabledBy, supportValue, cleansingArt, awakeningPlan } from './BattleArts.js';
-import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { disabledBy, supportValue, cleansingArt } from './BattleArts.js';
+import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -48,6 +49,11 @@ export function attackScore(battle, unit, target) {
 
 // Save a full resolve bar for a meaningful rescue, even with an MP bonus.
 export function worthRescuing(battle,unit,id,recipients) {
+  if(id==='riverSong')return recipients.reduce((sum,u)=>sum+Math.min(18,u.maxMp-u.mp),0)>=12;
+  if(id==='supplyTrain'){
+    const food=battle.supplies[unit.side];
+    return food<=60 || battle.initialSupplies[unit.side]-food>=40;
+  }
   if (!cleansingArt(id)) return true;
   let gain=0;
   for (const u of recipients) {
@@ -74,11 +80,11 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
       if(isFormation(skill.id)){
         const base=fieldScore(battle,unit,target,skill.id);
         if (base<=0) continue;
-        const score=base+(awakeningPlan(battle,unit,skill.id,target)?.score || 0);
+        const score=base+(artOutcome(battle,unit,skill.id,target)?.score || 0);
         if(score>0 && (!best || score>best.score)) best={type:'skill',unitId:unit.id,skillId:skill.id,targetId:target.id,score};
         continue;
       }
-      const affected = skill.area ? eligible : [target];
+      const affected = skillRecipients(battle,unit,skill.id,target,eligible);
       if (!worthRescuing(battle,unit,skill.id,affected)) continue;
       let benefit = 0;
       let cleansedControl = 0;
@@ -108,8 +114,8 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
       }
       if (autoBattle && !cleansedControl && benefit < (MINIMUM_RECOVERY[skill.id] ?? -Infinity)) continue;
       benefit += cleansedControl;
-      if (skill.resolveCost && benefit>0) {
-        benefit+=awakeningPlan(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id))?.score || 0;
+      if (skill.resolveCost && (benefit>0 || skill.id==='riverSong' || skill.id==='supplyTrain')) {
+        benefit+=artOutcome(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id))?.score || 0;
       }
       if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
       // A miss gives no benefit but still costs the full MP and action.

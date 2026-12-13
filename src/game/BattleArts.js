@@ -23,7 +23,41 @@ const longShot = Array.from({length:9},(_,y)=>Array.from({length:9},(_,x)=>{
 const aura = (id,cue) => art(formations[id].name,cue,'ally',false,0,
   ['000','010','000'],formations[id].description);
 const threeSteps=['0001000','0011100','0111110','1112111','0111110','0011100','0001000'];
+const twoSteps=['00100','01110','11011','01110','00100'];
+const ranged=['0001000','0011100','0110110','1100011','0110110','0011100','0001000'];
 export const arts = {
+  chainStratagem: {...art('连环计','trap','enemy',true,690,threeSteps,
+    '从指定敌军沿上下左右相连的敌阵传递，最多伤及三队。只在三格射程内传递，不穿墙，不重复命中。'),focus:'chain'},
+  burningCamp: {...art('火烧连营','wildfire','enemy',true,760,threeSteps,
+    '焚烧目标及其上下左右的敌军。仅波及射程内陆地，风天火势更盛。隔墙、涉水或分散可避。'),
+    focus:'camp',weather:[100,100,115,0,0],targetTerrain:[100,100,100,100,100,100,100,0]},
+  riverRaid: art('锦帆夜袭','fireShip','enemy',false,1,twoSteps,
+    '突袭两格内一敌。自身或目标在水面、渡口时伤害大幅提高。'),
+  tigerFury: art('虎痴裸战','deathmatch','enemy',false,1,adjacent,
+    '倾力重击相邻敌军。至下次己方行动前，自身受到的普攻伤害增加三成。'),
+  qilin: art('麒麟之志','onslaught','enemy',false,1,twoSteps,
+    '重击两格内一敌，再恢复自身至多 16 点计谋点。出手时计谋点不超过一半，额外造成 350 伤害。'),
+  mountainRaid: art('阴平奇袭','ambush','enemy',false,1,twoSteps,
+    '突袭两格内一敌。本次移动后立于山地或森林，伤害提高并无视目标的有利地形防御。'),
+  discord: {...art('闭月离间','rumor','enemy',false,400,threeSteps,
+    '扰乱三格内一敌，造成伤害并使其混乱。已混乱、石化或有奇门护身者免疫。'),condition:'confusion'},
+  beauty: {...art('国色天香','bind','enemy',true,290,twoSteps,
+    '牵制两格内敌军，造成伤害并使其无法移动。已被定身或有奇门护身者免疫。'),condition:'bind'},
+  riverSong: art('江东清音','harmony','ally',true,0,['00100','01110','11111','01110','00100'],
+    '为自身和两格内缺少计谋点的友将各恢复至多 18 点计谋点。不恢复战意。'),
+  ridingBow: {...art('枭姬连射','arrows','enemy',true,1,ranged,
+    '射击两至三格外的敌军。本次移动后，追加射击射程内最靠近目标的另一队敌军。'),focus:'follow'},
+  supplyTrain: art('木牛流马','reinforcements','ally',false,0,['000','010','000'],
+    '为本方送粮，最多补回 60 粮，不超过开战时的粮草。每场战斗限用一次。'),
+  luoSpirit: {...art('洛神','seal','enemy',false,480,threeSteps,
+    '封锁三格内一敌的计谋，削减至多 18 点计谋点。已被禁咒或有奇门护身者免疫。'),condition:'silence'},
+  reedSong: art('胡笳十八拍','harmony','ally',true,380,
+    threeSteps.map(row=>row.replace('2','1')),
+    '为自身和三格内友军解除异常，保留奇门，各救治至多 380 名本场伤兵。'),
+  flameBlades: {...art('烈焰飞刀','arrows','enemy',true,1,twoSteps,
+    '飞刀掠过两格内的敌阵，击中目标和射程内离目标最近的两队敌军。'),focus:'blades'},
+  swallow: art('飞燕','assault','enemy',false,1,adjacent,
+    '突袭相邻一敌。移动起点与终点相距至少两格时，伤害提高并在出手后固守。'),
   breakingRanks: art('陷阵突击','assault','enemy',false,1,
     ['00100','01110','11011','01110','00100'],
     '突击两格内的一支敌军，造成强化普攻伤害。不能穿墙，不移动自身，不触发反击。'),
@@ -70,6 +104,10 @@ export const arts = {
     '为自身及两格内友军各救治至多850名本场伤兵，解除石阵、混乱、禁咒、震慑与束缚。保留奇门，不救已退场者。')
 };
 const signature = new Map([
+  ['庞统','chainStratagem'],['陆逊','burningCamp'],['甘宁','riverRaid'],['许褚','tigerFury'],
+  ['姜维','qilin'],['邓艾','mountainRaid'],['貂蝉','discord'],['大乔','beauty'],['小乔','riverSong'],
+  ['孙尚香','ridingBow'],['黄月英','supplyTrain'],['甄姬','luoSpirit'],['蔡文姬','reedSong'],
+  ['祝融夫人','flameBlades'],['鲍三娘','swallow'],
   ['刘备','benevolence'],...Object.entries(formations).map(([id,f])=>[f.hero,id]),
   ['关羽','crescent'],['张飞','longRoar'],['吕布','peerless'],['马超','ironRide'],['黄忠','eagleEye'],['张辽','loneHunt'],
   ['赵云','dragonPass'],['华佗','springCure'],['典韦','tigerGuard'],['周仓','bridgeStand'],['周瑜','redCliffs']]);
@@ -79,13 +117,16 @@ for (const [name, [, , force, intelligence]] of Object.entries(officers)) {
   if (!assigned.has(name)) assigned.set(name, force >= intelligence ? 'breakingRanks' : 'fieldAid');
 }
 export const artId = unit => unit?.leadership != null && unit.personId !== null && assigned.get(unit.name);
-export const cleansingArt = id => id==='springCure' || id==='benevolence' || id==='fieldAid';
+export const cleansingArt = id => id==='reedSong' || id==='springCure' || id==='benevolence' || id==='fieldAid';
 export const AWAKEN_LEVEL = 20;
 
 const riposte = {name:'回锋', description:'施展后固守至下次己方行动，普攻减伤三成，桥梁、城门、浅滩减伤五成，可反击一次射程内的普攻。'};
 const drain = {name:'断策', description:'目标若未退场，削减其至多 12 点计谋点。'};
 const rally = {name:'聚策', description:'自身及两格内友军中，计谋点缺口最大的三队各恢复至多 6 点。'};
 export const awakenings = {
+  riverRaid:riposte, mountainRaid:riposte, flameBlades:riposte,
+  chainStratagem:drain, burningCamp:drain, ridingBow:drain, tigerFury:drain, swallow:drain,
+  qilin:rally, discord:drain, beauty:drain, riverSong:rally, supplyTrain:rally, luoSpirit:drain, reedSong:rally,
   breakingRanks:riposte, dragonPass:riposte, longRoar:riposte, peerless:riposte, ironRide:riposte, loneHunt:riposte,
   crescent:drain, eagleEye:drain, redCliffs:drain,
   fieldAid:rally, springCure:rally, benevolence:rally, tigerGuard:rally, bridgeStand:rally,
@@ -159,6 +200,8 @@ export function supportValue(battle,unit,target,id) {
 export function validateResolve(unit) {
   if ((unit.resolve !== undefined && (!Number.isInteger(unit.resolve) || unit.resolve<0 || unit.resolve>100)) ||
       (unit.hitsTaken !== undefined && (!Number.isInteger(unit.hitsTaken) || unit.hitsTaken<0 || unit.hitsTaken>2)) ||
+      (unit.exposed !== undefined && (unit.exposed!==true || artId(unit)!=='tigerFury')) ||
+      (unit.supplied !== undefined && (unit.supplied!==true || artId(unit)!=='supplyTrain')) ||
       (unit.holding !== undefined && typeof unit.holding!=='boolean')) throw Error('战意记录损坏');
 }
 

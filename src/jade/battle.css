@@ -492,7 +492,8 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-skill-copy {min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 .battling .battle-shell .battle-skill-copy .battle-skill-diagram {margin-bottom:10px}
 .battling .battle-shell .art-forecast dd {display:flex;flex-wrap:wrap;justify-content:end;align-items:center;gap:2px 10px}
-.battling .battle-shell .art-forecast dd span {color:#195846}
+.battling .battle-shell .art-forecast dd span {color:#195846;flex-basis:100%;text-wrap:balance}
+.battling .battle-shell .art-forecast dd span.art-risk {color:#983820}
 .battling .battle-shell .art-forecast dd span:first-child {color:#783617}
 @media (max-height:700px) {
   .battling .battle-shell .battle-skill-dialog {max-height:100%;padding-block:12px}

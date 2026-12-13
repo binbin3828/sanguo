@@ -1,3 +1,4 @@
+import {schoolText} from './game/ArtTactics.js';
 import {armyTitle,branches,activeBranch,branchOptions,branchError,BRANCH_LEVEL,promoteArmy} from './game/ArmyBranches.js';
 import { promotionSheet,drillSheet, drillChanges, drillEntry } from './jade/armyTraining.js';
 import { trainArmy, drillPreview, armyName } from './game/ArmyTraining.js';
@@ -1915,7 +1916,7 @@ function gameHelpDialog() {
     <h2 id="play-help-title">游戏帮助</h2>
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
-      <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。点战法旁的 ⓘ 可查看觉醒效果。</dd></div>
+      <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。兵种进阶后，施展战法还可触发流派效果。点战法旁的 ⓘ 查看触发条件与觉醒效果。</dd></div>
       <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、12 级习得战法、15 级精修、20 级战法自动觉醒，25 级潜能突破。可在「军情 → 全军修习」一次补选立志、精修和突破。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。军情中可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
@@ -2359,6 +2360,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   const notes = [
     unit.ember && '业火将蔓延',
     unit.holding && '固守',
+    unit.exposed && '裸战易伤',
     unit.guarding && battle.units.some(target => target.id === unit.guarding && alive(target) && activeGuard(battle,target) === unit) && '护卫中',
     activeGuard(battle,unit) && '受护卫',
     hasArt(unit) && (resolveValue(unit) === 100 ? '战意已满' : `战意 ${resolveValue(unit)}`),
@@ -2374,7 +2376,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         ${activeBranch(unit)||unit.mastery||unit.potential?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
             <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
-            ${unit.branch?`<p>${branches[unit.branch].text}</p>`:''}
+            ${unit.branch?`<p>${branches[unit.branch].text}</p><p>战法联动 · ${schoolText(unit.branch)}</p>`:''}
             ${unit.potential?`<p><strong>突破 · ${potentials[unit.potential][0]}</strong>　${potentials[unit.potential][1]}</p>`:''}
             ${unit.mastery?`<p><strong>${talents[unit.mastery][0]}</strong>　${talents[unit.mastery][1]}</p>`:''}
           </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
@@ -2443,10 +2445,12 @@ function battleSkillDiagram(skill) {
 
 function skillInfoContent(skill, reason, caster) {
   const awakening=awakenings[skill.id];
+  const branch=awakening && activeBranch(caster);
   const { effects, conditions } = battleSkillInfo(skill.id, skill.level);
   return `${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
         <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null || skill.resolveCost ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
+        ${branch ? `<div><dt>流派</dt><dd><strong>${branches[branch].name}</strong><br>${schoolText(branch)}</dd></div>` : ''}
         ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
         <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${tacticCost(caster,SKILLS[skill.id])} 计谋点及本回合行动。${tacticCost(caster,SKILLS[skill.id])<SKILLS[skill.id].cost?'已计入巧算。':''}失败也会消耗。`}</dd></div>
         <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
@@ -2482,12 +2486,12 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const support = {tigerGuard:'相邻时分担一半普攻伤害',bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'};
-    const results = [impact, forecast.note, forecast.awakening?.note, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const results = [impact, forecast.note, ...(forecast.awakening?.lines || []), support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' : SKILL_CONDITION_TEXT[skill?.condition],
       forecast.additionalTargets && (forecast.combinedHealing ? `共 ${forecast.additionalTargets+1} 队恢复 ${fmt(forecast.combinedHealing)} 兵` : forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
       (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
       .filter(Boolean);
-    const result = forecast.countered ? safe(forecast.note) : skill?.resolveCost ? results.map(text=>`<span>${safe(text)}</span>`).join('') :
+    const result = forecast.countered ? safe(forecast.note) : skill?.resolveCost ? results.map(text=>`<span${forecast.awakening?.exposed && text.startsWith?.('裸战')?' class="art-risk"':''}>${safe(text)}</span>`).join('') :
       results.map(text=>text===forecast.note?text.split(' · ').map(label=>`<span class="forecast-tag">${safe(label)}</span>`).join(' · '):text).join(' · ');
     context = `<section class="battle-forecast${skill?.resolveCost?' art-forecast':''}" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
@@ -3461,6 +3465,8 @@ function playBattleExchange(effect, quick) {
           unit.acted = true;
           if (effect.artId) unit.resolve=0;
           if (effect.awakening?.holding) unit.holding=true;
+          if (effect.awakening?.exposed) unit.exposed=true;
+          if (effect.awakening?.food) unit.supplied=true;
         }
       }
       for (const {unitId,value} of effect.awakening?.points || []) {

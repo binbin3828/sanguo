@@ -1,3 +1,5 @@
+import {schoolText} from '../game/ArtTactics.js';
+import {arts, artId, ART_LEVEL} from '../game/BattleArts.js';
 import {activeBranch,armyTitle,branches,branchOptions,branchError,BRANCH_LEVEL} from '../game/ArmyBranches.js';
 import {branchPreview,armies,armyName,drillPreview,drillPrice,requiredSeal} from '../game/ArmyTraining.js';
 
@@ -78,6 +80,11 @@ export function promotionSheet(game,city,g,chosen,commandSheet){
   const body=`<div class="drill">
     <p class="drill-key">${terrain}原地普攻范围 · 计入现有装备</p>
     <div class="branch-compare">${cards}</div>
+    <div class="drill-school" aria-live="polite">
+      <strong>${arts[artId(g)]?.name || '战法'} × ${branches[chosen].name}</strong>
+      <small>${g.level<ART_LEVEL?ART_LEVEL+' 级生效':'战法联动'}</small>
+      <p>${schoolText(chosen)}</p>
+    </div>
     <p role="status" class="drill-cost">${error || '选定后本月不能更改'}</p>
     <p>进阶免费，不占武将令。每月可选一次，转兵后保留已选路线，转回时自动生效。</p>
   </div>`;

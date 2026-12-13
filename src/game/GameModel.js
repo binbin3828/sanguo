@@ -1,3 +1,4 @@
+import {artOutcome} from './ArtTactics.js';
 import { activeBranch, promoteRivals, chargeDirection, advisorBoost, mysticBoost } from './ArmyBranches.js';
 import { isArcherWeapon, equipmentRestriction, sealError, switchArmy, trainRival } from './ArmyTraining.js';
 import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
@@ -11,7 +12,7 @@ import { assignPolicy, governorFor, levyQuota, resetAdministration, validateGove
 import { audience, parleyChance, clearParley, decline } from './Captivity.js';
 import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
-import { validateResolve, awakeningPlan, cleansingArt, ART_LEVEL, AWAKEN_LEVEL, artId, resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
+import { validateResolve, cleansingArt, ART_LEVEL, AWAKEN_LEVEL, artId, resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
 import { studyRivals } from './OfficerStudy.js';
@@ -23,7 +24,7 @@ import {friend as bondPartner,openBonds,refreshBonds,spellBond,studentFor} from 
 import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
@@ -2433,8 +2434,7 @@ export class GameModel {
     const losses = skill?.target === 'ally' ? 0 : Math.min(target.troops, damage);
     const supplyLoss = skill?.supplies ? Math.min(battle.supplies[target.side],
       skillDamage(battle, attacker, target, skillId, skill.supplies)) : 0;
-    const others = skill?.area ? battle.units.filter(unit =>
-      unit !== target && !skillError(battle, attacker, skillId, unit)) : [];
+    const others = skill?.area ? skillRecipients(battle,attacker,skillId,target).slice(1) : [];
     const additionalTargets = others.length;
     const combinedLoss = skill?.area && skill.target==='enemy' ? losses+others.reduce((sum,u)=>
       sum+Math.min(u.troops,skillDamage(battle,attacker,u,skillId)),0) : 0;
@@ -2469,7 +2469,7 @@ export class GameModel {
     }
     const landing = skillId === 'dragonPass' ? passDestination(attacker,target) : null;
     const secondary = strike?.secondary || [];
-    const awakening = skill?.resolveCost ? awakeningPlan(battle,attacker,skillId,target,damage) : null;
+    const awakening = skill?.resolveCost ? artOutcome(battle,attacker,skillId,target,damage) : null;
     return { cost, awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
       success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
   }
@@ -2532,8 +2532,7 @@ export class GameModel {
     const skill = SKILLS[skillId];
     if (skill.target !== 'none' && !target) throw new Error('请选择计谋目标');
     if (target) unit.facing = battleFacing(unit, target);
-    const affected = skill.area ? [target, ...battle.units.filter(other =>
-      other !== target && !skillError(battle, unit, skillId, other))] : [target];
+    const affected = skillRecipients(battle,unit,skillId,target);
     const effect = this.battleEffects ? { type: 'cast', skillId: skill.cue || skillId, skillName: skill.name,
       ...(skill.resolveCost ? {artId:skillId} : {}),
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
@@ -2541,7 +2540,7 @@ export class GameModel {
     const push = skillId==='crescent' ? knockback(battle,unit,target,skillDamage(battle,unit,target,skillId)) : null;
     const surrounding = skillId === 'surround' ? surroundAttackers(battle, unit, target) : [];
     if (effect && surrounding.length) effect.origins = surrounding.map(({ x, y }) => ({ x, y }));
-    const awakening = skill.resolveCost ? awakeningPlan(battle,unit,skillId,target,skillDamage(battle,unit,target,skillId)) : null;
+    const awakening = skill.resolveCost ? artOutcome(battle,unit,skillId,target,skillDamage(battle,unit,target,skillId)) : null;
     if (skill.resolveCost) unit.resolve = resolveValue(unit) - skill.resolveCost;
     const cost=tacticCost(unit,skill);
     unit.mp -= cost;
@@ -2666,7 +2665,18 @@ export class GameModel {
     }
     if (awakening) {
       if (awakening.holding) unit.holding=true;
-      for (const {unitId,value} of awakening.points) battle.units.find(u=>u.id===unitId).mp=value;
+      if (awakening.exposed) unit.exposed=true;
+      if (awakening.food) {
+        unit.supplied=true;
+        battle.supplies[side]+=awakening.food;
+        if(effect)effect.supplies={side,gain:awakening.food,after:battle.supplies[side]};
+      }
+      for (const {unitId,value} of awakening.points) {
+        const recipient=battle.units.find(u=>u.id===unitId);
+        const hit=effect?.impacts.find(h=>h.targetId===unitId);
+        if(hit)hit.mpChange=value-recipient.mp;
+        recipient.mp=value;
+      }
       if (effect) effect.awakening=awakening;
       this.battleLog(unit.name+' · '+awakening.note+'。');
     }
@@ -2819,6 +2829,7 @@ export class GameModel {
       if (unit.side === side) {
         delete unit.guarding;
         delete unit.holding;
+        delete unit.exposed;
         delete unit.guardSpent;
       }
       // Roar lasts for exactly one opposing phase, regardless of who went first.

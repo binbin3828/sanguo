@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
    page.on('console',m=>{if(/交互失败|绘制失败/.test(m.text()))errors.push(m.text())});
    const tap=a=>page.locator('[data-action="'+a+'"]').first().tap();
    const shot=async stage=>{
-     const overflow=await page.locator('.branch-compare,.branch-compare button,.drill,.drill-entry button,.strategy-command-dock button,.battle-detail-name,#branch-panel').evaluateAll(elements=>
+     const overflow=await page.locator('.branch-compare,.branch-compare button,.drill,.drill-school,.drill-entry button,.strategy-command-dock button,.battle-detail-name,#branch-panel').evaluateAll(elements=>
        elements.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
      assert.deepEqual(overflow,[]);
      if(process.env.SCREEN)await page.screenshot({path:'test-results/branch-'+stage+'-'+width+'.jpg'});
@@ -43,12 +43,14 @@ const assert=require('node:assert/strict');
      await shot('roster');
      await candidate.tap();
      await tap('branch-open');
+     assert.match(await page.locator('.drill-school').innerText(),/七进七出 × 神射兵[\s\S]*12 级生效[\s\S]*高望/);
      await shot('archer');
      assert.match(await page.locator('.drill').innerText(),/神射兵/);
      assert.ok(await page.evaluate(()=>window.bayeBack()));
      await tap('drill-open');await tap('drill-confirm');
      await tap('branch-open');
      await page.locator('[data-action=branch-select][data-id=scout]').tap();
+     assert.match(await page.locator('.drill-school').innerText(),/轻骑兵[\s\S]*轻行/);
      await shot('cavalry');
      await page.locator('[data-action=branch-select][data-id=lancer]').tap();
      await tap('branch-confirm');

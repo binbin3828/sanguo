@@ -1,13 +1,14 @@
+import {artOutcome} from './ArtTactics.js';
 import {tacticCost} from './Cultivation.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {fieldScore,worthRescuing} from './BattleActionScores.js';
 import {counterField,isFormation} from './Formations.js';
-import { awakeningPlan, cleansingArt, pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
+import { cleansingArt, pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { heldDamage, strikePlan } from './StrikePlan.js';
 import {
   alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
   recoveryLimit, counterattackChance, distance, distanceField, battleMovementBudget,
-  reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
+  reachableTiles, BATTLE_SKILLS as SKILLS, skillRecipients, skillDamage, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
 import { isRiverTile } from './TerrainKinds.js';
@@ -227,9 +228,11 @@ function attackOption(battle, unit, enemy) {
 
 function projectArt(battle,unit,skill,target,changes) {
   if (!skill.resolveCost) return 0;
-  const plan=awakeningPlan(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id));
+  const plan=artOutcome(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id));
   const caster={...(changes.get(unit.id) || unit),acted:true,resolve:0};
   if (plan?.holding) caster.holding=true;
+  if (plan?.exposed) caster.exposed=true;
+  if (plan?.food) caster.supplied=true;
   changes.set(unit.id,caster);
   for (const {unitId,value} of plan?.points || []) {
     const before=changes.get(unitId) || battle.units.find(u=>u.id===unitId);
@@ -249,13 +252,13 @@ function skillOptions(battle, unit, skill, targets, threats) {
         score:base+projectArt(battle,unit,skill,target,changes)}];
     });
   }
-  // An area skill uses the selected target for the success roll, then affects all legal recipients.
-  const choices = skill.area ? [affected.reduce((best, target) =>
+  // Only collapse equivalent areas. Focused arts depend on the selected unit.
+  const choices = skill.area && !skill.focus && !skill.resolveCost ? [affected.reduce((best, target) =>
     skillSuccessChance(unit, target, skill.id) > skillSuccessChance(unit, best, skill.id) ? target : best)] : affected;
   return choices.filter(target=>worthRescuing(battle,unit,skill.id,skill.area?affected:[target])).map(target => {
     const changes = new Map();
     let value = 0;
-    for (const recipient of skill.area ? affected : [target]) {
+    for (const recipient of skillRecipients(battle,unit,skill.id,target,affected)) {
       const power = skillDamage(battle, unit, recipient, skill.id);
       const status = skillStatus(recipient,skill.id);
       if (skill.target === 'ally') {
@@ -298,7 +301,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
       value += loss * .15 + (remaining > 0 && loss === remaining ? 550 : 0);
     }
     if (skill.id === 'dragonPass') changes.set(unit.id, {...unit,...passDestination(unit,target),resolve:0,acted:true});
-    if (value>0) value+=projectArt(battle,unit,skill,target,changes);
+    if (value>0 || skill.id==='riverSong' || skill.id==='supplyTrain') value+=projectArt(battle,unit,skill,target,changes);
     const chance = skillSuccessChance(unit, target, skill.id);
     const victory = skill.target === 'enemy' && (battle.mode === 'defend' &&
       changes.has(enemyCommanderId) && !alive(changes.get(enemyCommanderId)) ||

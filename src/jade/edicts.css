@@ -1321,6 +1321,10 @@
 #app .drill-changes .drill-warn,#app .drill p.drill-warn {color:#933722}
 
 #app .drill-entry button+button {margin-top:6px}
+#app .drill-school {padding:5px 10px;border-left:3px solid #ad7940;background:#ae813812}
+#app .drill-school strong {color:#194d42;font-size:16px}
+#app .drill-school small {color:#81551b;margin-left:8px}
+#app .drill-school p {margin:3px 0 0;font-size:14px;line-height:1.5}
 #app .branch-compare {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 #app .branch-compare button {display:flex;flex-direction:column;align-items:center;color:#493619;
   border:1px solid #af8f56;background:#fff6dc80;padding:12px 8px;font:15px/1.5 var(--leaf-type)}

@@ -231,7 +231,8 @@ export function attackRangeContains(battle, unit, target) {
 const WALL_BLOCKED_SKILLS = new Set([
   'charge', 'trample', 'onslaught', 'assault', 'ambush', 'struggle', 'deathmatch',
   'surround', 'tyranny', 'breakFormation', 'duel', 'breakEnemy', 'rout',
-  'ram', 'fireShip', 'logs', 'rock', 'peerless', 'longRoar', 'breakingRanks'
+  'ram', 'fireShip', 'logs', 'rock', 'chainStratagem', 'burningCamp', 'riverRaid', 'qilin', 'mountainRaid',
+  'discord', 'beauty', 'ridingBow', 'luoSpirit', 'flameBlades', 'peerless', 'longRoar', 'breakingRanks'
 ]);
 
 export function skillRangeContains(battle, unit, skillId, target) {
@@ -314,6 +315,10 @@ function castingError(battle,unit,skillId,level) {
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
+  if (skillId==='supplyTrain') {
+    if (unit.supplied) return '本场已经运粮';
+    if (!(battle.initialSupplies?.[unit.side]>battle.supplies?.[unit.side])) return '本方粮草尚足';
+  }
   if (skillId === 'dragonPass' && pinned(unit)) return '被束缚时不能穿阵';
   if (isFormation(skillId) && battle.formations?.some(f=>f.sourceId===unit.id && fieldCenter(battle,f))) return '阵法仍在生效';
   if (skill.resolveCost && resolveValue(unit) < skill.resolveCost) return '战意未满';
@@ -338,12 +343,45 @@ export function skillTargetError(battle,unit,skillId,target) {
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
   if (skillId === 'tigerGuard' && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
+  if (skillId==='riverSong' && (target.personId===null || !(target.mp<target.maxMp))) return '该部队无需恢复计谋点';
+  if (['discord','beauty','luoSpirit'].includes(skillId)) {
+    if(target.status?.ward)return '奇门护身，请改选其他敌军';
+    if(target.status?.[skill.condition] || (skillId==='discord' && target.status?.stone))return '目标已受此类限制';
+  }
   if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
   if (skillId==='eightGates' && target.status?.ward) return '奇门可破八阵，请改选其他敌军';
   if ((cleansingArt(skillId) || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
       !disabledBy(target) && target.troops >= recoveryLimit(target)) return '该部队无需救治';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
+}
+
+// Resolve the complete footprint before inflicting damage. Focused arts can have
+// different outcomes for two legal targets even with the same success chance.
+export function skillRecipients(battle,source,id,target,eligible) {
+  const skill=BATTLE_SKILLS[id];
+  if(!skill.area)return [target];
+  const others=(eligible || battle.units.filter(u=>!skillTargetError(battle,source,id,u)))
+    .filter(u=>u.id!==target.id);
+  if(!skill.focus)return [target,...others];
+  const nearest=point=>(a,b)=>distance(a,point)-distance(b,point)||a.y-b.y||a.x-b.x;
+  others.sort(nearest(target));
+  switch(skill.focus){
+    case 'camp':return [target,...others.filter(u=>distance(u,target)===1)];
+    case 'follow':return source.moved?[target,...others.slice(0,1)]:[target];
+    case 'blades':return [target,...others.slice(0,2)];
+    case 'chain':{
+      const chain=[target];
+      for(let i=0;i<chain.length && chain.length<3;i++){
+        for(const u of others){
+          if(!chain.includes(u) && distance(chain[i],u)===1)chain.push(u);
+          if(chain.length===3)break;
+        }
+      }
+      return chain;
+    }
+    default:throw Error('未知战法范围');
+  }
 }
 
 // Capacity is for the HUD. Only casualties from this battle are healable.
@@ -437,6 +475,7 @@ export function branchMultiplier(battle,source,target,notes){
     case 'marine': if(!isRiverTile(terrain))apply(1.15,'锦帆抢滩');break;
     case 'siege': apply(terrain==='city'||terrain==='gate'?1.3:1.05,'破阵攻坚');break;
   }
+  if(target.exposed)apply(1.3,'裸战易伤');
   if(target.branch==='shield' && ['bridge','ford','gate','city'].includes(terrain))apply(.75,'重盾据险');
   if(target.branch==='pike' && source.armsType==='骑兵')apply(.75,'长枪拒马');
   if(target.branch==='tower' && isRiverTile(terrain))apply(.85,'楼船锁江');
@@ -484,7 +523,7 @@ export function isolated(battle,target) {
 // remove a fixed-duration roar. A friendly cleansing spell still can.
 export function skillStatus(recipient,skillId) {
   const skill=BATTLE_SKILLS[skillId], previous=recipient.status || {};
-  if(skillId==='longRoar') return {...previous,dread:1};
+  if(skill.resolveCost && skill.condition) return {...previous,[skill.condition]:1};
   if(cleansingArt(skillId)) return previous.ward?{ward:previous.ward}:{};
   if(skill.resolveCost || skillId==='surround') return previous;
   const result=skill.condition?{[skill.condition]:1}:{};
@@ -493,6 +532,19 @@ export function skillStatus(recipient,skillId) {
 }
 
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
+  if (skillId==='riverRaid') {
+    const afloat=[source,target].some(u=>isRiverTile(tileAt(battle,u.x,u.y)));
+    return attackDamage(battle,source,target,afloat?2.35:1.35)+160;
+  }
+  if(skillId==='tigerFury')return attackDamage(battle,source,target,2.65)+220;
+  if(skillId==='qilin')return attackDamage(battle,source,target,1.5)+135+(source.mp*2<=source.maxMp?350:0);
+  if(skillId==='mountainRaid'){
+    const flank=source.moved && ['mountain','forest'].includes(tileAt(battle,source.x,source.y));
+    return attackDamage(battle,source,target,flank?2.15:1.35,flank)+190;
+  }
+  if(skillId==='swallow')return attackDamage(battle,source,target,chargeLength(source)>=2?2.1:1.4)+140;
+  if(skillId==='ridingBow')return attackDamage(battle,source,target,1.25)+140;
+  if(skillId==='flameBlades')return attackDamage(battle,source,target,.95)+115;
   if (skillId==='benevolence' && target.troops<=battleTroopCapacity(target)*.4) amount=900;
   if (skillId === 'breakingRanks') return attackDamage(battle,source,target,1.35) + 120;
   if (skillId === 'crescent') return attackDamage(battle,source,target,2) + 200;

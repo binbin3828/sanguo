@@ -91,9 +91,11 @@ function feedbackLabels(effect, entries, frame, speed) {
       conditions.push(battleStatusNames(keys).join('、') + '解除');
     }
     for (const condition of conditions) labels.push(label(condition, entry.to));
-    if (effect.type === 'cast' && !entry.loss && !conditions.length) labels.push(label('兵力未变', entry.to));
+    if (entry.mpChange) labels.push(label((entry.mpChange>0?'+':'−')+Math.abs(entry.mpChange)+' 计谋点',entry.to,entry.mpChange>0?'gain':'condition'));
+    else if (effect.type === 'cast' && !entry.loss && !conditions.length && !effect.supplies) labels.push(label('兵力未变', entry.to));
   }
-  if (effect.supplies) labels.push(label('−' + effect.supplies.loss.toLocaleString('zh-CN') + ' 粮', effect.to, 'supply'));
+  if (effect.supplies?.gain) labels.push(label('+' + effect.supplies.gain + ' 粮',effect.to,'gain'));
+  else if (effect.supplies) labels.push(label('−' + effect.supplies.loss.toLocaleString('zh-CN') + ' 粮', effect.to, 'supply'));
   if (effect.weather) labels.push(label('天气 · ' + effect.weather, effect.from));
   if (effect.recon) {
     const side = effect.recon.side === 'enemy' ? '敌军' : '我军';
