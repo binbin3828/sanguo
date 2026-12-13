@@ -68,7 +68,7 @@ function planUnit(battle, unit, enemies, alternatives = null) {
     if (!alternatives && risk >= unit.troops * .8) continue;
     const attack = bestAction(movedBattle, movedUnit, enemies);
     if (attack) {
-      const score = attack.score - risk * .35 - move.cost * .8;
+      const score = attack.score - risk * (battle.tactic==='guard'?.7:battle.tactic==='charge'?.2:.35) - move.cost * .8;
       const strike = { ...plan, follow: attack, score, priority: 800 + score };
       alternatives?.push(strike);
       if (!strikeMove || score > strikeMove.score) strikeMove = strike;
@@ -79,7 +79,9 @@ function planUnit(battle, unit, enemies, alternatives = null) {
     if (!alternatives && progress <= 0) continue;
     const terrain = terrainCombatModifiers(unit, tileAt(battle, move.x, move.y));
     const coreGain = battle.mode === 'attack' ? Math.max(0, distance(unit, core) - distance(move, core)) * 3 : 0;
-    const score = progress * 9 + coreGain + terrain.defensePercent * .15 - risk * .45 - move.cost * .5;
+    const advanceWeight = battle.tactic==='charge' ? 14 : battle.tactic==='guard' ? 6 : 9;
+    const score = progress * advanceWeight + coreGain + terrain.defensePercent * .15 -
+      risk * (battle.tactic==='guard' ? .8 : battle.tactic==='charge' ? .25 : .45) - move.cost * .5;
     const advance = { ...plan, score, priority: (progress > 0 ? 100 : -10) + score };
     alternatives?.push(advance);
     if (!advanceMove || score > advanceMove.score) advanceMove = advance;
@@ -94,7 +96,7 @@ function protectCommander(battle, players, enemies, ordinary) {
   if (!alive(commander) || (ordinary.unitId !== commander.id && canAct(commander) && !commander.moved)) return ordinary;
 
   const strength = Math.max(commander.initialTroops || 0, commander.troops);
-  const reserve = Math.min(commander.troops, Math.ceil(strength * COMMANDER_RESERVE));
+  const reserve = Math.min(commander.troops, Math.ceil(strength * (battle.tactic==='guard' ? .4 : COMMANDER_RESERVE)));
   const movementFields = new Map();
   const remaining = plan => {
     const position = plan.type === 'move' && plan.unitId === commander.id ? plan : commander;

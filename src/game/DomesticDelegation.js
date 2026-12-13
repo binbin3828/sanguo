@@ -1,15 +1,15 @@
+import { planRelief } from './Convoy.js';
 import { charismaOf, politicsOf } from './Cultivation.js';
 import { governanceSettings, planLevy } from './Governance.js';
 import { compareOfficerNames } from './OfficerRosterOrder.js';
 
 export const BANQUET_COST = 100;
-export const BANQUET_STAMINA = 50;
+export const BANQUET_STAMINA = 40;
 export const DOMESTIC_ROUTINE_ORDERS = ['farm', 'trade', 'search'];
 const MINIMUM_GOLD_RESERVE = 50;
 const developmentFields = { farm: 'farming', trade: 'commerce' };
 
-export function planDomesticDelegation(game, city, rules) {
-  const settings = governanceSettings(city);
+export function planDomesticDelegation(game, city, rules, settings = governanceSettings(city), committed = new Map()) {
   const civil = settings.enabled;
   let remaining = city.money;
   const orders = [];
@@ -23,7 +23,7 @@ export function planDomesticDelegation(game, city, rules) {
   };
   const banquet = member => {
     reserve('banquet', member, BANQUET_COST);
-    member.stamina = Math.min(100, member.stamina + BANQUET_STAMINA);
+    member.stamina = Math.min(100, member.stamina + (game.state.ruleset==='baye2'?BANQUET_STAMINA:50));
   };
   const assign = (type, member) => {
     reserve(type, member, rules[type].money);
@@ -84,7 +84,7 @@ export function planDomesticDelegation(game, city, rules) {
   }
   if (game.state.ruleset === 'baye2') {
     const {policy} = settings;
-    let cursor = city.domesticDelegation.cursor ?? 0;
+    let cursor = city.domesticDelegation?.cursor ?? city.councilCursor ?? 0;
     const clue = civil && game.treasureLead(city);
     if (clue && !game.treasureInvestigator(city)) {
       const scout = standby.find(m=>m.stamina >= rules.investigate.stamina);
@@ -103,7 +103,17 @@ export function planDomesticDelegation(game, city, rules) {
         standby.splice(standby.indexOf(member),1);
       } else levyReason = blocked;
     }
-    const outlook = game.foodOutlook(city);
+    const recruits=orders.find(o=>o.type==='recruit')?.amount || 0;
+    let reliefReason='', sent=0;
+    if(settings.routeId!=null) {
+      const {escort,amount,target,reason}=planRelief(game,city,settings.routeId,standby,committed,recruits);
+      if(escort) {
+        assign('transport',escort);
+        sent=amount;
+        Object.assign(orders.at(-1),{targetId:target.id,targetName:target.name,food:amount});
+      } else reliefReason=reason||'';
+    }
+    const outlook = game.foodOutlook(city,city.food-sent,recruits);
     const cycles = {
       balanced:['search','farm','search','trade'],
       farming:outlook.safeMonths < 12 ? ['farm','farm','search','farm'] : ['trade','farm','search','trade'],
@@ -129,7 +139,7 @@ export function planDomesticDelegation(game, city, rules) {
     }
     const cost = orders.reduce((sum,o)=>sum+o.cost,0);
     return {cityId:city.id,cityName:city.name,orders,policy,civil,idle,untreated,cursor,cost,levyReason,
-      balance:city.money-cost,foodWarning:outlook.needed>0,shortage:outlook.needed};
+      reliefReason,balance:city.money-cost,foodWarning:outlook.needed>0,shortage:outlook.needed};
   }
 
   const routine = DOMESTIC_ROUTINE_ORDERS;

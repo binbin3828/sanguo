@@ -87,7 +87,7 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
     const disposal = (kind, detail) => sub(kind, disposalActions[kind].label, detail,
       !game.disposalTargets(city.id, kind).length && disposalActions[kind].empty, { caution: true });
     return [
-      sub('treat-people', '宴请', '体力 +50，非君主忠诚 +1', funds(100) || (!canTreat && '无可宴请武将'), { cost: '100 金' }),
+      sub('treat-people', '宴请', '体力 +40，非君主忠诚 +1', funds(100) || (!canTreat && '无可宴请武将'), { cost: '100 金' }),
       sub('items', '道具', '赏赐道具或没收装备', '', { cost: `已装备 ${fmt(equipped)} 件` }),
       entry('move', '转往己方城池，月末抵达', { action: 'start-map-order', blocked: noRoutes() || executor('move'), showCost: false }),
       sub('captives', '招降俘虏', '可派多将依次劝降',

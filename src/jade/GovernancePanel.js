@@ -1,4 +1,7 @@
-import { policies, isFront, governanceSettings, troopVacancy, levyQuota } from '../game/Governance.js';
+import { convoyRoute } from '../game/Convoy.js';
+import { companies } from '../game/Companies.js';
+import { commandOf, politicsOf } from '../game/Cultivation.js';
+import { policies, governorFor, isFront, governanceSettings, troopVacancy, levyQuota } from '../game/Governance.js';
 import { allocationModes } from '../game/Reinforcement.js';
 
 const fmt = n => n.toLocaleString('zh-CN');
@@ -20,7 +23,7 @@ export function governanceList(game) {
       city.disaster<40 && '防灾低',game.treasureLead(city) && '宝物线索'
     ].filter(Boolean);
     const tag = d.paused ? '本月暂停' : d.enabled ? policyName(d.policy) : '亲理';
-    const permissions = [d.recruit && '募兵',d.replenish!=='off' && '补兵'].filter(Boolean);
+    const permissions = [d.recruit && '募兵',d.replenish!=='off' && '补兵',d.routeId!=null && '运粮'].filter(Boolean);
     return `<button class="realm-row" data-action="realm-edit" data-id="${city.id}">
       <span><b>${safe(city.name)}</b><small>${safe(city.governor || '太守暂缺')}</small></span>
       <span><strong>${tag}</strong><small>${permissions.join(' · ') || '军务亲理'}</small></span>
@@ -55,17 +58,33 @@ export function governanceEditor(game,d) {
     d.scope==='new' ? '<p>今后收复或归降的城池采用此方针，军务默认亲理。</p>' :
     `<p>${game.ownedCities().filter(c=>isFront(game,c)===(d.scope==='front')).map(c=>safe(c.name)).join('、')}</p>
       <p>只改民政方针。各城的军务授权和本月暂停状态保持原样。</p>`;
-  const body = `<section class="realm realm-edit">${choices}
+  const leading=single && governorFor(game,city,d.governor);
+  const candidates=single ? game.generals(city.id).filter(p=>!game.onExpedition(p.id)) : [];
+  const modes=[['default','君主优先，智者代理'],['command','自动任命 · 统率最高'],['civil','自动任命 · 政治最高'],
+    ...candidates.map(p=>['person:'+p.id,`${p.name}　统 ${commandOf(p)}　政 ${politicsOf(p)}`])];
+  if(single && !modes.some(([id])=>id===d.governor)) modes.push([d.governor,'原太守离城 · 暂由他人代理']);
+  const governor=single?`<label class="realm-caption">太守任命<span>${leading ? '拟任 '+safe(leading.name) : '暂缺'}</span></label>
+    <select aria-label="太守任命" data-realm-governor>${modes.map(([value,text],i)=>`<option value="${i}" ${value===d.governor?'selected':''}>${safe(text)}</option>`).join('')}</select>`:'';
+  const routes=single ? game.ownedCities().filter(c=>convoyRoute(game,city.id,c.id)?.risk===0) : [];
+  const body = `<section class="realm realm-edit">${governor}${choices}
     <div class="realm-options solo">${option('policy','manual','亲自下令',manual)}</div>${selector}
     <p>${info}</p>
     ${single && d.enabled && d.policy==='talent'?`<div class="realm-options pair">${option('treasures','no','优先访贤',!d.treasures)}${option('treasures','yes','优先寻宝',d.treasures)}</div>`:''}
     ${single ? `<div class="realm-caption">军务 <span>独立授权，手动政令优先</span></div>
       <div class="realm-options solo">${option('recruit',d.recruit?'no':'yes','自动募兵　'+(d.recruit?'已开启':'已关闭'),d.recruit)}</div>
-      <p>本月可募 ${fmt(levyQuota({...city,domesticDelegation:d}).remaining)} 兵。每月最多派一将补缺，预留城金，粮不足即停。</p>
+      <p>本月可募 ${fmt(levyQuota({...city,governor:leading?.name,domesticDelegation:d}).remaining)} 兵。每月最多派一将补缺，预留城金，粮不足即停。</p>
       <div class="realm-caption">自动补兵 <span>仅用后备兵</span></div>
       <div class="realm-options supply">${Object.entries(allocationModes).map(([id,label])=>option('replenish',id,label,d.replenish===id)).join('')}</div>
+      ${d.replenish==='company'?`<p>依编队顺序补兵，其余按战力。</p><div class="realm-options supply">${Object.entries(companies).map(([id,label])=>option('company',id,label,d.company===id)).join('')}</div>`:''}
+      <div class="realm-caption">自动运粮 <span>只走安全路线</span></div>
+      <select data-realm-route aria-label="自动运粮">
+        <option value="">关闭</option>
+        ${routes.map(c=>`<option value="${c.id}" ${d.routeId===c.id?'selected':''}>支援${safe(c.name)} · ${game.foodOutlook(c).needed?'缺 '+fmt(game.foodOutlook(c).needed)+' 粮':'粮足'}</option>`).join('')}
+        ${d.routeId!=null&&!routes.some(c=>c.id===d.routeId)?`<option value="${d.routeId}" selected>线路暂停 · ${safe(game.city(d.routeId)?.name)}</option>`:''}
+      </select>
+      <p>${routes.length?'对方缺粮才派一将运送余粮。遇险暂停，安全后恢复。':'暂无安全路线，沿途城池均须远离敌城。'}</p>
       <div class="realm-options solo pause">${option('paused',d.paused?'no':'yes',d.paused?'本月暂停中 · 点此恢复':'本月暂停民政与军务',d.paused)}</div>
       <p>暂停只对本月生效，下月自动恢复。</p>` : ''}
     </section>`;
-  return {name,body,subtitle:single ? '太守 · '+(city.governor || '暂缺') : '天下治略',valid:!!d.policy};
+  return {name,body,modes,subtitle:single ? '太守 · '+(city.governor || '暂缺') : '天下治略',valid:!!d.policy};
 }

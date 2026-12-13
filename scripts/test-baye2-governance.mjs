@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
 import { assignPolicy, levyQuota, troopVacancy, resetAdministration } from '../src/game/Governance.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from '../src/game/Convoy.js';
+import { companyRoll, saveCompany } from '../src/game/Companies.js';
 import { reinforcementPlan } from '../src/game/Reinforcement.js';
 
 function fixture(count=3) {
@@ -118,6 +119,104 @@ test('分城方针适用范围与新占城隔离，军务不会随城继承',()=
   assert.equal(city.replenish,undefined);
   city.drafted=-1;
   assert.throws(()=>GameModel.restore(game.state),/征兵记录/);
+});
+
+test('单城任命实际影响可募额，太守外调时由在城武将接替',()=>{
+  const game=fixture();
+  const city=game.city(0);
+  city.generals[1].leadership=98;
+  const quota=levyQuota(city).limit;
+  assignPolicy(game,0,{governor:'person:乙'});
+  assert.equal(city.governor,'乙');
+  assert.ok(levyQuota(city).limit>quota);
+  const loaded=GameModel.restore(game.state);
+  loaded.updateGovernors();
+  assert.equal(loaded.city(0).governor,'乙');
+  loaded.adjacent=c=>c.id===0?[loaded.city(1)]:[];
+  loaded.action(0,'move','乙',{targetId:1});
+  assert.equal(loaded.city(0).governor,'甲');
+  assert.throws(()=>assignPolicy(loaded,0,{governor:'person:无'}),/本城/);
+});
+
+test('编队实名与顺序随档，离城和体力不足不自动补位，守城只看可战人员',()=>{
+  const game=fixture(4);
+  const city=game.city(0);
+  saveCompany(game,city,'river',['丙','乙','甲'],'guard');
+  assignPolicy(game,0,{replenish:'company',company:'river'});
+  assert.equal(reinforcementPlan(game,city)[0].person.name,'丙');
+  const restored=GameModel.restore(game.state);
+  const home=restored.city(0);
+  home.generals[1].stamina=19;
+  restored.action(0,'search','甲');
+  const roll=companyRoll(restored,home,'river');
+  assert.deepEqual(roll.selectedIds,['丙']);
+  assert.deepEqual(roll.absent.map(p=>p.reason),['体力不足','已接令']);
+  assert.equal(roll.reserves[0].name,'丁');
+  assert.deepEqual(companyRoll(restored,home,'river',true).selectedIds,['丙','乙','甲']);
+  assert.equal(roll.tactic,'guard');
+  assert.throws(()=>saveCompany(restored,home,'main',['乙']),/无法到阵/);
+  restored.state.companies.river.members.push({name:'甲',id:'甲'});
+  assert.throws(()=>GameModel.restore(restored.state),/编队/);
+});
+
+test('普通政令扣五体力，休整与参战恢复不同，宴请上限四十',()=>{
+  const game=fixture();
+  const [a,b,c]=game.generals(0);
+  for(const p of [a,b,c])p.stamina=30;
+  c.foughtThisMonth=true;
+  game.action(0,'farm','甲');
+  assert.equal(a.stamina,25);
+  game.endMonth();
+  assert.deepEqual([a.stamina,b.stamina,c.stamina],[33,50,38]);
+  game.treatGeneral(0,b.id);
+  assert.equal(b.stamina,90);
+});
+
+test('远征两军同样预付兵粮体力，失效只退一次物资，禁止越额发令',()=>{
+  const game=fixture();
+  const home=game.city(0), target=game.city(2);
+  const general=home.generals[0];
+  home.owner='曹操';
+  for(const p of home.generals)p.owner=home.owner;
+  const food=home.food;
+  const order=game.orderExpedition(home,target,[general],150);
+  assert.equal(home.food,food-150);
+  assert.equal(general.stamina,80);
+  assert.throws(()=>game.orderExpedition(home,target,[general],100),/不足/);
+  general.troops=0;
+  game.resolveOrders([]);
+  game.resolveOrders([]);
+  assert.equal(home.food,food);
+  assert.ok(order.resolved);
+});
+
+test('运粮单独授权，限安全道路和真实缺口，多源不重复补足，风险升高自动暂停',()=>{
+  const game=fixture(3);
+  const orig=game.city(0), target=game.city(1);
+  const other=game.city(2);
+  other.owner=orig.owner;
+  const officer=orig.generals.pop();
+  officer.cityId=2;
+  other.generals=[officer];
+  game.adjacent=c=>c.id===1?[orig,other]:[target];
+  target.food=2;
+  target.troops=1000;
+  const needed=game.foodOutlook(target).needed;
+  assert.ok(needed>0);
+  assignPolicy(game,0,{routeId:1});
+  assignPolicy(game,2,{routeId:1});
+  const before=orig.food;
+  const plans=game.domesticDelegationPlans();
+  assert.equal(plans[0].orders[0].food,needed);
+  assert.equal(plans[1].orders.length,0);
+  assert.equal(orig.food,before);
+  other.owner='曹操';
+  assert.equal(game.domesticDelegationPlans()[0].orders.length,0);
+  other.owner=orig.owner;
+  game.applyDomesticDelegation();
+  assert.equal(orig.food,before-needed);
+  game.resolveOrders([]);
+  assert.equal(target.food,2+needed);
 });
 
 function convoyFixture(border=false) {

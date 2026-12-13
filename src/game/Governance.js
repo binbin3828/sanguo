@@ -1,5 +1,6 @@
+import { companies } from './Companies.js';
 import { incomingSupplies } from './Convoy.js';
-import { commandOf } from './Cultivation.js';
+import { commandOf, politicsOf } from './Cultivation.js';
 import { recoverySummary } from './Recovery.js';
 import { allocationModes } from './Reinforcement.js';
 
@@ -12,12 +13,27 @@ export const policies = {
   frontier: ['前线要塞','提前治理隐患，屯粮备战。主力补兵须另授权。']
 };
 
+export function governorFor(game,city,mode=city.domesticDelegation?.governor || 'default') {
+  const officers=game.generals(city.id).filter(p=>!game.onExpedition(p.id));
+  const named=officers.find(p=>'person:'+p.id===mode);
+  if(named) return named;
+  if(['command','civil'].includes(mode)) {
+    const score=mode==='civil'?politicsOf:commandOf;
+    return officers.sort((a,b)=>score(b)-score(a) || game.intelligence(b)-game.intelligence(a))[0];
+  }
+  return officers.find(p=>p.name===city.owner) || officers.sort((a,b)=>game.intelligence(b)-game.intelligence(a))[0];
+}
+
 export function validateGovernance(state, city) {
   const d = city.domesticDelegation;
   if (d !== undefined && (typeof d?.enabled !== 'boolean' ||
     (d.policy !== undefined && !Object.hasOwn(policies,d.policy)) ||
     (d.cursor !== undefined && (!Number.isInteger(d.cursor) || d.cursor < 0 || d.cursor > 3)) ||
     ['paused','recruit','treasures'].some(k=>d[k] !== undefined && typeof d[k] !== 'boolean'))) throw Error('治略设置损坏');
+  if(d?.routeId!=null && (!Number.isInteger(d.routeId)||d.routeId===city.id||!state.cities.some(c=>c.id===d.routeId)))throw Error('运粮线路损坏');
+  if(d?.company!==undefined && !Object.hasOwn(companies,d.company))throw Error('补兵编队损坏');
+  if(d?.governor!==undefined && !['default','civil','command'].includes(d.governor) &&
+    !(typeof d.governor==='string' && d.governor.startsWith('person:') && d.governor.length<120)) throw Error('任命记录损坏');
   if (city.replenish !== undefined && !Object.hasOwn(allocationModes,city.replenish)) throw Error('补兵设置损坏');
   if (city.drafted !== undefined && (!Number.isSafeInteger(city.drafted) || city.drafted < 0 || city.drafted % 10)) throw Error('征兵记录损坏');
   if (state.newCityPolicy !== undefined && state.newCityPolicy !== 'manual' && !Object.hasOwn(policies,state.newCityPolicy)) throw Error('新城方针损坏');
@@ -27,7 +43,7 @@ export const isFront = (game,city) => game.expeditionTargets(city).some(t=>t.own
 
 export function governanceSettings(city) {
   const d = city.domesticDelegation;
-  return {enabled:!!d?.enabled, policy:d?.policy || 'balanced', paused:!!d?.paused, recruit:!!d?.recruit,
+  return {routeId:d?.routeId ?? null,company:d?.company || 'main',governor:d?.governor || 'default',enabled:!!d?.enabled, policy:d?.policy || 'balanced', paused:!!d?.paused, recruit:!!d?.recruit,
     treasures:!!d?.treasures, replenish:city.replenish || 'off'};
 }
 
@@ -43,16 +59,22 @@ export function assignPolicy(game, scope, patch) {
   if (!cities.length) throw Error('当前没有符合条件的己方城池');
   const changes = cities.map(city=>{
     const {replenish, ...d} = {...governanceSettings(city),...patch};
+    if (d.governor?.startsWith('person:') && d.governor!==city.domesticDelegation?.governor &&
+      !game.generals(city.id).some(p=>'person:'+p.id===d.governor && !game.onExpedition(p.id))) throw Error('请选择本城在任且尚未出征的武将');
     const cursor = d.policy === governanceSettings(city).policy ? city.domesticDelegation?.cursor || 0 : 0;
-    const next = {domesticDelegation:{...d,cursor},replenish};
+    const next = {id:city.id,domesticDelegation:{...d,cursor},replenish};
     validateGovernance(game.state,next);
     return next;
   });
-  cities.forEach((city,i)=>Object.assign(city,changes[i]));
+  cities.forEach((city,i)=>{
+    Object.assign(city,changes[i]);
+    city.governor=governorFor(game,city)?.name || '';
+  });
 }
 
 export function resetAdministration(game, city) {
   delete city.recovery;
+  delete city.councilCursor;
   delete city.replenish;
   delete city.domesticDelegation;
   const policy = game.state.newCityPolicy;

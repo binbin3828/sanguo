@@ -1,3 +1,4 @@
+import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
 import { assignPolicy, levyQuota, policies } from './game/Governance.js';
 import { governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
@@ -379,6 +380,28 @@ function orderPeople(game, ranked, pending, hint, group = '可接令', action = 
 
 const battleTactic = text => text ? `<p class="jade-battle-tactic">${safe(text)}</p>` : '';
 
+function companyPicker(game,city,draft,defense=false) {
+  const slot=draft.slot || 'main';
+  const team=game.state.companies?.[slot];
+  const roll=companyRoll(game,city,slot,defense);
+  const tactic=draft.tactic || 'steady';
+  const choose=(items,action,selected)=>Object.entries(items).map(([id,name])=>
+    `<button data-action="${action}" data-id="${id}" aria-pressed="${id===selected}">${name}</button>`).join('');
+  const absent=roll?.absent.map(p=>safe(p.name)+' · '+safe(p.reason)).join('，');
+  const reserves=roll?.reserves.filter(p=>!draft.selectedIds.includes(p.id)) || [];
+  const caption=team ? `${companies[slot]} · 可用 ${roll.selectedIds.length}/${team.members.length}` : '保存常用阵容';
+  return `<section class="company"><button class="company-toggle" data-action="company-toggle" aria-expanded="${!!draft.teamOpen}">
+    <b>编队 · ${tactics[tactic]}</b><span>${caption} ${draft.teamOpen?'▴':'▾'}</span></button>
+    ${draft.teamOpen?`<div class="realm-options supply">${choose(companies,'company-slot',slot)}</div>
+    <p>${team?safe(team.members.map((p,i)=>p.name+(i===0?'（主帅）':'')).join('、'))+' · '+tactics[team.tactic]:'选择武将后可保存，首位任主帅，按入选顺序补兵。'}</p>
+    ${absent?`<p class="company-missing">${absent}</p>`:''}
+    <div class="realm-options pair"><button data-action="company-use" ${roll?.selectedIds.length?'':'disabled'}>选用本城成员</button>
+      <button data-action="company-save" ${draft.selectedIds.length?'':'disabled'}>${draft.overwrite?'确认覆盖':team?'替换编队':'保存编队'}</button></div>
+    ${draft.loadedSlot===slot && reserves.length?`<p>候补</p><div class="realm-options">${reserves.map(p=>`<button data-action="${defense?'choose-defender':'choose-general'}" data-id="${safe(p.id)}">${safe(p.name)}</button>`).join('')}</div>`:''}
+    <div class="realm-options">${choose(tactics,'company-tactic',tactic)}</div>
+    <p>自动作战 · ${{steady:'兼顾推进与自保',charge:'加快推进，愿意承担风险',guard:'优先避险，保护主帅'}[tactic]}。合围时以首路战术为准。</p>`:''}</section>`;
+}
+
 function expeditionPicker(game, pending, city, ranked, hint) {
   const cargo = battleCargoPlan(game, pending);
   const destination = game.city(pending.targetId)?.name || '';
@@ -392,7 +415,8 @@ function expeditionPicker(game, pending, city, ranked, hint) {
       <button data-action="cancel-order" aria-label="关闭出征面板">×</button>
     </header>
     <div class="strategy-order-scroll">
-      <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>月底开战 · 金粮下令时扣除</span></div>
+      <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>每将 20 体力 · 月底开战</span></div>
+      ${companyPicker(game,city,pending)}
       ${battleTactic(battleRegion(destination)?.tactic)}
       ${joint ? '<p class="command-log">已有其他城池出兵攻打此城，月底将一同入场。</p>' : ''}
       ${orderPeople(game, ranked, pending, hint, '可出征')}
@@ -972,7 +996,7 @@ function disposalReviewDialog(game, city, { kind, personIds }) {
 }
 
 function treatBenefit(game, person) {
-  const stamina = Math.min(100, person.stamina + 50);
+  const stamina = Math.min(100, person.stamina + 40);
   const loyalty = person.name === game.player ? person.loyalty : Math.min(100, person.loyalty + 1);
   return `体力 ${person.stamina} → ${stamina} · 忠诚 ${person.loyalty} → ${loyalty}`;
 }
@@ -984,7 +1008,7 @@ function treatPicker(game, city, selectedIds) {
       return { general, available: !reason, reason, detail: treatBenefit(game, general) };
     })
     .sort((a, b) => Number(b.available) - Number(a.available) ||
-      Math.min(50, 100 - b.general.stamina) - Math.min(50, 100 - a.general.stamina) ||
+      Math.min(40, 100 - b.general.stamina) - Math.min(40, 100 - a.general.stamina) ||
       a.general.loyalty - b.general.loyalty || compareOfficerNames(a.general, b.general));
   const count = selectedIds.length;
   const body = ranked.length ? `<div class="strategy-order-instructions"><strong>每人 100 金</strong><span>本城 ${fmt(city.money)} 金</span></div>
@@ -1050,7 +1074,7 @@ function personnelReviewDialog(game, city, review) {
   let details = '';
   if (canConfirm && review.kind === 'treat') {
     const loyalty = person.name === game.player ? person.loyalty : Math.min(100, person.loyalty + 1);
-    details = `支出 100 金。体力 ${person.stamina} → ${Math.min(100, person.stamina + 50)}，忠诚 ${person.loyalty} → ${loyalty}。`;
+    details = `支出 100 金。体力 ${person.stamina} → ${Math.min(100, person.stamina + 40)}，忠诚 ${person.loyalty} → ${loyalty}。`;
   } else if (canConfirm && confiscating) {
     const loyalty = person.name === game.player ? person.loyalty : Math.max(0, person.loyalty - 20);
     details = `装备归入城库，忠诚 ${person.loyalty} → ${loyalty}。`;
@@ -1326,9 +1350,9 @@ function commandDialog(game) {
     const auto = reinforcementPlan(game,city);
     const mode=city.replenish || 'off';
     const recovery=recoverySummary(city,game.state);
-    const detail={off:'开启后只动用本城后备兵，不征新兵。',focus:'重点培养武将优先，其余按战力。',strength:'按综合战力依次补满。',fair:'按每位驻将的缺额比例补充。'};
+    const detail={off:'开启后只动用本城后备兵，不征新兵。',focus:'重点培养武将优先，其余按战力。',strength:'按综合战力依次补满。',fair:'按每位驻将的缺额比例补充。',company:'优先补给'+companies[city.domesticDelegation?.company || 'main']+'编队，可在天下治略更换。'};
     body = `<section class="study"><strong>月末自动补兵</strong>
-      <div class="study-paths" style="grid-template-columns:repeat(4,1fr)">${Object.entries(allocationModes).map(([id,label])=>`<button data-action="auto-replenish" data-id="${id}" aria-pressed="${mode===id}">${label}</button>`).join('')}</div>
+      <div class="study-paths" style="grid-template-columns:repeat(5,1fr)">${Object.entries(allocationModes).map(([id,label])=>`<button data-action="auto-replenish" data-id="${id}" aria-pressed="${mode===id}">${label}</button>`).join('')}</div>
       <p>${detail[mode]}${mode==='off'?'':`仅用后备兵，预计补 ${fmt(auto.reduce((n,r)=>n+r.amount,0))} 兵。`}</p></section>
       <p class="command-log">后备兵 ${fmt(city.troops)}${preview}${recovery.total ? ` · 休养 ${fmt(recovery.total)} 人，本月末归队 ${fmt(recovery.due)} 人` : ''}</p>${officerRoster(rows, '分配兵力', { hint: '按综合战力' }) || '<p class="command-empty">无可分配武将</p>'}`;
     const disabled = reasons(ownReason, !plan.assigned ? '当前无需调配' : '');
@@ -1736,10 +1760,10 @@ function monthDelegationPreview(plans) {
   const cost = plans.reduce((sum, plan) => sum + plan.cost, 0);
   const cities = plans.map(plan => {
     const peopleByType = new Map();
-    for (const { type, personName, amount, targetName } of plan.orders) {
+    for (const { type, personName, amount, targetName, food } of plan.orders) {
       const label = type === 'banquet' ? '宴请' : ORDER_RULES[type].label;
       if (!peopleByType.has(label)) peopleByType.set(label, []);
-      peopleByType.get(label).push(personName+(amount ? ' ＋'+fmt(amount)+' 兵' : targetName ? ' · '+targetName : ''));
+      peopleByType.get(label).push(personName+(food ? ' → '+targetName+' '+fmt(food)+' 粮' : amount ? ' ＋'+fmt(amount)+' 兵' : targetName ? ' · '+targetName : ''));
     }
     if (plan.troops) {
       peopleByType.set('补兵',plan.troops.map(r=>r.name+' ＋'+fmt(r.amount)));
@@ -1749,6 +1773,7 @@ function monthDelegationPreview(plans) {
       plan.untreated && '灾情尚未安排治理',
       plan.idle && `${fmt(plan.idle)} 将体力不足，未安排宴请`,
       plan.foodWarning && `下次收粮前后还需补 ${fmt(plan.shortage)} 粮`,
+      plan.reliefReason,
       plan.levyReason && '未募兵 · '+plan.levyReason
     ].filter(Boolean).join(' · ');
     const detail = [...peopleByType].map(([label, people]) => `<li><b>${safe(label)}</b> ${safe(people.join('、'))}</li>`).join('');
@@ -2361,6 +2386,7 @@ function defenseDeployment(game, battle) {
     </header>
     <div class="strategy-order-scroll">
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>按选择顺序入阵</span></div>
+      ${companyPicker(game,city,battle.deployment,true)}
       ${battleTactic(battle.map?.tactic)}
       ${orderPeople(game, ranked, battle.deployment, '按当前兵力', '可守城', 'choose-defender')}
     </div>
@@ -3618,7 +3644,7 @@ app.addEventListener('click', event => {
           ui.realm.enabled=id!=='manual';
           if (ui.realm.enabled) ui.realm.policy=id;
         } else ui.realm.policy=id;
-      } else if (key==='replenish') ui.realm.replenish=id;
+      } else if (key==='replenish'||key==='company') ui.realm[key]=id;
       else if (['treasures','recruit','paused'].includes(key)) ui.realm[key]=id==='yes';
     }
     else if (a === 'realm-save') {
@@ -3770,7 +3796,39 @@ app.addEventListener('click', event => {
       ui.commandMenu = ui.mapOrderDraft?.type === 'battle' && mapOrder(ui.game)?.targets.length ? null : 'distribution';
       ui.toast = `${general.name}分配完成，带兵 ${fmt(result.after)}，后备兵剩余 ${fmt(result.reserve)}。`;
     }
+    else if (a.startsWith('company-')) {
+      const defense=!!ui.game.battle?.deployment;
+      const draft=defense?ui.game.battle.deployment:ui.pendingOrder;
+      const city=ui.game.city(defense?ui.game.battle.toId:draft.cityId);
+      const slot=draft.slot || 'main';
+      if(a!=='company-save') draft.overwrite=false;
+      if(a==='company-toggle') draft.teamOpen=!draft.teamOpen;
+      if(a==='company-slot') draft.slot=t.dataset.id;
+      if(a==='company-tactic') draft.tactic=t.dataset.id;
+      if(a==='company-save') {
+        if(ui.game.state.companies?.[slot] && !draft.overwrite) draft.overwrite=true;
+        else {
+          saveCompany(ui.game,city,slot,draft.selectedIds,draft.tactic||'steady',defense);
+          draft.overwrite=false;
+          ui.toast=companies[slot]+'编队已保存';
+          saveProgress();
+        }
+      }
+      if(a==='company-use') {
+        const roll=companyRoll(ui.game,city,slot,defense);
+        draft.selectedIds=roll.selectedIds;
+        draft.tactic=roll.tactic;
+        draft.loadedSlot=slot;
+        if(!defense&&!draft.foodManual) {
+          const plan=battleCargoPlan(ui.game,draft);
+          draft.food=Math.min(city.food,Math.max(1,plan.need*30+1));
+        }
+        if(!roll.absent.length) draft.teamOpen=false;
+        else ui.toast='缺席成员未入阵，请核对首将';
+      }
+    }
     else if (a === 'choose-general') {
+      ui.pendingOrder.overwrite=false;
       const selected = ui.pendingOrder.selectedIds;
       const id = t.dataset.id;
       if (selected.includes(id)) selected.splice(selected.indexOf(id), 1);
@@ -3788,7 +3846,7 @@ app.addEventListener('click', event => {
         ui.pendingOrder.food = Math.min(ui.game.city(ui.pendingOrder.cityId).food, Math.max(1, plan.need * 30 + 1));
       }
     }
-    else if (a === 'choose-commander' && ui.pendingOrder?.type === 'battle') { const ids = ui.pendingOrder.selectedIds; const index = ids.indexOf(t.dataset.id); if (index >= 0) ids.unshift(...ids.splice(index, 1)); }
+    else if (a === 'choose-commander' && ui.pendingOrder?.type === 'battle') { ui.pendingOrder.overwrite=false; const ids = ui.pendingOrder.selectedIds; const index = ids.indexOf(t.dataset.id); if (index >= 0) ids.unshift(...ids.splice(index, 1)); }
     else if (a === 'battle-cargo-preset' && ui.pendingOrder?.type === 'battle') {
       ui.pendingOrder[t.dataset.id] = Number(t.dataset.amount);
       if (t.dataset.id === 'food') ui.pendingOrder.foodManual = true;
@@ -3802,7 +3860,7 @@ app.addEventListener('click', event => {
           .filter(item => pending.selectedIds.includes(item.general.id)).map(item => item.general.id);
       if (pending.type === 'battle') {
         const { food, money } = battleCargoPlan(ui.game, pending);
-        const order = ui.game.queueExpedition(pending.cityId, pending.targetId, selectedIds, { food, money });
+        const order = ui.game.queueExpedition(pending.cityId, pending.targetId, selectedIds, { food, money, tactic:pending.tactic });
         ui.toast = order.result;
       }
       else {
@@ -3869,6 +3927,7 @@ app.addEventListener('click', event => {
       if (ui.game.battle && enterQueuedBattle()) return void revealBattle(render());
     }
     else if (a === 'choose-defender' && ui.game.battle?.deployment) {
+      ui.game.battle.deployment.overwrite=false;
       const selected = ui.game.battle.deployment.selectedIds;
       const index = selected.indexOf(t.dataset.id);
       if (index >= 0) selected.splice(index, 1);
@@ -4187,6 +4246,15 @@ app.addEventListener('input', event => {
 });
 
 app.addEventListener('change', event => {
+  if(event.target.matches('[data-realm-route]') && ui.realm) {
+    ui.realm.routeId=event.target.value==='' ? null : Number(event.target.value);
+    return;
+  }
+  if (event.target.matches('[data-realm-governor]') && ui.realm) {
+    ui.realm.governor=governanceEditor(ui.game,ui.realm).modes[Number(event.target.value)][0];
+    render();
+    return;
+  }
   if (event.target.matches('.save-file-input')) {
     const file = event.target.files?.[0];
     if (!file) return;
