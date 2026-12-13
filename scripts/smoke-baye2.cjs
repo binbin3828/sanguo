@@ -32,6 +32,24 @@ console.log(await p.evaluate(async()=>{
  const {GameModel}=await import('/src/game/GameModel.js');
  const {writeSlot,readSlot}=await import('/src/game/SaveStore.js');
  const data=await loadCatalog();
+ // Isolate the campaign handoff by excluding unrelated AI wars.
+ const campaign=new GameModel(data,2,'刘备');
+ const city=campaign.ownedCities().find(c=>campaign.expeditionTargets(c).some(t=>t.owner && campaign.generals(t.id).some(g=>g.troops)));
+ const target=campaign.expeditionTargets(city).find(t=>t.owner && campaign.generals(t.id).some(g=>g.troops));
+ const soldiers=campaign.availableGenerals(city.id,'battle').filter(g=>g.troops).slice(0,3);
+ campaign.queueExpedition(city.id,target.id,soldiers.map(g=>g.id));
+ const resume=g=>{writeSlot(2,g.state);return GameModel.restore(readSlot(2).state)};
+ const ordered=resume(campaign);
+ ordered.runAI=()=>{};
+ ordered.endMonth();
+ if(!ordered.battle) throw Error('未进入战场');
+ const loaded=resume(ordered);
+ if(loaded.battle.units.length!==ordered.battle.units.length || loaded.finishPendingMonth()!==null) throw Error('战斗中重复结算');
+ loaded.retreat();
+ const after=resume(loaded);
+ const month=after.finishPendingMonth();
+ if(!month||after.state.month!==2||after.finishPendingMonth()!==null) throw Error('撤退后月份错误');
+ if(resume(after).state.month!==2) throw Error('撤退后存档错误');
  return data.scenarios.map(s=>{
  const g=new GameModel(data,s.id,s.rulers[0]);writeSlot(1,g.state);
  const restored=GameModel.restore(readSlot(1).state);
