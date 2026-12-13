@@ -1,3 +1,4 @@
+import {fieldCells,fieldCenter,fieldStatuses} from '../../game/Formations.js';
 import { alive, battleTroopCapacity, riverStance } from '../../game/BattleCore.js?v=20261212-joint-defense';
 import { activeBattleStatuses } from '../../game/BattleStatusArt.js';
 import { add, clamp, interpolate, point } from './projection.js';
@@ -5,7 +6,7 @@ import { empty, hull, xy } from './landscape.js';
 import { vesselWake, waterTrail } from './water.js';
 
 const pointKey = ({x,y}) => x + ',' + y;
-const stateInk = { dread:'#8a3028', stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
+const stateInk = { weiBanner:'#824f24',riverWall:'#185665',eightGates:'#573372',dread:'#8a3028', stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
 const shapes = {
   movement:{ color:0x006458, edge:0xffffcd },
   attack:{ color:0xb7361b, edge:0xffdf9a },
@@ -60,7 +61,7 @@ function moveBorder(brush, cell, corners, shown, col, edge) {
 export function armyLayers(PIXI, atlas, layers, camera, world) {
   const { ranges, pins, pieces, signs, fx } = layers;
   const entries = [];
-  let ring, pointer, targetRings, terrainInspect;
+  let ring, pointer, targetRings, terrainInspect, currentBattle;
 
   function spriteFor(entry, stance) {
     const {sprite,unit}=entry;
@@ -157,7 +158,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     if(life>0)hp.rect(-22.45,-3-27*life,2.6,27*life).fill(unit.side==='player'?0xff6749:0x5fbdff)
       .rect(-22.45,-3-27*life,2.6,Math.min(1.3,27*life)).fill(0xffefc4);
     if(entry.effects){entry.effects.destroy({children:true});entry.effects=null;}
-    const status=activeBattleStatuses(unit.status);
+    const status=[...fieldStatuses(currentBattle,unit),...activeBattleStatuses(unit.status)];
     if(status.length) {
       entry.effects=node.addChild(new PIXI.Container());
       status.slice(0,3).forEach(({key,name},idx)=>{
@@ -171,10 +172,38 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   // The HTML battle controls are authoritative about enabled moves, targeting,
   // previews and selection. Do not run a second rules engine in the artwork.
   function refresh(battle, grid, busy) {
+    currentBattle=battle;
     for (const layer of [ranges,pins,pieces,signs]) empty(layer);
     entries.length=0;pointer=ring=terrainInspect=null;targetRings=[];
     const {at,corner}=camera.plane;
     const surface=ranges.addChild(new PIXI.Graphics()), marks=pins.addChild(new PIXI.Graphics());
+    const preview=grid.dataset.fieldPreview && JSON.parse(grid.dataset.fieldPreview);
+    const fields=preview?[...(battle.formations||[]),preview]:battle.formations||[];
+    for(const field of fields) {
+      const center=fieldCenter(battle,field);
+      if(!center)continue;
+      const cells=fieldCells(battle,field);
+      const filled=new Set(cells.map(pointKey));
+      const trap=field.id==='eightGates';
+      const color=trap?0x66348c:field.id==='riverWall'?0x086478:0x986016;
+      const border=field.side==='player'?0xffeda0:0x9bcaff;
+      for(const p of cells){
+        const face=corner(p.x,p.y);
+        surface.poly(hull(face)).fill({color,alpha:field===preview?.29:.16});
+        moveBorder(marks,p,face,filled,color,border);
+      }
+      const origin=at(center);
+      // A fixed compass distinguishes a trapping field from a moving banner.
+      if(trap){
+        for(const r of [19,15])marks.ellipse(origin.x,origin.y,r,r*.68)
+          .stroke({color:border,width:1.45,alpha:.95});
+        for(let i=0;i<8;i++){
+          const a=Math.PI*i/4, dx=Math.cos(a), dy=.68*Math.sin(a);
+          marks.moveTo(origin.x+12*dx,origin.y+12*dy).lineTo(origin.x+22*dx,origin.y+22*dy)
+            .stroke({color:border,width:2});
+        }
+      }
+    }
     const highlighted=Array.from(grid.querySelectorAll('.tile:is(.reachable,.range-covered)'),tile=>{
       const x=Number(tile.dataset.x), y=Number(tile.dataset.y);
       return {x,y,p:at({x,y}),tile};

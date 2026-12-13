@@ -1,3 +1,4 @@
+import { validateFields } from './BattleArts.js';
 import { validateRivalBattle } from './RivalBattle.js';
 import { validateLedger } from './TreasureLedger.js';
 import { validateRoute } from './RelicStories.js';
@@ -28,6 +29,7 @@ function validateBattle(state, ids, people) {
       !Number.isInteger(height) || tiles.length!==height || tiles.some(row=>!Array.isArray(row)||row.length!==width) ||
       !nonnegative(b.turn) || b.turn<1 || b.turn>b.turnLimit || !nonnegative(b.rngState) || b.rngState>0xffffffff ||
       !nonnegative(b.supplies.player) || !nonnegative(b.supplies.enemy) || !b.units.length) throw Error('战场进度损坏');
+  validateFields(b);
   const units = new Set(), cells = new Set(), deployed = new Set();
   for (const unit of b.units) {
     if (!inside(unit) || typeof unit.id!=='string' || units.has(unit.id) ||

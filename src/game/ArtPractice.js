@@ -5,7 +5,7 @@ import { hasArt } from './BattleArts.js';
 export const practiceCities = ['襄阳','长安','梓潼'];
 const sides = [
   ['刘备','赵云','周仓','关羽','诸葛亮','华佗','张飞','黄忠'],
-  ['曹操','周瑜','典韦','吕布','甘宁','貂蝉','张辽','马超']
+  ['曹操','周瑜','典韦','吕布','孙权','貂蝉','张辽','马超']
 ];
 
 // Local review only. The borrowed roster never shares references with the catalog.

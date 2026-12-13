@@ -1,3 +1,4 @@
+import {isFormation,fieldScore} from './Formations.js';
 import { pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import {
@@ -224,6 +225,11 @@ function attackOption(battle, unit, enemy) {
 function skillOptions(battle, unit, skill, targets, threats) {
   const affected = targets.filter(target => !skillError(battle, unit, skill.id, target));
   if (!affected.length) return [];
+  if(isFormation(skill.id)){
+    return affected.map(target=>({type:'skill',unitId:unit.id,targetId:target.id,skillId:skill.id,
+      changes:new Map([[unit.id,{...unit,acted:true,resolve:0}]]),chance:1,victory:false,
+      score:fieldScore(battle,unit,target,skill.id)})).filter(plan=>plan.score>0);
+  }
   // An area skill uses the selected target for the success roll, then affects all legal recipients.
   const choices = skill.area ? [affected.reduce((best, target) =>
     skillSuccessChance(unit, target, skill.id) > skillSuccessChance(unit, best, skill.id) ? target : best)] : affected;

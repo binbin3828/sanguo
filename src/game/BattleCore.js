@@ -1,3 +1,4 @@
+import {blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
 import { capacity } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
@@ -44,7 +45,7 @@ export const SKILLS = Object.fromEntries(Object.entries(SKILL_VALUES).map(([id, 
 }));
 export const BATTLE_SKILLS = { ...SKILLS, ...arts };
 export const SKILL_CONDITION_TEXT = {
-  dread: '本次应战不能移动，物理伤害降低四分之一', bind: '暂时无法移动', ward: '可穿过敌军相邻格', silence: '暂时无法施计',
+  dread: '本次应战不能移动，物理伤害降低四分之一', bind: '暂时无法移动', ward: '可穿过敌军相邻格，免受八阵图的阻拦和削弱', silence: '暂时无法施计',
   confusion: '暂时无法行动', stone: '无法行动，换日损失当前兵力的 1/8', rout: '立即退场'
 };
 
@@ -138,6 +139,7 @@ export function reachableTiles(battle, unit) {
   const allies = new Set();
   const enemies = new Set();
   const controlled = new Set();
+  for(const p of blockedSteps(battle,unit)) controlled.add(key(p.x,p.y));
   for (const other of battle.units) {
     if (!alive(other)) continue;
     const position = key(other.x, other.y);
@@ -231,7 +233,7 @@ export function skillRangeContains(battle, unit, skillId, target) {
   if (!skill || !unit || !target || skill.target === 'none') return false;
   if (tileAt(battle, target.x, target.y) === 'wall') return false;
   if (WALL_BLOCKED_SKILLS.has(skillId) && wallBlocks(battle, unit, target)) return false;
-  if (skillId === 'redCliffs' && wallBlocks(battle,unit,target)) return false;
+  if ((skillId === 'redCliffs' || skillId==='eightGates') && wallBlocks(battle,unit,target)) return false;
   if (skillId === 'dragonPass') {
     const landing = passDestination(unit,target);
     const blocked = point => [null,'wall','river','ford'].includes(tileAt(battle,point.x,point.y));
@@ -307,6 +309,7 @@ function castingError(battle,unit,skillId,level) {
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
   if (skillId === 'dragonPass' && pinned(unit)) return '被束缚时不能穿阵';
+  if (isFormation(skillId) && battle.formations?.some(f=>f.sourceId===unit.id)) return '阵法仍在生效';
   if (skill.resolveCost && resolveValue(unit) < skill.resolveCost) return '战意未满';
   if (unit.mp < skill.cost) return '计谋点不足';
   if (!skill.weather[weatherIndex(battle)]) return `${battle.weather}天气无法施展${skill.name}`;
@@ -330,7 +333,8 @@ export function skillTargetError(battle,unit,skillId,target) {
   if (skillId === 'tigerGuard' && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
-  if ((skillId === 'springCure' || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
+  if (skillId==='eightGates' && target.status?.ward) return '奇门可破八阵，请改选其他敌军';
+  if ((skillId === 'springCure' || skillId==='benevolence' || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
       !disabledBy(target) && target.troops >= recoveryLimit(target)) return '该部队无需救治';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
@@ -396,7 +400,7 @@ export function attackDamage(battle, source, target, multiplier = 1, ignoreCover
   const defense = Math.max(1,ignoreCover ? Math.min(defenseAt(to),defenseAt(TERRAIN_COMBAT[b][PLAIN])) : defenseAt(to));
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;
-  return Math.max(1, Math.round(damage * multiplier * (source.status?.dread ? .75 : 1)));
+  return Math.max(1, Math.round(damage * multiplier * fieldMultiplier(battle,source,target) * (source.status?.dread ? .75 : 1)));
 }
 
 export function heartMirrorReady(unit) {
@@ -441,7 +445,7 @@ export function isolated(battle,target) {
 export function skillStatus(recipient,skillId) {
   const skill=BATTLE_SKILLS[skillId], previous=recipient.status || {};
   if(skillId==='longRoar') return {...previous,dread:1};
-  if(skillId==='springCure') return previous.ward?{ward:previous.ward}:{};
+  if(skillId==='springCure' || skillId==='benevolence') return previous.ward?{ward:previous.ward}:{};
   if(skill.resolveCost || skillId==='surround') return previous;
   const result=skill.condition?{[skill.condition]:1}:{};
   if(skill.target==='enemy' && previous.dread) result.dread=1;
@@ -449,6 +453,7 @@ export function skillStatus(recipient,skillId) {
 }
 
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
+  if (skillId==='benevolence' && target.troops<=battleTroopCapacity(target)*.4) amount=900;
   if (skillId === 'crescent') return attackDamage(battle,source,target,2) + 200;
   if (skillId === 'longRoar') return attackDamage(battle,source,target,.75) + 90;
   if (skillId === 'peerless') return attackDamage(battle,source,target,1.35) + 140;

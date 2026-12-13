@@ -1,3 +1,4 @@
+import { isFormation, makeField, advanceFields, beneficiaries } from './Formations.js';
 import { resolveRivalBattle } from './RivalBattle.js';
 import { defenseLine, lineScore } from './DefenseLine.js';
 import { validateCompanies, tactics } from './Companies.js';
@@ -2355,7 +2356,14 @@ export class GameModel {
     const combinedLoss = skill?.area && skill.target==='enemy' ? losses+others.reduce((sum,u)=>
       sum+Math.min(u.troops,skillDamage(battle,attacker,u,skillId)),0) : 0;
     const push = skillId==='crescent' ? knockback(battle,attacker,target,damage) : null;
+    const field=isFormation(skillId)?makeField(skillId,attacker,target):null;
+    const combinedHealing = skill?.area && skill.target==='ally' ? healing + others.reduce((sum,u)=>
+      sum+Math.max(0,Math.min(recoveryLimit(u)-u.troops,skillDamage(battle,attacker,u,skillId))),0) : 0;
     let note='';
+    if(field){
+      const count=beneficiaries(battle,field).length;
+      note=(skillId==='eightGates'?'困敌 ':'护持 ')+count+' 队 · 两格 · 两轮';
+    }
     if(skillId==='crescent' && losses<target.troops) note=push?'击退一格':'退路受阻，仅重击';
     if(skillId==='ironRide') note=chargeLength(attacker)?'冲锋 '+chargeLength(attacker)+' 格':'未获冲锋加成';
     if(skillId==='loneHunt') note=isolated(battle,target)?'孤军重创':'有友军接应';
@@ -2373,7 +2381,7 @@ export class GameModel {
     }
     const landing = skillId === 'dragonPass' ? passDestination(attacker,target) : null;
     const secondary = strike?.secondary || [];
-    return { losses, healing, supplyLoss, additionalTargets, combinedLoss, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
+    return { losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
       success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
   }
 
@@ -2454,7 +2462,17 @@ export class GameModel {
       return;
     }
     if (refund) this.battleLog(`${unit.name}的白羽扇返还 ${refund} 点计谋点。`);
-    if (skillId === 'change') {
+    if(isFormation(skillId)){
+      const field=makeField(skillId,unit,target);
+      battle.formations=[...(battle.formations||[]),field];
+      const affectedUnits=beneficiaries(battle,field);
+      if(effect){
+        effect.field=field;
+        for(const u of affectedUnits)effect.impacts.push(this.battleImpact(u,u.troops));
+      }
+      this.battleLog(unit.name+'布下'+skill.name+'，阵内'+affectedUnits.length+'队，持续两轮。');
+      this.battleExperience(unit,8,effect);
+    } else if (skillId === 'change') {
       battle.weather = nextWeather(battle);
       if (effect) effect.weather = battle.weather;
       this.battleLog(`${unit.name}施展天变，当前天气为${battle.weather}。`);
@@ -2482,7 +2500,7 @@ export class GameModel {
         const before = recipient.troops;
         const power = skillDamage(battle, unit, recipient, skillId);
         // Ordinary skills replace the recipient's condition. Surround is a chain of attacks.
-        const cleansed = skill.target === 'ally' && (!skill.resolveCost || skillId === 'springCure') && disabledBy(recipient);
+        const cleansed = skill.target === 'ally' && (!skill.resolveCost || skillId === 'springCure' || skillId==='benevolence') && disabledBy(recipient);
         const afflicted = skill.condition && !recipient.status?.[skill.condition];
         recipient.status = skillStatus(recipient,skillId);
         if (skillId === 'surround') {
@@ -2588,13 +2606,13 @@ export class GameModel {
         // Score from the proposed square, including who now blocks a landing.
         const board=moved===enemy ? battle : {...battle,units:battle.units.map(u=>u===enemy?moved:u)};
         const art=bestSkill(board,moved,{signatureOnly:true});
-        const victim=art && players.find(p=>p.id===art.targetId);
-        if(victim && (!target || art.score>target.score*ENEMY_SKILL_ATTACK_THRESHOLD)){
-          target={unit:victim,score:art.score};
+        const recipient=art && board.units.find(p=>p.id===art.targetId);
+        if(recipient && (!target || art.score>target.score*ENEMY_SKILL_ATTACK_THRESHOLD)){
+          target={unit:recipient,score:art.score};
         }
       }
       if(line && point!==enemy && !returning) {
-        if(d>line.radius && !(target && line.allies.some(a=>canAttack(battle,target.unit,a)))) return null;
+        if(d>line.radius && !(target && target.unit.side!==enemy.side && line.allies.some(a=>canAttack(battle,target.unit,a)))) return null;
         if(!target && line.nearest>line.radius+1) return null;
       }
       return {point, damage:target?.score || 0,
@@ -2665,6 +2683,7 @@ export class GameModel {
 
   beginCombatSide(side) {
     const battle = this.battle;
+    advanceFields(battle,side);
     for (const unit of battle.units) {
       if (unit.side === side) {
         delete unit.guarding;

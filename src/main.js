@@ -1,3 +1,4 @@
+import { fieldsAt, fieldCells, fieldStatuses, formations, isFormation, makeField } from './game/Formations.js';
 import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
@@ -2084,6 +2085,8 @@ const BATTLE_TERRAIN_SUMMARY = {
 };
 
 function battleTileDetail(battle, { x, y, hint }) {
+  const fields=fieldsAt(battle,{x,y});
+  if(fields.length)hint=fields.map(f=>(f.side==='player'?'我':'敌')+'·'+formations[f.id].name+' '+f.rounds+'轮').join('  ');
   const kind = tileAt(battle, x, y);
   return `<section class="battle-unit-detail" aria-label="地形详情" aria-live="polite">
     <div class="battle-tile-detail-copy">
@@ -2110,7 +2113,8 @@ function battleTerrainDialog(battle, { x, y }) {
   return `<div class="report-overlay"><section class="report-dialog battle-terrain-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-terrain-title">
     <h2 id="battle-terrain-title">${safe(TERRAIN[kind].name)} · 兵种效果</h2>
     <p>${safe(BATTLE_TERRAIN_SUMMARY[kind])}</p>
-    <p>各项效果与同兵种在平原时相比。</p>
+    ${fieldsAt(battle,{x,y}).map(f=>`<p><b>${f.side==='player'?'我军':'敌军'} · ${formations[f.id].name} · 剩 ${f.rounds} 轮</b><br>${formations[f.id].description}</p>`).join('')}
+    <p>以下仅比较地形与平原的差异。</p>
     <div class="battle-terrain-table" role="region" aria-label="各兵种地形效果" tabindex="0">
       <table><thead><tr><th scope="col">兵种</th><th scope="col">攻击</th><th scope="col">防御</th><th scope="col">普攻范围</th><th scope="col">步耗</th></tr></thead><tbody>${rows}</tbody></table>
     </div>
@@ -2195,7 +2199,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
     hasArt(unit) && (resolveValue(unit) === 100 ? '战意已满' : `战意 ${resolveValue(unit)}`),
     unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动'
   ].filter(Boolean);
-  const states = activeBattleStatuses(unit.status);
+  const states = [...fieldStatuses(battle,unit),...activeBattleStatuses(unit.status)];
   return `<section class="battle-unit-detail battle-combatant-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
     <span class="battle-detail-portrait" aria-hidden="true">${generalPortrait(unit, unit.side)}</span>
     <div class="battle-detail-head">
@@ -2212,7 +2216,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
           </button>
           <section class="battle-detail-panel" id="battle-status-panel" aria-labelledby="battle-status-title" hidden>
             <header><h3 id="battle-status-title">持续状态</h3><button type="button" data-action="battle-status-close" aria-label="关闭状态详情">×</button></header>
-            <dl>${states.map(({ key, name }) => `<div><dt class="battle-state-${key}">${name}</dt><dd>${safe(SKILL_CONDITION_TEXT[key])}</dd></div>`).join('')}</dl>
+            <dl>${states.map(({ key, name, detail }) => `<div><dt class="battle-state-${key}">${name}</dt><dd>${safe(detail || SKILL_CONDITION_TEXT[key])}</dd></div>`).join('')}</dl>
           </section>
         </div>` : ''}
       </div>
@@ -2245,7 +2249,8 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
 
 function battleSkillDiagram(skill) {
   if (skill.target === 'none') return '';
-  const rows = skill.mask || SKILL_MASKS[skill.id];
+  const banner=isFormation(skill.id) && skill.target==='ally';
+  const rows = banner?['00100','01110','11111','01110','00100']:skill.mask || SKILL_MASKS[skill.id];
   const center = Math.floor(rows.length / 2);
   const cells = rows.flatMap((row, y) => [...row].map((cell, x) => {
     if (y === center && x === center) return '<span class="battle-skill-caster">将</span>';
@@ -2255,11 +2260,11 @@ function battleSkillDiagram(skill) {
   return `<figure class="battle-skill-diagram">
     <div class="battle-skill-grid" data-target="${skill.target}" style="--skill-grid-size:${rows.length}" aria-hidden="true">${cells}</div>
     <figcaption data-target="${skill.target}">
-      <strong>施法范围</strong>
+      <strong>${banner?'护持范围':skill.id==='eightGates'?'布阵距离':'施法范围'}</strong>
       <span><i class="battle-skill-caster" aria-hidden="true"></i>施法武将</span>
-      <span><i class="battle-skill-target" aria-hidden="true"></i>可选${target}格</span>
-      ${rows[center][center] === '1' ? '<small>也可选自己</small>' : ''}
-      <small>目标还须满足下方条件。</small>
+      <span><i class="battle-skill-target" aria-hidden="true"></i>${banner?'受益友军格':'可选'+target+'格'}</span>
+      ${!banner && rows[center][center] === '1' ? '<small>也可选自己</small>' : ''}
+      <small>${banner?'以自身为阵心，随将移动。':skill.id==='eightGates'?'以目标为阵心，向外两格。':'目标还须满足下方条件。'}</small>
     </figcaption>
   </figure>`;
 }
@@ -2303,17 +2308,17 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const support = {tigerGuard:'相邻时分担一半普攻伤害',bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'};
-    const results = [impact, forecast.note, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', preview.skillId === 'springCure' && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const results = [impact, forecast.note, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', ['springCure','benevolence'].includes(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' : SKILL_CONDITION_TEXT[skill?.condition],
-      forecast.additionalTargets && (forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
+      forecast.additionalTargets && (forecast.combinedHealing ? `共 ${forecast.additionalTargets+1} 队恢复 ${fmt(forecast.combinedHealing)} 兵` : forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
       (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
       .filter(Boolean);
     const result = skill?.resolveCost ? results.map(text=>`<span>${safe(text)}</span>`).join('') : results.join(' · ');
     context = `<section class="battle-forecast${skill?.resolveCost?' art-forecast':''}" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
-          <span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span></span></h2>
-      <dl><div><dt>${skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
+          ${chosen.id!==target.id?`<span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span>`:''}</span></h2>
+      <dl><div><dt>${forecast.field ? '阵法范围' : skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
         ${skill && !skill.resolveCost ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
       <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(skill?.resolveCost ? '施展绝技' : preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
@@ -2495,13 +2500,17 @@ function battleScreen() {
   const attackCoverage = rangePoints(showAttackRange ? rangeCells(b, chosen) : []);
   const skillCoverage = rangePoints(targetedSkills.includes(targetingSkill) ? rangeCells(b, chosen, targetingSkill) : []);
   const previewTarget = b.units.find(unit => unit.id === ui.battlePreview?.targetId);
+  const fieldPreview=previewTarget && chosen && isFormation(ui.battlePreview?.skillId) ?
+    makeField(ui.battlePreview.skillId,chosen,previewTarget) : null;
+  const friendlyArea=rangePoints((b.formations||[]).filter(f=>f.side==='player').flatMap(f=>fieldCells(b,f)));
+  const hostileArea=rangePoints((b.formations||[]).filter(f=>f.side==='enemy').flatMap(f=>fieldCells(b,f)));
   const rangeOverlays = [], targetOverlays = [];
   const tiles = Array.from({ length: b.map.width * b.map.height }, (_, i) => {
     const x = i % b.map.width, y = Math.floor(i / b.map.width), unit = occupantAt(b, x, y);
     const terrain = b.map.tiles[y][x], info = TERRAIN[terrain];
     const stance = unit ? riverStance(unit, terrain) : '';
     const point = `${x},${y}`;
-    const inAttackRange = attackCoverage.has(point), inSkillRange = skillCoverage.has(point);
+    const inAttackRange = attackCoverage.has(point), inSkillRange = !fieldPreview && skillCoverage.has(point);
     const attackCheck = inAttackRange && unit?.side === 'enemy';
     const skillCheck = targetingSkill && unit && unit.side === (skill.target === 'ally' ? 'player' : 'enemy')
       && skillRangeContains(b, chosen, targetingSkill, unit);
@@ -2527,12 +2536,13 @@ function battleScreen() {
     const origin = b.attackSourceIds?.length > 1 && unit?.originCityId != null ? g.city(unit.originCityId)?.name : '';
     const defenseGroup = unit?.defenseGroup === 0 ? '城防主队' : unit?.defenseGroup === 1 ? '侧翼守军' : '';
     const details = unit ? [friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, unit.armsType, `${fmt(unit.troops)}兵`, state,
-      battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status)].filter(Boolean) : [];
+      battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status), ...fieldStatuses(b,unit).map(s=>s.name)].filter(Boolean) : [];
     const moveHere = moves.has(point);
     const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
       : blocked || (moveHere ? '可移动到此格' : '');
     const classes = [
       'tile', `terrain-${terrain}`, moveHere && 'reachable',
+      friendlyArea.has(point) && 'field-friendly', hostileArea.has(point) && 'field-hostile',
       (inAttackRange || inSkillRange) && 'range-covered',
       inAttackRange && 'range-attack', inSkillRange && 'range-skill',
       validTarget && 'targetable', skillTarget && 'skill-target', rangeTarget && 'range-target', previewed && 'preview-target',
@@ -2551,6 +2561,7 @@ function battleScreen() {
   const modeHint = autoBattleEnabled ? '自动作战中，可随时接管' : ui.battleAnimating ? '战斗进行中' :
     ui.battlePreview ? '确认行动或改选目标' :
     !canAct(chosen) ? '请选择一名可行动武将' :
+    targetingSkill==='eightGates' ? '点选敌军 · 查看阵心及周围两格' :
     targetingSkill === 'assault' ? `突击 · 仅对${assaultTerrains}内的敌军有效` :
     targetingSkill ? `${skill.name} · ${skillCoverage.size ? '点选高亮目标预览施计' : '暂无可施放目标'}` :
     showAttackRange ? '点选高亮敌军，查看攻击预览' :
@@ -2572,7 +2583,7 @@ function battleScreen() {
         </div>
         <div class="battle-map-frame ${showAttackRange || skillCoverage.size ? 'is-targeting' : ''}"><div class="battle-viewport" aria-label="战场地图，可上下左右拖动"><div class="battle-map-content">
           <canvas class="battle-terrain-canvas" width="${b.map.width * 32}" height="${b.map.height * 32}" aria-hidden="true"></canvas>
-          <div class="battle-grid" style="grid-template-columns:repeat(${b.map.width},var(--battle-cell));grid-template-rows:repeat(${b.map.height},var(--battle-cell));width:max-content;height:max-content">${tiles}
+          <div class="battle-grid"${fieldPreview?` data-field-preview="${safe(JSON.stringify(fieldPreview))}"`:''} style="grid-template-columns:repeat(${b.map.width},var(--battle-cell));grid-template-rows:repeat(${b.map.height},var(--battle-cell));width:max-content;height:max-content">${tiles}
             ${battleMoveGrid(moveTiles, b.map)}
             ${rangeOverlays.length ? `<div class="battle-target-layer" aria-hidden="true">${rangeOverlays.join('')}</div>` : ''}
             ${targetOverlays.length ? `<div class="battle-target-layer is-above-units" aria-hidden="true">${targetOverlays.join('')}</div>` : ''}
@@ -3246,6 +3257,7 @@ function playBattleExchange(effect, quick) {
   if (effect.type === 'hit') faceTarget(effect.to, effect.from);
   return playBattleCue({ grid, viewport, effect, impacts, quick,
     onImpact: () => {
+      if(effect.field)ui.battleReplay.formations=[...(ui.battleReplay.formations||[]),effect.field];
       if (effect.weather) {
         ui.battleReplay.weather = effect.weather;
         updateBattleWeather(effect.weather);
@@ -4274,7 +4286,13 @@ app.addEventListener('click', event => {
       if (SKILLS[skillId].target === 'none') {
         if (!startBattleEffects(() => ui.game.battleSkill(chosen.id, skillId)) && !advanceBattleSelection(chosen.id)) render();
         return;
-      } else { ui.battleMode = 'skill'; ui.battleSkillId = skillId; }
+      } else {
+        ui.battleMode = 'skill';
+        ui.battleSkillId = skillId;
+        if(isFormation(skillId) && SKILLS[skillId].target==='ally'){
+          ui.battlePreview={attackerId:chosen.id,targetId:chosen.id,skillId};
+        }
+      }
     }
     else if (a === 'battle-wait') { const completedId = ui.unitId; ui.game.battleWait(completedId); ui.battleMode = 'move'; ui.battleSkillId = null; ui.battlePreview = null; if (advanceBattleSelection(completedId)) return; }
     else if (a === 'battle-undo') { ui.game.battleUndoMove(ui.unitId); ui.battleMode = 'move'; ui.battlePreview = null; }

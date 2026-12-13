@@ -1,3 +1,4 @@
+import {isFormation} from './Formations.js';
 import { ARMY_ORDER, TERRAIN_ORDER } from './Balance16BattleData.js?v=20261202-rules16';
 import { BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER } from './BattleCore.js?v=20261204-battle-facing';
 
@@ -28,7 +29,8 @@ export function battleSkillInfo(id, level) {
     effects.push(`对${targets}施计。成功后${results.join('，')}。`);
   }
   const conditions = [level > 1 ? `武将达到 ${level} 级` : '武将已习得此计谋'];
-  conditions.push(skill.target === 'none' ? '无需选择目标' :
+  conditions.push(isFormation(id) && skill.target==='ally' ? '以自身为中心，同一阵法不能重复开启' :
+    id==='eightGates' ? '选择三格内无奇门的敌军，城墙阻挡施展' : skill.target === 'none' ? '无需选择目标' :
     skill.target === 'ally' ? '选择施展范围内的我军' : '选择施展范围内的敌军');
   if (id === 'surround') conditions.push('目标相邻格须有我军');
   const blockedWeather = list(WEATHER, skill.weather, false);

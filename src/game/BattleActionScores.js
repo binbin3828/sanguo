@@ -1,3 +1,4 @@
+import {isFormation,fieldScore} from './Formations.js';
 import { strikePlan } from './StrikePlan.js';
 import { supportValue } from './BattleArts.js';
 import { attackDamage, distance, availableSkills, skillTargetError, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
@@ -58,6 +59,11 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
     for (const target of eligible) {
       if (autoBattle && (skill.id === 'reinforce' || skill.id === 'reinforcements') &&
         target.troops / battleTroopCapacity(target) >= REINFORCEMENT_THRESHOLD) continue;
+      if(isFormation(skill.id)){
+        const score=fieldScore(battle,unit,target,skill.id);
+        if(score>0 && (!best || score>best.score)) best={type:'skill',unitId:unit.id,skillId:skill.id,targetId:target.id,score};
+        continue;
+      }
       const affected = skill.area ? eligible : [target];
       let benefit = 0;
       let cleansedControl = 0;
@@ -69,7 +75,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
             continue;
           }
           benefit += Math.min(power, Math.max(0, recoveryLimit(recipient) - recipient.troops));
-          if (skill.id === 'springCure' || (autoBattle && (skill.id === 'remedy' || skill.id === 'ward'))) {
+          if (skill.id === 'springCure' || skill.id==='benevolence' || (autoBattle && (skill.id === 'remedy' || skill.id === 'ward'))) {
             cleansedControl += replacedControlValue(recipient, skill.condition);
           }
         } else {
@@ -85,7 +91,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
           }
         }
       }
-      if (skill.id === 'springCure' && !cleansedControl && benefit < 300 && target.troops > battleTroopCapacity(target) * .4) continue;
+      if (['springCure','benevolence'].includes(skill.id) && !cleansedControl && benefit < 300 && target.troops > battleTroopCapacity(target) * .4) continue;
       if (autoBattle && !cleansedControl && benefit < (MINIMUM_RECOVERY[skill.id] ?? -Infinity)) continue;
       benefit += cleansedControl;
       if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
