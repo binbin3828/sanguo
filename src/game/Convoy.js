@@ -28,7 +28,7 @@ export function incomingSupplies(game,city) {
   const incoming={food:0, troops:0, reserve:0, uncertain:0};
   if(game.state.ruleset!=='baye2' || city.owner!==game.player) return incoming;
   for(const order of game.orders) {
-    if (order.resolved || order.targetId!==city.id) continue;
+    if (order.resolved || order.targetId!==city.id || (order.ai && order.owner!==game.player)) continue;
     if(order.type==='move' && order.traveler?.owner===game.player) incoming.troops+=order.traveler.troops;
     if(order.type!=='transport' || !order.convoy) continue;
     incoming.troops+=order.cargo.troops;

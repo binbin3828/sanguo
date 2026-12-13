@@ -1,5 +1,6 @@
 import { validateCompanies, tactics } from './Companies.js';
-import { runRivalCouncil } from './RivalCouncil.js';
+import { rememberMarch } from './RivalStrategy.js';
+import { runRivalCouncil, perspective } from './RivalCouncil.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from './Convoy.js';
 import { assignPolicy, governorFor, levyQuota, resetAdministration, validateGovernance } from './Governance.js';
 import { audience, parleyChance, clearParley, decline } from './Captivity.js';
@@ -501,7 +502,7 @@ export class GameModel {
         return { id, name, armsType, level, troops, loyalty, character,
           force: this.force(person), intelligence: this.intelligence(person) };
       });
-    const intel = { owner, governor, troops, totalTroops: this.totalTroops(city), money, food,
+    const intel = { owner, governor, troops, totalTroops: this.totalTroops(city, this.state.ruleset==='baye2'), money, food,
       farming, farmingLimit, commerce, commerceLimit, population, populationLimit, loyalty, disaster,
       year: this.state.year, month: this.state.month, defenders };
     (this.state.cityIntel ??= {})[city.id] = intel;
@@ -1245,7 +1246,7 @@ export class GameModel {
         if (report) reports.push(report);
         continue;
       }
-      if (order.type === 'move' && order.ai) {
+      if (order.type === 'move' && order.ai && !order.traveler) {
         const target = this.city(order.targetId);
         const general = city?.generals.find(person => person.id === order.personId);
         if (city?.owner === order.owner && target?.owner === order.owner && general?.owner === order.owner && general.status === 'active') {
@@ -1261,22 +1262,23 @@ export class GameModel {
           traveler.cityId = destination.id;
           destination.generals.push(traveler);
           const summary = destination === target ? `已抵达${destination.name}。` : `目标城易主，改往${destination.name}。`;
-          reports.push(this.report(order, `${summary}随行 ${traveler.troops} 兵。`,
+          if (!order.ai) reports.push(this.report(order, `${summary}随行 ${traveler.troops} 兵。`,
             { status: destination === target ? 'success' : 'warning', summary, metrics: [metric('随行兵力', traveler.troops, '兵')] }));
         } else {
           this.releaseGeneral(traveler);
           traveler.cityId = city.id;
           city.generals.push(traveler);
           const summary = '所属势力已失去全部城池，武将成为在野。';
-          reports.push(this.report(order, summary, { status: 'cancelled', summary }));
+          if (!order.ai) reports.push(this.report(order, summary, { status: 'cancelled', summary }));
         }
-        this.log(`${traveler.name}移动：${order.result}`);
+        if (!order.ai) this.log(`${traveler.name}移动：${order.result}`);
         delete order.traveler;
         order.resolved = true;
         continue;
       }
       if (order.type==='transport' && this.state.ruleset==='baye2') {
-        const {summary,delivered,lost,status}=deliverConvoy(this,order);
+        const {summary,delivered,lost,status}=deliverConvoy(order.ai?perspective(this,order.owner):this,order);
+        if(order.ai) continue;
         const loss = Object.values(lost).some(Boolean) ? `损失 ${lost.food} 粮、${lost.money} 金、${lost.troops} 兵。` : '';
         reports.push(this.report(order,summary+loss,{status,summary:summary+loss,metrics:cargoMetrics(delivered)}));
         this.log(`${order.personName}押送辎重，${order.result}`);
@@ -1888,6 +1890,7 @@ export class GameModel {
     target.food = Math.min(65535, food + target.food);
     this.applyBattleDamage(target);
     const previousOwner = target.owner, attackerOwner = attackers[0].owner;
+    rememberMarch(this,source,target,attackerOwner,won);
     const capturedRuler = won ? this.occupyCity(target, [{ source, attackers }], defenders) : null;
     const aftermath = this.resolveBattleLosers(won ? target : source, target, won ? defenders : attackers);
     for (const ruler of new Set([capturedRuler, ...aftermath.rulers].filter(Boolean))) this.handleLostRuler(ruler, events);
@@ -2772,6 +2775,15 @@ export class GameModel {
 
   occupyCity(target, columns, defenders) {
     const previousOwner = target.owner;
+    if(this.state.ruleset==='baye2') {
+      delete target.recon;
+      delete target.lastMarch;
+      delete target.marchHistory;
+      if(previousOwner) {
+        target.lostBy=previousOwner;
+        target.lostMonth=monthIndex(this.state);
+      }
+    }
     const leader = columns[0].attackers[0];
     target.owner = leader.owner;
     resetAdministration(this,target);
@@ -2849,6 +2861,12 @@ export class GameModel {
     for(const item of this.state.usedItems||[]) if(item.owner===ruler) item.owner=successor.name;
     if (ruler === this.player) this.state.player = successor.name;
     for (const city of this.cities) {
+      if(city.lastMarch?.ruler===ruler) city.lastMarch.ruler=successor.name;
+      if(city.lostBy===ruler) city.lostBy=successor.name;
+      for(const record of [...(city.marchHistory||[]),city.recon].filter(Boolean)) {
+        if(record.ruler===ruler) record.ruler=successor.name;
+        if(record.enemy===ruler) record.enemy=successor.name;
+      }
       if (city.owner === ruler) {
         city.owner = successor.name;
         for(const lead of city.inquiries||[]) if(lead.owner===ruler) lead.owner=successor.name;
@@ -2921,6 +2939,8 @@ export class GameModel {
       if (!columns.has(city.id)) columns.set(city.id, { source: city, attackers: [] });
       columns.get(city.id).attackers.push(general);
     }
+    if(!playerAttacks) for(const column of columns.values())
+      rememberMarch(this,column.source,target,column.attackers[0]?.owner,attackersWin);
     const capturedRuler = attackersWin ? this.occupyCity(target, [...columns.values()], defenderGenerals) : null;
     const loser = winner === 'player' ? 'enemy' : 'player';
     const losingColumns = attackersWin ? [{ source: target, attackers: defenderGenerals }] : [...columns.values()];

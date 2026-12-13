@@ -1,7 +1,7 @@
 import { validateLedger } from './TreasureLedger.js';
 import { validateRoute } from './RelicStories.js';
 import { validateDiscovery, directions } from './Discovery.js';
-import { validateRecovery } from './Recovery.js';
+import { validateRecovery, monthIndex } from './Recovery.js';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 import { treasureRumour } from './TreasureClues.js';
 import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
@@ -77,6 +77,17 @@ function normalizeState(snapshot) {
         !Number.isFinite(city.money) || !Number.isFinite(city.food) || !Array.isArray(city.items)) throw new Error('城池数据损坏');
     if (city.domesticDelegation !== undefined && typeof city.domesticDelegation?.enabled !== 'boolean') throw new Error('政令托管设置损坏');
     validateRecovery(city,state);
+    const validMonth=n=>Number.isInteger(n) && n>0 && n<=monthIndex(state);
+    const validCampaign=r=>r && Number.isInteger(r.target) && r.target>=0 && r.target<38 && r.target!==city.id &&
+      typeof r.ruler==='string' && !!r.ruler && validMonth(r.month);
+    const validReport=r=>validCampaign(r) && typeof r.enemy==='string';
+    const recon=city.recon;
+    if((city.lastMarch!==undefined && (!validCampaign(city.lastMarch) || !nonnegative(city.lastMarch.strength))) ||
+      (city.lostBy!==undefined && (typeof city.lostBy!=='string' || !validMonth(city.lostMonth))) ||
+      (city.marchHistory!==undefined && (!Array.isArray(city.marchHistory) || city.marchHistory.length>8 ||
+        city.marchHistory.some(r=>!validReport(r) || ![1,2].includes(r.defeats)))) ||
+      (recon!==undefined && (!validReport(recon) || !nonnegative(recon.troops) || !Array.isArray(recon.arms) ||
+        recon.arms.some(a=>typeof a!=='string')))) throw Error('敌军战况记录损坏');
     ids.add(city.id);
     names.add(city.name);
     city.items.forEach(item => { validItem(item); if (typeof item.found !== 'boolean') throw new Error('城池道具状态损坏'); });
@@ -146,9 +157,9 @@ function normalizeState(snapshot) {
         expeditionIds.add(id);
       }
     }
-    if (order.type !== 'move' || order.ai) continue;
+    if (order.type !== 'move') continue;
     const general = order.traveler;
-    if (!general || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
+    if (!general || (order.ai && general.owner!==order.owner) || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
         general.status !== 'active' || !general.owner || !Number.isFinite(general.troops) || general.troops < 0 ||
         !Array.isArray(general.equipment) || general.equipment.length > 2 ||
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');

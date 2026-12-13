@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({months,seed,full,hold,sets,push,crown,scenario,verify})=>{
+    const runs=await page.evaluate(async({months,seed,full,hold,sets,push,crown,scenario,verify,minor})=>{
       const {canAct}=await import('/src/game/BattleCore.js');
       const {createBattleRun}=await import('/src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -21,9 +21,15 @@ const assert=require('node:assert/strict');
       const runs=[];
       for(let run=0;run<sets;run++) for (const s of data.scenarios) {
         if(scenario!==null && scenario!==s.id)continue;
-        const record={scenario:s.id,seed:seed+run*101+s.id,councils:0,famine:0,noGold:0,rivalMarches:0,months:0,attack:0,defend:0,multi:0,successions:0,saves:0,maxBytes:0};
+        const record={scenario:s.id,seed:seed+run*101+s.id,councils:0,famine:0,noGold:0,rivalMarches:0,transports:0,reliefFood:0,moved:0,scouts:0,months:0,attack:0,defend:0,multi:0,successions:0,saves:0,maxBytes:0};
         if(verify)Object.assign(record,{compared:0,actions:0});
-        const ruler=s.rulers.includes('曹操')?'曹操':s.rulers.reduce((a,b)=>s.cities.filter(c=>c.owner===a).length>=s.cities.filter(c=>c.owner===b).length?a:b);
+        const locals=r=>s.cities.filter(c=>c.owner===r);
+        const staff=r=>locals(r).flatMap(c=>c.generals).filter(g=>g.owner===r && g.status==='active').length;
+        const weakest=minor && s.rulers.filter(r=>locals(r).length===1 && staff(r)>=2).sort((a,b)=>staff(a)-staff(b))[0];
+        if(minor && !weakest) throw Error('缺少小势力');
+        const councilTimes=[];
+        const ruler=weakest || (s.rulers.includes('曹操')?'曹操':s.rulers.reduce((a,b)=>s.cities.filter(c=>c.owner===a).length>=s.cities.filter(c=>c.owner===b).length?a:b));
+        record.ruler=ruler;record.startStaff=staff(ruler);
         let game=new GameModel(data,s.id,ruler,record.seed), stage='';
         const rnd=Math.random;
         Math.random=()=>{throw Error('游戏逻辑绕开了种子')};
@@ -131,6 +137,13 @@ const assert=require('node:assert/strict');
                   actions.add(id);
                 }
                 totals.money-=game.rules[o.type].money;
+                if(o.type==='scout')record.scouts++;
+                if(o.type==='transport'){
+                  for(const key of Object.keys(totals)) totals[key]-=o.cargo[key];
+                  record.reliefFood+=o.cargo.food;
+                  record.transports++;
+                }
+                if(o.type==='move'){totals.troops-=o.traveler.troops;record.moved++}
                 if(o.type==='battle'){totals.food-=o.cargo.food;totals.money-=o.cargo.money;record.rivalMarches++}
                 if(o.type==='recruit'){totals.money-=o.amount/10;totals.troops+=o.amount}
                 if(o.type==='exchange'){totals.money-=o.quantity*5;totals.food+=o.quantity}
@@ -141,6 +154,14 @@ const assert=require('node:assert/strict');
               record.councils++;
               if(end.money===0)record.noGold++;
               if(end.food===0)record.famine++;
+            };
+            const council=game.runAI.bind(game);
+            game.runAI=events=>{
+              const then=performance.now();
+              const result=council(events);
+              councilTimes.push(performance.now()-then);
+              game.runAI=council;
+              return result;
             };
             game.endMonth();
             let fights=0;
@@ -161,6 +182,10 @@ const assert=require('node:assert/strict');
                   restore('布阵后');
                 }
                 if(full && game.battle) {
+                  const opening=game.battle;
+                  const count=side=>opening.units.filter(u=>u.side===side).reduce((n,u)=>n+u.troops,0);
+                  const first=!record.first && {mode:opening.mode,month:month+1,player:count('player'),enemy:count('enemy'),
+                    playerFood:opening.supplies.player,enemyFood:opening.supplies.enemy};
                   const test=verify?createComparison(game):null;
                   function createComparison(model) {
                     const other=Object.assign(Object.create(GameModel.prototype),{state:structuredClone(model.state)});
@@ -212,6 +237,10 @@ const assert=require('node:assert/strict');
                   }
                   if(test) record.compared++;
                   if(game.battle) throw Error('战局未结束');
+                  if(first) {
+                    const {winner,reason,round}=game.state.lastBattleReport;
+                    record.first={...first,winner,reason,round};
+                  }
                 } else if(game.battle){
                   game.endBattleTurn();
                   restore('战中');
@@ -229,6 +258,13 @@ const assert=require('node:assert/strict');
           restore('结束');
           record.result=game.state.winner||'进行中';
           record.cities=game.ownedCities().length;
+          councilTimes.sort((a,b)=>a-b);
+          record.p95Ms=Number(councilTimes[Math.floor(councilTimes.length*.95)].toFixed(2));
+          const owners=game.cities.map(c=>c.owner).filter(Boolean);
+          record.neutral=38-owners.length;
+          record.factions=new Set(owners).size;
+          record.largest=Math.max(...owners.map(r=>owners.filter(name=>name===r).length));
+          record.hungry=game.cities.filter(c=>c.owner && (c.famine || c.food===0)).length;
           runs.push(record);
           console.log(JSON.stringify(record));
         }catch(e){
@@ -236,8 +272,9 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
+    assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {
       assert.ok(runs.every(r=>r.result!=='victory'||r.cities===38));
       if(process.env.WIN==='1')assert.ok(runs.every(r=>r.result==='victory'));
@@ -258,6 +295,11 @@ const assert=require('node:assert/strict');
         assert.equal(await summary.innerText(),text);
         console.log('一统天下、保存纪事、重启回看通过');
       }
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.env.MINOR==='1'){
+      assert.ok(runs.every(r=>r.startStaff>=2 && r.councils>0 && r.months>0 && r.saves>0));
       assert.deepEqual(errors,[]);
       return;
     }
