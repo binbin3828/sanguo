@@ -1,3 +1,4 @@
+import { extraHits } from './Relics.js';
 import { reinforce } from './Reinforcement.js';
 import { trainingBonus, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
@@ -2047,6 +2048,12 @@ export class GameModel {
     return this.city(unit.side === attackerSide ? unit.originCityId ?? battle.fromId : battle.toId);
   }
 
+  promotionStats(general, level) {
+    if (general.leadership == null) return { level };
+    const promoted = { ...general, level };
+    return { level, force: this.force(promoted), intelligence: this.intelligence(promoted), leadership: commandOf(promoted) };
+  }
+
   battleExperience(attacker, total, effect = null) {
     const general = this.battleGeneral(attacker);
     if (!general || !total) return;
@@ -2056,7 +2063,7 @@ export class GameModel {
       general.experience -= GENERAL_LEVEL_EXPERIENCE;
       if (general.level < MAX_GENERAL_LEVEL) {
         general.level++;
-        attacker.level = general.level;
+        Object.assign(attacker, this.promotionStats(general, general.level));
         attacker.maxMp = battleMaxMp(attacker);
         leveled = true;
         if (effect) effect.promotion = { unitId: attacker.id, level: general.level, maxMp: attacker.maxMp };
@@ -2130,10 +2137,11 @@ export class GameModel {
       const general = this.battleGeneral(attacker);
       const total = strikeExperience(attacker.level || 1, target.level || 1, losses, damage > target.troops);
       const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >= GENERAL_LEVEL_EXPERIENCE;
-      const recipient = promoted ? { ...attacker, level: general.level + 1 } : attacker;
+      const recipient = promoted ? { ...attacker, ...this.promotionStats(general, general.level + 1) } : attacker;
       counterLoss = Math.min(attacker.troops, attackDamage(battle, defender, recipient, COUNTER_DAMAGE_MULTIPLIER));
     }
-    return { losses, healing, supplyLoss, additionalTargets, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
+    const secondary = skillId ? [] : extraHits(battle, attacker, target, damage);
+    return { losses, healing, supplyLoss, additionalTargets, secondary, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
       success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
   }
 
@@ -2141,6 +2149,7 @@ export class GameModel {
     const error = attackError(this.battle, unit, target);
     if (error) throw new Error(error);
     const damage = normalAttackDamage(this.battle, unit, target, multiplier);
+    const secondary = extraHits(this.battle, unit, target, damage);
     const protectedByMirror = heartMirrorReady(target);
     if (protectedByMirror) target.heartMirrorUsed = true;
     const before = target.troops;
@@ -2148,6 +2157,14 @@ export class GameModel {
     const effect = this.recordBattleHit(unit, target, before);
     this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, before - target.troops, damage > before), effect);
     unit.acted = true;
+    const facing = unit.facing;
+    for (const hit of secondary) {
+      const previous = hit.unit.troops;
+      hit.unit.troops -= hit.losses;
+      this.recordBattleHit(unit, hit.unit, previous, 'attack');
+      this.battleLog(`${hit.reason}，${hit.unit.name}损失 ${hit.losses} 兵。`);
+    }
+    unit.facing = facing;
     const counter = this.battleCounterattack(target, unit);
     this.battleLog(`${unit.name}攻击${target.name}，伤兵 ${before - target.troops}${protectedByMirror ? '（护心镜减伤）' : ''}${counter ? `；${unit.name}损失 ${counter} 兵` : ''}。`);
     this.finishBattleIfNeeded();
@@ -2262,7 +2279,8 @@ export class GameModel {
     const commander = battle.mode === 'attack' && attackable.find(player => (battle.attackCommanderIds ?? ['player-0']).includes(player.id));
     if (commander) return { unit: commander, score: Infinity };
     return attackable.reduce((best, unit) => {
-      const score = normalAttackDamage(battle, enemy, unit);
+      const primary = normalAttackDamage(battle, enemy, unit);
+      const score = primary + extraHits(battle, enemy, unit, primary).reduce((sum, hit) => sum + hit.losses, 0);
       return !best || score > best.score ? { unit, score } : best;
     }, null);
   }

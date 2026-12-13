@@ -1,3 +1,4 @@
+import { extraHits } from './Relics.js';
 import { attackDamage, normalAttackDamage, counterattackChance, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
@@ -24,7 +25,8 @@ export function attackScore(battle, unit, target) {
   const defending = battle.mode === (unit.side === 'player' ? 'defend' : 'attack');
   const coreThreat = defending ? Math.max(0, 6 - distance(target, core)) * 6 : 0;
   const commanderId = unit.side === 'player' ? 'enemy-0' : 'player-0';
-  return damage + (damage >= target.troops ? 85 : 0) + (target.id === commanderId ? 35 : 0) + coreThreat - counterLoss;
+  const secondary = extraHits(battle, unit, target, damage).reduce((sum, h) => sum+h.losses, 0);
+  return damage + secondary + (damage >= target.troops ? 85 : 0) + (target.id === commanderId ? 35 : 0) + coreThreat - counterLoss;
 }
 
 // Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.

@@ -31,7 +31,12 @@ export function train(game,cityId,id,path) {
   if (!g || g.owner!==game.player || city.owner!==game.player || g.status!=='active' ||
       game.battle || game.state.pendingMonth || game.onExpedition(id)) throw new Error('此时无法调整培养');
   if (path==='focus') {
-    const count = game.ownedCities().flatMap(c=>game.generals(c.id)).filter(p=>p.focus).length;
+    const active = game.ownedCities().flatMap(c=>game.generals(c.id));
+    for (const order of game.orders) {
+      const person = order.traveler;
+      if (!order.resolved && person?.owner === game.player && person.status === 'active') active.push(person);
+    }
+    const count = new Set(active.filter(p => p.focus).map(p => p.id)).size;
     if (!g.focus && count>=3) throw new Error('重点培养最多三人，请先撤下一人');
     g.focus=!g.focus;
     return;

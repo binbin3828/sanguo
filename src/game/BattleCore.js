@@ -368,7 +368,8 @@ export function heartMirrorReady(unit) {
 }
 
 export function normalAttackDamage(battle, source, target, multiplier = 1) {
-  const damage = attackDamage(battle, source, target, multiplier);
+  const charge = source.leadership != null && source.moveDistance >= 3 && source.equipmentNames?.includes('赤兔');
+  const damage = attackDamage(battle, source, target, charge ? multiplier * 1.15 : multiplier);
   return heartMirrorReady(target) ? Math.ceil(damage * 2 / 3) : damage;
 }
 
@@ -391,7 +392,9 @@ export function skillDamage(battle, source, target, skillId, amount = SKILLS[ski
   const skill = SKILLS[skillId];
   const factors = [skill.weather[weatherIndex(battle)], skill.targetArmy[armyIndex(target)],
     skill.targetTerrain[terrainOf(battle, target)], skill.sourceTerrain[terrainOf(battle, source)]];
-  return factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
+  const result = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
+  return skill.target === 'ally' && source.leadership != null && source.equipmentNames?.includes('青囊书')
+    ? Math.floor(result * 1.2) : result;
 }
 
 export function skillSuccessChance(source, target, skillId) {

@@ -1,4 +1,5 @@
 import './jade/webview.js';
+import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
 import { allocationModes, reinforcementPlan } from './game/Reinforcement.js';
 import { grades, trainingBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
@@ -983,7 +984,7 @@ function giveItemReviewDialog(game, city, person, itemId) {
       <div class="give-item-review-row give-item-review-item">
         <span class="give-item-review-icon" aria-hidden="true">${itemPicture(item.name) || officerItemIcon(consumed ? '道具' : officerItemType(game, item))}</span>
         <div>
-          <div class="give-item-review-name"><strong>${safe(item.name)}</strong><span>${consumed ? '使用后消耗' : '装备'}</span></div>
+          <div class="give-item-review-name"><strong>${safe(item.name)}</strong><span>${relicRank[item.name] || '道具'} · ${consumed ? '使用后消耗' : '装备'}</span></div>
           ${effects.length ? `<p>${safe(effects.join(' · '))}</p>` : ''}
           ${loyalty !== person.loyalty ? `<p>忠诚 <b>${person.loyalty} → ${loyalty}</b></p>` : ''}
         </div>
@@ -1102,7 +1103,7 @@ function generalProfile(game, city, general, learning) {
     const effects = equipmentEffects(game, item.name).join(' · ') || game.good(item.name)?.description || '暂无数值加成';
     return `<li class="general-equipment">
       <span class="general-equipment-art" data-equipment-image="${safe(item.name)}" aria-hidden="true">${itemPicture(item.name) || `<span>${officerItemIcon(type)}</span>`}</span>
-      <div><strong>${safe(item.name)}</strong><small>${type}</small><p>${safe(effects)}</p></div>
+      <div><strong>${safe(item.name)}</strong><small>${relicRank[item.name] || type} · ${type}</small><p>${safe(effects)}</p></div>
     </li>`;
   }).join('');
   const level = general.level || 1;
@@ -1157,7 +1158,8 @@ function commandDialog(game) {
   const ownReason = friendly ? '' : '非己方城池';
   const goodDetail = item => {
     const good = game.good(item.name);
-    return safe(good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${good.armyType}` : ''].filter(Boolean).join(' · ') || '道具');
+    if (relicText[item.name]) return safe([relicRank[item.name], ...equipmentEffects(game,item.name)].join(' · '));
+    return safe((relicRank[item.name] ? relicRank[item.name] + ' · ' : '') + (good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${good.armyType}` : ''].filter(Boolean).join(' · ') || '道具'));
   };
   let body = '', footerAction = '';
   if (group === 'exchange') {
@@ -1987,11 +1989,12 @@ function battleTerrainDialog(battle, { x, y }) {
 
 function equipmentEffects(game, name) {
   const good = game.good(name);
-  if (good?.description && ['孟德新书', '护心镜', '诸葛连弩', '白羽扇', '青囊书', '走舸', '火药弹'].includes(name)) return [good.description];
+  if (good?.description && ['孟德新书', '护心镜', '诸葛连弩', '白羽扇', '青囊书', '走舸', '火药弹'].includes(name)) return [good.description, relicText[name]].filter(Boolean);
   return [
     good?.force ? `武力 +${good.force}` : '',
     good?.intelligence ? `智力 +${good.intelligence}` : '',
     good?.speed ? `移动力 +${good.speed}` : '',
+    relicText[name],
     Object.hasOwn(EQUIPMENT_ATTACK_MASKS, name) ? '改变普攻范围' : ''
   ].filter(Boolean);
 }
@@ -2163,7 +2166,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const skill = SKILLS[preview.skillId];
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
-    const result = [impact, forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const result = [impact, ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`,
       !skill && forecast.defeated && '目标将失能']
       .filter(Boolean).join(' · ');

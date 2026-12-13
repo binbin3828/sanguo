@@ -1,3 +1,4 @@
+import { extraHits } from './Relics.js';
 import {
   alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
   battleTroopCapacity, counterattackChance, distance, distanceField, battleMovementBudget,
@@ -205,11 +206,16 @@ function attackOption(battle, unit, enemy) {
   const chance = counterattackChance(battle, defender, unit);
   const counter = chance ? Math.min(unit.troops, attackDamage(battle, defender, unit, .25)) : 0;
   const changes = new Map([[defender.id, defender]]);
+  let bonus = 0;
+  for (const hit of extraHits(battle, unit, enemy, damage)) {
+    changes.set(hit.unit.id, { ...hit.unit, troops: hit.unit.troops - hit.losses });
+    bonus += damageValue(battle, hit.unit, hit.losses);
+  }
   if (counter) changes.set(unit.id, { ...unit, troops: unit.troops - counter });
   const victory = !alive(defender) && (battle.mode === 'defend' && defender.id === enemyCommanderId ||
     battle.units.filter(other => other.side === 'enemy' && alive(other)).length === 1);
   return { type: 'attack', unitId: unit.id, targetId: enemy.id, changes, chance: 1, victory,
-    score: damageValue(battle, enemy, damage) - counter * chance * 1.2 - (counter >= unit.troops ? 400 : 0) };
+    score: damageValue(battle, enemy, damage) + bonus - counter * chance * 1.2 - (counter >= unit.troops ? 400 : 0) };
 }
 
 function skillOptions(battle, unit, skill, targets, threats) {
