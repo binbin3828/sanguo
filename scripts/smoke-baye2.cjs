@@ -36,7 +36,8 @@ console.log(await p.evaluate(async()=>{
  const campaign=new GameModel(data,2,'刘备');
  const city=campaign.ownedCities().find(c=>campaign.expeditionTargets(c).some(t=>t.owner && campaign.generals(t.id).some(g=>g.troops)));
  const target=campaign.expeditionTargets(city).find(t=>t.owner && campaign.generals(t.id).some(g=>g.troops));
- const soldiers=campaign.availableGenerals(city.id,'battle').filter(g=>g.troops).slice(0,3);
+ const soldiers=campaign.availableGenerals(city.id,'battle').filter(g=>g.troops).sort((a,b)=>Number(b.name==='刘备')-Number(a.name==='刘备')).slice(0,3);
+ if(soldiers[0].name!=='刘备') throw Error('样板须由刘备领军');
  campaign.queueExpedition(city.id,target.id,soldiers.map(g=>g.id));
  const resume=g=>{writeSlot(2,g.state);return GameModel.restore(readSlot(2).state)};
  const ordered=resume(campaign);
@@ -45,11 +46,23 @@ console.log(await p.evaluate(async()=>{
  if(!ordered.battle) throw Error('未进入战场');
  const loaded=resume(ordered);
  if(loaded.battle.units.length!==ordered.battle.units.length || loaded.finishPendingMonth()!==null) throw Error('战斗中重复结算');
- loaded.retreat();
- const after=resume(loaded);
- const month=after.finishPendingMonth();
- if(!month||after.state.month!==2||after.finishPendingMonth()!==null) throw Error('撤退后月份错误');
- if(resume(after).state.month!==2) throw Error('撤退后存档错误');
+ for (const capture of [false,true]) {
+   const branch=resume(loaded);
+   const rand=Math.random;
+   try {
+     Math.random=()=>capture ? .999 : 0;
+     branch.retreat();
+   } finally {Math.random=rand}
+   const after=resume(branch);
+   if(!!after.state.succession!==capture) throw Error('撤退后继承状态错误');
+   if(capture){
+     if(after.finishPendingMonth()!==null || after.state.month!==1) throw Error('继承前提前结算');
+     after.chooseSuccessor(after.successionCandidates()[0].id);
+   }
+   const month=after.finishPendingMonth();
+   if(!month||after.state.month!==2||after.finishPendingMonth()!==null) throw Error('撤退后月份错误');
+   if(resume(after).state.month!==2) throw Error('撤退后存档错误');
+ }
  return data.scenarios.map(s=>{
  const g=new GameModel(data,s.id,s.rulers[0]);writeSlot(1,g.state);
  const restored=GameModel.restore(readSlot(1).state);

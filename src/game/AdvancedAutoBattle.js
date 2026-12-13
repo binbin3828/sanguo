@@ -1,7 +1,7 @@
-import { passDestination, resolveValue } from './BattleArts.js';
-import { extraHits } from './Relics.js';
+import { passDestination, resolveValue, supportValue } from './BattleArts.js';
+import { strikePlan } from './StrikePlan.js';
 import {
-  alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
+  alive, canAct, actionBlocked, attackDamage, attackError, battleTerrainEffects,
   battleTroopCapacity, counterattackChance, distance, distanceField, battleMovementBudget,
   reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
@@ -202,14 +202,16 @@ function damageValue(battle, enemy, lost) {
 }
 
 function attackOption(battle, unit, enemy) {
-  const damage = Math.min(enemy.troops, normalAttackDamage(battle, unit, enemy));
+  const strike = strikePlan(battle,unit,enemy);
+  const damage = Math.min(enemy.troops,strike.damage);
   const defender = { ...enemy, troops: enemy.troops - damage, heartMirrorUsed: true };
-  const chance = counterattackChance(battle, defender, unit);
-  const counter = chance ? Math.min(unit.troops, attackDamage(battle, defender, unit, .25)) : 0;
+  const chance = strike.chance;
+  const counter = chance ? Math.min(unit.troops, attackDamage(battle, strike.responder, unit, .25)) : 0;
   const changes = new Map([[defender.id, defender]]);
   let bonus = 0;
-  for (const hit of extraHits(battle, unit, enemy, damage)) {
-    changes.set(hit.unit.id, { ...hit.unit, troops: hit.unit.troops - hit.losses });
+  for (const hit of strike.secondary) {
+    const previous = changes.get(hit.unit.id) || hit.unit;
+    changes.set(hit.unit.id, { ...previous, troops: previous.troops - hit.losses });
     bonus += damageValue(battle, hit.unit, hit.losses);
   }
   if (counter) changes.set(unit.id, { ...unit, troops: unit.troops - counter });
@@ -230,9 +232,14 @@ function skillOptions(battle, unit, skill, targets, threats) {
     let value = 0;
     for (const recipient of skill.area ? affected : [target]) {
       const power = skillDamage(battle, unit, recipient, skill.id);
-      const status = ['surround','dragonPass'].includes(skill.id) ? recipient.status :
+      const status = ['surround','dragonPass','redCliffs','bridgeStand','tigerGuard'].includes(skill.id) ? recipient.status :
         skill.id === 'springCure' && recipient.status?.ward ? {ward:recipient.status.ward} : skill.condition ? { [skill.condition]: 1 } : {};
       if (skill.target === 'ally') {
+        if (skill.id === 'bridgeStand' || skill.id === 'tigerGuard') {
+          value += supportValue(battle,unit,recipient,skill.id);
+          changes.set(unit.id,{...unit,resolve:0,acted:true,...(skill.id === 'tigerGuard' ? {guarding:recipient.id} : {holding:true})});
+          continue;
+        }
         const gain = Math.max(0, Math.min(power, battleTroopCapacity(recipient) - recipient.troops));
         const isCommander = battle.mode === 'attack' && recipient.id === commanderId;
         const urgency = recipient.troops < 400 ? 1.28 : 1;

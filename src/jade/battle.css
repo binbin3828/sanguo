@@ -383,6 +383,14 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .battle-command-tray .battle-skill-option [data-action="battle-skill-info"] {
   color:#165343; font-family:system-ui,sans-serif; border-color:var(--battle-rule); font-size:21px;
 }
+.battling .battle-shell .battle-command-tray .battle-skill-option.is-art {
+  border-color:#ae8245;
+  background:linear-gradient(105deg,#f7dfad,#fff7e580);
+}
+.battling .battle-shell .battle-command-tray .battle-skill-option.is-art [data-action="battle-skill-pick"]:enabled {
+  color:#812e16;
+  box-shadow:inset 3px 0 #a6371a;
+}
 .battling .battle-shell .battle-skill-list-reason { color:#993018 }
 .battling .battle-shell .battle-context-head strong,
 .battling .battle-shell .battle-forecast h2 { color:var(--jade-ink); font:400 24px/1.25 var(--jade-font) }

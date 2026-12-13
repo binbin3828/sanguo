@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
     p.on('pageerror',e=>errors.push(e.message));
     p.setDefaultTimeout(12000);
     await p.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    await p.evaluate(async()=>{
+    const targetPos=await p.evaluate(async()=>{
       const {loadCatalog}=await import('/src/game/GameData.js');
       const {GameModel}=await import('/src/game/GameModel.js');
       const {checkpoint}=await import('/src/game/SaveStore.js');
@@ -25,7 +25,22 @@ const assert = require('node:assert/strict');
       if(actor.resolve!==28) throw Error('首回合战意错误');
       actor.resolve=100;
       actor.hitsTaken=1;
-      checkpoint(g.state);
+      const {skillError}=await import('/src/game/BattleCore.js');
+      const defender=g.battle.units.find(u=>u.side==='enemy');
+      defender.troops=2500;
+      for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+        defender.x=actor.x+dx;defender.y=actor.y+dy;
+        if(!skillError(g.battle,actor,'dragonPass',defender)){
+          const invalid=structuredClone(g.state);
+          invalid.battle.units.find(u=>u.name==='赵云').resolve=101;
+          let rejected=false;
+          try {GameModel.restore(invalid,data)} catch (error) {rejected=/战意/.test(error.message)}
+          if(!rejected)throw Error('错误战意存档未拦截');
+          checkpoint(g.state);
+          return {x:defender.x,y:defender.y,dx,dy};
+        }
+      }
+      throw Error('找不到可用穿阵落点');
     });
     await p.reload();
     await p.locator('[data-action="load-slot"][data-slot="0"]').tap();
@@ -39,6 +54,15 @@ const assert = require('node:assert/strict');
     if(process.env.ART_SCREEN) await p.screenshot({path:process.env.ART_SCREEN});
     await dialog.locator('button').last().tap();
     assert.equal(await info.count(),1);
+    await p.locator('[data-action="battle-skill-pick"][data-id="dragonPass"]').tap();
+    await p.locator(`[data-action="tile"][data-x="${targetPos.x}"][data-y="${targetPos.y}"]`).evaluate(el=>el.click());
+    await p.locator('[data-action="battle-preview-confirm"]').tap();
+    await p.waitForFunction(({x,y,dx,dy})=>{
+      return [0,1].some(i=>{
+        const general=JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))?.state?.battle?.units.find(u=>u.name==='赵云');
+        return general?.resolve===0 && general.acted && general.x===x+dx && general.y===y+dy;
+      });
+    },targetPos);
     assert.deepEqual(errors,[]);
     console.log('208 刘备 · 赵云十二级战中恢复与绝技说明通过');
   } finally {await browser.close()}

@@ -1,5 +1,6 @@
-import { extraHits } from './Relics.js';
-import { attackDamage, normalAttackDamage, counterattackChance, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { strikePlan } from './StrikePlan.js';
+import { supportValue } from './BattleArts.js';
+import { attackDamage, distance, availableSkills, skillError, skillDamage, skillSuccessChance, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -18,14 +19,14 @@ function replacedControlValue(unit, nextCondition, troops = unit.troops) {
 }
 
 export function attackScore(battle, unit, target) {
-  const damage = Math.min(target.troops, normalAttackDamage(battle, unit, target));
-  const counterChance = counterattackChance(battle, target, unit);
-  const counterLoss = counterChance ? attackDamage(battle, target, unit, .25) * counterChance : 0;
+  const strike = strikePlan(battle,unit,target);
+  const damage = Math.min(target.troops,strike.damage);
+  const counterLoss = strike.chance ? attackDamage(battle,strike.responder,unit,.25)*strike.chance : 0;
   const core = battle.map.objective;
   const defending = battle.mode === (unit.side === 'player' ? 'defend' : 'attack');
   const coreThreat = defending ? Math.max(0, 6 - distance(target, core)) * 6 : 0;
   const commanderId = unit.side === 'player' ? 'enemy-0' : 'player-0';
-  const secondary = extraHits(battle, unit, target, damage).reduce((sum, h) => sum+h.losses, 0);
+  const secondary = strike.secondary.reduce((sum, h) => sum+h.losses, 0);
   return damage + secondary + (damage >= target.troops ? 85 : 0) + (target.id === commanderId ? 35 : 0) + coreThreat - counterLoss;
 }
 
@@ -44,6 +45,10 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
       for (const recipient of affected) {
         const power = skillDamage(battle, unit, recipient, skill.id);
         if (skill.target === 'ally') {
+          if (['bridgeStand','tigerGuard'].includes(skill.id)) {
+            benefit += supportValue(battle,unit,recipient,skill.id);
+            continue;
+          }
           benefit += Math.min(power, Math.max(0, battleTroopCapacity(recipient) - recipient.troops));
           if (skill.id === 'springCure' || (autoBattle && (skill.id === 'remedy' || skill.id === 'ward'))) {
             cleansedControl += replacedControlValue(recipient, skill.condition);
@@ -55,7 +60,7 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
           }
-          if (autoBattle && !['dragonPass','surround'].includes(skill.id) && skill.condition !== 'rout' && damage < recipient.troops) {
+          if (autoBattle && !['dragonPass','surround','redCliffs'].includes(skill.id) && skill.condition !== 'rout' && damage < recipient.troops) {
             benefit -= replacedControlValue(recipient, skill.condition, recipient.troops - damage);
           }
         }

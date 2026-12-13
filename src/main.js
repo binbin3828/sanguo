@@ -1,3 +1,4 @@
+import { activeGuard } from './game/StrikePlan.js';
 import { hasArt, resolveValue } from './game/BattleArts.js';
 import './jade/webview.js';
 import { relicRank, relicText } from './game/Relics.js';
@@ -634,7 +635,7 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
         <dl>${escaped.map(({ name, cityId }) => `<div><dt>${safe(name)}</dt><dd>${safe(game.city(cityId)?.name || '去向不明')}</dd></div>`).join('')}</dl>
       </details>` : ''}
     </div>
-    ${orderDispatchFooter('close-report', '返回地图')}
+    ${game.state.artPractice ? orderDispatchFooter('menu','演练结束 · 返回首页') : orderDispatchFooter('close-report', '返回地图')}
   </dialog>`;
 }
 
@@ -1458,6 +1459,7 @@ function mapPanel(game, city, order) {
 
 function campaignEnding(game) {
   const { winner, scenarioId, endedAt } = game.state;
+  if (game.state.practice) return `<main class="campaign-ending"><h1>演练结束</h1>${btn('返回首页','menu','primary')}</main>`;
   if (winner === 'victory') {
     unlockCampaignChronicle();
     return victoryChronicle(campaignSummary(game.state, ui.catalog.scenarios[scenarioId]));
@@ -2058,6 +2060,10 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   const experience = unit.experience ?? 0;
   const atMaxLevel = unit.level >= MAX_GENERAL_LEVEL;
   const notes = [
+    unit.ember && '业火将蔓延',
+    unit.holding && '固守',
+    unit.guarding && battle.units.some(target => target.id === unit.guarding && alive(target) && activeGuard(battle,target) === unit) && '护卫中',
+    activeGuard(battle,unit) && '受护卫',
     hasArt(unit) && (resolveValue(unit) === 100 ? '战意已满' : `战意 ${resolveValue(unit)}`),
     unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动'
   ].filter(Boolean);
@@ -2168,7 +2174,8 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const skill = SKILLS[preview.skillId];
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
-    const result = [impact, forecast.landing && '穿至目标身后', preview.skillId === 'springCure' && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const support = {tigerGuard:'相邻时分担一半普攻伤害',bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'};
+    const result = [impact, support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', preview.skillId === 'springCure' && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`,
       !skill && forecast.defeated && '目标将失能']
       .filter(Boolean).join(' · ');
@@ -2182,8 +2189,8 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     </section>`;
   } else if (skills.length && mode === 'skills') {
     context = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
-      <div class="battle-skill-list">${skills.map(item => `<div class="battle-skill-option">
-        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.resolveCost ? `战意 ${resolveValue(chosen)} / 100` : `${item.cost} 计谋点`}${item.available ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
+      <div class="battle-skill-list">${skills.map(item => `<div class="battle-skill-option${item.resolveCost ? ' is-art' : ''}">
+        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.resolveCost ? `战意 ${resolveValue(chosen)} / 100` : `${item.cost} 计谋点`}${item.available || (item.resolveCost && skillError(battle,chosen,item.id)==='战意未满') ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
         <button type="button" data-action="battle-skill-info" data-id="${item.id}" aria-label="查看${safe(item.name)}说明" aria-haspopup="dialog">ⓘ</button>
       </div>`).join('')}</div></section>`;
   }
@@ -3369,7 +3376,7 @@ app.addEventListener('click', event => {
       return;
     }
     if (event.isTrusted && !['map-pick', 'save-slot', 'load-slot', 'confirm-save-action'].includes(a)) playButtonSound(t);
-    if (a === 'save-chronicle' && ui.game?.state.winner === 'victory') {
+    if (a === 'save-chronicle' && !ui.game?.state.practice && ui.game?.state.winner === 'victory') {
       const state = ui.game.state;
       const status = app.querySelector('.chronicle-save-status');
       try {
@@ -4133,6 +4140,16 @@ loadCatalog().then(catalog => {
   ui.catalog = catalog;
   const name = new URLSearchParams(location.search).get('battleMap');
   if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    const arts = new URLSearchParams(location.search).get('arts');
+    if (arts && ['襄阳','长安','梓潼'].includes(name)) {
+      return import('./game/ArtPractice.js').then(({artPractice})=>{
+        ui.game=artPractice(catalog,name,arts==='ready');
+        ui.cityId=ui.game.battle.fromId;
+        enterQueuedBattle();
+        ui.battleOverviewOpen=false;
+        return revealBattle(render());
+      });
+    }
     if (name==='all') return import('./jade/battle/gallery.js').then(({battleGallery})=>battleGallery(app,catalog.names));
     if (Object.hasOwn(EXPEDITION_NEIGHBORS, name)) return openMapSample(catalog, name);
   }

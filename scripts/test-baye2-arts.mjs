@@ -12,7 +12,7 @@ function fixture(name='赵云', side='player') {
   const a={id:side+'-0',side,name,level:12,force:95,intelligence:82,leadership:90,armsType:'步兵',
     troops:2100,x:1,y:2,mp:0,maxMp:70,status:{},resolve:100};
   const b={...a,name:'张辽',id:other+'-0',side:other,x:2,status:{}};
-  const c={...a,name:'周仓',id:side+'-1',x:1,y:1,status:{}};
+  const c={...a,name:'李典',id:side+'-1',x:1,y:1,status:{}};
   const map={width:5,height:5,tiles:Array.from({length:5},()=>Array(5).fill('plain')),objective:{x:4,y:4}};
   const battle={map,units:[a,b,c],rangeRule:'balance16',mode:'attack',turn:4,supplies:{player:500,enemy:500},weather:'晴',log:[]};
   game.state={cities:[],battle};
@@ -107,3 +107,64 @@ test('普通普攻对攻守双方入账，换日生效，普通武将没有绝�
   assert.equal(battle.turn,5);
   assert.ok(a.resolve>=51&&b.resolve>=44);
 });
+
+test('桥头固守只反击一次，下次己方行动前解除',()=>{
+  const {game,a,b,battle}=fixture('周仓');
+  battle.map.tiles[a.y][a.x]='bridge';
+  const base=game.battleStrikePreview(b,a).losses;
+  game.battleSkill(a.id,'bridgeStand',a.id);
+  const predicted=game.battleStrikePreview(b,a);
+  assert.equal(predicted.losses,Math.ceil(base/2));
+  assert.equal(predicted.chance,1);
+  game.battleAttack(b,a);
+  assert.equal(a.troops,2100-predicted.losses);
+  assert.equal(b.troops,2100-predicted.counterLoss);
+  b.acted=false;
+  assert.equal(game.battleStrikePreview(b,a).chance,0);
+  game.beginCombatSide('player');
+  assert.ok(!a.holding);
+});
+
+test('古之恶来按本次普攻分摊，禁止护卫互套，超出相邻格自动失效',()=>{
+  const {game,a,b,c}=fixture('典韦');
+  b.y=1;
+  c.name='典韦';
+  const base=game.battleStrikePreview(b,c).losses;
+  game.battleSkill(a.id,'tigerGuard',c.id);
+  assert.throws(()=>game.battleSkill(c.id,'tigerGuard',a.id),/相互护卫/);
+  const predicted=game.battleStrikePreview(b,c);
+  assert.equal(predicted.secondary[0].losses,Math.floor(base/2));
+  assert.equal(predicted.losses+predicted.secondary[0].losses,base);
+  game.battleAttack(b,c);
+  assert.equal(a.troops,2100-predicted.secondary[0].losses);
+  assert.equal(c.troops,2100-predicted.losses);
+  b.acted=false;a.x=0;
+  assert.equal(game.battleStrikePreview(b,c).secondary.length,0);
+});
+
+for(const side of ['player','enemy']){
+  test(side+' · 赤壁业火在下次己方行动前蔓延，非连锁，水与雨可阻断',()=>{
+    for(const mode of ['normal','rain','water','apart']){
+      const {game,battle,a,b}=fixture('周瑜',side);
+      const near={...b,id:b.side+'-1',x:3},far={...b,id:b.side+'-2',x:4};
+      battle.units.push(near,far);
+      battle.weather='雨';
+      assert.throws(()=>game.battleSkillForSide(a.id,'redCliffs',b.id,side));
+      assert.equal(a.resolve,100);
+      battle.weather='晴';
+      game.battleSkillForSide(a.id,'redCliffs',b.id,side);
+      assert.equal(b.troops,1050);
+      assert.equal(near.troops,2100);
+      game.beginCombatSide(b.side);
+      assert.equal(near.troops,2100);
+      if(mode==='rain')battle.weather='雨';
+      if(mode==='water')battle.map.tiles[b.y][b.x]='river';
+      if(mode==='apart')near.y=0;
+      game.beginCombatSide(side);
+      game.beginCombatSide(side);
+      assert.equal(near.troops,mode==='normal'?1650:2100);
+      assert.equal(far.troops,2100);
+      assert.equal(b.ember,undefined);
+    }
+  });
+}

@@ -229,6 +229,7 @@ export function skillRangeContains(battle, unit, skillId, target) {
   if (!skill || !unit || !target || skill.target === 'none') return false;
   if (tileAt(battle, target.x, target.y) === 'wall') return false;
   if (WALL_BLOCKED_SKILLS.has(skillId) && wallBlocks(battle, unit, target)) return false;
+  if (skillId === 'redCliffs' && wallBlocks(battle,unit,target)) return false;
   if (skillId === 'dragonPass') {
     const landing = passDestination(unit,target);
     const blocked = point => [null,'wall','river','ford'].includes(tileAt(battle,point.x,point.y));
@@ -314,6 +315,9 @@ export function skillError(battle, unit, skillId, target = null) {
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';
   if (!skillAllowsTargetTerrain(skillId, tileAt(battle, target.x, target.y))) return '目标地形不适用';
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
+  if (skillId === 'tigerGuard' && (unit.guarding || target.guarding ||
+      battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
+  if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
   if (skillId === 'springCure' && !disabledBy(target) && target.troops >= battleTroopCapacity(target)) return '该部队无需救治';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
