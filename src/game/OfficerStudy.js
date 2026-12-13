@@ -1,4 +1,4 @@
-import {disciplines, commandOf, politicsOf, charismaOf, masteryOf, battleMaxMp} from './Cultivation.js';
+import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, politicsOf, charismaOf, masteryOf, battleMaxMp} from './Cultivation.js';
 
 export const talents={
   drive:['破锋','行军后与起点相距至少 2 格，普攻伤害增加 12%。'],
@@ -7,15 +7,24 @@ export const talents={
   harvest:['兴业','开垦、招商的建设收益提高 20%，仍受城池上限限制。'],
   eloquence:['雄辩','交涉能力提高 8 点，影响外交和招降。']
 };
+export const potentials={
+  initiative:['先声','开战时战意从 28 提至 52，更早施展战法。'],
+  bulwark:['孤垒','上下左右没有存活友军时，所受直接普攻伤害减少 20%。不影响计谋、反击或附伤。'],
+  frugal:['巧算','普通计谋少耗 3 点，最低 3 点，原耗不超过 3 点的计谋不变。战法仍耗 100 战意。'],
+  benevolent:['惠民','开垦或招商实际提升时，本城民忠同时增加 2 点，最多 100。'],
+  detect:['明察','主办追查人物或宝物时，每月额外推进 10 点，最高 55。仍须满足引荐条件。']
+};
+const breakthroughs={drive:'initiative',bastion:'bulwark',insight:'frugal',harvest:'benevolent',eloquence:'detect'};
 const affinity={vanguard:'drive',command:'bastion',strategy:'insight',civil:'harvest',envoy:'eloquence'};
 export const nodes={
   foundation:{level:5,name:'立志',choices:disciplines},
-  mastery:{level:15,name:'精修',choices:talents}
+  mastery:{level:15,name:'精修',choices:talents},
+  potential:{level:POTENTIAL_LEVEL,name:'突破',choices:potentials}
 };
 const now=s=>s.year*12+s.month;
 const own=(o,key)=>typeof key==='string' && Object.hasOwn(o,key);
 export const missingStudies=g=>Object.keys(nodes).filter(k=>g.level>=nodes[k].level && !g.studies?.[k]);
-export const studyLabel=(key,id)=>key==='foundation'?disciplines[id][1]+' +3':talents[id][0];
+export const studyLabel=(key,id)=>key==='foundation'?disciplines[id][1]+' +3':nodes[key].choices[id][0];
 
 // Role hints for officers whose original politics and charisma are derived
 // from intelligence. Pure max-stat sorting otherwise never suggests civil.
@@ -32,7 +41,8 @@ export function recommend(g){
   const aptitude={vanguard:g.force,command:g.leadership,strategy:g.intelligence,civil:g.politics,envoy:g.charisma};
   const best=Object.keys(aptitude).reduce((a,b)=>aptitude[b]>aptitude[a]?b:a);
   const foundation=g.trainedMonth && own(disciplines,g.path)?g.path:(roleHints.get(g.name)||best);
-  return {foundation,mastery:affinity[g.studies?.foundation?.id||foundation]};
+  const mastery=affinity[g.studies?.foundation?.id||foundation];
+  return {foundation,mastery,...(g.level>=POTENTIAL_LEVEL?{potential:breakthroughs[masteryOf(g)||mastery]}:{})};
 }
 
 function restriction(game,g){
@@ -41,7 +51,7 @@ function restriction(game,g){
     return '当前无法培养';
   if(!g.owner || g.status!=='active')return '仅在职武将可培养';
   const order=game.orderFor(g.id);
-  return order && !order.resolved?'已接令，下月可培养':'';
+  return order?'已接令，下月可培养':'';
 }
 export function studyLock(game,g,key){
   if(!own(nodes,key))return '修习项目无效';
@@ -68,7 +78,9 @@ export function studyStats(game,g){
   const force=game.force(g),intelligence=game.intelligence(g);
   return {统率:commandOf(g),武力:force,智力:intelligence,政治:politicsOf(g),魅力:charismaOf(g),
     带兵上限:game.maxTroops(g),计谋点:battleMaxMp({force,intelligence,level:g.level,mastery:masteryOf(g)}),
-    交涉:game.persuasion(g),单次开发最高:game.developmentGain(g,5)};
+    交涉:game.persuasion(g),单次开发最高:game.developmentGain(g,5),
+    开战战意:openingResolve(g),孤立减伤:loneDefense(g)+'%',计谋最多节省:tacticSaving(g),
+    开发增民忠:civicBonus(g),追查加成:inquiryBonus(g)};
 }
 
 export function studyPreview(game,g,choices){
@@ -139,11 +151,11 @@ export function studyRivals(game,city){
 
 export function validateStudies(state,g){
   const validDate=n=>Number.isInteger(n)&&n>0&&n<=now(state);
-  if(g.mastery!==undefined||g.path!==undefined&&!own(disciplines,g.path)||
+  if(g.potential!==undefined||g.mastery!==undefined||g.path!==undefined&&!own(disciplines,g.path)||
      g.trainedMonth!==undefined&&!validDate(g.trainedMonth))throw Error('修习方向损坏');
   if(g.studies===undefined)return;
   if(!g.studies||typeof g.studies!=='object'||Array.isArray(g.studies)||!Object.keys(g.studies).length ||
       Object.entries(g.studies).some(([key,slot])=>!own(nodes,key)||!Number.isInteger(g.level)||
-        g.level<nodes[key].level || !own(nodes[key].choices,slot?.id)||!validDate(slot.month)))
+        g.level<nodes[key].level || g.level>POTENTIAL_LEVEL || !own(nodes[key].choices,slot?.id)||!validDate(slot.month)))
     throw Error('武将修习记录损坏');
 }

@@ -1,4 +1,4 @@
-import {masteryOf} from './Cultivation.js';
+import {masteryOf,potentialOf} from './Cultivation.js';
 import {validateStudies} from './OfficerStudy.js';
 import {activeBranch, validateBranches} from './ArmyBranches.js';
 import { validateDrill } from './ArmyTraining.js';
@@ -43,7 +43,8 @@ function validateBattle(state, ids, people) {
         unit.personId!=null && (!people.has(unit.personId) || deployed.has(unit.personId))) throw Error('战场武将损坏');
     validateResolve(unit);
     const person=roster.get(unit.personId);
-    if(unit.studies!==undefined || unit.mastery!==masteryOf(person))throw Error('战场修习记录损坏');
+    if(unit.studies!==undefined || unit.mastery!==masteryOf(person) || unit.potential!==potentialOf(person) ||
+       unit.potential!==undefined && unit.level!==person.level)throw Error('战场修习记录损坏');
     if(unit.branches!==undefined || unit.branch!==(person && activeBranch(person)) ||
        unit.branch && unit.branch!==activeBranch(unit) ||
        unit.chargeDir!==undefined && (unit.branch!=='lancer'||!unit.moved||!Number.isInteger(unit.moveDistance)||

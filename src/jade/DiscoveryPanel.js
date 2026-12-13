@@ -11,12 +11,12 @@ function legendChoice(city,lead,pending) {
   const route=legendRoute(city,lead,pending.legendRoute);
   const benefit=rewardFor(city,story);
   const pay=benefit.label+(benefit.value?' +'+benefit.value:'已满');
-  const effects={swift:'每月进度 +10，最多 45',pledge:'完成时'+pay};
+  const effects={swift:'每月进度 +10，基础上限 45',pledge:'完成时'+pay};
   if(lead.route) return '<p class="legend-path">'+story[route]+' · '+effects[route]+'</p>';
   return '<div class="realm-options pair legend-path">'+['swift','pledge'].map(key=>
     '<button data-action="legend-route" data-id="'+key+'" '+toggle(route===key)+'><b>'+story[key]+'</b><span>'+
-    (key==='swift'?'每月 +10，上限 45':pay)+'</span></button>').join('')+'</div>'+
-    '<small>首次推进后路线固定，城池收益以完成时为准。</small>';
+    (key==='swift'?'每月 +10，基础上限 45':pay)+'</span></button>').join('')+'</div>'+
+    '<small>明察另加 10。首次推进后路线固定，城池收益以完成时为准。</small>';
 }
 
 function entry(game,city,lead,index,canIssue=true) {
@@ -51,7 +51,7 @@ export function discoveryPanel(game,city,pending) {
       '<div class="realm-options pair">'+button('inquiry-period',0,'仅本月',toggle(!period))+
       button('inquiry-period',1,'逐月追查',toggle(period))+'</div><p>'+
       (period?'逐月占用主办 1 令、8 体力。手动下令优先，协办仅限本月。':'先选主办，可再选一名协办。')+
-      '</p><small>主办 +25，'+skill+'。属性达 80、修习相符各 +5，协办 +10。</small></div>';
+      '</p><small>主办 +25，'+skill+'。属性达 80、修习相符各 +5，协办 +10。主办有明察再加 10。</small></div>';
   }
   const direction=pending.direction||'balanced';
   const reason=searchReason(game,city,direction);

@@ -1,6 +1,6 @@
-import { leads, checkLead, searchReason } from './Discovery.js';
+import { inquiryGain, leads, checkLead, searchReason } from './Discovery.js';
 import { planRelief } from './Convoy.js';
-import { charismaOf, politicsOf } from './Cultivation.js';
+import { charismaOf, politicsOf, civicBonus } from './Cultivation.js';
 import { governanceSettings, planLevy } from './Governance.js';
 import { compareOfficerNames } from './OfficerRosterOrder.js';
 
@@ -83,6 +83,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
     const pending=leads(city).filter(l=>track ? !track.paused && track.id===l.id : civil);
     for(const lead of pending) {
       const eligible=standby.filter(m=>(!track || track.actor===m.person.id) && !checkLead(game,city,lead,m.person));
+      eligible.sort((a,b)=>inquiryGain(game,b.person,lead)-inquiryGain(game,a.person,lead));
       const scout=eligible.find(m=>m.stamina>=rules.investigate.stamina) ||
         (civil && remaining>=BANQUET_COST && eligible.find(needsRest));
       if(!scout) continue;
@@ -143,7 +144,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
       const type = (preferred==='search' ? canSearch : canDevelop(preferred)) ? preferred :
         canDevelop('farm') ? 'farm' : canDevelop('trade') ? 'trade' : canSearch ? 'search' : null;
       if(!type) { idle+=ready.length; break; }
-      const score = p => type !== 'search' ? politicsOf(p) :
+      const score = p => type !== 'search' ? politicsOf(p)+Math.min(civicBonus(p),100-city.loyalty)*3 :
         policy === 'talent' && !settings.treasures ? game.intelligence(p)+charismaOf(p) : game.intelligence(p);
       ready.sort((a,b)=>score(b.person)-score(a.person) || compareOfficerNames(a.person,b.person));
       const member = ready.shift();

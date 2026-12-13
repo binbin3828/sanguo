@@ -1,3 +1,4 @@
+import {tacticCost} from './Cultivation.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {fieldScore,worthRescuing} from './BattleActionScores.js';
 import {counterField,isFormation} from './Formations.js';
@@ -24,8 +25,8 @@ const isolatedGarrisonRiskScale = .35;
 
 function learnedSkills(unit) {
   return [...skillLearningPath(unit)]
-    .filter(([id, level]) => (unit.level || 1) >= level && unit.mp >= SKILLS[id].cost && (!SKILLS[id].resolveCost || resolveValue(unit) === 100) && SKILLS[id].target !== 'none')
-    .map(([id]) => ({ id, ...SKILLS[id] }));
+    .filter(([id, level]) => (unit.level || 1) >= level && unit.mp >= tacticCost(unit,SKILLS[id]) && (!SKILLS[id].resolveCost || resolveValue(unit) === 100) && SKILLS[id].target !== 'none')
+    .map(([id]) => ({ id, ...SKILLS[id], cost:tacticCost(unit,SKILLS[id]) }));
 }
 
 function prepareThreats(battle, enemies) {

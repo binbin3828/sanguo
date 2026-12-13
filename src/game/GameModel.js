@@ -15,7 +15,7 @@ import { validateResolve, awakeningPlan, cleansingArt, ART_LEVEL, AWAKEN_LEVEL, 
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
 import { studyRivals } from './OfficerStudy.js';
-import { trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
+import { openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
@@ -305,7 +305,7 @@ export class GameModel {
         }
         if (hasArt(unit)) {
           validateResolve(unit);
-          unit.resolve ??= 28;
+          unit.resolve ??= openingResolve(unit);
           unit.hitsTaken ??= 0;
         }
         unit.experience ??= general?.experience ?? 0;
@@ -830,7 +830,8 @@ export class GameModel {
         const politics=general.politics == null ? this.intelligence(general) : politicsOf(general);
         const gains=[2,3,4,5].map(roll=>this.developmentGain(general,roll));
         score=gains.reduce((sum,n)=>sum+n,0)/4;
-        reason='政治 '+politics+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+gains[0]+'～'+gains[3];
+        reason='政治 '+politics+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+gains[0]+'～'+gains[3]+
+          (civicBonus(general) && city.loyalty<100?' · 惠民 +'+Math.min(100-city.loyalty,civicBonus(general)):'');
       } else if (type === 'search' || type === 'investigate') {
         score = this.intelligence(general);
         reason = type === 'investigate' ? `智力 ${score}` : `智力 ${score} · 寻访人才、道具与资源更有利`;
@@ -1155,24 +1156,19 @@ export class GameModel {
           order.result = `送往${transportTarget.city.name}：${cargo.food} 粮、${cargo.money} 金、${cargo.troops} 后备兵，月末呈报。`;
           this.log(`${general.name}从${city.name}输送物资往${transportTarget.city.name}，途中待报。`);
           break;
-        case 'farm': {
-          const before = city.farming;
-          const development = this.developmentGain(general);
-          city.farming = clamp(city.farming + development, 0, city.farmingLimit);
-          this.report(order, `农业 ${before} → ${city.farming}，实际增加 ${city.farming - before}；支出 ${rule.money} 金。`,
-            { status: 'success', dialogue: `本城农业已增 ${city.farming - before}。`,
-              metrics: [change('农业', before, city.farming), metric('支出', rule.money, '金')] });
-          this.log(`${general.name}在${city.name}开垦，农业升至 ${city.farming}。`);
-          break;
-        }
+        case 'farm':
         case 'trade': {
-          const before = city.commerce;
-          const development = this.developmentGain(general);
-          city.commerce = clamp(city.commerce + development, 0, city.commerceLimit);
-          this.report(order, `商业 ${before} → ${city.commerce}，实际增加 ${city.commerce - before}；支出 ${rule.money} 金。`,
-            { status: 'success', dialogue: `本城商业已增 ${city.commerce - before}。`,
-              metrics: [change('商业', before, city.commerce), metric('支出', rule.money, '金')] });
-          this.log(`${general.name}在${city.name}招商，商业升至 ${city.commerce}。`);
+          const [field,label]=type==='farm'?['farming','农业']:['commerce','商业'];
+          const before=city[field], loyalty=city.loyalty;
+          city[field]=clamp(before+this.developmentGain(general),0,city[field+'Limit']);
+          const gain=city[field]-before;
+          const bonus=gain>0 ? Math.min(civicBonus(general),Math.max(0,100-loyalty)) : 0;
+          if(bonus) city.loyalty+=bonus;
+          const morale=bonus?'，惠民使民忠增加 '+bonus:'';
+          this.report(order, label+' '+before+' → '+city[field]+'，实际增加 '+gain+morale+'；支出 '+rule.money+' 金。',
+            { status:'success', dialogue:'本城'+label+'已增 '+gain+morale+'。',
+              metrics:[change(label,before,city[field]),...(bonus?[change('民忠',loyalty,city.loyalty)]:[]),metric('支出',rule.money,'金')] });
+          this.log(general.name+'在'+city.name+rule.label+'，'+label+'升至 '+city[field]+morale+'。');
           break;
         }
         case 'recruit':
@@ -2183,15 +2179,16 @@ export class GameModel {
     return generals.map((general, index) => {
       const force = this.force(general), intelligence = this.intelligence(general);
       const level = general.level || 1;
-      const mastery=masteryOf(general);
+      const mastery=masteryOf(general), potential=potentialOf(general);
       const mp = battleMaxMp({ force, intelligence, level, mastery });
       return { id: `${side}-${firstIndex + index}`, personId: general.id, name: general.name, side, force, intelligence, level,
         experience: general.experience ?? 0,
-        ...(hasArt(general) ? {resolve:28, hitsTaken:0} : {}),
+        ...(hasArt(general) ? {resolve:openingResolve(general), hitsTaken:0} : {}),
         leadership: general.leadership == null ? undefined : commandOf(general), specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
         troops: general.troops, initialTroops: general.troops, mp, maxMp: mp,
         ...(mastery?{mastery}:{}),
+        ...(potential?{potential}:{}),
         ...(activeBranch(general)?{branch:activeBranch(general)}:{}),
         ...spawns[index], moved: false, acted: false, status: {} };
     });
@@ -2303,10 +2300,11 @@ export class GameModel {
         attacker.maxMp = battleMaxMp(attacker);
         const art=artId(attacker);
         if (art && general.level===ART_LEVEL) {
-          attacker.resolve=28;
+          attacker.resolve=openingResolve(attacker);
           attacker.hitsTaken=0;
           this.battleLog(general.name+'习得'+SKILLS[art].name+'。');
         }
+        if (attacker.side==='player' && general.level===MAX_GENERAL_LEVEL && general.leadership!=null) this.battleLog(general.name+'已满级，战后可在成长修习中选择潜能。');
         if (art && general.level===AWAKEN_LEVEL) this.battleLog(general.name+'的'+SKILLS[art].name+'已觉醒。');
         leveled = true;
         if (effect) effect.promotion = { unitId: attacker.id, level: general.level, maxMp: attacker.maxMp };
@@ -2364,9 +2362,10 @@ export class GameModel {
       if (skillError(battle, attacker, skillId, target) || SKILLS[skillId].target === 'none') return null;
     } else if (attackError(battle, attacker, target)) return null;
 
+    const cost=skillId?tacticCost(attacker,SKILLS[skillId]):0;
     const countered=skillId && counterField(battle,attacker,SKILLS[skillId]);
     if(countered)return {
-      countered:true, note:'鹰视狼顾将抵消此计，消耗 '+SKILLS[skillId].cost+' 点及本次行动。',
+      cost,countered:true, note:'鹰视狼顾将抵消此计，消耗 '+cost+' 点及本次行动。',
       losses:0,healing:0,supplyLoss:0,additionalTargets:0,combinedLoss:0,combinedHealing:0,
       secondary:[],defeated:false,chance:0,counterLoss:0,success:0
     };
@@ -2412,7 +2411,7 @@ export class GameModel {
     const landing = skillId === 'dragonPass' ? passDestination(attacker,target) : null;
     const secondary = strike?.secondary || [];
     const awakening = skill?.resolveCost ? awakeningPlan(battle,attacker,skillId,target,damage) : null;
-    return { awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
+    return { cost, awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
       success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
   }
 
@@ -2484,14 +2483,15 @@ export class GameModel {
     if (effect && surrounding.length) effect.origins = surrounding.map(({ x, y }) => ({ x, y }));
     const awakening = skill.resolveCost ? awakeningPlan(battle,unit,skillId,target,skillDamage(battle,unit,target,skillId)) : null;
     if (skill.resolveCost) unit.resolve = resolveValue(unit) - skill.resolveCost;
-    unit.mp -= skill.cost;
+    const cost=tacticCost(unit,skill);
+    unit.mp -= cost;
     unit.acted = true;
     // A legal hostile cast can intentionally draw out the watch. The cost is
     // paid once, before any success roll, refund, splash or status change.
     const trap=counterField(battle,unit,skill);
     if(trap){
       spendField(battle,trap);
-      this.battleLog('司马懿以鹰视狼顾反制'+unit.name+'的'+skill.name+'，消耗 '+skill.cost+' 计谋点，阵法已破。');
+      this.battleLog('司马懿以鹰视狼顾反制'+unit.name+'的'+skill.name+'，消耗 '+cost+' 计谋点，阵法已破。');
       if(effect){
         effect.failed=true;
         effect.spentField=trap.sourceId;
@@ -2502,11 +2502,11 @@ export class GameModel {
     }
     const failed = !skill.resolveCost && rollSkill(battle) >= skillSuccessChance(unit, target, skillId);
     // A completed cast uses this unit's only action for the turn.
-    const refund = !failed && unit.equipmentNames?.includes('白羽扇') ? Math.min(2, skill.cost) : 0;
+    const refund = !failed && unit.equipmentNames?.includes('白羽扇') ? Math.min(2, cost) : 0;
     unit.mp += refund;
     if (effect) effect.skillPoints = { unitId: unit.id, value: unit.mp };
     if (failed) {
-      this.battleLog(`${unit.name}施展${skill.name}失败，消耗 ${skill.cost} 计谋点。`);
+      this.battleLog(`${unit.name}施展${skill.name}失败，消耗 ${cost} 计谋点。`);
       if (effect) {
         effect.failed = true;
         this.battleEffects.push(effect);

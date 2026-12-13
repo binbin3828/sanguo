@@ -1,6 +1,6 @@
 import { legends, legendRoute, validateRoute, concludeLegend } from './RelicStories.js';
 import { relicRank } from './Relics.js';
-import { charismaOf } from './Cultivation.js';
+import { charismaOf, inquiryBonus } from './Cultivation.js';
 import { treasureRumour } from './TreasureClues.js';
 
 export const directions = {
@@ -110,7 +110,7 @@ export function inquiryGain(game,person,lead,assist=false,route) {
   const city=game.city(person.cityId), target=leadTarget(city,lead);
   const bonus=city && legendRoute(city,lead,route)==='swift' ? 10 : 0;
   const gain=(alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
-  return Math.min(45,gain+bonus);
+  return Math.min(45,gain+bonus)+inquiryBonus(person);
 }
 export function disclosure(game,city,lead) {
   const target=leadTarget(city,lead);

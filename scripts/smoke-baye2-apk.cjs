@@ -63,6 +63,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await tap('general-skill-back');
    await tap('study-open');
    assert.match(await page.locator('.lesson').innerText(),/5 级解锁/);
+   const potential=page.locator('[data-study=potential]');
+   assert.match(await potential.innerText(),/25 级解锁/);
+   assert.equal(await potential.locator('button:disabled').count(),5);
+   await potential.locator('summary').tap();
+   assert.match(await potential.innerText(),/主办追查/);
    await tap('command-back');await tap('drill-open');await tap('drill-confirm');
    await page.reload();
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
@@ -72,7 +77,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、战法觉醒说明、武将修习预览、转兵、刷新续玩通过，已读取',assets.size,'项资源');
+   console.log('包内开局、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -21,6 +21,15 @@ export const pathBonus = g => 2 + Math.floor((g.level || 1) / 5) * 2;
 export const trainingBonus = (g,path) => (g.path===path ? pathBonus(g) : 0) +
   (g.level>=5 && g.studies?.foundation?.id===path ? 3 : 0);
 export const masteryOf = g => g?.level>=15 ? g.studies?.mastery?.id : undefined;
+export const POTENTIAL_LEVEL = 25;
+// Officers own the selection. Combatants carry only its deployed id.
+export const potentialOf = g => g?.level===POTENTIAL_LEVEL ? g.studies?.potential?.id ?? g.potential : undefined;
+export const openingResolve = g => potentialOf(g)==='initiative' ? 52 : 28;
+export const tacticSaving = g => potentialOf(g)==='frugal' ? 3 : 0;
+export const tacticCost = (g,skill) => skill.cost>3 ? Math.max(3,skill.cost-tacticSaving(g)) : skill.cost;
+export const loneDefense = g => potentialOf(g)==='bulwark' ? 20 : 0;
+export const inquiryBonus = g => potentialOf(g)==='detect' ? 10 : 0;
+export const civicBonus = g => potentialOf(g)==='benevolent' ? 2 : 0;
 export const battleMaxMp = ({ force=0, intelligence=0, level=1, mastery }) =>
   Math.floor(intelligence*80/100) + Math.floor(Math.sqrt(force)/2) + level + (mastery==='insight'?8:0);
 

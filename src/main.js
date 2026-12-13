@@ -14,9 +14,9 @@ import './jade/webview.js';
 import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
 import { allocationModes, reinforcementPlan } from './game/Reinforcement.js';
-import {talents, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
+import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
-import { grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
+import { openingResolve, tacticCost, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { itemPicture, portraitStyle } from './jade/art.js';
 import { mountBattlefield, releaseBattlefield } from './jade/battle/field.js';
@@ -1200,7 +1200,7 @@ function generalProfile(game, city, general, learning) {
     const skill = SKILLS[id];
     const learned = level >= unlock;
     return `<li><button type="button" class="general-skill${learned ? '' : ' is-locked'}" data-action="general-skill-info" data-id="${id}" aria-label="查看${safe(skill.name)}：${learned ? '已习得' : `${unlock} 级解锁`}">
-      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? (level>=AWAKEN_LEVEL?'已觉醒 · 战意 100':'绝技 · 战意 100') : `${skill.cost} 计谋点`) : `${unlock} 级解锁`}</small></span>
+      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? (level>=AWAKEN_LEVEL?'已觉醒 · 战意 100':'绝技 · 战意 100') : `${tacticCost(general,skill)} 计谋点`) : `${unlock} 级解锁`}</small></span>
       <span class="general-skill-info-icon" aria-hidden="true">ⓘ</span>
     </button></li>`;
   }).join('');
@@ -1369,14 +1369,18 @@ function commandDialog(game) {
       footerAction = btn('分配兵力', 'general-distribute', 'primary', game.onExpedition(general.id) ? '已出征' : false);
     }
   }
-  else if (group === 'intel') body = `<button class="realm-entry" data-action="open-command" data-id="realm"><strong>天下治略</strong><span>分城方针 · 军务授权　›</span></button>
+  else if (group === 'intel') {
+    const students=studyRoster(game);
+    const ready=students.filter(row=>row.choices.potential && !row.locked).length;
+    body = `<button class="realm-entry" data-action="open-command" data-id="realm"><strong>天下治略</strong><span>分城方针 · 军务授权　›</span></button>
     <button class="realm-entry" data-action="open-command" data-id="discoveries"><strong>访贤问宝</strong><span>打听人物 · 追查线索　›</span></button>
-    <button class="realm-entry" data-action="study-roster"><strong>全军修习</strong><span>待修习 ${studyRoster(game).length} 将　›</span></button>
+    <button class="realm-entry" data-action="study-roster"><strong>全军修习</strong><span>待修习 ${students.length} 将${ready?' · 可突破 '+ready+' 将':''}　›</span></button>
     <div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
     <div class="command-detail-title">月末纪事</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `政令 ${world.reports?.length || 0} · 天下 ${monthWorldEvents(world).length} · 灾情 ${monthDisasters(world).length}`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
     <div class="command-detail-title">政令留档</div>${game.reports.length ? `<ul class="story-archive">${game.reports.slice(0, 12).map((report,index) => reportIndex(game,report,index)).join('')}</ul>` : '<p class="command-empty">暂无记录</p>'}
 
     <div class="command-detail-title">近期军情</div>${game.state.messages.map(m => `<p class="command-log">${safe(m)}</p>`).join('')}`;
+  }
   else if (group === 'captives') {
     const officers = game.availableGenerals(city.id, 'surrender');
     const rows = city.generals.filter(person => person.status === 'captive')
@@ -1783,7 +1787,7 @@ function gameHelpDialog() {
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
       <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。点战法旁的 ⓘ 可查看觉醒效果。</dd></div>
-      <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、12 级习得战法、15 级精修、20 级战法自动觉醒。可在「军情 → 全军修习」一次补选立志与精修。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
+      <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、12 级习得战法、15 级精修、20 级战法自动觉醒，25 级潜能突破。可在「军情 → 全军修习」一次补选立志、精修和突破。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。军情中可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
       <div><dt>行军与战斗</dt><dd>选中我军武将，点高亮格移动。移动后可攻击、施计或待机。点天气图标可查看天气对计谋的影响。</dd></div>
@@ -2226,10 +2230,11 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
-        ${activeBranch(unit)||unit.mastery?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
+        ${activeBranch(unit)||unit.mastery||unit.potential?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
             <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
             ${unit.branch?`<p>${branches[unit.branch].text}</p>`:''}
+            ${unit.potential?`<p><strong>突破 · ${potentials[unit.potential][0]}</strong>　${potentials[unit.potential][1]}</p>`:''}
             ${unit.mastery?`<p><strong>${talents[unit.mastery][0]}</strong>　${talents[unit.mastery][1]}</p>`:''}
           </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
         <span class="battle-level">LV.${safe(unit.level || 1)}</span>
@@ -2302,7 +2307,7 @@ function skillInfoContent(skill, reason, caster) {
       <dl class="skill-info-details">
         <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null || skill.resolveCost ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
         ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
-        <div><dt>消耗</dt><dd>${skill.resolveCost ? '消耗 100 战意与本次行动，必定成功。首回合 28，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。' : `${skill.cost} 计谋点及本回合行动。失败也会消耗。`}</dd></div>
+        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${tacticCost(caster,SKILLS[skill.id])} 计谋点及本回合行动。${tacticCost(caster,SKILLS[skill.id])<SKILLS[skill.id].cost?'已计入巧算。':''}失败也会消耗。`}</dd></div>
         <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
       ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
@@ -2348,7 +2353,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
           ${chosen.id!==target.id?`<span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span>`:''}</span></h2>
       <dl><div><dt>${forecast.countered?'必被反制':preview.skillId==='tenVictories'?'集火效果':forecast.field ? '阵法范围' : skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
-        ${skill && !skill.resolveCost && !forecast.countered ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
+        ${skill && !skill.resolveCost && !forecast.countered ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%${forecast.cost<skill.cost?` · 巧算后 ${forecast.cost} 点`:''}</dd></div>` : ''}</dl>
       <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(forecast.countered?'耗计破阵':skill?.resolveCost ? '施展绝技' : preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
   } else if (skills.length && mode === 'skills') {

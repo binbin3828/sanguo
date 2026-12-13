@@ -1,6 +1,7 @@
-import {nodes,talents,studyLabel,studyPreview,studyLock,studyRoster,bulkEligible,recommend,missingStudies} from '../game/OfficerStudy.js';
+import {nodes,studyLabel,studyPreview,studyLock,studyRoster,bulkEligible,recommend,missingStudies} from '../game/OfficerStudy.js';
 
-const roles={drive:'进攻',bastion:'防御',insight:'计谋',harvest:'内政',eloquence:'交涉'};
+const roles={drive:'进攻',bastion:'防御',insight:'计谋',harvest:'内政',eloquence:'交涉',
+  initiative:'战意',bulwark:'独守',frugal:'计谋',benevolent:'民忠',detect:'追查'};
 
 export function studyEntry(g){
   const summary=Object.entries(nodes).map(([key,{level,name}])=>{
@@ -37,13 +38,13 @@ export function officerStudySheet(game,draft,{commandSheet,generalPortrait,safe}
         <small>${suggested[key]===option?'推荐':key==='foundation'?'+3':roles[option]}</small></button>`;
     }).join('');
     const description=key==='foundation'?(chosen?options[chosen][2]+' · '+studyLabel(key,chosen):'任选一项属性提升 3 点。'):
-      chosen?talents[chosen][1]:'精修可习得一项特性，行军作战或治理城池各有所长。';
+      chosen?options[chosen][1]:key==='potential'?'五选一，可与精修自由搭配。':'精修可习得一项特性，行军作战或治理城池各有所长。';
     const caption=lock && old?badge+' · '+lock:
       chosen && chosen!==old ? (old?studyLabel(key,old)+' → ':'待定 · ')+studyLabel(key,chosen) : badge;
-    return `<section class="lesson-section"><header><strong>${level} 级 · ${name}</strong><span>${caption}</span></header>
+    return `<section class="lesson-section" data-study="${key}"><header><strong>${level} 级 · ${key==='potential'?'潜能突破':name}</strong><span>${caption}</span></header>
       <div class="study-paths">${buttons}</div>
       <p>${description}</p>
-      ${key==='mastery' && lock?`<details><summary>查看全部特性</summary>${Object.values(talents).map(([label,text])=>`<p><b>${label}</b>　${text}</p>`).join('')}</details>`:''}</section>`;
+      ${key!=='foundation' && lock?`<details><summary>查看全部${key==='potential'?'潜能':'特性'}</summary>${Object.values(options).map(([label,text])=>`<p><b>${label}</b>　${text}</p>`).join('')}</details>`:''}</section>`;
   }).join('');
   const body=`<div class="study lesson">
     <div class="lesson-name">${generalPortrait(g)}<div><strong>${safe(g.name)}</strong>　LV.${g.level}
@@ -52,7 +53,7 @@ export function officerStudySheet(game,draft,{commandSheet,generalPortrait,safe}
     ${changes.length?`<div class="lesson-preview" role="status"><strong>${changes.join(' · ')}</strong>
       ${deltas?`<div>${deltas}</div>`:''}
       ${returned?`<p>超出上限的 ${returned} 兵将退回${safe(city.name)}后备。</p>`:''}</div>`:''}
-    <p>立志与精修每月各选一次，不占令。改选会替换原效果，日常修习不变。</p>
+    <p>每项每月可选一次，不占令。请在接令前改选，原效果随之替换。</p>
   </div>`;
   const primary=`<button class="button primary" data-action="study-confirm" ${changes.length?'':'disabled'}>确认修习</button>`;
   return commandSheet(city,'成长修习',body,{group:'lesson',subtitle:g.name+' · '+city.name,primary,
@@ -80,7 +81,7 @@ export function academySheet(game,city,selected,{commandSheet,generalPortrait,sa
     <p>仅补选空缺，保留原有选择。点武将可调整，重点将须亲选。</p>
     ${eligible.length?`<header><strong>推荐 ${eligible.length} 将</strong>
       <button data-action="study-all">${count===eligible.length?'取消全选':'全选推荐'}</button></header>`:''}
-    ${items||'<p class="command-empty">暂无待修习武将。达到 5 级可立志，15 级可精修。</p>'}
+    ${items||'<p class="command-empty">暂无待修习武将。5 级立志，15 级精修，25 级突破。</p>'}
   </div>`;
   const primary=eligible.length?`<button class="button primary" data-action="study-apply" ${count?'':'disabled'}>按推荐修习 ${count} 将</button>`:'';
   return commandSheet(city,'全军修习',body,{group:'academy',subtitle:game.player+' · 待修习 '+rows.length+' 将',

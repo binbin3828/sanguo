@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   try{
+    const potential=process.env.POTENTIAL==='1';
     for(const width of [320,360,430]){
       const page=await browser.newPage({viewport:{width,height:width===320?640:820},isMobile:true,hasTouch:true});
       const errors=[];
@@ -25,11 +26,11 @@ const assert=require('node:assert/strict');
         const overflow=await page.locator('.lesson,.academy-row,.lesson button,.academy button,.study-entry,.strategy-command-dock button').evaluateAll(nodes=>
           nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
         assert.deepEqual(overflow,[]);
-        if(process.env.SCREEN)await page.screenshot({path:'test-results/study-'+stage+'-'+width+'.jpg'});
+        if(process.env.SCREEN)await page.screenshot({path:'test-results/'+(potential?'potential-':'study-')+stage+'-'+width+'.jpg'});
       };
       try{
         await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
-        const setup=await page.evaluate(async()=>{
+        const setup=await page.evaluate(async potential=>{
           const {loadCatalog}=await import('/src/game/GameData.js');
           const {GameModel}=await import('/src/game/GameModel.js');
           const {checkpoint}=await import('/src/game/SaveStore.js');
@@ -37,13 +38,13 @@ const assert=require('node:assert/strict');
           const g=new GameModel(await loadCatalog(),2,'刘备',208);
           const city=g.ownedCities()[0],team=g.generals(city.id);
           const z=team.find(o=>o.name==='赵云'),others=team.filter(o=>o!==z).slice(0,4);
-          z.level=15;
+          z.level=potential?25:15;
           z.troops=1700;
           train(g,city.id,z.id,'focus');
-          others.forEach((p,i)=>{p.level=i<2?5:15;});
+          others.forEach((p,i)=>{p.level=i<2?5:potential?25:15;});
           checkpoint(g.state);
           return {id:z.id,others:others.map(p=>p.id),capacity:g.maxTroops(z),money:city.money};
-        });
+        },potential);
         await load();
         await roster();
         await shot('roster');
@@ -74,19 +75,30 @@ const assert=require('node:assert/strict');
         assert.ok(await button('study-confirm').isDisabled());
         await tap('study-choice','command');
         await tap('study-choice','insight');
+        if(potential){
+          const preview=page.locator('.lesson-preview');
+          await tap('study-choice','frugal');
+          assert.match(await preview.innerText(),/计谋最多节省 0 → 3/);
+          await tap('study-choice','initiative');
+          assert.match(await preview.innerText(),/开战战意 28 → 52/);
+          assert.doesNotMatch(await preview.innerText(),/巧算/);
+          await preview.scrollIntoViewIfNeeded();
+          await shot('preview');
+        }else assert.ok(await button('study-choice','frugal').isDisabled());
         await tap('study-confirm');
         assert.match(await button('study-open').innerText(),/深谋/);
         await button('study-open').scrollIntoViewIfNeeded();
         await shot('profile');
         await tap('study-open');
         assert.ok(await button('study-choice','civil').isDisabled());
+        assert.ok(await button('study-choice','initiative').isDisabled());
         await back();
         await load();
         await roster();
         assert.match(await button('study-apply').innerText(),/1 将/);
         await tap('study-apply');
         assert.match(await page.locator('.academy').innerText(),/暂无待修习/);
-        const evidence=await page.evaluate(async({id,others})=>{
+        const evidence=await page.evaluate(async({id,others,potential})=>{
           const {GameModel}=await import('/src/game/GameModel.js');
           const {readCheckpoint,checkpoint}=await import('/src/game/SaveStore.js');
           const game=GameModel.restore(readCheckpoint().state);
@@ -98,14 +110,19 @@ const assert=require('node:assert/strict');
           const u=game.battle.units[0];
           u.mp-=13;
           const malformed=structuredClone(game.state);
-          malformed.battle.units[0].mastery='drive';
+          if(potential)malformed.battle.units[0].potential='frugal';
+          else malformed.battle.units[0].mastery='drive';
+          if(potential && u.resolve!==52)throw Error('未应用先声');
+          u.resolve=7;
           let invalid=false;
           try{checkpoint(malformed)}catch(err){invalid=/修习/.test(err.message);}
           checkpoint(game.state);
           const loaded=readCheckpoint().state.battle.units[0];
-          return {expected,invalid,mastery:masteryOf(z),max:game.maxTroops(z),mp:u.maxMp,spent:loaded.maxMp-loaded.mp};
-        },setup);
-        assert.deepEqual(evidence.expected,[1,1,2,2]);
+          return {expected,invalid,resolve:loaded.resolve,potential:loaded.potential,mastery:masteryOf(z),max:game.maxTroops(z),mp:u.maxMp,spent:loaded.maxMp-loaded.mp};
+        },{...setup,potential});
+        assert.deepEqual(evidence.expected,potential?[1,1,3,3]:[1,1,2,2]);
+        assert.equal(evidence.resolve,7);
+        assert.equal(evidence.potential,potential?'initiative':undefined);
         assert.ok(evidence.invalid);
         assert.equal(evidence.spent,13);
         assert.equal(evidence.max,setup.capacity+36);
@@ -113,6 +130,7 @@ const assert=require('node:assert/strict');
         await load();
         await tap('branch-info');
         assert.match(await page.locator('#branch-panel').innerText(),/深谋/);
+        if(potential)assert.match(await page.locator('#branch-panel').innerText(),/突破 · 先声/);
         await shot('battle');
         assert.deepEqual(errors,[]);
         console.log(width,'批量勾选、重点手选、取消、月限、战中读档通过',JSON.stringify(evidence));

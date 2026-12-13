@@ -1,7 +1,7 @@
 import {activeBranch,mysticBoost,advisorBoost} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, cleansingArt, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
-import { capacity } from './Cultivation.js';
+import { capacity, tacticCost, loneDefense } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
 import {
@@ -303,7 +303,7 @@ export function canAttack(battle, unit, target) {
 export function availableSkills(battle, unit) {
   if (!alive(unit)) return [];
   return [...skillLearningPath(unit)].map(([id, level]) => ({
-    id, level, ...BATTLE_SKILLS[id], available: castingError(battle,unit,id,level)===null
+    id, level, ...BATTLE_SKILLS[id], cost:tacticCost(unit,BATTLE_SKILLS[id]), available: castingError(battle,unit,id,level)===null
   }));
 }
 
@@ -316,7 +316,7 @@ function castingError(battle,unit,skillId,level) {
   if (skillId === 'dragonPass' && pinned(unit)) return '被束缚时不能穿阵';
   if (isFormation(skillId) && battle.formations?.some(f=>f.sourceId===unit.id && fieldCenter(battle,f))) return '阵法仍在生效';
   if (skill.resolveCost && resolveValue(unit) < skill.resolveCost) return '战意未满';
-  if (unit.mp < skill.cost) return '计谋点不足';
+  if (unit.mp < tacticCost(unit,skill)) return '计谋点不足';
   if (!skill.weather[weatherIndex(battle)]) return `${battle.weather}天气无法施展${skill.name}`;
   if (!skill.sourceTerrain[terrainOf(battle, unit)]) return '当前地形无法施展该计谋';
   return null;
@@ -419,6 +419,8 @@ export function branchMultiplier(battle,source,target,notes){
   const apply=(value,text)=>{factor*=value;notes?.push(text);};
   const terrain=tileAt(battle,target.x,target.y);
   if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply(1.12,'破锋');
+  const defense=loneDefense(target);
+  if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
   if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply(.82,'背水');
   switch(source.branch){
     case 'lancer': {

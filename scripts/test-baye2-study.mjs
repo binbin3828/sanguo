@@ -6,6 +6,10 @@ import {officers} from '../src/game/OfficerDefinitions.js';
 import {recommend,studyRoster,studyBatch,studyPreview,studyOfficer,studyRivals,studyLock,validateStudies,bulkEligible,missingStudies} from '../src/game/OfficerStudy.js';
 import {branchMultiplier,normalAttackDamage,battleTroopCapacity} from '../src/game/BattleCore.js';
 import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
+import {potentialOf,tacticCost} from '../src/game/Cultivation.js';
+import {inquiryGain,followLead,checkLead} from '../src/game/Discovery.js';
+import {BATTLE_SKILLS,skillError,availableSkills} from '../src/game/BattleCore.js';
+import {makeField} from '../src/game/Formations.js';
 import {promoteArmy} from '../src/game/ArmyBranches.js';
 
 function fixture(){
@@ -200,4 +204,156 @@ test('损坏、篡改、未来月份与提前解锁的修习记录不能入档',
   for(const bad of [{level:14},{path:'unknown'},{mastery:'drive'},{studies:null},{studies:[]},{studies:{}},
     {studies:{mastery:{id:'missing',month:1}}},{studies:{foundation:{id:'envoy',month:59999}}},
     {studies:{cheat:{id:'drive',month:1}}}])assert.throws(()=>validateStudies(game.state,{...g,...bad}),/损坏/);
+});
+
+test('339 将满级可任选突破，所有推荐都有使用者，重点将不自动选',()=>{
+  const {game,g,choose}=fixture();
+  const kinds=new Set();
+  for(const name of Object.keys(officers)){
+    const officer=prepareOfficer({name,level:25,status:'active',owner:'刘备',troops:1000,equipment:[]});
+    const plan=studyPreview(game,officer,recommend(officer));
+    assert.equal(plan.changes.length,3);
+    assert.equal(plan.returned,0);
+    kinds.add(plan.studies.potential.id);
+    validateStudies(game.state,{...officer,studies:plan.studies});
+  }
+  assert.equal(kinds.size,5);
+  g.level=24;
+  assert.throws(()=>choose({potential:'frugal'}),/25 级/);
+  g.level=25;
+  g.focus=true;
+  const row=studyRoster(game).find(r=>r.g===g);
+  assert.ok(!bulkEligible(row));
+  assert.throws(()=>studyBatch(game,[row.token]),/名册/);
+  choose({potential:'frugal'});
+  assert.throws(()=>choose({potential:'initiative'}),/本月/);
+  assert.equal(potentialOf(g),'frugal');
+  assert.throws(()=>validateStudies(game.state,{...g,level:24}),/损坏/);
+  assert.throws(()=>validateStudies(game.state,{...g,potential:'initiative'}),/损坏/);
+  assert.throws(()=>validateStudies(game.state,{...g,studies:{potential:{id:'drive',month:1}}}),/损坏/);
+  game.state.month++;
+  game.state.orders.push({type:'search',personId:g.id});
+  assert.throws(()=>choose({potential:'initiative'}),/接令/);
+  game.state.orders[0]={type:'farm',personId:g.id,resolved:true};
+  assert.throws(()=>choose({potential:'initiative'}),/接令/);
+});
+
+test('先声仅开战时生效，改选不会叠加，敌方补选尊重已有精修',()=>{
+  const {game,g,choose,deploy}=fixture();
+  g.level=25;
+  assert.equal(deploy().resolve,28);
+  choose({mastery:'bastion',potential:'initiative'});
+  const u=deploy();
+  assert.equal(u.resolve,52);
+  assert.equal(u.mastery,'bastion');
+  game.state.month++;
+  choose({potential:'bulwark'});
+  assert.equal(deploy().resolve,28);
+  assert.equal(u.resolve,52);
+  assert.equal(game.orders.length,0);
+  const rival=game.city(2),v=rival.generals[0];
+  v.level=25;
+  v.studies={mastery:{id:'eloquence',month:1}};
+  studyRivals(game,rival);
+  assert.equal(potentialOf(v),'detect');
+  assert.equal(masteryOf(v),'eloquence');
+});
+
+test('孤垒仅在四邻无存活友军时减免普攻，预览标签与伤害一致',()=>{
+  const {game,g,s,choose,deploy}=fixture();
+  g.level=25;
+  choose({potential:'bulwark'});
+  const u=deploy(),v={...deploy(s),side:'enemy',id:'enemy-0',x:3};
+  const ally={...deploy(s),id:'player-1',x:1,y:1};
+  const b={units:[u,v,ally],map:{tiles:Array.from({length:6},()=>Array(6).fill('plain'))}};
+  game.state.battle=b;
+  const p=game.battleStrikePreview(v,u);
+  assert.equal(branchMultiplier(b,v,u),.8);
+  assert.equal(p.losses,normalAttackDamage(b,v,u));
+  assert.match(p.note,/孤垒/);
+  ally.y=2;
+  assert.equal(branchMultiplier(b,v,u),1);
+  ally.troops=0;
+  assert.equal(branchMultiplier(b,v,u),.8);
+  assert.equal(branchMultiplier(b,u,v),1);
+});
+
+test('巧算施放门槛、预览、反制、失败和白羽扇返还都按实际费用',()=>{
+  for(const outcome of ['counter','failed','success']){
+    const {game,g,s,choose,deploy}=fixture();
+    g.level=25;
+    g.armsType='步兵';
+    choose({potential:'frugal'});
+    const u={...deploy(),mp:11,equipmentNames:['白羽扇']};
+    const enemy={...deploy(s),side:'enemy',name:'司马懿',id:'enemy-0',x:3};
+    const b={units:[u,enemy],weather:'晴',map:{tiles:Array.from({length:6},()=>Array(6).fill('plain'))},
+      mode:'attack',turn:1,log:[],supplies:{player:500,enemy:500}};
+    game.state.battle=b;
+    if(outcome==='counter')b.formations=[makeField('hawkWatch',enemy,enemy)];
+    assert.match(skillError(b,u,'fire',enemy),/不足/);
+    assert.equal(tacticCost(u,{cost:2}),2);
+    assert.equal(tacticCost(u,{cost:4}),3);
+    assert.equal(tacticCost(u,BATTLE_SKILLS.dragonPass),0);
+    assert.equal(BATTLE_SKILLS.fire.cost,15);
+    u.mp=12;
+    assert.equal(availableSkills(b,u).find(s=>s.id==='fire').cost,12);
+    const plan=game.battleStrikePreview(u,enemy,'fire');
+    assert.equal(plan.cost,12);
+    if(outcome==='counter')assert.match(plan.note,/消耗 12/);
+    game.battleSkillForSide(u.id,'fire',enemy.id,u.side,()=>outcome==='failed'?1:0);
+    assert.equal(u.mp,outcome==='success'?2:0);
+    assert.equal(u.acted,true);
+    assert.equal(enemy.troops,outcome==='success'?1600-plan.losses:1600);
+  }
+});
+
+test('惠民只在实际开发时生效，开垦招商共享上限，跳过不收钱',()=>{
+  for(const [type,field] of [['farm','farming'],['trade','commerce']]){
+    const {game,g,choose,city}=fixture();
+    g.level=25;
+    choose({potential:'benevolent'});
+    Object.assign(city,{loyalty:99,[field]:90,[field+'Limit']:100});
+    game.state.reports=[];
+    game.roll=()=>0;
+    assert.match(game.rankedGenerals(0,type).find(r=>r.general===g).reason,/惠民 \+1/);
+    const order=game.action(0,type,g.id);
+    assert.match(order.result,/惠民使民忠增加 1/);
+    assert.equal(city.loyalty,100);
+    assert.equal(city[field],100);
+    city.loyalty=20;
+    game.state.orders=[];
+    const gold=city.money;
+    assert.throws(()=>game.action(0,type,g.id),/已达上限/);
+    assert.equal(city.money,gold);
+    city[field]=99;
+    const batch=game.issueOrders(0,type,['孙乾',g.id]);
+    assert.equal(batch[1].resultDetail.status,'skipped');
+    assert.equal(city.loyalty,20);
+    assert.equal(city.money,gold-game.rules[type].money);
+  }
+});
+
+test('明察主办人物与宝物追查增加十点，协办和路线叠加封顶，不绕过伯乐',()=>{
+  for(const kind of ['talent','treasure']){
+    const {game,g,choose,city}=fixture();
+    g.level=25;
+    const target={id:'hidden',name:kind==='talent'?'荀彧':'古淀刀',status:'free',found:false};
+    (kind==='talent'?city.generals:city.items).push(target);
+    const lead={kind,id:target.id,name:target.name,owner:city.owner,progress:0};
+    city.inquiries=[lead];
+    g.path=kind==='talent'?'envoy':'strategy';
+    g.charisma=g.intelligence=90;
+    const before=inquiryGain(game,g,lead,true);
+    choose({potential:'detect'});
+    assert.equal(inquiryGain(game,g,lead,true),before+10);
+    assert.equal(before+10,55);
+    assert.equal(inquiryGain(game,g,lead,false),45);
+    const order={targetId:target.id,assisted:true};
+    target.patron='张飞';
+    assert.ok(checkLead(game,city,lead,g));
+    assert.equal(followLead(game,city,g,order),null);
+    delete target.patron;
+    followLead(game,city,g,order);
+    assert.equal(lead.progress,55);
+  }
 });
