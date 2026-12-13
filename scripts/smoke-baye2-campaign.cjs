@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({months,seed,full,hold,sets,push,crown,scenario,verify,minor})=>{
+    const runs=await page.evaluate(async({months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
       const {canAct}=await import('/src/game/BattleCore.js');
       const {createBattleRun}=await import('/src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -178,6 +178,7 @@ const assert=require('node:assert/strict');
                 record[game.battle.mode]++;
                 if(game.battle.deployment){
                   const defenders=game.battleDefenders(game.city(game.battle.toId)).slice(0,10);
+                  if(defenseTactic)game.battle.deployment.tactic=defenseTactic;
                   game.deployDefenders(defenders.map(u=>u.id));
                   restore('布阵后');
                 }
@@ -186,6 +187,15 @@ const assert=require('node:assert/strict');
                   const count=side=>opening.units.filter(u=>u.side===side).reduce((n,u)=>n+u.troops,0);
                   const first=!record.first && {mode:opening.mode,month:month+1,player:count('player'),enemy:count('enemy'),
                     playerFood:opening.supplies.player,enemyFood:opening.supplies.enemy};
+                  // Trace actual formations as well as outcomes, without consuming game RNG.
+                  const core=opening.map.objective;
+                  const radius=u=>Math.abs(u.x-core.x)+Math.abs(u.y-core.y);
+                  if(first){
+                    first.city=game.city(opening.toId).name;
+                    first.tactic=opening.tactic;
+                    first.maxRadius=0;
+                    first.start=opening.units.map(u=>[u.side,u.name,u.armsType,u.troops,u.x,u.y]);
+                  }
                   const test=verify?createComparison(game):null;
                   function createComparison(model) {
                     const other=Object.assign(Object.create(GameModel.prototype),{state:structuredClone(model.state)});
@@ -208,6 +218,15 @@ const assert=require('node:assert/strict');
                   let preferred=null;
                   for(let i=0;game.battle&&i<1600;i++){
                     const b=game.battle;
+                    if(first && !first.contact){
+                      const line=b.units.filter(u=>u.side==='player' && u.troops>0);
+                      first.maxRadius=Math.max(first.maxRadius,...line.map(radius));
+                      if(b.units.some(u=>u.troops<u.initialTroops)){
+                        first.contact=b.turn;
+                        first.onCore=line.some(u=>radius(u)===0);
+                        first.formation=line.map(radius);
+                      }
+                    }
                     const a=planAutoBattleAction(b,preferred);
                     if(test)game.beginBattleEffects();
                     preferred=null;
@@ -272,7 +291,7 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
     assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {

@@ -31,6 +31,24 @@ export function nextPlayer(battle,completedId) {
   }
 }
 
+// Keep every legal wait, MP gain and log entry. Only the repeated camera
+// jumps are omitted. Stop at the first active order or the end of our side.
+export function settleIdleGuards(game,first,now=()=>performance.now()) {
+  const b=game.battle;
+  if(!b?.cityDefense || b.mode!=='defend' || first?.type!=='wait') throw Error('当前并非守军待机');
+  const start=now();
+  let plan=first;
+  for(let count=0;count<b.units.length;count++) {
+    executeAutoOrder(game,plan);
+    const next=nextPlayer(b,plan.unitId);
+    if(!next || now()-start>=6) return plan.unitId;
+    const follow=planAutoBattleAction(b,next.id);
+    if(follow?.type!=='wait') return plan.unitId;
+    plan=follow;
+  }
+  return plan.unitId;
+}
+
 export function battleStrength(battle,side) {
   return battle.units.filter(u=>u.side===side && alive(u)).reduce((n,u)=>n+u.troops,0);
 }

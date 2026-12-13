@@ -35,6 +35,8 @@ const terrainOf = (battle, unit) => terrainIndex(tileAt(battle, unit.x, unit.y))
 const weatherIndex = battle => Math.max(0, WEATHER.indexOf(battle.weather));
 
 export const MAX_GENERAL_LEVEL = 25;
+// The 1.6 config sets the battle ration divisor to 2.
+export const battleFoodConsumption = troops => Math.floor(Math.sqrt(Math.max(0, troops)) / 2);
 
 export const SKILLS = Object.fromEntries(Object.entries(SKILL_VALUES).map(([id, values]) => {
   const [name, target, area, condition, power, supplies, cost, chance, weather, targetTerrain, sourceTerrain, targetArmy] = values;

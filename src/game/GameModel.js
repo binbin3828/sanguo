@@ -1,3 +1,4 @@
+import { defenseLine, lineScore } from './DefenseLine.js';
 import { validateCompanies, tactics } from './Companies.js';
 import { rememberMarch } from './RivalStrategy.js';
 import { runRivalCouncil, perspective } from './RivalCouncil.js';
@@ -14,7 +15,7 @@ import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
@@ -124,8 +125,7 @@ const legacyGeneralNames = new Map([
   ['通宵虫', 'Bobby哥']
 ]);
 
-// The 1.6 config sets the battle ration divisor to 2.
-export const battleFoodConsumption = troops => Math.floor(Math.sqrt(Math.max(0, troops)) / 2);
+export { battleFoodConsumption };
 
 function faceStartingFormations(battle) {
   const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
@@ -284,6 +284,7 @@ export class GameModel {
           throw new Error('多路出征编成存档损坏');
         }
       }
+      if(game.state.ruleset==='baye2') game.state.battle.cityDefense=true;
       game.state.battle.rangeRule = 'balance16';
       game.state.battle.money ||= { player: 0, enemy: 0 };
       game.state.battle.initialSupplies ||= copy(game.state.battle.supplies);
@@ -2148,7 +2149,7 @@ export class GameModel {
     const enemySupply = target.food;
     target.food = 0;
     this.state.battle = {
-      version: 2, mode: 'attack', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
+      version: 2, mode: 'attack', cityDefense:this.state.ruleset==='baye2', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
       ...(jointAttack ? { attackSourceIds: columns.map(({ source }) => source.id), attackCommanderIds } : {}),
       map, turn: 1, turnLimit: 30,
       rngState: (this.roll(0x100000000,'war') ^ fromId * 101 ^ toId * 65537) >>> 0,
@@ -2187,7 +2188,7 @@ export class GameModel {
     const attackerOwner = attackers[0].owner;
     if (reservedFood == null) source.food = 0;
     target.food = 0;
-    this.state.battle = { version: 2, mode: 'defend', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
+    this.state.battle = { version: 2, mode: 'defend', cityDefense:this.state.ruleset==='baye2', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
       map, turn: 1, turnLimit: 30,
       rngState: (this.roll(0x100000000,'war') ^ source.id * 101 ^ target.id * 65537) >>> 0,
       supplies: { player: playerSupply, enemy: enemySupply },
@@ -2523,6 +2524,12 @@ export class GameModel {
 
   enemyAttackTarget(battle, enemy, players) {
     const attackable = players.filter(player => canAttack(battle, enemy, player));
+    if (battle.cityDefense && battle.mode==='attack') {
+      return attackable.reduce((best,unit)=>{
+        const score=attackScore(battle,enemy,unit);
+        return !best || score>best.score ? {unit,score} : best;
+      },null);
+    }
     const commander = battle.mode === 'attack' && attackable.find(player => (battle.attackCommanderIds ?? ['player-0']).includes(player.id));
     if (commander) return { unit: commander, score: Infinity };
     return attackable.reduce((best, unit) => {
@@ -2541,18 +2548,34 @@ export class GameModel {
     const ownFront = enemy.againstSourceId === undefined ? [] : players.filter(unit => unit.originCityId === enemy.againstSourceId);
     const priority = commanders.find(unit => ownFront.includes(unit)) || ownFront[0] ||
       commanders.sort((a, b) => distance(enemy, a) - distance(enemy, b))[0] || players[0];
-    const aim = battle.mode === 'defend' || guardsCore ? objective : priority;
+    // The second detachment in a joint siege continues to screen its own road.
+    const line=enemy.defenseGroup===1?null:defenseLine(battle,'enemy');
+    const returning=line && distance(enemy,objective)>line.radius;
+    if(line?.guard && !returning && line.nearest>line.radius+8) return;
+    const aim = battle.mode === 'defend' || returning || (guardsCore && !line?.urgent) ? objective : priority;
     // The field depends on terrain, troop type and destination, never on current occupancy.
     const fieldKey = `${enemy.armsType}:${aim.x},${aim.y}`;
     if (!movementFields.has(fieldKey)) movementFields.set(fieldKey, distanceField(battle, enemy, aim));
     const field = movementFields.get(fieldKey);
     const reachable = reachableTiles(battle, enemy);
-    const choices = guardsCore ? reachable.filter(point => distance(point, objective) <= 4) : reachable;
-    const march = battle.mode === 'defend' && choices.find(point => point.x === objective.x && point.y === objective.y);
-    const best = march || [enemy, ...choices].map(point => ({
-      point, damage: this.enemyAttackTarget(battle, point === enemy ? enemy : { ...enemy, x: point.x, y: point.y, moved: true, moveDistance: distance(enemy,point) }, players)?.score || 0,
-      pathLength: field.get(`${point.x},${point.y}`) ?? Infinity
-    })).sort((a, b) => {
+    const choices = guardsCore && !line ? reachable.filter(point => distance(point, objective) <= 4) : reachable;
+    const march = (battle.mode === 'defend' || line && !line.guard) &&
+      choices.find(point => point.x === objective.x && point.y === objective.y);
+    const best = march || [enemy, ...choices].map(point => {
+      const d=distance(point,objective);
+      if(line && !returning && d>line.radius+1) return null;
+      const moved=point===enemy?enemy:{...enemy,x:point.x,y:point.y,moved:true,moveDistance:distance(enemy,point)};
+      const target=this.enemyAttackTarget(battle,moved,players);
+      if(line && point!==enemy && !returning) {
+        if(d>line.radius && !(target && line.allies.some(a=>canAttack(battle,target.unit,a)))) return null;
+        if(!target && line.nearest>line.radius+1) return null;
+      }
+      return {point, damage:target?.score || 0,
+        position:line && target?lineScore(battle,line,enemy,point):0,
+        pathLength: field.get(`${point.x},${point.y}`) ?? Infinity};
+    }).filter(Boolean).sort((a, b) => {
+      if (line && a.damage>0 && b.damage>0 && b.damage+b.position!==a.damage+a.position)
+        return b.damage+b.position-a.damage-a.position;
       if (b.damage !== a.damage) return b.damage - a.damage;
       if (a.damage) {
         const covered = point => Number(terrainCombatModifiers(enemy, tileAt(battle, point.x, point.y)).defensePercent > 0);
@@ -2743,7 +2766,7 @@ export class GameModel {
     const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
     const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
     if (!players.length) return this.finishBattle('enemy', '我军全军失能');
-    if (!enemies.length) return this.finishBattle('player', '守军全军失能');
+    if (!enemies.length) return this.finishBattle('player',battle.mode==='defend'?'敌军全军失能':'守军全军失能');
     const attacking = battle.mode === 'attack' ? 'player' : 'enemy';
     const commanders = battle.attackCommanderIds ?? [`${attacking}-0`];
     if (!battle.units.some(unit => commanders.includes(unit.id) && alive(unit))) {

@@ -89,3 +89,12 @@
 #app .treasure-line[data-rank="神器"] em {color:#a23c21}
 #app .treasure-line[data-rank="传世"] em {color:#805016}
 #app .treasure-line p {margin:2px 0}
+#app .defense-pick, #app .defense-strength>div {display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+#app .defense-pick {color:var(--leaf-ink);font-size:clamp(14px,3.9cqw,17px);font-weight:bold}
+#app .defense-pick button {min-height:44px;min-width:72px;border:0;background:transparent;padding:0 4px;color:#18584a;font:inherit;text-decoration:underline;text-underline-offset:4px}
+#app .defense-pick button:active {background:#38655818}
+#app .defense-strength {font-size:clamp(13px,3.6cqw,16px);line-height:1.55;color:#5f4626;font-variant-numeric:tabular-nums}
+#app .defense-strength strong {font-size:1.08em;color:var(--leaf-ink)}
+#app .defense-strength strong:first-child {color:#18584a}
+#app .defense-strength .is-low {font-weight:bold;color:#942e1d}
+#app .strategy-order-head .siege-party {background:linear-gradient(90deg,transparent,#fbf2e4c9);box-shadow:5px 0 5px #fbf2e4bd}

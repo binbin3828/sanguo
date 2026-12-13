@@ -1,3 +1,4 @@
+import { coverCore, defenseLine, lineScore } from './DefenseLine.js';
 import { terrainCombatModifiers, alive, canAct, attackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
@@ -31,7 +32,7 @@ function bestAction(battle, unit, enemies) {
   return skill && (!attack || skill.score > attack.score) ? skill : attack;
 }
 
-function planUnit(battle, unit, enemies, alternatives = null) {
+function planUnit(battle, unit, enemies, alternatives = null, line = null) {
   const direct = bestAction(battle, unit, enemies);
   const action = direct && { ...direct, priority: 1000 + direct.score };
   const wait = { type: 'wait', unitId: unit.id, priority: unit.moved ? 90 : 0 };
@@ -46,34 +47,44 @@ function planUnit(battle, unit, enemies, alternatives = null) {
   }
   if (unit.moved) return action || wait;
 
-  const moves = reachableTiles(battle, unit);
   const core = battle.map.objective;
   const guardingCore = battle.mode === 'defend' && unit.x === core.x && unit.y === core.y;
+  if (guardingCore) return wait;
+  const returning = line && distance(unit,core)>line.radius;
+  if(line && !returning && line.nearest>line.radius+MAX_STRIKE_DISTANCE) return wait;
+  const moves = reachableTiles(battle, unit);
   let strikeMove = null;
   let advanceMove = null;
   const focus = battle.mode === 'defend'
     ? [...enemies].sort((a, b) => distance(a, core) - distance(b, core))[0]
     : [...enemies].sort((a, b) => distance(a, unit) - distance(b, unit))[0];
-  const goal = battle.mode === 'attack' ? core : focus;
-  let field = goal ? distanceField(battle, unit, goal) : null;
+  const goal = battle.mode === 'attack' || returning ? core : focus;
+  const hold = line && !returning && line.nearest>line.radius+1;
+  let field = goal && !hold ? distanceField(battle, unit, goal) : null;
   if (field && !Number.isFinite(fieldDistance(field, unit)) && focus && focus !== goal) field = distanceField(battle, unit, focus);
   const startDistance = field ? fieldDistance(field, unit) : Infinity;
 
   for (const move of moves) {
-    if (guardingCore) continue;
+    const sortie=line && distance(move,core)>line.radius && !returning;
+    if(sortie && distance(move,core)>line.radius+1) continue;
     const plan = { type: 'move', unitId: unit.id, x: move.x, y: move.y, path: move.path };
     const movedUnit = { ...unit, x: move.x, y: move.y, moved: true, moveDistance: distance(unit, move) };
     const movedBattle = { ...battle, units: battle.units.map(other => other.id === unit.id ? movedUnit : other) };
     const risk = exposure(movedBattle, movedUnit, enemies);
     if (!alternatives && risk >= unit.troops * .8) continue;
     const attack = bestAction(movedBattle, movedUnit, enemies);
+    // A short sortie is allowed against archers firing from outside the perimeter.
+    if(sortie && (!attack || !enemies.some(e=>e.id===attack.targetId &&
+      line.allies.some(a=>attackError(battle,e,a,{ignoreAction:true})===null)))) continue;
     if (attack) {
       const score = attack.score - risk * (battle.tactic==='guard'?.7:battle.tactic==='charge'?.2:.35) - move.cost * .8;
-      const strike = { ...plan, follow: attack, score, priority: 800 + score };
+      const value=score+(line?lineScore(battle,line,unit,move):0);
+      const strike = { ...plan, follow: attack, score:value, priority: 800 + value };
       alternatives?.push(strike);
-      if (!strikeMove || score > strikeMove.score) strikeMove = strike;
+      if (!strikeMove || strike.score > strikeMove.score) strikeMove = strike;
       if (!alternatives) continue;
     }
+    if (hold) continue;
     const remaining = fieldDistance(field, move);
     const progress = Number.isFinite(startDistance) && Number.isFinite(remaining) ? startDistance - remaining : 0;
     if (!alternatives && progress <= 0) continue;
@@ -132,7 +143,11 @@ export function planAutoBattleAction(battle, preferredId = null) {
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   if (!players.length || !enemies.length) return null;
   const preferred = players.find(unit => unit.id === preferredId && unit.moved);
+  if(preferred && battle.mode==='defend') return planUnit(battle,preferred,enemies);
+  const line=defenseLine(battle,'player');
+  const cover=coverCore(battle,line,players);
+  if(cover) return cover;
   const ordinary = preferred ? planUnit(battle, preferred, enemies)
-    : players.map(unit => planUnit(battle, unit, enemies)).sort((a, b) => b.priority - a.priority)[0];
+    : players.map(unit => planUnit(battle, unit, enemies, null, line)).sort((a, b) => b.priority - a.priority)[0];
   return battle.mode === 'attack' ? protectCommander(battle, players, enemies, ordinary) : ordinary;
 }

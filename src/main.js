@@ -30,7 +30,7 @@ import { EXPEDITION_NEIGHBORS } from './game/MapData.js';
 import { insetTile } from './jade/battle/overview.js';
 import { playBattleCue } from './game/BattleEffects.js?v=jade2';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
-import { nextPlayer, executeAutoOrder } from './game/BattleSimulation.js';
+import { nextPlayer, executeAutoOrder, settleIdleGuards } from './game/BattleSimulation.js';
 import { quickBattlePanel, startQuickBattle } from './jade/QuickBattle.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
@@ -403,17 +403,20 @@ function companyPicker(game,city,draft,defense=false) {
     `<button data-action="${action}" data-id="${id}" aria-pressed="${id===selected}">${name}</button>`).join('');
   const absent=roll?.absent.map(p=>safe(p.name)+' · '+safe(p.reason)).join('，');
   const reserves=roll?.reserves.filter(p=>!draft.selectedIds.includes(p.id)) || [];
+  const advice=defense
+    ? {steady:'围绕城池迎敌，优先击破敌方主将',charge:'向外截击，主力仍守核心',guard:'贴近核心互保，避免追远'}
+    : {steady:'兼顾推进与自保',charge:'加快推进，愿意承担风险',guard:'优先避险，保护主帅'};
   const caption=team ? `${companies[slot]} · 可用 ${roll.selectedIds.length}/${team.members.length}` : '保存常用阵容';
   return `<section class="company"><button class="company-toggle" data-action="company-toggle" aria-expanded="${!!draft.teamOpen}">
     <b>${draft.delegate?'委派':'编队'} · ${tactics[tactic]}</b><span>${caption} ${draft.teamOpen?'▴':'▾'}</span></button>
     ${draft.teamOpen?`<div class="realm-options supply">${choose(companies,'company-slot',slot)}</div>
-    <p>${team?safe(team.members.map((p,i)=>p.name+(i===0?'（主帅）':'')).join('、'))+' · '+tactics[team.tactic]:'选择武将后可保存，首位任主帅，按入选顺序补兵。'}</p>
+    <p>${team?safe(team.members.map((p,i)=>p.name+(i===0?'（主帅）':'')).join('、'))+' · '+tactics[team.tactic]:defense?'按选择顺序入阵，可保存为常用编队。':'选择武将后可保存，首位任主帅，按入选顺序补兵。'}</p>
     ${absent?`<p class="company-missing">${absent}</p>`:''}
     <div class="realm-options pair"><button data-action="company-use" ${roll?.selectedIds.length?'':'disabled'}>选用本城成员</button>
       <button data-action="company-save" ${draft.selectedIds.length?'':'disabled'}>${draft.overwrite?'确认覆盖':team?'替换编队':'保存编队'}</button></div>
     ${draft.loadedSlot===slot && reserves.length?`<p>候补</p><div class="realm-options">${reserves.map(p=>`<button data-action="${defense?'choose-defender':'choose-general'}" data-id="${safe(p.id)}">${safe(p.name)}</button>`).join('')}</div>`:''}
     <div class="realm-options">${choose(tactics,'company-tactic',tactic)}</div>
-    <p>自动作战 · ${{steady:'兼顾推进与自保',charge:'加快推进，愿意承担风险',guard:'优先避险，保护主帅'}[tactic]}。合围时以首路战术为准。</p>
+    <p>自动作战 · ${advice[tactic]}。${defense?'粮紧时会主动求战。':'合围时以首路战术为准。'}</p>
     <div class="realm-options pair">${choose({manual:'亲自指挥',delegate:'委派快算'},'company-control',draft.delegate?'delegate':'manual')}</div>
     ${draft.delegate?'<p>本战自动快算，可以接管。'+(defense?'':'合围时须各路均委派。')+'</p>':''}`:''}</section>`;
 }
@@ -1940,7 +1943,7 @@ function advanceBattleSelection(completedId = null) {
 }
 
 function battleObjective(battle) {
-  if (battle.mode === 'defend') return '守住城池核心直到回合耗尽，或击溃敌军';
+  if (battle.mode === 'defend') return '守住核心至最后一回合，或击败敌军主将';
   const joint = battle.attackSourceIds?.length > 1 ? `${battle.attackSourceIds.length} 路合攻 · ` : '';
   const defense = battle.map.defenderDeployments?.length > 1 ? '守军分两队 · ' : '';
   return `${joint}${defense}夺取城池核心，或击溃守军`;
@@ -2403,25 +2406,41 @@ async function revealBattle(terrain) {
   if (restoreFocus) shell.querySelector('.battle-grid .tile.selected')?.focus({ preventScroll: true });
 }
 
+function defenseCandidates(game,city) {
+  return game.battleDefenders(city).sort((a,b)=>compareOfficerTroops(game,a,b));
+}
+
 function defenseDeployment(game, battle) {
   const city = game.city(battle.toId);
   const { selectedIds } = battle.deployment;
-  const candidates = game.battleDefenders(city).sort((a, b) => compareOfficerTroops(game, a, b));
+  const candidates=defenseCandidates(game,city);
+  const guard=candidates.find(u=>u.id===selectedIds[0]);
+  const troops=candidates.reduce((n,u)=>n+(selectedIds.includes(u.id)?u.troops:0),0);
+  const need=battleFoodConsumption(troops);
+  const food=battle.supplies.player;
+  const turns=need?Math.ceil(food/need):Infinity;
+  const full=selectedIds.length===Math.min(MAX_BATTLE_GENERALS,candidates.length);
+  const bulk=full?'清空':candidates.length<=MAX_BATTLE_GENERALS?'全选':selectedIds.length?'补至 '+MAX_BATTLE_GENERALS+' 将':'选前 '+MAX_BATTLE_GENERALS+' 将';
   const ranked = candidates.map(general => ({
-    general, available: true, reason: selectedIds[0] === general.id ? '首位入阵' : ''
+    general, available: true, reason: selectedIds[0] === general.id ? '镇守核心' : ''
   }));
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet expedition-sheet" role="dialog" aria-modal="true" aria-labelledby="defense-title">
     <header class="order-dialog-head strategy-order-head">
-      <div><small>${safe(battle.attackerOwner)}来攻 · ${battle.units.length} 将</small><h2 id="defense-title">选择${safe(city.name)}守将</h2></div>
+      <div><small class="siege-party">${safe(battle.attackerOwner)}军 ${battle.units.length} 将 · 主将${safe(battle.units[0].name)}</small><h2 id="defense-title">守卫${safe(city.name)}</h2></div>
     </header>
     <div class="strategy-order-scroll">
-      <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>按选择顺序入阵</span></div>
+      <div class="defense-pick"><span>首位守核心 · 最多 ${MAX_BATTLE_GENERALS} 将</span>
+        <button type="button" data-action="defense-bulk">${bulk}</button></div>
       ${companyPicker(game,city,battle.deployment,true)}
       ${battleTactic(battle.map?.tactic)}
       ${orderPeople(game, ranked, battle.deployment, '按当前兵力', '可守城', 'choose-defender')}
     </div>
     <footer class="strategy-order-dock">
-      <div class="expedition-summary"><strong>已选 ${selectedIds.length} 将</strong><span>城中军粮 ${fmt(battle.supplies.player)}</span></div>
+      <div class="defense-strength" aria-live="polite">
+        <div><strong>${guard?'核心 · '+safe(guard.name):'待选守将'}</strong><strong>已选 ${selectedIds.length} 将 · ${fmt(troops)} 兵</strong></div>
+        <div><span>军粮 ${fmt(food)}${need?' · 每回合耗 '+need:''}</span>
+          <span class="${turns<=8?'is-low':''}">${!guard?'':turns<battle.turnLimit?'预计第 '+turns+' 回合粮尽':'粮够 '+battle.turnLimit+' 回合'}</span></div>
+      </div>
       <div class="strategy-sheet-actions">${btn('保存战局', 'save', 'quiet')}
         <button class="button campaign-touch primary" data-action="deploy-defenders" ${selectedIds.length ? '' : 'disabled'}>确认守城</button></div>
     </footer>
@@ -3489,6 +3508,16 @@ function runAutoBattleStep() {
       }
       return;
     }
+    if(plan.type==='wait' && battle.cityDefense && battle.mode==='defend') {
+      const last=settleIdleGuards(ui.game,plan);
+      ui.battleFocus=null;
+      if(!scheduleEnemyTurnIfReady()) {
+        selectBattleUnit(nextPlayer(battle,last)?.id,false);
+        render();
+        queueAutoBattleStep(16);
+      }
+      return;
+    }
     executeAutoOrder(ui.game,plan);
     if (!advanceBattleSelection(unit.id)) render();
     queueAutoBattleStep();
@@ -4041,6 +4070,13 @@ app.addEventListener('click', event => {
       ui.worldReportFromHistory = false;
       ui.confirmMonth = false;
       if (ui.game.battle && enterQueuedBattle()) return void revealBattle(render());
+    }
+    else if (a === 'defense-bulk' && ui.game.battle?.deployment) {
+      const {deployment,toId}=ui.game.battle;
+      const ranked=defenseCandidates(ui.game,ui.game.city(toId)).slice(0,MAX_BATTLE_GENERALS);
+      deployment.overwrite=false;
+      deployment.selectedIds=deployment.selectedIds.length===ranked.length?[]:
+        [...new Set([...deployment.selectedIds,...ranked.map(p=>p.id)])].slice(0,MAX_BATTLE_GENERALS);
     }
     else if (a === 'choose-defender' && ui.game.battle?.deployment) {
       ui.game.battle.deployment.overwrite=false;

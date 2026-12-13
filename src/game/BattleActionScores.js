@@ -18,6 +18,18 @@ function replacedControlValue(unit, nextCondition, troops = unit.troops) {
     .map(condition => controlValue(condition, troops)));
 }
 
+// Only the attacking commander can end a siege by falling. Prefer a
+// decisive hit, but value a small scratch less than a substantial rout.
+function objectiveBonus(battle,source,target,damage) {
+  if(!battle.cityDefense || !damage || target.side===source.side) return 0;
+  const attacking=battle.mode==='attack'?'player':'enemy';
+  if(target.side!==attacking) return 0;
+  const leaders=battle.attackCommanderIds ?? [attacking+'-0'];
+  if(!leaders.includes(target.id)) return 0;
+  if(damage>=target.troops && !battle.units.some(u=>u!==target && leaders.includes(u.id) && u.troops && !u.status?.rout)) return 5000;
+  return Math.min(340,damage*1.3);
+}
+
 export function attackScore(battle, unit, target) {
   const strike = strikePlan(battle,unit,target);
   const damage = Math.min(target.troops,strike.damage);
@@ -27,7 +39,8 @@ export function attackScore(battle, unit, target) {
   const coreThreat = defending ? Math.max(0, 6 - distance(target, core)) * 6 : 0;
   const commanderId = unit.side === 'player' ? 'enemy-0' : 'player-0';
   const secondary = strike.secondary.reduce((sum, h) => sum+h.losses, 0);
-  return damage + secondary + (damage >= target.troops ? 85 : 0) + (target.id === commanderId ? 35 : 0) + coreThreat - counterLoss;
+  const bonus=battle.cityDefense?objectiveBonus(battle,unit,target,damage):target.id===commanderId?35:0;
+  return damage + secondary + (damage >= target.troops ? 85 : 0) + bonus + coreThreat - counterLoss;
 }
 
 // Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.
@@ -35,6 +48,9 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
   let best = null;
   for (const skill of availableSkills(battle, unit)) {
     if (!skill.available || skill.target === 'none' || (skill.target === 'ally' && ['confusion', 'stone', 'silence', 'bind', 'rout'].includes(skill.condition))) continue;
+    // A scripted dash leaves the core vacant even though no move order was issued.
+    if (battle.cityDefense && skill.id==='dragonPass' && distance(unit,battle.map.objective)===0 &&
+        battle.mode===(unit.side==='player'?'defend':'attack')) continue;
     for (const target of battle.units) {
       if (skillError(battle, unit, skill.id, target) !== null) continue;
       if (autoBattle && (skill.id === 'reinforce' || skill.id === 'reinforcements') &&
@@ -55,7 +71,8 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
           }
         } else {
           const damage = Math.min(recipient.troops, power);
-          benefit += damage + (damage >= recipient.troops ? 85 : 0);
+          benefit += damage + (damage >= recipient.troops ? 85 : 0) +
+            objectiveBonus(battle,unit,recipient,skill.condition==='rout'?recipient.troops:damage);
           if (skill.condition && !recipient.status?.[skill.condition]) {
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
