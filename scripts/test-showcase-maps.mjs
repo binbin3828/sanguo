@@ -85,9 +85,9 @@ function advanceToLandmark(board, friends, fields) {
   return best && { type: 'move', unitId: best.unit.id, ...best.move };
 }
 
-function match(name, variant, { from = showcaseRoutes[name].from, lineup = lineups[name][variant], strength = 1050 } = {}) {
+function match(name, variant, { from = showcaseRoutes[name].from, lineup = lineups[name][variant], strength = 1050, via } = {}) {
   const map = mapFor(from, name);
-  const [route, x, y] = map.routes[variant];
+  const [route, x, y] = via ?? map.routes[variant];
   const waypoint = { x, y };
   const friends = deploy('player', lineup, map.attackerSpawns, strength);
   const foes = deploy('enemy', ['步兵','骑兵','弓兵','步兵','玄兵'], map.defenderSpawns, 880);
@@ -138,7 +138,9 @@ for (const name of Object.keys(showcaseRoutes)) {
   }
 }
 assert.ok(match('北海', 1, { from: '徐州', lineup: Array(5).fill('水军') }));
-assert.ok(match('襄阳', 1, { from: '长沙' }));
+// Changsha now arrives south of the walls, opposite the upstream crossing.
+assert.ok(match('襄阳', 0, { from:'长沙', via:['南门',22,26] }));
+assert.ok(match('襄阳', 2, { from:'江夏', lineup:lineups.襄阳[1] }));
 assert.ok(match('南皮', 1, { from: '北平' }));
 assert.ok(match('洛阳', 1, { from: '长安' }));
 

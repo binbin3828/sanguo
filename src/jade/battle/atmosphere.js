@@ -19,7 +19,7 @@ function diffuse(atlas, size=160) {
   return atlas.from(canvas);
 }
 
-function cloudTexture(atlas,seed) {
+export function cloudTexture(atlas,seed) {
   const canvas=document.createElement('canvas');
   canvas.width=640;canvas.height=192;
   const ctx=canvas.getContext('2d');

@@ -1,3 +1,5 @@
+import { cityScroll } from './cityScroll.js';
+import { hanRiver } from './hanRiver.js';
 import { bridgeRuns } from './ground.js';
 import { add, point, clamp } from './projection.js';
 import { fortifications } from './fortress.js';
@@ -102,17 +104,20 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const sheet = new PIXI.Sprite(atlas.from(ground));
   sheet.texture.source.autoGenerateMipmaps = true;
   const profile = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('',0);
-  const rim = battleRim(PIXI,atlas,layers,map,profile);
-  floor.addChild(sheet);
-  const details=brushDetails(PIXI,atlas,floor,map,month);
+  const scroll = atlas.panorama && (atlas.scene ? cityScroll : hanRiver)(PIXI,atlas,layers,map);
+  const terrain = floor.addChild(new PIXI.Container());
+  const trim = layers.banners.addChild(new PIXI.Container());
+  const rim = battleRim(PIXI,atlas,{floor:terrain, banners:trim},map,profile);
+  terrain.addChild(sheet);
+  const details=brushDetails(PIXI,atlas,terrain,map,month);
   const ripples = water.addChild(new PIXI.Graphics());
   const air = layers.banners.addChild(new PIXI.Graphics());
   const guides = grid.addChild(new PIXI.Graphics());
   const season = battleSeason(month);
   const runs = bridgeRuns(map);
   const structures=fortifications(PIXI,atlas,map,runs);
-  const crossings=floor.addChild(new PIXI.Container());
-  const foundation=floor.addChild(new PIXI.Graphics());
+  const crossings=terrain.addChild(new PIXI.Container());
+  const foundation=terrain.addChild(new PIXI.Graphics());
   const cover=cityCover(atlas);
   const streams = [], objects = [], sights = [], flags = [], dwellings = [], standards = [];
   let gust=1, precipitation=false;
@@ -130,8 +135,11 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     empty(scenery); empty(labels);
     const v=plane.world(1,0),w=plane.world(0,1),cell=ground.width/map.width;
     sheet.setFromMatrix(new PIXI.Matrix(v.x/cell,v.y/cell,w.x/cell,w.y/cell,0,0));
-    details.align(plane);
-    rim(plane);
+    const painted=!!scroll && plane.degrees===0;
+    if(scroll)scroll.visible=painted;
+    terrain.visible=trim.visible=!painted;
+    if(painted)scroll.align(plane,standards);
+    else { details.align(plane); rim(plane); }
     guides.clear();
     for (const [slide,color,width,alpha] of [[0,0x163d33,1.05,.30],[.018,0xfff8ce,.86,.27]]) {
       for(let i=1;i<map.width;i++) {
@@ -146,7 +154,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     }
     empty(crossings);
     foundation.clear();
-    structures(plane,crossings,objects,flags,standards);
+    if(!painted)structures(plane,crossings,objects,flags,standards);
     const shadow=scenery.addChild(new PIXI.Graphics());
     const seed=(map.cityName||'').codePointAt(0)||17;
     const variant = new Int8Array(map.width*map.height).fill(-1);
@@ -154,6 +162,10 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       const v=hue(x+seed,y),p=plane.at({x,y});
       if(isRiverTile(type)) {
         if (v>.32) streams.push({x:p.x+(hue(y,x)-.5)*25,y:p.y+(v-.65)*19,seed:v});
+        return;
+      }
+      if(painted){
+        if(type==='city')landmark(map.cityName,p,112,true);
         return;
       }
       let n,w,h;
@@ -235,6 +247,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
 
   function reveal(weather, bodies, cells) {
     sheet.tint = tint[weather] ?? 0xffffff;
+    if(scroll)scroll.tint=sheet.tint;
     gust=weather==='风'?1.67:weather==='雨'?1.25:1;
     precipitation=weather==='雨'||weather==='冰雹';
     for (const {sprite,x,y,p,w,h,type,layout} of objects) {
@@ -256,12 +269,13 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   }
 
   function style(scale, showGrid, showLabels) {
-    details.style(scale);
+    if(terrain.visible)details.style(scale);
+    guides.alpha=scroll?.visible ? .52 : 1;
     grid.visible=showGrid&&scale>.38;
     const s=clamp(.83,5,1/scale);
     for (const sight of sights) {
       const {p,pin,rod,rise,city,covered}=sight;
-      sight.enabled=(showLabels||city) && !covered && (scale>.44||city);
+      sight.enabled=(showLabels||city) && !covered && (scale>.44||city||scroll?.visible);
       if (!sight.enabled) continue;
       const dy=p.y-Math.max(rise,city?40*s:rise);
       xy(pin,point(p.x,dy));pin.scale.set(s/atlas.textScale);
@@ -282,7 +296,8 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
 
   function animate(time, camera) {
     ripples.clear();air.clear();
-    if (camera.zoom<.34) return;
+    if(scroll?.visible)scroll.animate(time,gust,camera,precipitation);
+    if (camera.zoom<.34 && !scroll?.visible) return;
     const offset = camera.offset;
     for (const p of standards) {
       const x=p.x*camera.zoom+offset.x,y=p.y*camera.zoom+offset.y;

@@ -317,7 +317,47 @@ const layouts = {
   ]]
 };
 
+// Coordinates match the north-up painting. Each column records the two banks
+// of the Han, including the narrow upstream channel below the falls.
+function xiangyang() {
+  const north = [11,11,11,10,10,9,9,10,11,11,11,12,12,11,11,11,10,10,9,9,9,9,9,9,9,9,10,10,10,10,10,10,9,8,8,7,7,7,7];
+  const south = [12,12,12,12,12,12,12,13,13,14,14,14,14,14,13,13,13,12,12,12,12,12,12,12,12,12,13,14,14,15,15,15,15,14,13,13,13,11,10];
+  const tiles = Array.from({length:35}, (_,y) => north.map((a,x) => {
+    if (y>=a && y<=south[x]) {
+      if (x===22 || (x===21 && y===9)) return 'bridge';
+      if (x===5 || x===6) return 'ford';
+      return 'river';
+    }
+    if (y>=17 && y<=26) {
+      const inset=y<20?2:y<23?1:0;
+      const left=13+inset, right=31-inset;
+      if (x>=left && x<=right) {
+        if (y===17 || y===26) return x===22?'gate':'wall';
+        if (x===left || x===right) return y===21?'gate':'wall';
+        if ((y===20 || y===23) && (x===left+1 || x===right-1)) return 'wall';
+        return x===22 && y===22?'city':'plain';
+      }
+    }
+    if ((x===17 && y===15) || (x===33 && y===4) || (x===10 && y===4)) return 'camp';
+    if ((y<3 && (x<16 || x>25)) || (y<7 && x<13) ||
+        (x<3 && y<10) || (y>26 && (x<y-22 || x>61-y)) ||
+        (x>=36 && y>=19) || (x<2 && y>20)) return 'mountain';
+    if ((x===34 && y===14) || (x===36 && y===15) ||
+        (x>=3 && x<=10 && y>=16 && y<=21 && (x+2*y)%4===0)) return 'village';
+    if ((x===22 && y>6) || (x===21 && y<=8) || y===21 || (x===5 && y<18) ||
+        (x===33 && y>=16 && y<=21)) return 'plain';
+    if ((Math.min(Math.abs(y-a), Math.abs(y-south[x]))<3 && (x*7+y)%5<2) ||
+        (y>22 && (x<4 || x>33)) || (y<6 && (x===15 || x===26))) return 'forest';
+    return (x<11 && y>=17 && y<26) || (x+y)%9===0?'plain':'grass';
+  }));
+  return { name:'汉水雄城', tiles, hasWalls:true, scene:'han-river-v1',
+    entries:{N:[21,3], E:[31,5], SE:[29,30], SW:[15,30]},
+    // Keep the commander inside, screen the northern crossing and both flanks.
+    outposts:[[22,14],[21,15],[23,15],[12,21],[32,21]] };
+}
+
 export function buildCityBattlefield(cityName) {
+  if (cityName==='襄阳') return xiangyang();
   const layout = layouts[cityName];
   if (!layout) return null;
   const [name, [x, y], layers] = layout;

@@ -712,3 +712,20 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
   .battling .battle-shell .jade-camera button+button { border:0; border-left:1px solid var(--jb-line) }
   .battling .battle-shell .battle-minimap-button { --map-edge:clamp(63px,20vh,88px) }
 }
+
+.battle-gallery {max-width:1100px;margin:auto;color:#37281a;background:#fcf3e2;min-height:100vh;padding-bottom:44px}
+.battle-gallery header {background:linear-gradient(90deg,#fbf3e5 8%,#faf0de00 84%),url(../assets/jade/header.webp) right center/cover;padding:26px 5%}
+.battle-gallery :is(h1,h2,p) {margin:0}
+.battle-gallery h1 {font:700 36px/1.4 KaiTi,STKaiti,serif;letter-spacing:.08em}
+.battle-gallery a {text-decoration:none;color:inherit}
+.battle-gallery header a {float:right;background:#fffae9eb;padding:8px 12px;border:1px solid #ba945c}
+.battle-gallery nav {display:flex;position:sticky;top:0;z-index:1;background:#153f37;color:#ffedc8}
+.battle-gallery nav a {flex:1;text-align:center;padding:13px 0}
+.battle-gallery section {padding:24px 4% 0;scroll-margin-top:42px}
+.battle-gallery h2 {font:700 24px/1.6 KaiTi,STKaiti,serif;border-bottom:1px solid #cda467;margin-bottom:12px}
+.battle-gallery section div {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(44%,196px),1fr));gap:15px 10px}
+.battle-gallery img {width:100%;aspect-ratio:1.56;display:block;object-fit:cover;border:1px solid #9c753f}
+.battle-gallery span {display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.battle-gallery strong {font:700 21px/1.35 KaiTi,STKaiti,serif}
+.battle-gallery small {color:#316154;font-size:13px}
+.battle-gallery em {font:14px/1.5 serif;letter-spacing:.18em;color:#896032}

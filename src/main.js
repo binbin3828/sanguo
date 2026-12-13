@@ -30,7 +30,8 @@ import { treasureRumour } from './game/TreasureClues.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { syncMusic, musicEnabled, toggleMusic } from './game/Music.js';
-import { playButtonSound, playUiSound, prepareBattleSounds, playBattleMarchSound, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261213-shanhe';
+import { playButtonSound, playUiSound, prepareBattleSounds, marchAudio, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261213-shanhe';
+import { isRiverTile } from './game/TerrainKinds.js';
 
 const NAMES = ['董卓弄权', '曹操崛起', '赤壁之战', '三国鼎立'];
 const app = document.getElementById('app');
@@ -2821,14 +2822,15 @@ async function animateBattleMarch(path, stepDuration = 165) {
   const battle = ui.battleReplay || ui.game?.battle;
   const start = path[0];
   const unit = battle && occupantAt(battle, start.x, start.y);
-  const water = battle && path.some(({ x, y }) => ['river', 'ford'].includes(tileAt(battle, x, y)));
-  playBattleMarchSound(unit?.armsType, water, (path.length - 1) * stepDuration / 1000 + .09);
+  if (!unit) return;
+  const soundAt = marchAudio(unit.armsType, path.map(({x,y}) => isRiverTile(tileAt(battle,x,y))), stepDuration);
+  soundAt(0);
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const grid = app.querySelector('.battle-grid');
   const viewport = app.querySelector('.battle-viewport');
   const source = grid?.querySelector(`[data-x="${start.x}"][data-y="${start.y}"]`);
-  if (unit && viewport?.jadeLayer) return viewport.jadeLayer.march(unit, path, stepDuration);
-  if (!source || !viewport || !source.animate || !unit) return;
+  if (viewport?.jadeLayer) return viewport.jadeLayer.march(unit, path, stepDuration, soundAt);
+  if (!source || !viewport || !source.animate) return;
   const cell = source.getBoundingClientRect().width;
   const sprite = source.cloneNode(true);
   sprite.classList.remove('reachable', 'selected');
@@ -2863,6 +2865,7 @@ async function animateBattleMarch(path, stepDuration = 165) {
         duration: stepDuration, easing: 'ease-in-out', fill: 'forwards'
       });
       await motion.finished;
+      soundAt(step);
       sprite.style.transform = toTransform;
       motion.cancel();
       const nextStance = riverStance(unit, tileAt(battle, to.x, to.y));
@@ -4000,7 +4003,7 @@ app.addEventListener('change', event => {
 function openMapSample(catalog, name) {
   const from = showcaseRoutes[name]?.from ?? EXPEDITION_NEIGHBORS[name][0];
   const fromId = catalog.names.indexOf(from), toId = catalog.names.indexOf(name);
-  const origins = catalog.scenarios.filter(s => s.cities[fromId].owner);
+  const origins = catalog.scenarios.filter(s => s.cities[fromId].owner && s.cities[fromId].generals.length);
   const scenario = name === '襄阳' ? catalog.scenarios[2] : origins.find(s => s.cities[toId].owner) ?? origins[0];
   const game = new GameModel(catalog, scenario.id, scenario.cities[fromId].owner);
   const source = game.city(fromId);
@@ -4025,21 +4028,25 @@ function openMapSample(catalog, name) {
   attackers.forEach((general, i) => {
     general.troops = 1050;
     if (name === '北海' && i < 2) general.armsType = '水军';
+    if (name === '襄阳' && i===1) general.armsType = '水军';
   });
   target.food = 2500;
   game.openAttackBattle(source, target, attackers, 2500, 0);
   ui.game = game;
   ui.cityId = source.id;
   enterQueuedBattle();
-  ui.battleOverviewOpen = true;
+  ui.battleOverviewOpen = false;
+  game.battle.weather = '晴';
   return revealBattle(render());
 }
 
 loadCatalog().then(catalog => {
   ui.catalog = catalog;
   const name = new URLSearchParams(location.search).get('battleMap');
-  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && Object.hasOwn(EXPEDITION_NEIGHBORS, name))
-    return openMapSample(catalog, name);
+  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    if (name==='all') return import('./jade/battle/gallery.js').then(({battleGallery})=>battleGallery(app,catalog.names));
+    if (Object.hasOwn(EXPEDITION_NEIGHBORS, name)) return openMapSample(catalog, name);
+  }
   render();
 }).catch(error => {
   app.innerHTML = `<div class="load-error"><h1>剧本加载失败</h1><p>${safe(error.message)}</p><p>请通过本地开发服务器打开项目。</p></div>`;

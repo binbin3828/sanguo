@@ -2,6 +2,7 @@ import { alive, battleTroopCapacity, riverStance } from '../../game/BattleCore.j
 import { activeBattleStatuses } from '../../game/BattleStatusArt.js';
 import { add, clamp, interpolate, point } from './projection.js';
 import { empty, hull, xy } from './landscape.js';
+import { vesselWake, waterTrail } from './water.js';
 
 const pointKey = ({x,y}) => x + ',' + y;
 const stateInk = { stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
@@ -21,33 +22,30 @@ function hullAndWake(container,PIXI,team) {
     bow.moveTo(x,-4).lineTo(x+3,1).stroke({color:0xeab570,width:1.5});
     bow.circle(x,-4,1).fill(0xffefa7);
   }
-  return bow;
+  const oar=bow.addChild(new PIXI.Graphics());
+  oar.moveTo(0,0).lineTo(12,9).stroke({width:2,color:0x503018})
+    .poly([8,8,11,6,18,10,17,13,14,13]).fill(0xe6b369).stroke({color:0x603925,width:1});
+  oar.position.set(-5,-6);
+  return {bow,oar};
 }
 
 // Traces use interpolated world coordinates so spray and dust remain on
 // the route even while the replay camera pans to follow the officer.
-function movementTrace(brush,path,progress,wet,hoof) {
+function movementTrace(brush,path,progress,route,hoof) {
   brush.clear();
   // Anchor each mark to the moment the foot touched the path. Wind drags
   // dust away from the print while a wake grows outwards along both gunwales.
   const newest=Math.floor(progress*12);
   for (let i=Math.max(0,newest-17);i<=newest;i++){
     const t=i/12, age=(progress-t)/1.5;
-    if(t>=path.length-1)continue;
+    if(t>=path.length-1 || route[Math.round(t)])continue;
     const a=Math.floor(t), p=interpolate(path[a],path[a+1],t-a);
     const dx=Math.sin(i*13.51)*(4+age*11)+age*6;
-    const rise=Math.sin(age*2.7)*(wet?7:hoof?16:10),life=1-age;
-    if(wet) {
-      if(i%5===0)brush.ellipse(p.x,p.y+1,10+age*16,4+age*7)
-        .stroke({color:0x185169,width:2.3,alpha:.48*life})
-        .stroke({color:0xe0fff0,width:1.2,alpha:life});
-      brush.circle(p.x+dx,p.y-rise,1.25).fill({color:0xeeffff,alpha:life});
-    }else{
-      if(i%3===0)brush.ellipse(p.x+(i%2?3:-3),p.y,2.1,1.3).fill({color:0x543717,alpha:life*.78});
-      brush.ellipse(p.x+dx,p.y-rise+2,4+age*5,2+age*3).fill({color:0x92502b,alpha:.31*life});
-      brush.ellipse(p.x+dx,p.y-rise,4+age*4,2+age*2.3).fill({color:0xf6d891,alpha:.61*life});
-      brush.circle(p.x-dx,p.y-rise-3,1.25).fill({color:0xffefc1,alpha:life});
-    }
+    const rise=Math.sin(age*2.7)*(hoof?16:10),life=1-age;
+    if(i%3===0)brush.ellipse(p.x+(i%2?3:-3),p.y,2.1,1.3).fill({color:0x543717,alpha:life*.78});
+    brush.ellipse(p.x+dx,p.y-rise+2,4+age*5,2+age*3).fill({color:0x92502b,alpha:.31*life});
+    brush.ellipse(p.x+dx,p.y-rise,4+age*4,2+age*2.3).fill({color:0xf6d891,alpha:.61*life});
+    brush.circle(p.x-dx,p.y-rise-3,1.25).fill({color:0xffefc1,alpha:life});
   }
 }
 
@@ -68,19 +66,27 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const {sprite,unit}=entry;
     const art=atlas.soldier(unit,stance==='aboard');
     sprite.texture=art.texture;
-    sprite.anchor.set(.5,art.vessel?1.05:.94);
+    sprite.anchor.set(.5,art.vessel?1.05:stance==='wading'?.84:.94);
     entry.shadow.texture=art.texture;
     entry.shadow.anchor.copyFrom(sprite.anchor);
-    entry.shadow.visible=!stance;
+    // Reuse the ground shadow as a compressed, mirrored reflection.
+    entry.shadow.anchor.y=stance?.94:sprite.anchor.y;
+    entry.shadow.skew.x=stance?.04:.58;
+    entry.shadow.tint=stance?0x86d9df:0x271b16;
+    entry.shadow.alpha=stance?.4:.31;
+    entry.shadow.position.set(stance?0:5,stance?5:3);
+    entry.pad.scale.set(1,stance?.65:1);
     entry.aboard.visible=art.vessel;
     entry.waterline.visible=!!stance;
+    entry.waterline.y=stance==='aboard'?5:1;
+    entry.waterline.tint=unit.armsType==='玄兵'?0x85ffdf:0xffffff;
     const ratio=art.size/Math.max(art.texture.width,art.texture.height);
     entry.scale=ratio;entry.naturalRight=art.naturalRight;entry.changed=art.changed;entry.stance=stance;
     face(entry,unit.facing);
   }
   function face(entry,direction) {
     entry.sprite.scale.set(entry.scale*((direction==='right')===entry.naturalRight ? 1 : -1),entry.scale);
-    entry.shadow.scale.set(entry.sprite.scale.x*.98,entry.scale*.39);
+    entry.shadow.scale.set(entry.sprite.scale.x*.98,entry.scale*(entry.stance?-.38:.39));
     entry.aboard.scale.x=direction==='right'?-1:1;
   }
 
@@ -108,7 +114,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     pad.fill(0xffe8a5).stroke({color:0x4f3419,width:.85});
     const motion=node.addChild(new PIXI.Container());
     const sprite=motion.addChild(new PIXI.Sprite());
-    const aboard=hullAndWake(motion,PIXI,color);
+    const {bow:aboard,oar}=hullAndWake(motion,PIXI,color);
     const waterline=node.addChild(new PIXI.Graphics());
     waterline.ellipse(0,-1,19,5)
       .fill({color:0x429da4,alpha:.35}).stroke({color:0xc8ffff,width:1.2,alpha:.75})
@@ -116,7 +122,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       .stroke({color:0xeaffff,width:1.4});
     const hp=node.addChild(new PIXI.Graphics());
     const label=xy(signs.addChild(atlas.tag(unit.name, selected?'#ffdc86':isAlly?'#98291a':'#123c72',selected?'#5c270f':'#fff8e2')),add(position,point(0,9)));
-    const entry={node,pad,motion,sprite,shadow,hp,unit,label,tile,selected,inspected,target,commander,aboard,waterline,
+    const entry={node,pad,motion,sprite,shadow,hp,unit,label,tile,selected,inspected,target,commander,aboard,oar,waterline,
       beat:(unit.x*11.73+unit.y*3.7)%6.28,
       figure:tile.querySelector('.battle-figure'),logo:tile.querySelector('.battle-unit-logo')};
     const stance=riverStance(unit,battle.map.tiles[unit.y][unit.x]);
@@ -281,7 +287,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       if(entry.crest)entry.crest.alpha=base;
       if(entry.role)entry.role.alpha=base;
       entry.hp.alpha=base;
-      entry.shadow.position.set(motion.x+5,motion.y+3);
+      entry.shadow.position.set(motion.x+(entry.stance?0:5),entry.stance?5-motion.y*.38:motion.y+3);
       node.alpha=Number(tile.style.getPropertyValue('--battle-retreat-opacity')||logo?.style.opacity||1);
       label.alpha=node.alpha*base;
     }
@@ -293,17 +299,22 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     for (const ring of targetRings) ring.alpha=.86+.14*Math.cos(time*.006);
     if(camera.zoom<.58)return;
     for(const e of entries){
-      if(e.walking||e.unit.status?.stone||e.unit.acted)continue;
+      if(e.walking || (!e.stance && (e.unit.status?.stone || e.unit.acted)))continue;
       const beat=Math.sin(time*(e.stance?.0038:.0028)+e.beat);
-      e.sprite.y=(beat-1)*(e.stance?.73:.4);
+      e.sprite.y=e.unit.status?.stone?0:(beat-1)*(e.stance?.73:.4);
       if(e.stance){
         e.aboard.y=e.sprite.y;
+        e.oar.rotation=.08*beat;
+        e.shadow.skew.x=.12*beat;
+        e.shadow.scale.y=-e.scale*(.37+.047*beat);
+        e.shadow.alpha=.37+.07*beat;
+        e.waterline.scale.x=1+.09*beat;
         e.waterline.alpha=.77+.22*beat;
       }
     }
   }
 
-  async function march(unit,path,ms,view,onDraw) {
+  async function march(unit,path,ms,view,onDraw,onStep) {
     const entry=entries.find(e=>e.unit.id===unit.id);
     if(!entry||!path||path.length<2)return;
     const {node,label,sprite}=entry;
@@ -313,6 +324,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const trace=fx.addChild(new PIXI.Graphics());
     pieces.setChildIndex(node,pieces.children.length-1);
     const xyPath=path.map(camera.plane.at);
+    const route=path.map(p=>riverStance(unit,view.jadeLayer.map.tiles[p.y][p.x]));
+    if(route.some(Boolean))trail.alpha=.43;
     trail.moveTo(xyPath[0].x,xyPath[0].y);
     for(const p of xyPath.slice(1))trail.lineTo(p.x,p.y);
     trail.stroke({color:0xe6a547,width:3.5}).stroke({color:0xfff0ae,width:1.4});
@@ -331,8 +344,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
             // landing. Segment duration and arrival time stay unchanged.
             const stride=phase-.034*Math.sin(phase*Math.PI*2);
             const pos=interpolate(a,b,stride);
-            const p=path[index+(phase>.5?1:0)];
-            const stance=riverStance(unit,view.jadeLayer.map.tiles[p.y][p.x]);
+            const stance=route[Math.round(amount)];
+            onStep?.(Math.round(amount));
             if(stance!==entry.stance)spriteFor(entry,stance);
             if(Math.abs(a.x-b.x)>3)face(entry,b.x>a.x?'right':'left');
             const lift=Math.sin(phase*Math.PI),kick=Math.sin(phase*Math.PI*2);
@@ -341,13 +354,21 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
             sprite.y= -lift*(stance?1.3:hoof?6.5:3.8)+land*.77;
             sprite.rotation=lean*(stance?.025*kick:hoof?-.084*kick:.082*lift);
             entry.aboard.y=stance?sprite.y:0;
-            entry.shadow.alpha=.33-.16*lift;
-            entry.shadow.x=5-lift*2.4*lean;
-            movementTrace(trace,xyPath,index+stride,!!stance,hoof);
-            if(phase>.65) {
+            entry.shadow.alpha=stance?.38:.33-.16*lift;
+            entry.shadow.x=stance?kick:5-lift*2.4*lean;
+            entry.shadow.skew.x=stance?.15*kick:.58;
+            movementTrace(trace,xyPath,index+stride,route,hoof);
+            const near=camera.zoom>=.65;
+            waterTrail(trace,route,xyPath,index+stride,unit.armsType,near);
+            if(stance==='aboard'){
+              entry.oar.rotation=.48*kick;
+              entry.aboard.rotation=.048*kick;
+              vesselWake(trace,pos,a,b,stride,near);
+            }
+            if(!stance && phase>.65) {
               const r=(phase-.65)/.35;
               trace.ellipse(pos.x,pos.y+1,16+17*r,6+8*r)
-                .stroke({color:stance?0xf0ffff:0xffe89e,width:2,alpha:.88*(1-r)});
+                .stroke({color:0xffe89e,width:2,alpha:.88*(1-r)});
             }
             xy(node,pos);xy(label,add(pos,point(0,9)));
             const cell=camera.plane.inverse(pos),screen=camera.project(cell);
@@ -363,7 +384,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     } finally {
       entry.walking=false;
       sprite.y=sprite.rotation=entry.aboard.y=0;
-      entry.shadow.x=5;entry.shadow.alpha=.31;
+      entry.oar.rotation=entry.aboard.rotation=0;
+      entry.shadow.x=entry.stance?0:5;entry.shadow.alpha=entry.stance?.38:.31;
       trail.destroy();
       trace.destroy();
       if(ring)ring.visible=true;

@@ -62,6 +62,11 @@ function paintTerrain(background,map,ground,atlas,plane,board) {
   const across=plane.world(1,0),down=plane.world(0,1);
   c.save();
   c.transform(across.x,across.y,down.x,down.y,0,0);
+  if (atlas.panorama && plane.degrees===0) {
+    c.drawImage(atlas.panorama,0,0,map.width,map.height);
+    c.restore();
+    return;
+  }
   c.drawImage(ground,0,0,map.width,map.height);
   c.beginPath();
   c.rect(0,0,map.width,map.height);

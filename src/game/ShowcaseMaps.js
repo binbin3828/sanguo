@@ -2,7 +2,7 @@
 export const showcaseRoutes = {
   北海: { from: '北平', routes: [['北滩登陆', 17, 11], ['东滩迂回', 22, 15]] },
   西凉: { from: '安定', routes: [['谷底快骑', 22, 21], ['山肩步弓', 17, 20]] },
-  襄阳: { from: '江夏', routes: [['争夺桥头', 24, 15], ['上游侧渡', 24, 11]] },
+  襄阳: { from: '宛城', routes: [['汉水桥', 22, 11], ['西浅滩', 5, 11], ['东渡口', 34, 14]] },
   南皮: { from: '平原', routes: [['南翼骑行', 12, 20], ['林角推进', 10, 13]] },
   洛阳: { from: '许昌', routes: [['东面正门', 21, 15], ['北面偏门', 13, 9]] }
 };
@@ -26,15 +26,6 @@ export function shapeShowcase(city, tiles, core) {
     rect(16, 19, 2, 4, 'mountain');
     rect(15, 19, 1, 3, 'forest');
     rect(25, 27, 1, 1, 'bridge');
-  } else if (city === '襄阳') {
-    rect(23, 9, 3, 10, 'river');
-    rect(23, 15, 3, 1, 'bridge');
-    rect(21, 14, 2, 3, 'plain');
-    rect(26, 14, 2, 3, 'grass');
-    rect(23, 11, 1, 1, 'plain');
-    rect(25, 11, 1, 1, 'grass');
-    rect(22, 11, 1, 1, 'forest');
-    rect(21, 12, 1, 1, 'mountain');
   } else if (city === '南皮') {
     rect(12, 13, 6, 5, 'grass');
     rect(6, 19, 15, 3, 'plain');

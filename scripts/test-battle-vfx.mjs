@@ -4,6 +4,44 @@ import assert from 'node:assert/strict';
 import {attackChoreography, attackPose} from '../src/game/BattleAttackVfx.js';
 import {SKILL_CUES} from '../src/game/BattleSkillVfx.js';
 import {cueClock, impactPower, cameraKick} from '../src/jade/battle/impact.js';
+import {waterTrail, waterImpact} from '../src/jade/battle/water.js';
+import {marchCue} from '../src/game/InterfaceAudio.js';
+import {actionCues} from '../src/game/ShanheAudio.js';
+import {riverStance} from '../src/game/BattleCore.js';
+
+test('河流和浅滩按兵种播放音效，桥面沿用陆地声', () => {
+  for (const [armsType, sound] of Object.entries({
+    水军:'row', 水兵:'row', 骑兵:'splashRide', 步兵:'wade', 弓兵:'wade', 极兵:'splashHeavy', 玄兵:'splashSpirit'
+  })) {
+    assert.ok(actionCues[sound]);
+    for (const tile of ['river','ford','bridge']) {
+      const stance=riverStance({armsType},tile);
+      const dry = armsType==='骑兵' ? 'ride' : 'march';
+      assert.equal(marchCue(armsType,!!stance),tile==='bridge'?dry:sound);
+    }
+  }
+});
+
+test('跨岸时保留原水格浪纹，不在陆地生成新水花，退场后清空', () => {
+  const points=[0,1,2,3].map(i=>({x:60*i,y:0}));
+  const route=['','wading','',''];
+  const marks=[];
+  const brush={
+    moveTo(x){marks.push(x);return this;},
+    quadraticCurveTo(){return this;},stroke(){return this;},lineTo(){return this;}
+  };
+  waterTrail(brush,route,points,.3,'骑兵',true);
+  assert.equal(marks.length,0);
+  // At the shoreline the two previous contacts still have two arcs each.
+  // Disable airborne spray here, since individual drops may cross the bank.
+  waterTrail(brush,route,points,1.7,'骑兵',false);
+  assert.equal(marks.length,6); // two foam arcs and one shadow per contact
+  assert.ok(Math.max(...marks)<60);
+  marks.length=0;
+  waterTrail(brush,route,points,3,'骑兵',true);
+  assert.equal(marks.length,0);
+  for (const age of [-1,1,2]) waterImpact(null,null,null,48,age,1,true);
+});
 
 const hit = {type:'hit',from:{x:2,y:2},to:{x:3,y:1}};
 const damage = [{loss:340}];

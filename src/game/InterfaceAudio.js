@@ -152,8 +152,29 @@ export function playBattleImpactSound(shape, { armsType, lethal, shortBlade }) {
   }
 }
 
-export function playBattleMarchSound(armsType, water, seconds) {
-  action(water ? 'row' : armsType === '骑兵' ? 'ride' : 'march', .29, seconds);
+const wetMarch = {
+  水军:'row', 水兵:'row', 骑兵:'splashRide', 极兵:'splashHeavy', 玄兵:'splashSpirit'
+};
+
+export function marchCue(armsType, water) {
+  if (water) return wetMarch[armsType] || 'wade';
+  return armsType === '骑兵' ? 'ride' : 'march';
+}
+
+// Follow the animation's tile crossings. No delayed audio survives a cancelled move.
+export function marchAudio(armsType, wetTiles, stepMs) {
+  let next = 0;
+  return index => {
+    if (index < next) return;
+    const wet = wetTiles[index];
+    const cue = marchCue(armsType, wet);
+    const maxSteps = Math.max(1, Math.floor(720 / stepMs));
+    next = index + 1;
+    while (next < wetTiles.length && wetTiles[next] === wet && next-index < maxSteps) next++;
+    const steps = next-index - (index === 0 ? .5 : 0) - (next === wetTiles.length ? .5 : 0);
+    const duration = steps * stepMs / 1000 + (next === wetTiles.length ? .09 : .02);
+    action(cue, wet ? .23 : .29, duration);
+  };
 }
 
 export function battleSkillSoundRatio(id) {

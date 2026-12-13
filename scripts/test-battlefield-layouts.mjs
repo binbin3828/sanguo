@@ -62,10 +62,25 @@ for (const [from, destinations] of Object.entries(EXPEDITION_NEIGHBORS)) {
     assert.equal(map.width, region.width, label);
     assert.equal(map.tiles.length, map.height, label);
     assert.ok(map.tiles.every(row => row.length === map.width), label);
-    assert.equal(map.routes.length, 2, label);
+    assert.equal(map.routes.length, to === '襄阳' ? 3 : 2, label);
     assert.ok(map.tactic && map.routes.every(([name,x,y]) => name && map.tiles[y]?.[x]), label);
     for (const [name,x,y] of map.routes) {
       if (name.includes('浅滩')) assert.equal(map.tiles[y][x], 'ford', label + name);
+    }
+    if (to === '襄阳') {
+      assert.equal(map.scene, 'han-river-v1');
+      assert.deepEqual(map.routes.map(([,x,y])=>map.tiles[y][x]), ['bridge','ford','village']);
+      assert.equal(map.tiles.flat().filter(t=>t==='gate').length,4);
+      const sealed = map.tiles.map(row=>row.map(t=>t==='gate'?'wall':t));
+      const inner = landRouteTiles({...map,tiles:sealed});
+      assert.ok(!map.attackerSpawns.some(p=>inner.has(key(p))),label+' wall leak');
+      for (const [y,row] of map.tiles.entries()) for(const [x,t] of row.entries()){
+        if(t!=='gate')continue;
+        sealed[y][x]='gate';
+        const open = landRouteTiles({...map,tiles:sealed});
+        assert.ok(map.attackerSpawns.every(p=>open.has(key(p))),label+' inaccessible gate');
+        sealed[y][x]='wall';
+      }
     }
     if (region.ford) {
       const [x, y, x1, y1] = region.ford;

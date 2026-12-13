@@ -71,7 +71,11 @@ export const actionCues = {
   "ride": [122737,20400,"ride"],
   "row": [143377,19680,"row"],
   "defeat": [163297,25200,"defeat"],
-  "level": [188737,25200,"level"]
+  "level": [188737,25200,"level"],
+  "wade": [214177,18240,"wade"],
+  "splashRide": [232657,19920,"splashRide"],
+  "splashHeavy": [252817,18960,"splashHeavy"],
+  "splashSpirit": [272017,18000,"splashSpirit"]
 };
 export const uiCues = {
   "tap": [0,2041,"tap"],

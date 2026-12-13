@@ -206,9 +206,9 @@ async function initialize(view,battle,month) {
       pose(playing,effect){state.casting=playing;army.pose(effect);dirty=true;},
       impact(){army.impact();dirty=true;}
     },
-    async march(unit,path,ms) {
+    async march(unit,path,ms,onStep) {
       state.marching=true;
-      try {await army.march(unit,path,ms,state.view,redraw);}
+      try {await army.march(unit,path,ms,state.view,redraw,onStep);}
       finally {state.marching=false;}
     },
     refreshWeather(){
@@ -288,9 +288,9 @@ async function initialize(view,battle,month) {
     if(still&&dirty)world.animate(0,camera);
     if (tick) {
       last=time;
-      if(camera.zoom>=.34) {
+      if(camera.zoom>=.34 || (atlas.panorama && camera.plane.degrees===0)) {
         world.animate(time,camera);
-        army.idle(time);
+        if(camera.zoom>=.34)army.idle(time);
         dirty=true;
       }
     }
@@ -342,6 +342,17 @@ async function initialize(view,battle,month) {
       camera.view(camera.plane.inverse(delta(camera.plane.at(focal),shift)),camera.scale);
       camera.frame([selected]);
       if(focus&&(focus.x!==selected.x||focus.y!==selected.y))camera.focus(focus);
+      if(atlas.panorama && !busy && !battle.units.some(u=>u.moved||u.acted) && battle.turn===1){
+        // Include the first approach without letting touches shrink too far.
+        const z=Math.max(.64,Math.min(.9,camera.height/(45*16)));
+        const half=camera.height/(90*z);
+        const center=interpolate(selected,map.objective,.16);
+        const halfWidth=camera.width/(124*z);
+        center.x=halfWidth*2>map.width?camera.middle.x:Math.min(map.width-halfWidth-.5,Math.max(halfWidth-.5,center.x));
+        center.y=Math.min(map.height-half-.5,Math.max(half-.5,center.y));
+        camera.view(center,z);
+        camera.frame([selected]);
+      }
     } else if(focus)camera.focus(focus);
     // A skill tray or confirmation may cover the lower part of the map.
     // Keep the active pair on screen and restore the previous framing when
@@ -384,7 +395,7 @@ export function releaseBattlefield() {
 
 export async function mountBattlefield({viewport,battle,month,focus,busy,drawLegend,fallback}) {
   const key=JSON.stringify([battle.toId,battle.fromId,battle.mode,battle.map.cityName,
-    battle.map.tiles,battle.map.deployments,month,battle.units.map(u=>u.name)]);
+    battle.map.scene,battle.map.tiles,battle.map.deployments,month,battle.units.map(u=>u.name)]);
   if(key!==session?.key) {
     releaseBattlefield();
     session={key,ready:initialize(viewport,battle,month)};

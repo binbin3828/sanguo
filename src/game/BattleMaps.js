@@ -172,7 +172,7 @@ function placeFlankDefenders(tiles, objective, entry, count, used, attackers) {
   throw new Error('战场没有足够的侧翼守军布阵位置');
 }
 
-function placeAttackers(tiles, side, objective, used, offshore) {
+function placeAttackers(tiles, side, objective, used, offshore, entry) {
   const width = tiles[0].length, height = tiles.length;
   if (offshore) {
     // Keep Beihai's deployment centers out to sea.
@@ -189,7 +189,7 @@ function placeAttackers(tiles, side, objective, used, offshore) {
     : side.startsWith('S') ? height - 3 : Math.floor(height / 2);
   const available = point => !used.has(key(point.x, point.y)) && isDry(tiles, point);
   // Shift the whole group to the nearest patch that can fit it on land.
-  for (const center of closestCenters(tiles, { x, y }, 2)) {
+  for (const center of closestCenters(tiles, entry ? { x:entry[0], y:entry[1] } : { x, y }, 2)) {
     const lead = ATTACK_OFFSETS.slice(0, 3).map(offset => shift(center, offset));
     if (!lead.every(available)) continue;
     const candidates = formationBox(center, 2, 2, 2).filter(available);
@@ -220,7 +220,13 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
   if (showcaseRoutes[toName]) shapeShowcase(toName, tiles, objective);
   const region = shapeRegion(toName, tiles, objective);
   ({ tiles, objective } = region);
-  const mainSpawns = placeDefenders(tiles, objective).slice(0, defenseColumns?.[0].count ?? MAX_BATTLE_GENERALS);
+  const guards = placeDefenders(tiles, objective);
+  // In a joint siege the flank column already screens the approaches.
+  if (!defenseColumns && layout?.outposts) {
+    const posts = layout.outposts.map(([x,y])=>({x,y}));
+    guards.splice(guards.length-posts.length, posts.length, ...posts);
+  }
+  const mainSpawns = guards.slice(0, defenseColumns?.[0].count ?? MAX_BATTLE_GENERALS);
   const used = new Set(mainSpawns.map(point => key(point.x, point.y)));
   const deployments = attackColumns.map(({ sourceId, count }) => {
     const fromName = names[sourceId];
@@ -228,7 +234,7 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
       ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
     const spawns = [];
     while (spawns.length < count) {
-      const next = placeAttackers(tiles, side, objective, used, isBeihai).slice(0, count - spawns.length);
+      const next = placeAttackers(tiles, side, objective, used, isBeihai, layout?.entries?.[side]).slice(0, count - spawns.length);
       for (const point of next) used.add(key(point.x, point.y));
       spawns.push(...next);
     }
@@ -245,6 +251,9 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
   const defenderSpawns = defenderDeployments.flatMap(({ spawns }) => spawns);
   return {
     width: tiles[0].length, height: tiles.length, template, hasWalls: layout?.hasWalls ?? (toName === '洛阳'),
+    // Store the survey revision with the battle, so older saves never
+    // acquire a painting that does not match their original grid.
+    scene: layout?.scene ?? (toName ? 'city-scroll-v1' : null),
     routes: region.routes, tactic: region.tactic, showcase: !!region.routes,
     cityName: toName, name: `${toName}·${layout?.name ?? MAP_NAMES[template]}`,
     sourceMapId: (layout || isBeihai) ? null : CLASSIC_BASE[template], approach: deployments[0].side,

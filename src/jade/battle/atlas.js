@@ -1,3 +1,4 @@
+import { cityScene } from './cityScenes.js';
 import { battleArt } from '../art.js';
 import { citadels, nativeTerrain, regionFrame } from './regions.js';
 
@@ -123,7 +124,10 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     source.autoGenerateMipmaps = true;
     return frames.map((_, i) => slice(PIXI, source, i*side+8,8,320,320));
   }
-  let terrainPage, unitPage, regional, guardianPage;
+  const han = map.scene==='han-river-v1';
+  const scene = cityScene(map);
+  const painting = han ? 'xiangyang.png' : scene && 'cities/'+scene.id+'.webp';
+  let terrainPage, unitPage, regional, guardianPage, panorama, junk;
   const dispose = () => {
     for (const page of owned) page.destroy(true);
     owned.clear();
@@ -131,9 +135,12 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
   try {
     const pages = await Promise.allSettled([page(asset('terrain.png')),page(asset('units.png')),
       district().catch(error => { console.warn('城楼画卷未载入，使用通用城楼',error); return []; }),
-      page(asset('guardians.webp')).catch(() => null), castAtlas()]);
+      page(asset('guardians.webp')).catch(() => null),
+      painting ? imageFor(asset(painting)).catch(error => { console.warn('战场画卷加载失败，使用地形视图',error); return null; }) : null,
+      han || scene?.sails ? imageFor(asset('han-junk.png')).catch(() => null) : null,
+      castAtlas()]);
     for(const p of pages)if(p.status==='rejected')throw p.reason;
-    [terrainPage,unitPage,regional,guardianPage]=pages.map(p=>p.value);
+    [terrainPage,unitPage,regional,guardianPage,panorama,junk]=pages.map(p=>p.value);
   } catch (error) { dispose(); throw error; }
   const w = terrainPage.width / 4, h = terrainPage.height / 3;
   const terrain = Array.from({ length:12 }, (_,i) =>
@@ -198,5 +205,5 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     const w = guardianPage.width / 2, h = guardianPage.height / 2;
     return slice(PIXI, guardianPage, i%2*w, (i>>1)*h, w, h);
   }) : [];
-  return { terrain, soldier, tag, textScale, from, guardians, dispose };
+  return { scene, panorama, junk, terrain, soldier, tag, textScale, from, guardians, dispose };
 }

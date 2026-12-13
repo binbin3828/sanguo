@@ -4,6 +4,7 @@ import { attackChoreography, attackPose, paintAttackFrames } from './BattleAttac
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
 import { battleStatusNames } from './BattleStatusArt.js';
 import { cameraKick, cueClock, effectSurface, impactPower } from '../jade/battle/impact.js';
+import { waterImpact } from '../jade/battle/water.js';
 
 // Paint short-lived effects over the viewport. The model commits the result;
 // the replay applies it at contact so the bar and the number agree.
@@ -278,6 +279,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cityRecovery = effect.type === 'city-recovery';
   const waterAt = tile => tile?.classList.contains('terrain-river') || tile?.classList.contains('terrain-ford');
+  const wetTargets = entries.filter(entry => waterAt(entry.tile) && (entry.loss > 0 || entry.exit));
   const onWater = waterAt(sourceTile) || entries.some(entry => waterAt(entry.tile));
   const attack = attackChoreography(effect, onWater);
   const cue = battleSkillCue(effect);
@@ -438,6 +440,18 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         } else if (cityRecovery) paintRecovery(ctx, to, time, contact, cell);
         source?.figure?.classList.toggle('battle-bow-draw', Boolean(attack?.shape === 'bow' && time < attack.release + 160));
         if (!cityRecovery) applyPoses(source, entries, heading, time, contact, shape, cell, ctx, project, pose, power, from);
+        if (!effect.failed && !cityRecovery && time >= contact) {
+          for (const entry of wetTargets) {
+            const at = project(entry.to);
+            const dir = direction(from, at);
+            const elapsed = time - contact;
+            // The thrown spear already paints its own spray.
+            if (attack?.shape !== 'harpoon' && elapsed < 400)
+              waterImpact(ctx, at, dir, cell, elapsed/400, span.quality, false, attack?.shape === 'bow');
+            if (entry.exit && !entry.retreatLine && elapsed >= 160)
+              waterImpact(ctx, at, dir, cell, (elapsed-160)/460, span.quality, true);
+          }
+        }
       } else if (reduced && time >= contact + 390) {
         for (const entry of entries) if (entry.exit && !entry.retreatLine && entry.logo) entry.logo.style.opacity = '0';
       }
@@ -461,6 +475,10 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
         }
         const progress = reduced ? 1 : phase(time, fadeStart, end);
         fadeRetreatingOfficer(entry, progress, direction(from, project(entry.to)), cell, reduced);
+        if (ctx && waterAt(entry.tile)) {
+          waterImpact(ctx, project(entry.to), heading, cell, progress, span.quality, true);
+          cleared = false;
+        }
       }
       if (updateFigure || departure && time >= departure.fadeStart) camera?.pose(true, effect);
       moveLabels(labels, span, project, time, contact, reduced, cell, labelHeight);

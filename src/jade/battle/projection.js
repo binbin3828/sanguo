@@ -35,7 +35,7 @@ export function cameraFor(map, width, height) {
   const turn = (columns >= rows) !== (width / height > 1.24);
   const cam = {
     width, height, middle, center: middle, zoom: 1,
-    plane: projection(columns, rows, turn ? 66 : 19),
+    plane: projection(columns, rows, ['han-river-v1','city-scroll-v1'].includes(map.scene) ? 0 : turn ? 66 : 19),
     get fit() {
       return Math.min((cam.width - 14) / (cam.plane.bounds.x + rim * 2),
         (cam.height - 18) / (cam.plane.bounds.y + rim * 2));
