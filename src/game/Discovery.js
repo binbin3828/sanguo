@@ -1,3 +1,4 @@
+import { legends, legendRoute, validateRoute, concludeLegend } from './RelicStories.js';
 import { relicRank } from './Relics.js';
 import { charismaOf } from './Cultivation.js';
 import { treasureRumour } from './TreasureClues.js';
@@ -8,26 +9,14 @@ export const directions = {
   treasure: ['寻宝',3,7,8,32,10,40]
 };
 export const itemTier=name=>relicRank[name] || '传世';
-const legends={
-  方天画戟:['辕门旧影','老军认得辕门旧物，愿领我等循旧营访其下落。'],
-  青龙刀:['寒月龙吟','渡口夜里屡有龙吟，船家说水下藏着一口宝刀。'],
-  倚天剑:['青锋照壁','城中剑师识得一幅古拓，残缺的铭文还在旧宅。'],
-  孙子兵法:['竹简遗篇','学舍老人有一卷残简，散落的篇章尚在乡间。'],
-  鬼谷子:['云谷问道','樵子遇山中隐士讲纵横之术，记住了入谷的路。'],
-  赤兔:['赤霞逐日','牧人看见一匹赤驹追着晚霞驰过长坡。'],
-  绝影:['月下无踪','月下马蹄如雨，却不留影踪。马倌正在附近寻访。'],
-  诸葛连弩:['巧匠遗作','散落的木牍上留有工匠印记，循迹或能寻回原物。'],
-  白羽扇:['羽落茅庐','溪边茅庐旧主人留下了一柄羽扇，守庐人正等有缘人。']
-};
-
 // Legendary encounters are revealed by holding the city, never by a random search.
 export function localLegend(game,city) {
   if(!city.owner || !city.generals.some(g=>g.owner===city.owner && g.status==='active')) return;
   const known=leads(city);
-  const target=city.items.find(i=>hidden(i) && legends[i.name] && !known.some(l=>l.id===i.id));
+  const target=city.items.find(i=>hidden(i) && Object.hasOwn(legends,i.name) && !known.some(l=>l.id===i.id));
   if(!target) return;
   remember(city,'treasure',target);
-  if(city.owner===game.player) game.log(city.name+' · '+legends[target.name][0]+'。可在军情「访贤问宝」追查。');
+  if(city.owner===game.player) game.log(city.name+' · '+legends[target.name].title+'。可在军情「访贤问宝」追查。');
 }
 
 const direct={良品:6,精品:3,珍宝:1};
@@ -47,6 +36,9 @@ export function validateDiscovery(city) {
     if(!l || !['treasure','talent'].includes(l.kind) || typeof l.name!=='string' ||
       typeof l.id!=='string' || !l.id || seen.has(l.id) || l.owner!==city.owner ||
       !Number.isInteger(l.progress) || l.progress<0 || l.progress>=100) throw Error('线索进度损坏');
+    const target=leadTarget(city,l);
+    if(target && target.name!==l.name) throw Error('线索与实物不符');
+    validateRoute(l,l.route);
     seen.add(l.id);
   }
   const track=city.tracking;
@@ -112,18 +104,20 @@ export function introduction(game,target) {
   const reason={future:'尚未登场',travel:'正在途中',captive:'目前被俘',free:'尚在民间'}[status];
   return '须请'+name+'亲自前来'+(reason?'，此人'+reason:'');
 }
-export function inquiryGain(game,person,lead,assist=false) {
+export function inquiryGain(game,person,lead,assist=false,route) {
   const talent=lead.kind==='talent';
   const stat=talent?charismaOf(person):game.intelligence(person);
-  const target=leadTarget(game.city(person.cityId),lead);
-  return (alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
+  const city=game.city(person.cityId), target=leadTarget(city,lead);
+  const bonus=city && legendRoute(city,lead,route)==='swift' ? 10 : 0;
+  const gain=(alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
+  return Math.min(45,gain+bonus);
 }
 export function disclosure(game,city,lead) {
   const target=leadTarget(city,lead);
   if(!target) return '旧闻已失效';
   if(target.patron) return introduction(game,target);
   if(lead.kind==='talent') return '据闻'+target.name+'隐居于'+city.name+'，寻到住处即可登门延请。';
-  if(legends[target.name]) return legends[target.name].join(' · ');
+  if(Object.hasOwn(legends,target.name)) return legends[target.name].title+' · '+legends[target.name].rumor;
   return treasureRumour(game.good(target.name))?.text || '当地故老曾见过'+target.name+'。';
 }
 export function checkLead(game,city,lead,actor) {
@@ -201,6 +195,8 @@ export function followLead(game,city,actor,order) {
   const lead=city.inquiries.find(l=>l.id===order.targetId);
   if(checkLead(game,city,lead,actor)) return null;
   const target=leadTarget(city,lead);
+  const route=legendRoute(city,lead,order.legendRoute);
+  if(route) lead.route=route;
   const gain=inquiryGain(game,actor,lead,order.assisted);
   lead.progress=Math.min(100,lead.progress+gain);
   if(lead.progress<100) return reply(lead.name+' · 追查 '+lead.progress+' / 100，本月推进 '+gain+'。','lead','循迹追查');
@@ -215,8 +211,7 @@ export function followLead(game,city,actor,order) {
     }
     return result;
   }
-  const title=legends[target.name]?.[0];
   const result=game.discoverItem(city,target,true);
-  if(title) result.detail.dialogue=title+'一事终于有了着落。'+target.name+'已送入'+city.name+'府库。';
+  concludeLegend(city,lead,target,result);
   return result;
 }

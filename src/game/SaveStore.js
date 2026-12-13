@@ -1,3 +1,5 @@
+import { validateLedger } from './TreasureLedger.js';
+import { validateRoute } from './RelicStories.js';
 import { validateDiscovery, directions } from './Discovery.js';
 import { validateRecovery } from './Recovery.js';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
@@ -113,6 +115,14 @@ function normalizeState(snapshot) {
   const visits=new Set();
   for (const order of state.orders) {
     if (order.resolved) continue;
+    if(order.legendRoute!==undefined) {
+      if(order.type!=='investigate') throw Error('神器政令不符');
+      const city=state.cities.find(c=>c.id===order.cityId);
+      const lead=city?.inquiries?.find(l=>l.id===order.targetId);
+      // The city can change hands during settlement. A vanished lead is refunded by resolveOrders.
+      if(lead) validateRoute(lead,order.legendRoute);
+      if(!['swift','pledge'].includes(order.legendRoute)) throw Error('神器路线不符');
+    }
     if(state.ruleset==='baye2' && order.type==='search') {
       if(visits.has(order.cityId) || !Object.hasOwn(directions,order.direction??'balanced')) throw Error('寻访方向或次数损坏');
       visits.add(order.cityId);
@@ -145,6 +155,7 @@ function normalizeState(snapshot) {
     personIds.add(general.id);
     general.equipment.forEach(validItem);
   }
+  validateLedger(state);
   const pending = state.pendingMonth;
   if (pending && (pending.year!==state.year || pending.month!==state.month || !Array.isArray(pending.events) ||
       !Array.isArray(pending.reports) || !Array.isArray(pending.before) ||

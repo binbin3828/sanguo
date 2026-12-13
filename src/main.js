@@ -41,7 +41,7 @@ import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.j
 import { directions, leads, searchReason, setTracking, checkLead } from './game/Discovery.js';
 import { audience,displaced,offers,rescueDraft,envoys,recoverOfficer } from './game/Captivity.js';
 import { parleyText,rescueList,rescueTerms } from './jade/CaptivityPanel.js';
-import { discoveryArchive, discoveryPanel, pursuitPreview, askInformant } from './jade/DiscoveryPanel.js';
+import { treasureBook, discoveryArchive, discoveryPanel, pursuitPreview, askInformant } from './jade/DiscoveryPanel.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { syncMusic, musicEnabled, toggleMusic } from './game/Music.js';
@@ -1001,7 +1001,8 @@ function disposalReviewDialog(game, city, { kind, personIds }) {
   const body = canConfirm ? `<div class="strategy-personnel-review">
     <strong>${label} ${targets.length} 名武将</strong>
     <ul class="disposal-review-names">${targets.map(person => `<li>${safe(person.name)}</li>`).join('')}</ul>
-    <p>${consequence}</p></div>` : `<p class="command-empty">${safe(reason)}</p>`;
+    <p>${consequence}</p>
+    ${targets.filter(p=>p.equipment.length).map(p=>`<p>${safe(p.name)}${kind==='banish'?'随身带走':'留下'}　${safe(p.equipment.map(i=>i.name).join('、'))}</p>`).join('')}</div>` : `<p class="command-empty">${safe(reason)}</p>`;
   return commandSheet(city, `确认${label}`, body, {
     group: kind + '-review', backAction: 'cancel-personnel-review', backLabel: '上一步',
     primary: btn(`确认${label}（${selected.size} 人）`, 'confirm-personnel-review', 'primary', !canConfirm)
@@ -1057,6 +1058,7 @@ function giveItemReviewDialog(game, city, person, itemId) {
         <div>
           <div class="give-item-review-name"><strong>${safe(item.name)}</strong><span>${relicRank[item.name] || '道具'} · ${consumed ? '使用后消耗' : '装备'}</span></div>
           ${effects.length ? `<p>${safe(effects.join(' · '))}</p>` : ''}
+          ${item.origin?`<p>得自${safe(item.origin)}</p>`:''}
           ${loyalty !== person.loyalty ? `<p>忠诚 <b>${person.loyalty} → ${loyalty}</b></p>` : ''}
         </div>
       </div>
@@ -1222,6 +1224,9 @@ function commandDialog(game) {
   });
   if(group==='rescue-terms') return commandSheet(city,'议定条件',rescueTerms(game,city,ui.rescue),{
     group,backAction:'command-back',backLabel:'重新商议',primary:btn('确认迎回','rescue-confirm','primary',!ui.rescue.envoyId)
+  });
+  if(group==='treasure-book') return commandSheet(city,'宝物簿',treasureBook(game,itemPicture,equipmentEffects),{
+    group,subtitle:game.player+' · 各城藏珍',backAction:'command-back',backLabel:'返回访贤问宝'
   });
   if(group==='discoveries') return commandSheet(city,'访贤问宝',discoveryArchive(game),{
     group,subtitle:game.player+' · 各地传闻',backAction:'command-back',backLabel:'返回军情'
@@ -3756,6 +3761,7 @@ app.addEventListener('click', event => {
     else if(a==='command-back' && ui.commandMenu==='rescue-terms') {ui.rescue=null;ui.commandMenu='rescue';}
     else if(a==='command-back' && ui.commandMenu==='rescue') ui.commandMenu='diplomacy';
     else if (a === 'command-back' && ui.commandMenu==='realm-edit') { ui.realm=null; ui.commandMenu='realm'; }
+    else if(a==='command-back' && ui.commandMenu==='treasure-book') ui.commandMenu='discoveries';
     else if (a === 'command-back' && ['realm','discoveries'].includes(ui.commandMenu)) ui.commandMenu='intel';
     else if (a === 'battle-prepare-distribution') ui.commandMenu = 'distribution';
     else if (a === 'auto-replenish') {
@@ -3866,6 +3872,7 @@ app.addEventListener('click', event => {
       ui.commandMenu = null;
     }
     else if (a==='search-direction' && ui.pendingOrder?.type==='search') ui.pendingOrder.direction=t.dataset.id;
+    else if(a==='legend-route' && ui.pendingOrder?.type==='investigate') ui.pendingOrder.legendRoute=t.dataset.id;
     else if (a==='inquiry-period' && ui.pendingOrder?.type==='investigate') ui.pendingOrder.continueInquiry=t.dataset.id==='1';
     else if (['inquiry-pause','inquiry-resume','inquiry-stop'].includes(a)) {
       setTracking(ui.game,ui.game.city(Number(t.dataset.id)),a.slice(8));
@@ -3973,7 +3980,7 @@ app.addEventListener('click', event => {
         ui.toast = order.result;
       }
       else {
-        const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { continueInquiry:pending.continueInquiry, recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
+        const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { legendRoute:pending.legendRoute, continueInquiry:pending.continueInquiry, recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
         const acknowledgements = ORDER_ACKNOWLEDGEMENTS[pending.type];
         if (acknowledgements) {
           const recent = [];

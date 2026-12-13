@@ -189,3 +189,26 @@ test('共用同一片海岸的两路仍有独立且不重叠的入阵格', () =>
   assert.equal(new Set(map.attackerSpawns.map(({ x, y }) => `${x},${y}`)).size, 20);
   assert.ok(map.attackerSpawns.every(({ x, y }) => map.tiles[y][x] === 'river'));
 });
+
+test('最后一城易手仍要等已出发的敌军，反攻夺回城池后不得提前统一',()=>{
+  const game=fixture(1,2,0);
+  game.state.ruleset='baye2';
+  const city=game.city(targetId);
+  const [enemyColumn]=game.generals(city.id);
+  game.state.pendingMonth={year:208,month:1,events:[],reports:[]};
+  game.orders.push({type:'battle',ai:true,owner:enemy,cityId:city.id,targetId:sourceIds[0],
+    personIds:[enemyColumn.id],prepaid:true,cargo:{food:200,money:0},resolved:false});
+  for(const c of game.cities)c.owner=player;
+  game.checkWinner();
+  assert.ok(!game.state.winner);
+  const branch=GameModel.restore(game.state);
+  game.orders[0].resolved=true;
+  game.city(sourceIds[0]).owner=enemy;
+  game.checkWinner();
+  assert.ok(!game.state.winner);
+  assert.ok(!game.state.endedAt);
+  branch.orders[0].resolved=true;
+  branch.checkWinner();
+  assert.equal(branch.state.winner,'victory');
+  assert.deepEqual(branch.state.endedAt,{year:208,month:1});
+});

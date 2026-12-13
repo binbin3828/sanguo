@@ -1,8 +1,24 @@
 import {introduction, directions, leads, checkLead, disclosure, inquiryGain, searchReason, itemTier} from '../game/Discovery.js';
 
+import {legendOf,legendRoute,rewardFor} from '../game/RelicStories.js';
+import {knownHoldings} from '../game/TreasureLedger.js';
 const safe=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const button=(action,id,label,extra='')=>'<button type="button" data-action="'+action+'" data-id="'+id+'" '+extra+'>'+safe(label)+'</button>';
 const toggle=b=>'aria-pressed="'+!!b+'"';
+function legendChoice(city,lead,pending) {
+  const story=legendOf(lead);
+  if(!story) return '';
+  const route=legendRoute(city,lead,pending.legendRoute);
+  const benefit=rewardFor(city,story);
+  const pay=benefit.label+(benefit.value?' +'+benefit.value:'已满');
+  const effects={swift:'每月进度 +10，最多 45',pledge:'完成时'+pay};
+  if(lead.route) return '<p class="legend-path">'+story[route]+' · '+effects[route]+'</p>';
+  return '<div class="realm-options pair legend-path">'+['swift','pledge'].map(key=>
+    '<button data-action="legend-route" data-id="'+key+'" '+toggle(route===key)+'><b>'+story[key]+'</b><span>'+
+    (key==='swift'?'每月 +10，上限 45':pay)+'</span></button>').join('')+'</div>'+
+    '<small>首次推进后路线固定，城池收益以完成时为准。</small>';
+}
+
 function entry(game,city,lead,index,canIssue=true) {
   const track=city.tracking?.id===lead.id?city.tracking:null;
   const actor=track && game.generals(city.id).find(p=>p.id===track.actor);
@@ -10,12 +26,14 @@ function entry(game,city,lead,index,canIssue=true) {
   const scholar=lead.kind==='talent';
   const waiting=track && (track.paused?'已暂停':city.domesticDelegation?.paused?'本月暂停':!actor?'主办已离城':
     !assigned && (actor.stamina<8 || game.orderFor(actor.id))?'本月休整':'逐月追查');
+  const story=legendOf(lead);
   const title=city.name+' · '+lead.name+'　'+(scholar?'访贤':itemTier(lead.name));
   const can=game.availableGenerals(city.id,'investigate').some(g=>!checkLead(game,city,lead,g));
   const controls=canIssue && !assigned && can ? button('pursue-treasure',index,track?'另派人选':'派人追查','data-city="'+city.id+'"'):'';
   const mode=track?.paused?'resume':'pause';
   return '<section class="inquiry-entry"><strong>'+safe(title)+'</strong><span>'+lead.progress+' / 100</span>'+
     '<progress max="100" value="'+lead.progress+'"></progress><p>'+safe(disclosure(game,city,lead))+'</p>'+
+    (canIssue && lead.route?'<small>已选 · '+story[lead.route]+'</small>':'')+
     (track?'<small>'+safe((actor?.name||'主办')+' · '+waiting)+'</small>':'')+
     (canIssue && (assigned||!can)?'<small>'+safe(assigned?(assigned.targetId===lead.id?assigned.personName+' 本月追查中':'本月已有其他追查'):'暂无合适的主办人选')+'</small>':'')+
     (canIssue && (controls||track)?'<div class="inquiry-tools">'+controls+(track?
@@ -29,7 +47,7 @@ export function discoveryPanel(game,city,pending) {
     if(!lead) return '<p>线索已失效</p>';
     const period=pending.continueInquiry;
     const skill=lead.kind==='talent'?'魅力 · 游说':'智力 · 谋略';
-    return '<div class="inquiry">'+entry(game,city,lead,0,false)+
+    return '<div class="inquiry">'+entry(game,city,lead,0,false)+legendChoice(city,lead,pending)+
       '<div class="realm-options pair">'+button('inquiry-period',0,'仅本月',toggle(!period))+
       button('inquiry-period',1,'逐月追查',toggle(period))+'</div><p>'+
       (period?'逐月占用主办 1 令、8 体力。手动下令优先，协办仅限本月。':'先选主办，可再选一名协办。')+
@@ -50,13 +68,21 @@ export function pursuitPreview(game,city,pending) {
   const lead=leads(city).find(l=>l.id===pending.targetId);
   const actor=city.generals.find(p=>p.id===pending.selectedIds[0]);
   if(!actor || !lead) return '先选主办';
-  const gain=inquiryGain(game,actor,lead,pending.selectedIds.length>1);
+  const gain=inquiryGain(game,actor,lead,pending.selectedIds.length>1,pending.legendRoute);
   return '预计 '+lead.progress+' → '+Math.min(100,lead.progress+gain);
 }
 
 export function askInformant(game,query) {
   const name=query.trim();
-  if(!name) return '可问武将姓名，探听方位。无需花费政令。';
+  if(!name) return '打听武将或宝物，不消耗政令。';
+  if(game.good(name)) {
+    const locations=knownHoldings(game).filter(row=>row.name===name).map(row=>row.location);
+    for(const c of game.ownedCities()) for(const l of leads(c))
+      if(l.kind==='treasure' && l.name===name) locations.push(c.name+' · 已有线索，可派人追查');
+    if(locations.length) return name+'　'+locations.join('。');
+    if(itemTier(name)==='神器') return '尚无确切消息。神器随持有者流转，或在驻军后传出专属故事，普通寻访无法直接获得。';
+    return '尚无确切消息。可在「内政 · 寻访」选择寻宝。';
+  }
   const arrival=game.state.arrivals?.find(a=>a.general.name===name);
   if(arrival) return name+'尚未登场，请待来日再问。';
   for(const c of game.cities) {
@@ -75,9 +101,32 @@ export function askInformant(game,query) {
 
 export function discoveryArchive(game) {
   const cards=game.ownedCities().flatMap(city=>leads(city).map((l,i)=>entry(game,city,l,i)));
-  return '<div class="inquiry"><label>向线人打听<input data-ask-officer placeholder="输入武将全名" maxlength="12" autocomplete="off"></label>'+
+  return '<div class="inquiry"><label>向线人打听<input data-ask-officer placeholder="输入武将或宝物全名" maxlength="12" autocomplete="off"></label>'+
     '<p data-answer aria-live="polite">'+askInformant(game,'')+'</p>'+
+    '<button class="treasure-book-link" data-action="open-command" data-id="treasure-book">宝物簿　·　查看去向与来源　›</button>'+
     '<div class="command-detail-title">已知线索 '+cards.length+' 条</div>'+
     (cards.join('')||'<p>暂无传闻。可在己方城池的「内政 · 寻访」派人探听。</p>')+
     '<small>每城每月可另追查一条线索。暂停或撤回保留进度，已下达的政令本月照常执行。</small></div>';
+}
+
+const sections={stored:'城中府库',worn:'武将随身',captive:'在押携带',used:'已经使用'};
+const ranks=['神器','传世','珍宝','精品','良品'];
+export function treasureBook(game,itemPicture,effects) {
+  const rows=knownHoldings(game).sort((a,b)=>ranks.indexOf(a.rank)-ranks.indexOf(b.rank)||a.name.localeCompare(b.name,'zh-CN'));
+  const count=rows.filter(r=>r.group==='stored'||r.group==='worn').length;
+  const blocks=Object.entries(sections).map(([key,label])=>{
+    const group=rows.filter(r=>r.group===key);
+    if(!group.length) return '';
+    return '<details '+(key==='stored'||key==='worn'?'open':'')+'><summary>'+label+'　'+group.length+' 件</summary>'+
+      group.map(row=>{
+        const good=game.good(row.name);
+        const text=effects(game,row.name).join(' · ')||good?.description||'';
+        return '<article class="treasure-line" data-rank="'+row.rank+'">'+itemPicture(row.name)+
+          '<div><strong>'+safe(row.name)+'</strong><em>'+row.rank+'</em>　'+safe(row.location)+
+          (text?'<p>'+safe(text)+'</p>':'')+
+          '<small>'+safe(row.origin||'来历待考')+'</small></div></article>';
+      }).join('')+'</details>';
+  }).join('');
+  return '<section class="inquiry treasure-book"><div>现有 <b>'+count+'</b> 件 · 不含在押与已用</div>'+
+    (blocks||'<p>尚无宝物记载，可在「内政 · 寻访」寻宝。</p>')+'</section>';
 }

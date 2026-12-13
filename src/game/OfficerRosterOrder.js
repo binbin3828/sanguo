@@ -12,7 +12,7 @@ export const compareOfficerCombat = (game, a, b) =>
 export const compareOfficerTroops = (game, a, b) =>
   b.troops - a.troops || compareOfficerCombat(game, a, b);
 
-export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, targetOwner }) {
+export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, targetOwner, legendRoute }) {
   const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner });
   let hint = COMBAT_ORDER_HINT;
   let compare = (a, b) => compareOfficerCombat(game, a.general, b.general);
@@ -26,7 +26,7 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
     hint='按主办进度';
     for(const row of ranked) if(lead) {
       const reason=checkLead(game,city,lead,row.general);
-      const gain=inquiryGain(game,row.general,lead);
+      const gain=inquiryGain(game,row.general,lead,false,legendRoute);
       row.score=reason?0:gain;
       if(row.available) row.reason=reason?'仅可协办':'主办 +'+gain;
     }

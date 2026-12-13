@@ -15,6 +15,8 @@ import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, re
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
 import { makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillDamage, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
+import { beginLedger, consumeItem } from './TreasureLedger.js';
+import { legendRoute, validateRoute } from './RelicStories.js';
 import { localLegend, leads, checkLead, reviewLeads, searchReason, investigateArea, followLead } from './Discovery.js';
 import { treasureRumour } from './TreasureClues.js';
 import { compareOfficerCombat, generalCombatScore } from './OfficerRosterOrder.js';
@@ -149,6 +151,7 @@ export class GameModel {
       this.migrateCityTroops(city, city.initialGeneralTroops);
       delete city.initialGeneralTroops;
     }
+    beginLedger(this.state);
     this.updateGovernors();
     beginCampaignChronicle(this.state);
     this.log(`${player}举兵，霸业始于${scenario.year}年。`);
@@ -387,11 +390,12 @@ export class GameModel {
     const error = this.itemUseError(general, good);
     if (error) throw new Error(error);
     if (good.type === '使用') {
+      if(this.state.ruleset==='baye2') consumeItem(this.state,city,general,item);
       if (good.armyType) general.armsType = good.armyType;
       general.force += good.force || 0;
       general.intelligence += good.intelligence || 0;
     } else {
-      general.equipment.push({ id: item.id, name: item.name, ...(item.origin && {origin:item.origin}) });
+      general.equipment.push({ id: item.id, name: item.name, ...(item.origin && {origin:item.origin}), ...(item.recovered && {recovered:item.recovered}) });
     }
     city.items.splice(index, 1);
     general.loyalty = this.loyaltyAfterItemGrant(city, general);
@@ -423,6 +427,8 @@ export class GameModel {
       if (index < 0) throw new Error('这名武将未装备该道具');
       const [item] = general.equipment.splice(index, 1);
       const loyaltyBefore = general.loyalty;
+      if(this.state.ruleset==='baye2' && general.status==='captive')
+        item.recovered=city.name+' · 从'+general.name+'处收缴';
       city.items.push({ ...item, found: true });
       recordCampaignItem(this.state, item.name);
       recordCampaignOfficer(this.state, general);
@@ -766,7 +772,13 @@ export class GameModel {
       city.generals.splice(city.generals.indexOf(general), 1);
       let result, detail;
       if (executing) {
-        city.items.push(...general.equipment.map(item => ({ ...item, found: true })));
+        for(const item of general.equipment) {
+          if(this.state.ruleset==='baye2') {
+            item.recovered=city.name+' · '+general.name+'遗物';
+            recordCampaignItem(this.state,item.name);
+          }
+          city.items.push({...item,found:true});
+        }
         result = `${general.name}已被处斩${general.equipment.length ? `，${general.equipment.map(item => item.name).join('、')}留在${city.name}道具库` : ''}。`;
         detail = { status: 'success', label: '已处斩',
           dialogue: this.officerDialogue('execute', general),
@@ -972,11 +984,14 @@ export class GameModel {
       const reason=searchReason(this,city,options.direction);
       if(reason) throw new Error(reason);
     }
+    let route;
     if (modern && type==='investigate') {
       if(selected.length>2) throw new Error('最多一人主办、一人协办');
       const lead=leads(city).find(l=>l.id===options.targetId);
       const reason=checkLead(this,city,lead,selected[0]);
       if(reason) throw new Error(reason);
+      validateRoute(lead,options.legendRoute);
+      route=legendRoute(city,lead,options.legendRoute);
       if(this.treasureInvestigator(city)) throw new Error('本月已派人追查');
       if(options.continueInquiry && city.tracking && city.tracking.id!==lead.id)
         throw new Error('本城已有逐月委派，请先撤回或选仅本月');
@@ -1057,6 +1072,7 @@ export class GameModel {
       const order = { type, cityId: city.id, personId: general.id, personName: general.name, resolved: !MONTH_END_ORDERS.has(type) };
       if (captive) order.targetId = captive.id;
       if (type === 'investigate') {
+        if(route) order.legendRoute=route;
         order.targetId = options.targetId;
         if (selected.length===2) {
           if(general===selected[0]) order.assisted=true;
@@ -2793,7 +2809,10 @@ export class GameModel {
       }
       if (general.name === owner) rulers.push(owner);
       if (!destinations.length && chance === 0) {
-        target.items.push(...general.equipment.map(item => ({ ...item, found: true })));
+        for(const item of general.equipment) {
+          if(this.state.ruleset==='baye2') item.recovered=target.name+' · 战后收存'+general.name+'遗物';
+          target.items.push({...item,found:true});
+        }
         origin.generals.splice(origin.generals.indexOf(general), 1);
         general.troops = 0;
         fallen.push(general.name);
@@ -2827,6 +2846,7 @@ export class GameModel {
   }
 
   installSuccessor(ruler, successor) {
+    for(const item of this.state.usedItems||[]) if(item.owner===ruler) item.owner=successor.name;
     if (ruler === this.player) this.state.player = successor.name;
     for (const city of this.cities) {
       if (city.owner === ruler) {
@@ -2964,7 +2984,16 @@ export class GameModel {
     let winner;
     if (!cityCount) {
       if (!this.orders.some(order => !order.resolved && order.type === 'battle' && order.owner === this.player)) winner = 'defeat';
-    } else if (cityCount === this.cities.length) winner = 'victory';
+    } else if (cityCount === this.cities.length) {
+      // A prepaid column can still retake a city after losing its last garrison.
+      const counterattack=this.state.ruleset==='baye2' && this.orders.some(order=>
+        order.type==='battle' && !order.resolved && order.owner!==this.player);
+      if(!counterattack) winner='victory';
+    }
+    if(!winner && this.state.pendingMonth && this.state.ruleset==='baye2' && this.state.winner==='victory') {
+      this.state.winner=null;
+      delete this.state.endedAt;
+    }
     if (!winner || winner === this.state.winner && this.state.endedAt) return;
     const { year, month } = this.state.pendingMonth || this.state;
     this.state.winner = winner;
