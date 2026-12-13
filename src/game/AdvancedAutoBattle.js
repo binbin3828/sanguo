@@ -1,8 +1,9 @@
+import { passDestination, resolveValue } from './BattleArts.js';
 import { extraHits } from './Relics.js';
 import {
   alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
   battleTroopCapacity, counterattackChance, distance, distanceField, battleMovementBudget,
-  reachableTiles, SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
+  reachableTiles, BATTLE_SKILLS as SKILLS, skillDamage, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
 import { isRiverTile } from './TerrainKinds.js';
@@ -20,7 +21,7 @@ const isolatedGarrisonRiskScale = .35;
 
 function learnedSkills(unit) {
   return [...skillLearningPath(unit)]
-    .filter(([id, level]) => (unit.level || 1) >= level && unit.mp >= SKILLS[id].cost && SKILLS[id].target !== 'none')
+    .filter(([id, level]) => (unit.level || 1) >= level && unit.mp >= SKILLS[id].cost && (!SKILLS[id].resolveCost || resolveValue(unit) === 100) && SKILLS[id].target !== 'none')
     .map(([id]) => ({ id, ...SKILLS[id] }));
 }
 
@@ -229,7 +230,8 @@ function skillOptions(battle, unit, skill, targets, threats) {
     let value = 0;
     for (const recipient of skill.area ? affected : [target]) {
       const power = skillDamage(battle, unit, recipient, skill.id);
-      const status = skill.id === 'surround' ? recipient.status : skill.condition ? { [skill.condition]: 1 } : {};
+      const status = ['surround','dragonPass'].includes(skill.id) ? recipient.status :
+        skill.id === 'springCure' && recipient.status?.ward ? {ward:recipient.status.ward} : skill.condition ? { [skill.condition]: 1 } : {};
       if (skill.target === 'ally') {
         const gain = Math.max(0, Math.min(power, battleTroopCapacity(recipient) - recipient.troops));
         const isCommander = battle.mode === 'attack' && recipient.id === commanderId;
@@ -260,6 +262,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
       const loss = Math.min(remaining, skillDamage(battle, unit, target, skill.id, skill.supplies));
       value += loss * .15 + (remaining > 0 && loss === remaining ? 550 : 0);
     }
+    if (skill.id === 'dragonPass') changes.set(unit.id, {...unit,...passDestination(unit,target),resolve:0,acted:true});
     const chance = skillSuccessChance(unit, target, skill.id);
     const victory = skill.target === 'enemy' && (battle.mode === 'defend' &&
       changes.has(enemyCommanderId) && !alive(changes.get(enemyCommanderId)) ||

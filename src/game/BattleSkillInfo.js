@@ -1,5 +1,5 @@
 import { ARMY_ORDER, TERRAIN_ORDER } from './Balance16BattleData.js?v=20261202-rules16';
-import { SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER } from './BattleCore.js?v=20261204-battle-facing';
+import { BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER } from './BattleCore.js?v=20261204-battle-facing';
 
 const specialEffects = {
   change: '改变战场天气。',
@@ -14,7 +14,8 @@ export function battleSkillInfo(id, level) {
     ? TERRAIN.river.name + '、' + TERRAIN.ford.name : TERRAIN[terrain].name);
   const list = (names, values, allowed) => names.filter((_, index) => Boolean(values[index]) === allowed).join('、');
   const effects = [];
-  if (specialEffects[id]) effects.push(specialEffects[id]);
+  if (skill.description) effects.push(skill.description);
+  else if (specialEffects[id]) effects.push(specialEffects[id]);
   else {
     const targets = skill.area
       ? skill.target === 'ally' ? '范围内的我军' : '范围内的敌军'

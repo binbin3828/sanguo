@@ -1,3 +1,4 @@
+import { hasArt, resolveValue } from './game/BattleArts.js';
 import './jade/webview.js';
 import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
@@ -10,7 +11,7 @@ import { campaignArchive, campaignChronicleUnlocked, campaignCollectionTotals, c
 import { GameModel, MAX_GENERAL_LEVEL, GENERAL_LEVEL_EXPERIENCE, MONTHLY_GENERAL_EXPERIENCE, ORDER_RULES, CALAMITY_NAMES, battleFoodConsumption } from './game/GameModel.js?v=20261212-chronicle';
 import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } from './jade/world.js';
 import { checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
+import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -1111,7 +1112,7 @@ function generalProfile(game, city, general, learning) {
     const skill = SKILLS[id];
     const learned = level >= unlock;
     return `<li><button type="button" class="general-skill${learned ? '' : ' is-locked'}" data-action="general-skill-info" data-id="${id}" aria-label="查看${safe(skill.name)}：${learned ? '已习得' : `${unlock} 级解锁`}">
-      <span><strong>${safe(skill.name)}</strong><small>${learned ? `${skill.cost} 计谋点` : `${unlock} 级解锁`}</small></span>
+      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? '绝技 · 战意 100' : `${skill.cost} 计谋点`) : `${unlock} 级解锁`}</small></span>
       <span class="general-skill-info-icon" aria-hidden="true">ⓘ</span>
     </button></li>`;
   }).join('');
@@ -2057,6 +2058,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   const experience = unit.experience ?? 0;
   const atMaxLevel = unit.level >= MAX_GENERAL_LEVEL;
   const notes = [
+    hasArt(unit) && (resolveValue(unit) === 100 ? '战意已满' : `战意 ${resolveValue(unit)}`),
     unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动'
   ].filter(Boolean);
   const states = activeBattleStatuses(unit.status);
@@ -2109,7 +2111,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
 
 function battleSkillDiagram(skill) {
   if (skill.target === 'none') return '';
-  const rows = SKILL_MASKS[skill.id];
+  const rows = skill.mask || SKILL_MASKS[skill.id];
   const center = Math.floor(rows.length / 2);
   const cells = rows.flatMap((row, y) => [...row].map((cell, x) => {
     if (y === center && x === center) return '<span class="battle-skill-caster">将</span>';
@@ -2133,7 +2135,7 @@ function skillInfoContent(skill, reason) {
   return `${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
         <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null ? '' : ` <span class="battle-skill-chance">成功率 ${Math.round(skill.chance * 100)}%。</span>`}</dd></div>
-        <div><dt>消耗</dt><dd>${skill.cost} 计谋点及本回合行动。失败也会消耗。</dd></div>
+        <div><dt>消耗</dt><dd>${skill.resolveCost ? '战意 100 及本回合行动。开战 20，每回合开始 +8，主动命中或有效施计 +15，救治 +12，击退另加 15。受击 +8，每轮最多两次。绝技不回充。' : `${skill.cost} 计谋点及本回合行动。失败也会消耗。`}</dd></div>
         <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
       ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
@@ -2166,7 +2168,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const skill = SKILLS[preview.skillId];
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
-    const result = [impact, ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const result = [impact, forecast.landing && '穿至目标身后', preview.skillId === 'springCure' && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       SKILL_CONDITION_TEXT[skill?.condition], forecast.additionalTargets && `另波及 ${forecast.additionalTargets} 个目标`,
       !skill && forecast.defeated && '目标将失能']
       .filter(Boolean).join(' · ');
@@ -2176,12 +2178,12 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
           <span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span></span></h2>
       <dl><div><dt>${skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
         ${skill ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}%</dd></div>` : ''}</dl>
-      <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
+      <div class="battle-forecast-actions">${btn('取消', 'battle-preview-cancel', 'quiet')}${btn(skill?.resolveCost ? '施展绝技' : preview.skillId ? '确认施计' : '确认攻击', 'battle-preview-confirm', 'primary')}</div>
     </section>`;
   } else if (skills.length && mode === 'skills') {
     context = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
       <div class="battle-skill-list">${skills.map(item => `<div class="battle-skill-option">
-        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.cost} 计谋点${item.available ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
+        <button data-action="battle-skill-pick" data-id="${item.id}" ${item.available ? '' : 'disabled'}><strong>${safe(item.name)}</strong><small>${item.resolveCost ? `战意 ${resolveValue(chosen)} / 100` : `${item.cost} 计谋点`}${item.available ? '' : `<span class="battle-skill-list-reason">${safe(skillError(battle, chosen, item.id))}</span>`}</small></button>
         <button type="button" data-action="battle-skill-info" data-id="${item.id}" aria-label="查看${safe(item.name)}说明" aria-haspopup="dialog">ⓘ</button>
       </div>`).join('')}</div></section>`;
   }

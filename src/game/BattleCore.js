@@ -1,3 +1,4 @@
+import { arts, artId, ART_LEVEL, resolveValue, disabledBy, passDestination } from './BattleArts.js';
 import { capacity } from './Cultivation.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
@@ -39,6 +40,7 @@ export const SKILLS = Object.fromEntries(Object.entries(SKILL_VALUES).map(([id, 
   const [name, target, area, condition, power, supplies, cost, chance, weather, targetTerrain, sourceTerrain, targetArmy] = values;
   return [id, { name, target, area, condition, power, supplies, cost, chance, weather, targetTerrain, sourceTerrain, targetArmy }];
 }));
+export const BATTLE_SKILLS = { ...SKILLS, ...arts };
 export const SKILL_CONDITION_TEXT = {
   bind: '暂时无法移动', ward: '可穿过敌军相邻格', silence: '暂时无法施计',
   confusion: '暂时无法行动', stone: '无法行动，换日损失当前兵力的 1/8', rout: '立即退场'
@@ -51,6 +53,8 @@ export function skillLearningPath(unit) {
   const branch = ARMY_SKILL_IDS[armyIndex(unit)];
   const specialty = unit.specialty ?? (unit.name === '诸葛亮' ? '石阵' : '');
   const ids = new Map();
+  const art = artId(unit);
+  if (art) ids.set(art, ART_LEVEL);
   if (skillIdsByName.has(specialty)) ids.set(skillIdsByName.get(specialty), 1);
   if (unit.isRuler) ids.set('recon', 1);
   branch.forEach((id, index) => {
@@ -221,11 +225,16 @@ const WALL_BLOCKED_SKILLS = new Set([
 ]);
 
 export function skillRangeContains(battle, unit, skillId, target) {
-  const skill = SKILLS[skillId];
+  const skill = BATTLE_SKILLS[skillId];
   if (!skill || !unit || !target || skill.target === 'none') return false;
   if (tileAt(battle, target.x, target.y) === 'wall') return false;
   if (WALL_BLOCKED_SKILLS.has(skillId) && wallBlocks(battle, unit, target)) return false;
-  return maskContains(SKILL_MASKS[skillId], unit, target);
+  if (skillId === 'dragonPass') {
+    const landing = passDestination(unit,target);
+    const blocked = point => [null,'wall','river','ford'].includes(tileAt(battle,point.x,point.y));
+    if (blocked(unit) || blocked(target) || blocked(landing) || occupantAt(battle,landing.x,landing.y)) return false;
+  }
+  return maskContains(skill.mask || SKILL_MASKS[skillId], unit, target);
 }
 
 // Traverse cell boundaries. A diagonal can pass an open corner, but not two touching walls.
@@ -246,7 +255,7 @@ function wallBlocks(battle, source, target) {
 }
 
 export function skillAllowsTargetTerrain(skillId, terrain) {
-  return Boolean(SKILLS[skillId]?.targetTerrain[terrainIndex(terrain)]);
+  return Boolean(BATTLE_SKILLS[skillId]?.targetTerrain[terrainIndex(terrain)]);
 }
 
 export function rangeCells(battle, unit, skillId = null) {
@@ -284,17 +293,19 @@ export function canAttack(battle, unit, target) {
 export function availableSkills(battle, unit) {
   if (!alive(unit)) return [];
   return [...skillLearningPath(unit)].map(([id, level]) => ({
-    id, level, ...SKILLS[id], available: skillError(battle, unit, id) === null
+    id, level, ...BATTLE_SKILLS[id], available: skillError(battle, unit, id) === null
   }));
 }
 
 export function skillError(battle, unit, skillId, target = null) {
-  const skill = SKILLS[skillId];
+  const skill = BATTLE_SKILLS[skillId];
   const level = unit && skillLearningPath(unit).get(skillId);
   if (!skill || !level) return '此武将未习得该计谋';
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
+  if (skillId === 'dragonPass' && unit.status?.bind) return '被束缚时不能穿阵';
+  if (skill.resolveCost && resolveValue(unit) < skill.resolveCost) return '战意未满';
   if (unit.mp < skill.cost) return '计谋点不足';
   if (!skill.weather[weatherIndex(battle)]) return `${battle.weather}天气无法施展${skill.name}`;
   if (!skill.sourceTerrain[terrainOf(battle, unit)]) return '当前地形无法施展该计谋';
@@ -303,6 +314,7 @@ export function skillError(battle, unit, skillId, target = null) {
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';
   if (!skillAllowsTargetTerrain(skillId, tileAt(battle, target.x, target.y))) return '目标地形不适用';
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
+  if (skillId === 'springCure' && !disabledBy(target) && target.troops >= battleTroopCapacity(target)) return '该部队无需救治';
   if (skillId === 'surround' && !surroundAttackers(battle, unit, target).length) return '目标相邻格需要我军';
   return null;
 }
@@ -385,11 +397,12 @@ export function surroundAttackers(battle, source, target) {
   return battle.units.filter(unit => unit.side === source.side && alive(unit) && distance(unit, target) === 1);
 }
 
-export function skillDamage(battle, source, target, skillId, amount = SKILLS[skillId].power) {
+export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
+  if (skillId === 'dragonPass') return attackDamage(battle,source,target,1.8) + 240;
   if (skillId === 'surround') {
     return surroundAttackers(battle, source, target).reduce((total, unit) => total + attackDamage(battle, unit, target), 0);
   }
-  const skill = SKILLS[skillId];
+  const skill = BATTLE_SKILLS[skillId];
   const factors = [skill.weather[weatherIndex(battle)], skill.targetArmy[armyIndex(target)],
     skill.targetTerrain[terrainOf(battle, target)], skill.sourceTerrain[terrainOf(battle, source)]];
   const result = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
@@ -398,7 +411,7 @@ export function skillDamage(battle, source, target, skillId, amount = SKILLS[ski
 }
 
 export function skillSuccessChance(source, target, skillId) {
-  const { chance } = SKILLS[skillId];
+  const { chance } = BATTLE_SKILLS[skillId];
   if (chance != null) return chance;
   const ceiling = Math.floor((source.intelligence + (source.level || 1) + 5) / 2) + 1;
   const baseChance = Math.min(1, ceiling / (target.intelligence + (target.level || 1) + 25));

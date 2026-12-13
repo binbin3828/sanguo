@@ -45,7 +45,7 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
         const power = skillDamage(battle, unit, recipient, skill.id);
         if (skill.target === 'ally') {
           benefit += Math.min(power, Math.max(0, battleTroopCapacity(recipient) - recipient.troops));
-          if (autoBattle && (skill.id === 'remedy' || skill.id === 'ward')) {
+          if (skill.id === 'springCure' || (autoBattle && (skill.id === 'remedy' || skill.id === 'ward'))) {
             cleansedControl += replacedControlValue(recipient, skill.condition);
           }
         } else {
@@ -55,11 +55,12 @@ export function bestSkill(battle, unit, { autoBattle = false } = {}) {
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
           }
-          if (autoBattle && skill.id !== 'surround' && skill.condition !== 'rout' && damage < recipient.troops) {
+          if (autoBattle && !['dragonPass','surround'].includes(skill.id) && skill.condition !== 'rout' && damage < recipient.troops) {
             benefit -= replacedControlValue(recipient, skill.condition, recipient.troops - damage);
           }
         }
       }
+      if (skill.id === 'springCure' && !cleansedControl && benefit < 300 && target.troops > battleTroopCapacity(target) * .4) continue;
       if (autoBattle && !cleansedControl && benefit < (MINIMUM_RECOVERY[skill.id] ?? -Infinity)) continue;
       benefit += cleansedControl;
       if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
