@@ -418,6 +418,8 @@ export function branchMultiplier(battle,source,target,notes){
   let factor=1;
   const apply=(value,text)=>{factor*=value;notes?.push(text);};
   const terrain=tileAt(battle,target.x,target.y);
+  if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply(1.12,'破锋');
+  if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply(.82,'背水');
   switch(source.branch){
     case 'lancer': {
       const dir=source.chargeDir;

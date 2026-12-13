@@ -1336,3 +1336,44 @@
   content:'可进阶';position:absolute;inset:auto 0 0;z-index:1;letter-spacing:0;text-align:center;
   font:600 11px/15px var(--leaf-type);background:#10493ff2;color:#ffedb9;border-top:1px solid #d0ac60;
 }
+
+/* Officer studies share the portrait and paper palette with training. */
+#app .general-profile .study-entry {
+  display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-height:52px;
+  background:linear-gradient(100deg,#194e43,#236657);border:1px solid #936b34;color:#fff4d6;
+  margin:5px 0 7px;padding:8px 12px;box-shadow:inset 0 0 0 2px #164e44,inset 0 0 0 3px #d7b478;
+}
+#app .study-entry strong {font:400 20px var(--leaf-title);white-space:nowrap}
+#app .study-entry span {font:500 14px var(--leaf-type);text-align:right}
+#app .lesson {border:none;padding:0 0 4px}
+#app :is(.lesson-name,.academy-row button,.academy header) {display:flex;align-items:center;gap:10px}
+#app :is(.lesson,.academy-row) .general-arm-frame {
+  flex:0 0 48px;width:48px;height:48px;border:1px solid #987043;border-radius:4px;overflow:hidden
+}
+#app .lesson-name strong,#app .lesson-section strong {font:400 22px var(--leaf-title);color:#193e35}
+#app .lesson-section {padding:10px 0;border-top:1px solid var(--leaf-stroke)}
+#app .lesson-name {margin:0 0 12px}
+#app .lesson-section header span {font-size:14px;color:#895222}
+#app .lesson .study-paths {margin:7px 0}
+#app .lesson .study-paths button {display:grid;place-items:center;line-height:1.2;min-height:54px;font-size:15px;font-weight:700}
+#app .lesson .study-paths button:disabled:not([aria-pressed=true]) {opacity:.68}
+#app .lesson p,#app .academy p {color:#59432a;font:14px/1.5 var(--leaf-type)}
+#app .lesson details {font-size:14px}
+#app .lesson summary {min-height:42px;line-height:42px;color:#215444}
+#app .lesson-preview {padding:8px 10px;margin:0 0 8px;background:#13574410;border-block:1px solid #92713f6b;
+  color:#184e41;font:15px/1.6 var(--leaf-type)}
+#app .lesson-preview div {display:flex;gap:0 14px;flex-wrap:wrap}
+#app .lesson-preview span {white-space:nowrap}
+#app .lesson-preview p {color:#99371d}
+#app .academy header {justify-content:space-between;margin:8px 0}
+#app .academy button {min-height:46px;color:#124c40;font:600 15px var(--leaf-type);background:none;border:none;padding:0}
+#app .academy header button {border:1px solid #92713f80;padding:0 10px}
+#app .academy-row {display:flex;align-items:center;border-top:1px solid var(--leaf-stroke);padding:6px 0}
+#app .academy-row button:first-child {flex:1;min-width:0;font-size:14px;color:#644422;text-align:left;gap:7px;min-height:58px}
+#app .academy-row strong {font-size:18px;color:var(--leaf-ink)}
+#app .academy-row small {display:block;color:#185746;font-size:14px;margin-top:3px}
+#app .academy-row button:nth-child(2) {justify-content:center;min-width:46px}
+#app .academy-row button i {border-radius:50%;width:24px;height:24px;border:1px solid #956733}
+#app .academy-row button[aria-pressed=true] i {background:#984229;color:white;display:grid;place-items:center}
+#app .academy-row button[aria-pressed=true] i::after {content:'';width:6px;height:12px;border:solid #fff9df;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+#app .academy-row button.focus-study {color:#993719}

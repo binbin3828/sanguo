@@ -14,7 +14,9 @@ import './jade/webview.js';
 import { relicRank, relicText } from './game/Relics.js';
 import { cityOrderBook } from './jade/cityOrders.js';
 import { allocationModes, reinforcementPlan } from './game/Reinforcement.js';
-import { grades, trainingBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
+import {talents, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
+import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
+import { grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { itemPicture, portraitStyle } from './jade/art.js';
 import { mountBattlefield, releaseBattlefield } from './jade/battle/field.js';
@@ -1168,9 +1170,9 @@ function scoutingSource(game, target) {
 function trainingPanel(game, general) {
   const disabled = game.onExpedition(general.id);
   const locked = disabled || game.orderFor(general.id) || general.trainedMonth === game.state.year*12+game.state.month;
-  const bonus = trainingBonus(general,general.path);
+  const bonus = pathBonus(general);
   return `<section class="study">
-    <header><strong>修习 · ${disciplines[general.path][0]}</strong>
+    <header><strong>日常修习 · ${disciplines[general.path][0]}</strong>
       <button data-action="train" data-path="focus" aria-pressed="${general.focus}" ${disabled?'disabled':''}>${general.focus?'★ 重点培养':'☆ 重点培养'}</button></header>
     <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general),politicsOf(general),charismaOf(general)].map((value,i)=>`<span>${'统武智政魅'[i]}<b>${value}</b></span>`).join('')}</div>
     <div class="study-paths">${Object.entries(disciplines).map(([id,[name,stat,effect]])=>`<button data-action="train" data-path="${id}" aria-pressed="${general.path===id}" ${locked || id===general.path?'disabled':''}>${name}<small>${stat} +${bonus}</small></button>`).join('')}</div>
@@ -1205,6 +1207,7 @@ function generalProfile(game, city, general, learning) {
     <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
     ${trainingPanel(game,general)}
+    ${studyEntry(general)}
     ${drillEntry(general,safe)}
     <div class="general-attributes">
       <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `本月已执行${safe(ORDER_RULES[assigned.type]?.label || assigned.type)}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
@@ -1233,6 +1236,8 @@ function commandDialog(game) {
   const group = ui.commandMenu;
   if (!group) return '';
   const city = game.city(ui.cityId);
+  if(group==='academy')return academySheet(game,city,ui.studySelection,{commandSheet,generalPortrait,safe});
+  if(group==='lesson')return officerStudySheet(game,ui.studyDraft,{commandSheet,generalPortrait,safe});
   if(group==='rescue') return commandSheet(city,'换俘赎将',rescueList(game,city),{
     group,subtitle:city.name+' · 城库 '+city.money+' 金',backAction:'command-back',backLabel:'返回外交'
   });
@@ -1365,6 +1370,7 @@ function commandDialog(game) {
   }
   else if (group === 'intel') body = `<button class="realm-entry" data-action="open-command" data-id="realm"><strong>天下治略</strong><span>分城方针 · 军务授权　›</span></button>
     <button class="realm-entry" data-action="open-command" data-id="discoveries"><strong>访贤问宝</strong><span>打听人物 · 追查线索　›</span></button>
+    <button class="realm-entry" data-action="study-roster"><strong>全军修习</strong><span>待修习 ${studyRoster(game).length} 将　›</span></button>
     <div class="command-detail-title">本月待办</div>${game.ownedCities().filter(c => game.availableCount(c.id)).map(c => `<p class="command-log"><strong>${safe(c.name)}</strong>${game.availableCount(c.id)} 将可接令 · ${fmt(c.money)} 金</p>`).join('') || '<p class="command-empty">本月可用武将都已接令</p>'}
     <div class="command-detail-title">月末纪事</div>${game.worldHistory.slice(0, 12).map((world, index) => entry(`${world.year} 年 ${world.month} 月`, `政令 ${world.reports?.length || 0} · 天下 ${monthWorldEvents(world).length} · 灾情 ${monthDisasters(world).length}`, 'open-world-report', index)).join('') || '<p class="command-empty">月末结算后可在这里回看。</p>'}
     <div class="command-detail-title">政令留档</div>${game.reports.length ? `<ul class="story-archive">${game.reports.slice(0, 12).map((report,index) => reportIndex(game,report,index)).join('')}</ul>` : '<p class="command-empty">暂无记录</p>'}
@@ -1775,10 +1781,11 @@ function gameHelpDialog() {
     <h2 id="play-help-title">游戏帮助</h2>
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
+      <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、15 级精修。可在「军情 → 全军修习」一次补选立志与精修。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。军情中可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
       <div><dt>行军与战斗</dt><dd>选中我军武将，点高亮格移动。移动后可攻击、施计或待机。点天气图标可查看天气对计谋的影响。</dd></div>
-      <div><dt>保存与读取</dt><dd>从「选项 → 游戏存档」保存或读取战局。存档保存在当前浏览器，可导出备份。</dd></div>
+      <div><dt>保存与读取</dt><dd>从「选项 → 游戏存档」保存或读取战局。存档仅保存在本机，换机或卸载前请先导出备份。</dd></div>
     </dl>
     <form method="dialog"><button class="button primary" autofocus>返回地图</button></form>
   </dialog>`;
@@ -2217,10 +2224,11 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : ''}
-        ${activeBranch(unit)?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
+        ${activeBranch(unit)||unit.mastery?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
-            <header><h3 id="branch-title">${armyTitle(unit)} · ${branches[unit.branch].title}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
-            <p>${branches[unit.branch].text}</p>
+            <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
+            ${unit.branch?`<p>${branches[unit.branch].text}</p>`:''}
+            ${unit.mastery?`<p><strong>${talents[unit.mastery][0]}</strong>　${talents[unit.mastery][1]}</p>`:''}
           </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
         <span class="battle-level">LV.${safe(unit.level || 1)}</span>
         ${states.length ? `<div class="battle-status-control">
@@ -3847,7 +3855,11 @@ app.addEventListener('click', event => {
     else if(a==='command-back' && ui.commandMenu==='rescue') ui.commandMenu='diplomacy';
     else if (a === 'command-back' && ui.commandMenu==='realm-edit') { ui.realm=null; ui.commandMenu='realm'; }
     else if(a==='command-back' && ui.commandMenu==='treasure-book') ui.commandMenu='discoveries';
-    else if (a === 'command-back' && ['realm','discoveries'].includes(ui.commandMenu)) ui.commandMenu='intel';
+    else if (a==='command-back' && ui.commandMenu==='lesson'){
+      ui.commandMenu=ui.studyDraft.origin;
+      ui.studyDraft=null;
+    }
+    else if (a === 'command-back' && ['realm','discoveries','academy'].includes(ui.commandMenu)) ui.commandMenu='intel';
     else if (a === 'battle-prepare-distribution') ui.commandMenu = 'distribution';
     else if (a === 'auto-replenish') {
       const city=ui.game.city(ui.cityId);
@@ -3878,7 +3890,55 @@ app.addEventListener('click', event => {
       else ui.toast=result.message;
       saveProgress();
     }
-    else if (a === 'train') train(ui.game,ui.cityId,ui.generalId,t.dataset.path);
+    else if(a==='study-roster'){
+      ui.studySelection=studyRoster(ui.game).filter(bulkEligible).map(row=>row.token);
+      ui.commandMenu='academy';
+    }
+    else if(a==='study-open'){
+      const cityId=ui.commandMenu==='academy'?Number(t.dataset.city):ui.cityId;
+      const id=ui.commandMenu==='academy'?t.dataset.id:ui.generalId;
+      const g=ui.game.generals(cityId).find(p=>p.id===id);
+      ui.studyDraft=studyDraft(ui.game,g,cityId,ui.commandMenu);
+      commandScroll.delete(cityId+'-lesson');
+      ui.commandMenu='lesson';
+    }
+    else if(a==='study-choice' && ui.commandMenu==='lesson'){
+      const {key,id}=t.dataset;
+      const choices=ui.studyDraft.choices;
+      const g=ui.game.generals(ui.studyDraft.cityId).find(p=>p.id===ui.studyDraft.id);
+      if(choices[key]===id && g.studies?.[key])choices[key]=g.studies[key].id;
+      else if(choices[key]===id)delete choices[key];
+      else choices[key]=id;
+    }
+    else if(a==='study-confirm' && ui.commandMenu==='lesson'){
+      const {cityId,id,choices,origin}=ui.studyDraft;
+      ui.toast=studyOfficer(ui.game,cityId,id,choices);
+      ui.studyDraft=null;
+      ui.commandMenu=origin;
+      if(origin==='academy'){
+        const allowed=new Set(studyRoster(ui.game).filter(bulkEligible).map(row=>row.token));
+        ui.studySelection=ui.studySelection.filter(token=>allowed.has(token));
+      }
+      saveProgress();
+    }
+    else if(a==='study-toggle' && ui.commandMenu==='academy'){
+      const row=studyRoster(ui.game).find(row=>row.g.id===t.dataset.id && bulkEligible(row));
+      if(row)ui.studySelection=ui.studySelection.includes(row.token)?
+        ui.studySelection.filter(token=>token!==row.token):[...ui.studySelection,row.token];
+    }
+    else if(a==='study-all' && ui.commandMenu==='academy'){
+      const all=studyRoster(ui.game).filter(bulkEligible).map(row=>row.token);
+      ui.studySelection=all.every(token=>ui.studySelection.includes(token))?[]:all;
+    }
+    else if(a==='study-apply' && ui.commandMenu==='academy'){
+      ui.toast=studyBatch(ui.game,ui.studySelection);
+      ui.studySelection=[];
+      saveProgress();
+    }
+    else if (a === 'train'){
+      train(ui.game,ui.cityId,ui.generalId,t.dataset.path);
+      saveProgress();
+    }
     else if (a === 'view-general') { ui.generalId = t.dataset.id; ui.generalSkillId = null; ui.commandMenu = 'general'; }
     else if (a === 'general-skill-info') {
       ui.generalSkillId = t.dataset.id;

@@ -17,8 +17,12 @@ export function prepareOfficer(person) {
   return Object.assign(person, {tier, leadership, force, intelligence, politics, charisma, path, focus:false});
 }
 
-export const trainingBonus = (g,path) => g.path === path
-  ? 2 + Math.floor((g.level || 1) / 5) * 2 : 0;
+export const pathBonus = g => 2 + Math.floor((g.level || 1) / 5) * 2;
+export const trainingBonus = (g,path) => (g.path===path ? pathBonus(g) : 0) +
+  (g.level>=5 && g.studies?.foundation?.id===path ? 3 : 0);
+export const masteryOf = g => g?.level>=15 ? g.studies?.mastery?.id : undefined;
+export const battleMaxMp = ({ force=0, intelligence=0, level=1, mastery }) =>
+  Math.floor(intelligence*80/100) + Math.floor(Math.sqrt(force)/2) + level + (mastery==='insight'?8:0);
 
 export const commandOf = g => g.leadership + trainingBonus(g,'command');
 export const politicsOf = g => (g.politics ?? g.intelligence) + trainingBonus(g,'civil');
@@ -28,7 +32,7 @@ export const capacity = (level,leadership) => 500 + 110 * (level || 1) + 12 * le
 export function train(game,cityId,id,path) {
   const city = game.city(cityId);
   const g = city?.generals.find(p => p.id===id);
-  if (!g || g.owner!==game.player || city.owner!==game.player || g.status!=='active' ||
+  if (!g || !game.player || game.state.winner || game.state.succession || game.state.rivalBattle || g.owner!==game.player || city.owner!==game.player || g.status!=='active' ||
       game.battle || game.state.pendingMonth || game.onExpedition(id)) throw new Error('此时无法调整培养');
   if (path==='focus') {
     const active = game.ownedCities().flatMap(c=>game.generals(c.id));

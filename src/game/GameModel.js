@@ -14,7 +14,8 @@ import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
-import { trainingBonus, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
+import { studyRivals } from './OfficerStudy.js';
+import { trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
@@ -62,8 +63,6 @@ const combatExperience = (level, targetLevel, troops) =>
   Math.max(0, Math.floor(Math.sqrt(troops) / 4) + targetLevel - level) + 2;
 const strikeExperience = (level, targetLevel, troops, routed) =>
   combatExperience(level, targetLevel, troops) + (routed ? level < targetLevel ? 24 : level === targetLevel ? 16 : 8 : 0);
-const battleMaxMp = ({ force = 0, intelligence = 0, level = 1 }) =>
-  Math.floor(intelligence * 80 / 100) + Math.floor(Math.sqrt(force) / 2) + level;
 export { MAX_GENERAL_LEVEL };
 export const GENERAL_LEVEL_EXPERIENCE = 100;
 export const MONTHLY_GENERAL_EXPERIENCE = 8;
@@ -354,7 +353,8 @@ export class GameModel {
   maxTroops(general) { return general.leadership != null ? capacity(general.level,commandOf(general)) : general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
   developmentGain(general, multiplier = 2 + this.roll(4)) {
     const iq = general.politics == null ? this.intelligence(general) : politicsOf(general);
-    return Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
+    const gain=Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
+    return masteryOf(general)==='harvest' ? Math.floor(gain*1.2) : gain;
   }
   itemUseError(general, good) {
     if (!good) return '道具配置缺失';
@@ -500,7 +500,11 @@ export class GameModel {
     const defenders = city.generals.filter(person => person.status === 'active' && person.owner === owner)
       .map(person => {
         const { id, name, armsType, level, troops, loyalty, character } = person;
+        // Intelligence is an immutable snapshot. Capture final attributes once,
+        // without copying the training plan or reapplying its bonuses in the roster.
         return { id, name, armsType, level, troops, loyalty, character,
+          ...(person.leadership!=null ? {leadership:commandOf(person)} : {}),
+          ...(activeBranch(person)?{branch:activeBranch(person)}:{}),
           force: this.force(person), intelligence: this.intelligence(person) };
       });
     const intel = { owner, governor, troops, totalTroops: this.totalTroops(city, this.state.ruleset==='baye2'), money, food,
@@ -563,7 +567,8 @@ export class GameModel {
     return targets.sort((a, b) => a.distance - b.distance || a.city.id - b.city.id);
   }
   persuasion(officer) {
-    return officer.charisma == null ? this.intelligence(officer) : Math.round((this.intelligence(officer) + 2*charismaOf(officer))/3);
+    const base=officer.charisma == null ? this.intelligence(officer) : Math.round((this.intelligence(officer) + 2*charismaOf(officer))/3);
+    return base+(masteryOf(officer)==='eloquence'?8:0);
   }
   diplomacyThreshold(officer,target,type) {
     const diff=this.persuasion(officer)-this.intelligence(target);
@@ -825,8 +830,10 @@ export class GameModel {
       const available = availableIds.has(general.id);
       let score, reason;
       if (type === 'farm' || type === 'trade') {
-        score = general.politics == null ? this.intelligence(general) : politicsOf(general);
-        reason = `政治 ${score} · 开发增量随政治提升`;
+        const politics=general.politics == null ? this.intelligence(general) : politicsOf(general);
+        const gains=[2,3,4,5].map(roll=>this.developmentGain(general,roll));
+        score=gains.reduce((sum,n)=>sum+n,0)/4;
+        reason='政治 '+politics+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+gains[0]+'～'+gains[3];
       } else if (type === 'search' || type === 'investigate') {
         score = this.intelligence(general);
         reason = type === 'investigate' ? `智力 ${score}` : `智力 ${score} · 寻访人才、道具与资源更有利`;
@@ -1991,6 +1998,7 @@ export class GameModel {
   runAI(events) {
     if (this.state.ruleset==='baye2'){
       for(const city of this.cities){
+        studyRivals(this,city);
         trainRival(this,city);
         promoteRivals(this,city);
       }
@@ -2178,13 +2186,15 @@ export class GameModel {
     return generals.map((general, index) => {
       const force = this.force(general), intelligence = this.intelligence(general);
       const level = general.level || 1;
-      const mp = battleMaxMp({ force, intelligence, level });
+      const mastery=masteryOf(general);
+      const mp = battleMaxMp({ force, intelligence, level, mastery });
       return { id: `${side}-${firstIndex + index}`, personId: general.id, name: general.name, side, force, intelligence, level,
         experience: general.experience ?? 0,
         ...(hasArt(general) ? {resolve:28, hitsTaken:0} : {}),
         leadership: general.leadership == null ? undefined : commandOf(general), specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
         troops: general.troops, initialTroops: general.troops, mp, maxMp: mp,
+        ...(mastery?{mastery}:{}),
         ...(activeBranch(general)?{branch:activeBranch(general)}:{}),
         ...spawns[index], moved: false, acted: false, status: {} };
     });

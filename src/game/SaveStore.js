@@ -1,3 +1,5 @@
+import {masteryOf} from './Cultivation.js';
+import {validateStudies} from './OfficerStudy.js';
 import {activeBranch, validateBranches} from './ArmyBranches.js';
 import { validateDrill } from './ArmyTraining.js';
 import { validateFields } from './BattleArts.js';
@@ -40,6 +42,7 @@ function validateBattle(state, ids, people) {
         !nonnegative(unit.mp) || !nonnegative(unit.maxMp) || unit.mp>unit.maxMp ||
         unit.personId!=null && (!people.has(unit.personId) || deployed.has(unit.personId))) throw Error('战场武将损坏');
     const person=roster.get(unit.personId);
+    if(unit.studies!==undefined || unit.mastery!==masteryOf(person))throw Error('战场修习记录损坏');
     if(unit.branches!==undefined || unit.branch!==(person && activeBranch(person)) ||
        unit.branch && unit.branch!==activeBranch(unit) ||
        unit.chargeDir!==undefined && (unit.branch!=='lancer'||!unit.moved||!Number.isInteger(unit.moveDistance)||
@@ -124,6 +127,7 @@ function normalizeState(snapshot) {
       if(state.ruleset==='baye2') {
         validateDrill(state,general);
         validateBranches(state,general);
+        validateStudies(state,general);
         const {capturedAt,parley}=general;
         const now=state.year*12+state.month;
         if(capturedAt!==undefined && (general.status!=='captive' || !Number.isInteger(capturedAt) || capturedAt<0 || capturedAt>now))
@@ -179,6 +183,7 @@ function normalizeState(snapshot) {
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');
     validateDrill(state,general);
     validateBranches(state,general);
+    validateStudies(state,general);
     personIds.add(general.id);
     general.equipment.forEach(validItem);
   }

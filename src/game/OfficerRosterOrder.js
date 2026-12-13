@@ -32,7 +32,7 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
     }
     compare=byScore;
   } else if (intelligenceOrders.has(type)) {
-    hint = ['farm','trade'].includes(type) ? '按政治' : '按实际智力';
+    hint = ['farm','trade'].includes(type) ? '按预计开发收益' : '按实际智力';
     compare = byScore;
   } else if (type === 'raid') {
     hint = '按武力＋智力';
