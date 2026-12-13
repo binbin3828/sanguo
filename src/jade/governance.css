@@ -76,3 +76,4 @@
 #app .inquiry-tools button {flex:1}
 #app .inquiry-tools [data-action=pursue-treasure] {background:#18483f; color:#ffe5ae; flex:1.6}
 #app .inquiry .realm-options button[aria-pressed=true] {background:#18483f; color:#ffe5ae}
+#app .parley-retry {display:block;color:#893e24;font-size:14px;padding:2px 5px 8px}

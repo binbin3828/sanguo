@@ -96,6 +96,15 @@ function normalizeState(snapshot) {
           (general.status === 'active' && !general.owner) ||
           (general.status !== 'active' && (general.owner || general.troops !== 0)) ||
           !Number.isFinite(general.force) || !Number.isFinite(general.intelligence) || !Array.isArray(general.equipment) || general.equipment.length > 2) throw new Error('武将数据损坏');
+      if(state.ruleset==='baye2') {
+        const {capturedAt,parley}=general;
+        const now=state.year*12+state.month;
+        if(capturedAt!==undefined && (general.status!=='captive' || !Number.isInteger(capturedAt) || capturedAt<0 || capturedAt>now))
+          throw Error('被俘时间损坏');
+        if(parley!==undefined && (general.status!=='captive' || !parley || typeof parley.owner!=='string' ||
+          ![8,16,24].includes(parley.will) || !Number.isInteger(parley.retry) || parley.retry<0 || parley.retry>now+2))
+          throw Error('招降记录损坏');
+      }
       personIds.add(general.id);
       general.equipment.forEach(validItem);
     }

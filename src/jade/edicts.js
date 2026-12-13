@@ -5,7 +5,7 @@ const ORDER_ART = {
   farm: 0, trade: 1, govern: 2, patrol: 3, search: 4, investigate: 4, exchange: 5,
   transport: 6, captives: 7, surrender: 7, move: 8, execute: 9, banish: 10,
   'treat-people': 11, items: 12, scout: 13, recruit: 14, distribution: 15, raid: 16,
-  battle: 17, alienate: 18, canvass: 19, counterespionage: 20, induce: 21
+  rescue: 7, battle: 17, alienate: 18, canvass: 19, counterespionage: 20, induce: 21
 };
 const lock = '<svg aria-hidden="true" width="13" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.55"><path d="M4 8V5a4 4 0 0 1 8 0V8"/><rect x="1.5" y="7.5" width="13" height="9" rx="1.6"/><path d="M8 11v2" stroke-linecap="round"/></svg>';
 const chevron = '<svg aria-hidden="true" width="11" height="17" viewBox="0 0 10 17" fill="none"><path d="M2 2L8 8.5 2 15" stroke="currentColor" stroke-width="1.85"/></svg>';
@@ -90,7 +90,7 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
       sub('treat-people', '宴请', '体力 +40，非君主忠诚 +1', funds(100) || (!canTreat && '无可宴请武将'), { cost: '100 金' }),
       sub('items', '道具', '赏赐道具或没收装备', '', { cost: `已装备 ${fmt(equipped)} 件` }),
       entry('move', '转往己方城池，月末抵达', { action: 'start-map-order', blocked: noRoutes() || executor('move'), showCost: false }),
-      sub('captives', '招降俘虏', '可派多将依次劝降',
+      sub('captives', '招降俘虏', game.state?.ruleset==='baye2'?'最多派两将依次劝降':'可派多将依次劝降',
         !city.generals.some(g => g.status === 'captive') ? '无俘虏' : executor('surrender'), { cost: `每将 ${rules.surrender.stamina} 体力` }),
       disposal('banish', '放逐俘虏或待命武将，君主除外'),
       disposal('execute', '永久处决本城俘虏')
@@ -121,6 +121,7 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
   };
   return [
     scout(),
+    game.state?.ruleset==='baye2' && entry('rescue','交换俘虏或支付赎金，接回旧部',{action:'open-command',label:'换俘赎将',cost:rules.surrender.stamina+' 体力'}),
     !hasIntel && `<p class="edict-callout">${lock}${needIntel}</p>`,
     diplomacy('alienate', '成功后，敌将忠诚降低 4 点'),
     diplomacy('canvass', '说服敌方武将归顺我方'),

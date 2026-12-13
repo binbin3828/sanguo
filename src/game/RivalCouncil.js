@@ -66,8 +66,8 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
       .some(person=>!checkLead(view,city,lead,person)));
     if(!city.calamity && !city.famine && !hasInquiry) {
       march(game,view,city,foodCost,maxOfficers);
-      const captive=city.generals.find(p=>p.status==='captive');
       const envoy=view.availableGenerals(city.id,'surrender').sort((a,b)=>view.persuasion(b)-view.persuasion(a))[0];
+      const captive=envoy && city.generals.find(p=>p.status==='captive' && view.surrenderChance(envoy,p)>0);
       if (captive && envoy && view.roll(100)<50) {
         const wasAlly=captive.formerOwner===game.player;
         issue(view,city,'surrender',envoy,{targetId:captive.id});

@@ -39,6 +39,8 @@ import { isEdictBook, edictBook, edictDevelopment } from './jade/edicts.js';
 import { monthAudienceDialog, monthDisasters, monthWorldEvents, mountMonthAudience } from './game/MonthAudience.js?v=jade';
 import { chooseDialogue, ORDER_ACKNOWLEDGEMENTS } from './game/OfficerDialogue.js?v=20261211-treasure-clues';
 import { directions, leads, searchReason, setTracking, checkLead } from './game/Discovery.js';
+import { audience,displaced,offers,rescueDraft,envoys,recoverOfficer } from './game/Captivity.js';
+import { parleyText,rescueList,rescueTerms } from './jade/CaptivityPanel.js';
 import { discoveryArchive, discoveryPanel, pursuitPreview, askInformant } from './jade/DiscoveryPanel.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, rankOfficerOrder } from './game/OfficerRosterOrder.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
@@ -315,7 +317,7 @@ const officerRoster = (rows, label, { classes = '', hint = COMBAT_ORDER_HINT, he
 const captiveOrigin = person => person.status === 'captive' ? `俘虏 · 原属 ${person.formerOwner || '未知'}` : '';
 
 function officerRow(game, person, {
-  action, id = person.id, selected, reason = '', detail = '', scouted = false, item, data = {}, troopVacancy
+  action, id = person.id, selected, reason = '', detail = '', scouted = false, item, data = {}, troopVacancy, odds
 } = {}) {
   const savedLevel = Number(person.level);
   const level = Number.isFinite(savedLevel) && savedLevel > 0 ? savedLevel : 1;
@@ -350,7 +352,7 @@ function officerRow(game, person, {
     </span>
     <span class="officer-roster-stats">
       ${officerStat('武力', '武', game.force(person))}${officerStat('智力', '智', game.intelligence(person))}${officerStat('体力', '体', scouted ? undefined : person.stamina)}${officerStat('忠诚', '忠', person.loyalty)}
-      <span class="officer-roster-troops" title="当前兵力 / 最大带兵"><span aria-hidden="true">兵</span><span class="officer-roster-a11y">兵力 </span><b>${troopCount}</b><span class="officer-roster-slash">/</span><span class="officer-roster-limit">${troopMax}</span></span>
+      ${odds!=null?`<span class="officer-roster-troops"><span>劝降 </span><b>${safe(odds)}</b></span>`:`<span class="officer-roster-troops" title="当前兵力 / 最大带兵"><span aria-hidden="true">兵</span><span class="officer-roster-a11y">兵力 </span><b>${troopCount}</b><span class="officer-roster-slash">/</span><span class="officer-roster-limit">${troopMax}</span></span>`}
       ${badges[1] ? `<span class="officer-roster-second-item">${badges[1]}</span>` : ''}
     </span>
     ${indicator ? `<span class="officer-roster-action">${indicator}</span>` : ''}
@@ -372,11 +374,13 @@ function fitOfficerEquipment() {
 }
 
 function orderPeople(game, ranked, pending, hint, group = '可接令', action = 'choose-general', unavailableGroup = '不可接令') {
+  const captive=game.state.ruleset==='baye2' && pending?.type==='surrender' && game.city(pending.cityId).generals.find(p=>p.id===pending.targetId);
   const availableCount = ranked.filter(item => item.available).length;
   const rows = ranked.map(({ general, available, reason, detail }, index) => {
     const heading = index === availableCount ? `<div class="order-rank-heading unavailable">${unavailableGroup} ${ranked.length - availableCount} 人</div>` : '';
     return heading + officerRow(game, general, {
       action, selected: pending?.selectedIds.includes(general.id),
+      odds:captive && available ? game.surrenderChance(general,captive)+'%' : null,
       reason: available ? '' : reason || '当前不可选', detail: available ? detail || reason : detail
     });
   }).join('');
@@ -467,7 +471,7 @@ function orderInstructions(type) {
   const { money, stamina } = ORDER_RULES[type];
   const cost = money ? `每将 ${money} 金 · ` : '';
   const effort = type === 'surrender' ? `尝试时消耗 ${stamina} 体力` : stamina ? `${stamina} 体力` : '不消耗体力';
-  return `<div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : type==='investigate'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
+  return `<div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : type==='investigate'||type==='surrender'&&ui.game.state.ruleset==='baye2'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
     ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>`;
 }
 
@@ -478,6 +482,11 @@ function strategyOrderSummary(game, pending) {
   const names = pending.selectedIds.map(id => city.generals.find(person => person.id === id)?.name).filter(Boolean);
   let cost = rule.money ? `支出 ${fmt(count * rule.money)} 金` : '无需花费金币';
   let recruit;
+  if(pending.type==='surrender' && count && game.state.ruleset==='baye2') {
+    const target=city.generals.find(p=>p.id===pending.targetId);
+    const miss=pending.selectedIds.reduce((v,id)=>v*(1-game.surrenderChance(city.generals.find(p=>p.id===id),target)/100),1);
+    cost='预计成功率 '+Number(((1-miss)*100).toFixed(2))+'%';
+  }
   if(pending.type==='investigate') {
     cost=pursuitPreview(game,city,pending);
     if(names.length) names[0]='主办 '+names[0];
@@ -576,6 +585,7 @@ function orderPicker(game) {
       <button data-action="cancel-order" aria-label="关闭选将面板">×</button>
     </header>
     <div class="strategy-order-scroll">
+      ${type==='surrender' && game.state.ruleset==='baye2'?parleyText(game,city.generals.find(p=>p.id===targetId)):''}
       ${edictDevelopment(game, city, pending, summary.reason)}
       ${['search','investigate'].includes(type)?discoveryPanel(game,city,pending):''}
       ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
@@ -1207,6 +1217,12 @@ function commandDialog(game) {
   const group = ui.commandMenu;
   if (!group) return '';
   const city = game.city(ui.cityId);
+  if(group==='rescue') return commandSheet(city,'换俘赎将',rescueList(game,city),{
+    group,subtitle:city.name+' · 城库 '+city.money+' 金',backAction:'command-back',backLabel:'返回外交'
+  });
+  if(group==='rescue-terms') return commandSheet(city,'议定条件',rescueTerms(game,city,ui.rescue),{
+    group,backAction:'command-back',backLabel:'重新商议',primary:btn('确认迎回','rescue-confirm','primary',!ui.rescue.envoyId)
+  });
   if(group==='discoveries') return commandSheet(city,'访贤问宝',discoveryArchive(game),{
     group,subtitle:game.player+' · 各地传闻',backAction:'command-back',backLabel:'返回军情'
   });
@@ -1338,13 +1354,13 @@ function commandDialog(game) {
     const rows = city.generals.filter(person => person.status === 'captive')
       .map(person => ({
         person, chance: bestOfficerChance(officers, officer => game.surrenderChance(officer, person)),
-        reason: game.orders.some(order => order.type === 'surrender' && order.targetId === person.id && !order.resolved) ? '已有待结算的招降政令' : ''
+        reason: game.state.ruleset==='baye2' && audience(game,person).reason || (game.orders.some(order => order.type === 'surrender' && order.targetId === person.id && !order.resolved) ? '已有待结算的招降政令' : '')
       }))
       .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)) || b.chance - a.chance ||
         (a.chance === 0 ? a.person.loyalty - b.person.loyalty : 0) || compareOfficerNames(a.person, b.person))
       .map(({ person, chance, reason }) => officerRow(game, person, {
-        action: 'menu-surrender-target', reason, detail: `最高预计招降成功率 ${chance}%`
-      })).join('');
+        action: 'menu-surrender-target', reason:reason && '暂缓', odds:game.state.ruleset==='baye2'?reason?'—':chance+'%':null, detail: `最高预计招降成功率 ${chance}%`
+      })+(reason?'<small class="parley-retry">'+safe(person.name+' · '+reason)+'</small>':'')).join('');
     body = officerRoster(rows, '招降对象', { hint: '可选优先 · 按最高预计成功率' }) || '<p class="command-empty">无俘虏</p>';
   }
   else if (group === 'distribution') {
@@ -3723,6 +3739,22 @@ app.addEventListener('click', event => {
       ui.commandMenu='realm';
       saveProgress();
     }
+    else if(a==='rescue-select') {
+      const game=ui.game,city=game.city(ui.cityId);
+      const person=displaced(game).find(p=>p.id===t.dataset.id);
+      const offer=offers(game,city,person).find(o=>(o.other?.id||'')===t.dataset.other);
+      ui.rescue=rescueDraft(game,city,person,offer);
+      ui.rescue.envoyId=envoys(game,city)[0]?.id;
+      ui.commandMenu='rescue-terms';
+    }
+    else if(a==='rescue-envoy') ui.rescue.envoyId=t.dataset.id;
+    else if(a==='rescue-confirm') {
+      const report=recoverOfficer(ui.game,ui.rescue);
+      ui.rescue=null; ui.commandMenu=null; ui.report={items:[report]};
+      saveProgress();
+    }
+    else if(a==='command-back' && ui.commandMenu==='rescue-terms') {ui.rescue=null;ui.commandMenu='rescue';}
+    else if(a==='command-back' && ui.commandMenu==='rescue') ui.commandMenu='diplomacy';
     else if (a === 'command-back' && ui.commandMenu==='realm-edit') { ui.realm=null; ui.commandMenu='realm'; }
     else if (a === 'command-back' && ['realm','discoveries'].includes(ui.commandMenu)) ui.commandMenu='intel';
     else if (a === 'battle-prepare-distribution') ui.commandMenu = 'distribution';
@@ -3908,6 +3940,7 @@ app.addEventListener('click', event => {
       const id = t.dataset.id;
       if (selected.includes(id)) selected.splice(selected.indexOf(id), 1);
       else if (ui.pendingOrder.type === 'battle' && selected.length >= MAX_BATTLE_GENERALS) throw new Error(`最多选择 ${MAX_BATTLE_GENERALS} 名出征武将`);
+      else if(ui.pendingOrder.type==='surrender' && ui.game.state.ruleset==='baye2' && selected.length===2) throw Error('一次最多派两人劝降');
       else if(ui.pendingOrder.type==='investigate' && selected.length===2) throw Error('仅可加派一名协办');
       else if (SINGLE_GENERAL_ORDERS.has(ui.pendingOrder.type)) selected.splice(0, selected.length, id);
       else selected.push(id);

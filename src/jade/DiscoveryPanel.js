@@ -1,4 +1,4 @@
-import {directions, leads, checkLead, disclosure, inquiryGain, searchReason, itemTier} from '../game/Discovery.js';
+import {introduction, directions, leads, checkLead, disclosure, inquiryGain, searchReason, itemTier} from '../game/Discovery.js';
 
 const safe=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const button=(action,id,label,extra='')=>'<button type="button" data-action="'+action+'" data-id="'+id+'" '+extra+'>'+safe(label)+'</button>';
@@ -64,9 +64,10 @@ export function askInformant(game,query) {
     if(!p) continue;
     if(p.status==='free') {
       const region=c.owner===game.player?c.name+'一带':c.owner?c.owner+'治下':'无主之地';
-      return '曾有人在'+region+'见过'+name+'。'+(p.patron?'请'+p.patron+'前往相邀。':'可在当地访贤。');
+      return '曾有人在'+region+'见过'+name+'。'+(p.patron?introduction(game,p):'可在当地访贤。');
     }
     if(p.status==='active') return name+'正效力于'+p.owner+'。'+(p.owner===game.player?'现驻'+c.name+'。':'');
+    if(p.formerOwner===game.player && c.owner) return name+'被押在'+c.name+'，可从己城「外交 · 换俘赎将」接回。';
     return name+'眼下身陷囹圄。';
   }
   return '尚无此人的确切消息。';

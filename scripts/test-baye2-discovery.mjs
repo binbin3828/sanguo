@@ -146,3 +146,47 @@ test('敌军优先高智追查，三个月达标后按适配度赏赐，玩家�
   assert.equal(c.generals.flatMap(p=>p.equipment).filter(i=>i.id==='boat').length,1);
   assert.equal(g.reports.length,0);
 });
+
+test('伯乐已失联才可请乡老引见，低魅力非太守不能主办，出仕仍需完成追查',()=>{
+  const g=fixture(),city=g.city(0);
+  guest(city,'亡者');
+  g.roll=()=>0;
+  investigateArea(g,city,city.generals[0],'talent');
+  assert.match(askInformant(g,'访客'),/乡老/);
+  const lead=leads(city)[0];
+  city.generals[1].charisma=55;
+  assert.throws(()=>g.action(0,'investigate','乙',{targetId:lead.id}),/乡老/);
+  g.action(0,'investigate','甲',{targetId:lead.id});
+  g.resolveOrders();
+  assert.equal(lead.progress,20);
+  assert.equal(city.generals.at(-1).status,'free');
+  lead.progress=90;
+  g.state.orders=[];
+  g.action(0,'investigate','甲',{targetId:lead.id});
+  g.resolveOrders();
+  assert.equal(city.generals.at(-1).status,'active');
+  assert.equal(leads(city).length,0);
+});
+
+test('未登场、在路上和在押的伯乐不能冒名替代，互为伯乐可解',()=>{
+  const g=fixture(),city=g.city(0);
+  guest(city,'高人');
+  const target=city.generals.at(-1);
+  g.roll=()=>0;
+  investigateArea(g,city,city.generals[0],'talent');
+  const issue=()=>g.action(0,'investigate','甲',{targetId:target.id});
+  const person={...target,id:'ref',name:'高人',patron:'访客'};
+  g.state.arrivals=[{general:person,year:218}];
+  assert.throws(issue,/尚未登场/);
+  g.state.arrivals=[];
+  g.orders.push({type:'move',traveler:person});
+  assert.throws(issue,/正在途中/);
+  g.orders.pop();
+  person.status='captive';
+  city.generals.push(person);
+  assert.throws(issue,/被俘/);
+  person.status='free';
+  assert.match(askInformant(g,'访客'),/相互推托/);
+  issue();
+  assert.equal(g.orders.length,1);
+});

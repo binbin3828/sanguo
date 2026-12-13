@@ -56,7 +56,7 @@ export function validateDiscovery(city) {
 const free=p=>p.status==='free' && !p.owner;
 const hidden=i=>!i.found;
 export function leadTarget(city,lead) {
-  if (!lead || lead.owner!==city.owner) return;
+  if (!lead || !city || lead.owner!==city.owner) return;
   return lead.kind==='talent' ? city.generals.find(p=>free(p)&&p.id===lead.id) :
     city.items.find(i=>hidden(i)&&i.id===lead.id);
 }
@@ -86,18 +86,42 @@ export function setTracking(game,city,mode) {
   if(mode==='stop') delete city.tracking;
   else city.tracking.paused=mode==='pause';
 }
+// A missing introduction is not a licence to skip a living patron or a future arrival.
+export function patronStatus(game,target) {
+  if(!target?.patron) return '';
+  const name=target.patron;
+  if(game.state.arrivals?.some(a=>a.general.name===name)) return 'future';
+  if(game.orders.some(o=>!o.resolved && o.traveler?.name===name)) return 'travel';
+  const byName=n=>game.cities.flatMap(c=>c.generals).find(p=>p.name===n);
+  const patron=byName(name);
+  if(!patron) return 'lost';
+  const seen=new Set([target]);
+  for(let p=patron;p && free(p);p=p.patron && byName(p.patron)) {
+    if(seen.has(p)) return 'cycle';
+    seen.add(p);
+  }
+  return patron.status;
+}
+const alternate=(game,target)=>['lost','cycle'].includes(patronStatus(game,target));
+export function introduction(game,target) {
+  const status=patronStatus(game,target);
+  if(!status) return '';
+  const name=target.patron;
+  if(status==='lost'||status==='cycle')
+    return (status==='lost'?name+'已无从寻访':'旧识相互推托')+'，改请本城太守或魅力达 80 的武将走访乡老，每月进度减 10。';
+  const reason={future:'尚未登场',travel:'正在途中',captive:'目前被俘',free:'尚在民间'}[status];
+  return '须请'+name+'亲自前来'+(reason?'，此人'+reason:'');
+}
 export function inquiryGain(game,person,lead,assist=false) {
   const talent=lead.kind==='talent';
   const stat=talent?charismaOf(person):game.intelligence(person);
-  return 25+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
+  const target=leadTarget(game.city(person.cityId),lead);
+  return (alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
 }
 export function disclosure(game,city,lead) {
   const target=leadTarget(city,lead);
   if(!target) return '旧闻已失效';
-  if(target.patron) {
-    const waiting=game.state.arrivals?.some(a=>a.general.name===target.patron && a.year>game.state.year);
-    return '须请'+target.patron+'亲自前来'+(waiting?'，此人尚未登场':'');
-  }
+  if(target.patron) return introduction(game,target);
   if(lead.kind==='talent') return '据闻'+target.name+'隐居于'+city.name+'，寻到住处即可登门延请。';
   if(legends[target.name]) return legends[target.name].join(' · ');
   return treasureRumour(game.good(target.name))?.text || '当地故老曾见过'+target.name+'。';
@@ -105,7 +129,10 @@ export function disclosure(game,city,lead) {
 export function checkLead(game,city,lead,actor) {
   const target=leadTarget(city,lead);
   if(!target) return '线索已失效';
-  if(target.patron && target.patron!==actor?.name) return disclosure(game,city,lead);
+  if(target.patron && target.patron!==actor?.name) {
+    if(actor && alternate(game,target) && (actor.name===city.governor || charismaOf(actor)>=80)) return '';
+    return disclosure(game,city,lead);
+  }
   return '';
 }
 function candidates(city,actor) {
@@ -179,7 +206,15 @@ export function followLead(game,city,actor,order) {
   if(lead.progress<100) return reply(lead.name+' · 追查 '+lead.progress+' / 100，本月推进 '+gain+'。','lead','循迹追查');
   city.inquiries=city.inquiries.filter(l=>l!==lead);
   if(city.tracking?.id===lead.id) delete city.tracking;
-  if(lead.kind==='talent') return game.meetOfficer(city,actor,target,true);
+  if(lead.kind==='talent') {
+    const substitute=target.patron && target.patron!==actor.name;
+    const result=game.meetOfficer(city,actor,target,true);
+    if(substitute && result.detail.status==='success') {
+      result.detail.dialogue='几番走访，乡老终于肯为我引见。先生可愿出山？';
+      result.detail.reply={name:target.name,line:'乡亲们都说你们待人以诚，我愿前往效力。'};
+    }
+    return result;
+  }
   const title=legends[target.name]?.[0];
   const result=game.discoverItem(city,target,true);
   if(title) result.detail.dialogue=title+'一事终于有了着落。'+target.name+'已送入'+city.name+'府库。';

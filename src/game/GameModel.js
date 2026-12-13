@@ -2,6 +2,7 @@ import { validateCompanies, tactics } from './Companies.js';
 import { runRivalCouncil } from './RivalCouncil.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from './Convoy.js';
 import { assignPolicy, governorFor, levyQuota, resetAdministration, validateGovernance } from './Governance.js';
+import { audience, parleyChance, clearParley, decline } from './Captivity.js';
 import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof } from './BattleArts.js';
@@ -436,6 +437,8 @@ export class GameModel {
     throw new Error('未知道具操作');
   }
   captureGeneral(general) {
+    clearParley(general);
+    if(this.state.ruleset==='baye2') general.capturedAt=monthIndex(this.state);
     general.focus = false;
     recordCampaignOfficer(this.state, general);
     general.formerOwner = general.owner;
@@ -444,6 +447,7 @@ export class GameModel {
     general.troops = 0;
   }
   releaseGeneral(general) {
+    clearParley(general);
     general.focus = false;
     recordCampaignOfficer(this.state, general);
     general.owner = null;
@@ -451,9 +455,19 @@ export class GameModel {
     general.status = 'free';
     general.troops = 0;
   }
+  changeCustody(city) {
+    if(this.state.ruleset!=='baye2') return;
+    for(const p of city.generals) if(p.status==='captive') {
+      delete p.parley;
+      if(!city.owner) this.releaseGeneral(p);
+    }
+    if(city.owner) this.liberateCaptives(city,city.owner);
+  }
   liberateCaptives(city, owner) {
     const liberated = city.generals.filter(general => general.status === 'captive' && general.formerOwner === owner);
     for (const general of liberated) {
+      clearParley(general);
+      if(this.state.ruleset==='baye2') general.loyalty=Math.min(100,general.loyalty+5);
       general.owner = owner;
       general.formerOwner = null;
       general.status = 'active';
@@ -548,12 +562,24 @@ export class GameModel {
     return clamp(diff+(type==='canvass'?25:50),0,99);
   }
   surrenderChance(officer, captive) {
+    if(this.state.ruleset==='baye2') return parleyChance(this,officer,captive);
     const first = clamp(50 + this.persuasion(officer) - this.intelligence(captive), 0, 100);
     if (captive.loyalty > 60) return 0;
     const modifier = [2, 5, 4, 3, 1][captive.character] || 2;
     return Math.round(first * (1 - Math.floor(captive.loyalty / modifier) / 100));
   }
   attemptSurrender(officer, captive) {
+    if(this.state.ruleset==='baye2') {
+      const chance=this.surrenderChance(officer,captive);
+      if(!chance || this.roll(100)>=chance) return false;
+      clearParley(captive);
+      captive.owner=officer.owner;
+      captive.status='active';
+      captive.formerOwner=null;
+      captive.loyalty=50+this.roll(30);
+      recordCampaignOfficer(this.state,captive);
+      return true;
+    }
     const first = clamp(50 + this.persuasion(officer) - this.intelligence(captive), 0, 100);
     if (this.random() * 100 >= first) return false;
     const loyalty = captive.loyalty;
@@ -580,6 +606,12 @@ export class GameModel {
           metrics: [metric('忠诚', captive.loyalty)] });
     }
     this.log(`${officer.name}劝降${captive.name}未成。`);
+    if(this.state.ruleset==='baye2') {
+      const why=remaining?'下一位使者将继续劝说。':decline(this,captive);
+      const summary=captive.name+'拒绝招降，'+why;
+      return this.report(order,summary,{status:'failure',label:'拒绝归降',summary,dialogue,
+        reply:{name:captive.name,armsType:captive.armsType,owner:null,line:this.officerDialogue('decline',captive)+' '+why}});
+    }
     const loyalty = captive.loyalty === loyaltyBefore ? `忠诚仍为 ${captive.loyalty}` : `忠诚降至 ${captive.loyalty}`;
     return this.report(order, `${captive.name}拒绝招降，${loyalty}。`,
       { status: 'failure', label: '拒绝归降', summary: `${captive.name}拒绝招降。`,
@@ -615,6 +647,7 @@ export class GameModel {
       for (const city of enemyCities) {
         city.owner = officer.owner;
         resetAdministration(this,city);
+        this.changeCustody(city);
         for (const general of city.generals) {
           if (general.owner === targetOwner && general.status === 'active') general.owner = officer.owner;
         }
@@ -662,6 +695,7 @@ export class GameModel {
       if (target.name === targetOwner || targetCity.governor !== target.name) return { status: 'failure', text: '目标不是敌方城池太守。' };
       targetCity.owner = target.name;
       resetAdministration(this,targetCity);
+      this.changeCustody(targetCity);
       targetCity.governor = target.name;
       for (const general of targetCity.generals) {
         if (general.owner === targetOwner && general.status === 'active') { general.focus=false; general.owner = target.name; }
@@ -928,6 +962,11 @@ export class GameModel {
     const captive = type === 'surrender' ? city.generals.find(general => general.id === options.targetId && general.status === 'captive') : null;
     if (type === 'surrender' && !captive) throw new Error('请选择本城俘虏');
     const modern=this.state.ruleset==='baye2';
+    if (modern && captive) {
+      const {reason}=audience(this,captive);
+      if(reason) throw Error(reason);
+      if(selected.length>2) throw Error('一次最多派两人劝降');
+    }
     if (modern && type==='search') {
       if(selected.length!==1) throw new Error('普通寻访只需一名武将');
       const reason=searchReason(this,city,options.direction);
@@ -1442,7 +1481,8 @@ export class GameModel {
   meetOfficer(city,general,found,guaranteed=false) {
     const intelligence=this.intelligence(general);
     const appeal = this.state.ruleset === 'baye2' ? Math.round((intelligence + charismaOf(general))/2) : intelligence;
-    if (found.patron ? found.patron !== general.name : !guaranteed && this.roll(110) >= appeal) {
+    // Only followLead can supply a guaranteed introduction, after checking the patron.
+    if (!guaranteed && (found.patron ? found.patron !== general.name : this.roll(110) >= appeal)) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
       const detail = { status: 'lead', summary: text };
       let line;
@@ -2730,7 +2770,8 @@ export class GameModel {
       } else this.releaseGeneral(general);
     }
     for (const { source, attackers } of columns) this.stationExpedition(source, target, attackers);
-    this.liberateCaptives(target, target.owner);
+    if(this.state.ruleset==='baye2') this.changeCustody(target);
+    else this.liberateCaptives(target, target.owner);
     if (target.owner === this.player) {
       recordCampaignHoldings(this.state);
       if (!previousOwner) recordCampaignCityGain(this.state, 'station', [target.name], leader);
@@ -2773,7 +2814,7 @@ export class GameModel {
   handleLostRuler(ruler, events = []) {
     const candidates = this.successionCandidates(ruler);
     if (!candidates.length) {
-      for (const city of this.cities.filter(city => city.owner === ruler)) { city.owner = null; resetAdministration(this,city); city.governor = ''; }
+      for (const city of this.cities.filter(city => city.owner === ruler)) { city.owner = null; resetAdministration(this,city); this.changeCustody(city); city.governor = ''; }
       return;
     }
     if (ruler === this.player) {
@@ -2802,6 +2843,7 @@ export class GameModel {
       }
       for (const general of city.generals) {
         if (general.owner === ruler) general.owner = successor.name;
+        if (general.parley?.owner===ruler) general.parley.owner=successor.name;
         if (general.formerOwner === ruler) general.formerOwner = successor.name;
       }
     }
