@@ -1,8 +1,9 @@
-import {introduction, directions, leads, checkLead, disclosure, inquiryGain, searchReason, itemTier} from '../game/Discovery.js';
+import {introduction, directions, leads, checkLead, disclosure, inquiryGain, searchReason, itemTier, namedTreasureRumours, treasureAlternatives} from '../game/Discovery.js';
 
 import {legendOf,legendRoute,rewardFor} from '../game/RelicStories.js';
-import {knownHoldings} from '../game/TreasureLedger.js';
+import {knownHoldings,missingTreasureStores} from '../game/TreasureLedger.js';
 const safe=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const attr=value=>safe(value).replaceAll('"','&quot;');
 const button=(action,id,label,extra='')=>'<button type="button" data-action="'+action+'" data-id="'+id+'" '+extra+'>'+safe(label)+'</button>';
 const toggle=b=>'aria-pressed="'+!!b+'"';
 function legendChoice(city,lead,pending) {
@@ -75,14 +76,7 @@ export function pursuitPreview(game,city,pending) {
 export function askInformant(game,query) {
   const name=query.trim();
   if(!name) return '打听武将或宝物，不消耗政令。';
-  if(game.good(name)) {
-    const locations=knownHoldings(game).filter(row=>row.name===name).map(row=>row.location);
-    for(const c of game.ownedCities()) for(const l of leads(c))
-      if(l.kind==='treasure' && l.name===name) locations.push(c.name+' · 已有线索，可派人追查');
-    if(locations.length) return name+'　'+locations.join('。');
-    if(itemTier(name)==='神器') return '尚无确切消息。神器随持有者流转，或在驻军后传出专属故事，普通寻访无法直接获得。';
-    return '尚无确切消息。可在「内政 · 寻访」选择寻宝。';
-  }
+  if(game.good(name)) return treasureReply(game,name,namedTreasureRumours(game,name)).text;
   const arrival=game.state.arrivals?.find(a=>a.general.name===name);
   if(arrival) return name+'尚未登场，请待来日再问。';
   for(const c of game.cities) {
@@ -99,10 +93,78 @@ export function askInformant(game,query) {
   return '尚无此人的确切消息。';
 }
 
-export function discoveryArchive(game) {
+function canStartPursuit(game, city, lead) {
+  const assigned = game.treasureInvestigator(city);
+  return assigned ? assigned.targetId === lead.id
+    : game.availableGenerals(city.id,'investigate').some(person => !checkLead(game,city,lead,person));
+}
+
+function treasureReply(game, name, rumours) {
+  const holdings = knownHoldings(game).filter(row => row.name === name);
+  const locations = holdings.map(row => row.location);
+  const knownIds = new Set(holdings.map(row => row.itemId));
+  const confiscations = holdings.filter(row => row.canConfiscate);
+  let accessible = confiscations.length>0 || holdings.some(row => row.group === 'stored' || row.group === 'worn');
+  for (const city of game.ownedCities()) for (const lead of leads(city)) {
+    if (lead.kind !== 'treasure' || lead.name !== name) continue;
+    knownIds.add(lead.id);
+    const canPursue = canStartPursuit(game,city,lead);
+    accessible ||= canPursue;
+    locations.push(city.name+' · 已有线索'+(canPursue ? '，可追查' : '，本月暂无主办'));
+  }
+  for (const {city,item} of rumours) {
+    knownIds.add(item.id);
+    const candidate = {kind:'treasure',id:item.id,owner:city.owner};
+    accessible ||= canStartPursuit(game,city,candidate);
+  }
+  for (const cityName of new Set(rumours.map(row => row.city.name))) locations.push(cityName+' · 可登记传闻');
+  for (const cityName of missingTreasureStores(game,name,knownIds)) locations.push(cityName+' · 原藏已不在本城，去向待查');
+  if (locations.length) return {text: name+'　'+locations.join('。'), accessible, confiscations};
+  const hint = itemTier(name)==='神器' ? '神器随持有者流转，或在驻军后传出专属故事。'
+    : '可在「内政 · 寻访」选择寻宝。';
+  return {text:'尚无确切消息。'+hint, accessible:false, confiscations};
+}
+
+const equipmentLabels = {speed:'移动力',force:'武力',intelligence:'智力'};
+
+function alternativeOptions(routes, equipmentEffects) {
+  if (!routes.length) return '';
+  return '<section class="inquiry-alternatives"><h3 class="command-detail-title">己城备选 · '+equipmentLabels[routes[0].stat]+'</h3>'+
+    routes.map(({city,item,good,stat,leadIndex,actor,months}) => {
+      const details = equipmentEffects?.(good.name).join(' · ') || equipmentLabels[stat]+' +'+good[stat];
+      const source = city.name+' · '+(actor ? '已有线索' : '府库可赏赐');
+      const timing = actor ? '<small>'+safe(actor.name)+'主办约 '+months+' 次有效追查</small>' : '';
+      const action = actor ? button('pursue-treasure',leadIndex,'派人追查','data-city="'+city.id+'" data-person="'+attr(actor.id)+'"')
+        : button('inquiry-award',attr(item.id),'选受赏武将','data-city="'+city.id+'"');
+      return '<div class="inquiry-entry"><strong>'+safe(good.name)+'</strong><span>'+safe(source)+'</span>'+
+        '<p>'+safe(details)+'</p>'+timing+'<div class="inquiry-tools">'+action+'</div></div>';
+    }).join('')+'</section>';
+}
+
+export function informantReply(game, query, equipmentEffects) {
+  const name = query.trim();
+  const rumours = namedTreasureRumours(game, name);
+  const treasure = game.good(name) && treasureReply(game,name,rumours);
+  return {
+    text: treasure ? treasure.text : askInformant(game,name),
+    actions: [
+      ...rumours.map(({city,item}) =>
+        button('inquiry-register',attr(item.id),city.name+' · 登记线索','data-city="'+city.id+'"')),
+      ...(treasure?.confiscations || []).map(row =>
+        button('review-confiscate-item',attr(row.itemId),'从'+row.personName+'处没收',
+          'data-city="'+row.cityId+'" data-person="'+attr(row.personId)+'"'))
+    ].join(''),
+    alternatives: treasure && !treasure.accessible ? alternativeOptions(treasureAlternatives(game,name),equipmentEffects) : ''
+  };
+}
+
+export function discoveryArchive(game, query = '', equipmentEffects) {
   const cards=game.ownedCities().flatMap(city=>leads(city).map((l,i)=>entry(game,city,l,i)));
-  return '<div class="inquiry"><label>向线人打听<input data-ask-officer placeholder="输入武将或宝物全名" maxlength="12" autocomplete="off"></label>'+
-    '<p data-answer aria-live="polite">'+askInformant(game,'')+'</p>'+
+  const reply = informantReply(game,query,equipmentEffects);
+  return '<div class="inquiry"><label>向线人打听<input data-ask-officer value="'+attr(query)+'" placeholder="输入武将或宝物全名" maxlength="12" autocomplete="off"></label>'+
+    '<p data-answer aria-live="polite">'+safe(reply.text)+'</p>'+
+    '<div class="inquiry-tools named-rumours" data-inquiry-options>'+reply.actions+'</div>'+
+    '<div data-inquiry-alternatives>'+reply.alternatives+'</div>'+
     '<button class="treasure-book-link" data-action="open-command" data-id="treasure-book">宝物簿　·　查看去向与来源　›</button>'+
     '<div class="command-detail-title">已知线索 '+cards.length+' 条</div>'+
     (cards.join('')||'<p>暂无传闻。可在己方城池的「内政 · 寻访」派人探听。</p>')+

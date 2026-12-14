@@ -1,8 +1,9 @@
 import {attackBondFactor,spellBond} from './OfficerBonds.js';
-import {activeBranch,mysticBoost,advisorBoost} from './ArmyBranches.js';
+import {activeBranch,mysticBoost,advisorBoost,attacksAlongCharge} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, cleansingArt, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
 import { capacity, tacticCost, loneDefense } from './Cultivation.js';
+import { hasRelic, troopDamage } from './Relics.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
 import {
@@ -47,7 +48,7 @@ export const SKILLS = Object.fromEntries(Object.entries(SKILL_VALUES).map(([id, 
 }));
 export const BATTLE_SKILLS = { ...SKILLS, ...arts };
 export const SKILL_CONDITION_TEXT = {
-  dread: '本次应战不能移动，物理伤害降低四分之一', bind: '暂时无法移动', ward: '可穿过敌军相邻格，免受八阵图的阻拦和削弱', silence: '暂时无法施计',
+  dread: '本次应战不能移动，物理伤害降低四分之一', bind: '暂时无法移动', ward: '可穿过敌军相邻格，免受八阵图、定身、咒封、流言和石阵影响', silence: '暂时无法施计',
   confusion: '暂时无法行动', stone: '无法行动，换日损失当前兵力的 1/8', rout: '立即退场'
 };
 
@@ -97,10 +98,29 @@ export function riverStance(unit, terrain) {
   return unit.armsType === '水军' || unit.armsType === '水兵' ? 'aboard' : 'wading';
 }
 
-export function movementCost(unit, tile) {
+function baseMovementCost(unit, tile) {
   if (!tile || tile === 'wall') return Infinity;
   if (tile === 'bridge' || tile === 'ford') return armyIndex(unit) === WATER_ARMY ? 1 : 2;
   return MOVEMENT_COSTS[armyIndex(unit)][terrainIndex(tile)];
+}
+
+function mountStepSaving(unit, tile, baseCost) {
+  return (tile === 'mountain' || tile === 'forest') && baseCost > 1 && Number.isFinite(baseCost) && hasRelic(unit, '的卢') ? 1 : 0;
+}
+
+export function movementCost(unit, tile) {
+  const cost = baseMovementCost(unit, tile);
+  return cost - mountStepSaving(unit, tile, cost);
+}
+
+export const movementCostKey = unit => `${unit.armsType}:${hasRelic(unit, '的卢') ? 1 : 0}`;
+
+export function marchMountSaving(battle, unit, path) {
+  if (!hasRelic(unit, '的卢')) return 0;
+  return path.slice(1).reduce((saving, {x,y}) => {
+    const tile = tileAt(battle, x, y);
+    return saving + mountStepSaving(unit, tile, baseMovementCost(unit, tile));
+  }, 0);
 }
 
 // Reverse Dijkstra field lets AI judge a distant objective through bridges and mountain passes.
@@ -112,10 +132,10 @@ export function distanceField(battle, unit, target) {
     pending.sort((a, b) => a.cost - b.cost);
     const point = pending.shift();
     if (point.cost !== costs.get(keyOf(point.x, point.y))) continue;
+    const cost = point.cost + movementCost(unit, tileAt(battle, point.x, point.y));
     for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
       const x = point.x + dx, y = point.y + dy;
       if (x < 0 || y < 0 || x >= battle.map.width || y >= battle.map.height) continue;
-      const cost = point.cost + movementCost(unit, tileAt(battle, point.x, point.y));
       const next = keyOf(x, y);
       if (cost >= (costs.get(next) ?? Infinity)) continue;
       costs.set(next, cost); pending.push({ x, y, cost });
@@ -333,6 +353,9 @@ export function skillError(battle,unit,skillId,target=null) {
   return error || skillTargetError(battle,unit,skillId,target);
 }
 
+const controlTactics = new Set(['bind', 'seal', 'rumor', 'stone']);
+export const isControlTactic = id => controlTactics.has(id);
+
 // Use only after the caster has passed the same checks at this position.
 export function skillTargetError(battle,unit,skillId,target) {
   const skill=BATTLE_SKILLS[skillId];
@@ -344,9 +367,9 @@ export function skillTargetError(battle,unit,skillId,target) {
   if (skillId === 'tigerGuard' && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId==='riverSong' && (target.personId===null || !(target.mp<target.maxMp))) return '该部队无需恢复计谋点';
-  if (['discord','beauty','luoSpirit'].includes(skillId)) {
+  if ((battle.cityDefense && isControlTactic(skillId)) || ['discord','beauty','luoSpirit'].includes(skillId)) {
     if(target.status?.ward)return '奇门护身，请改选其他敌军';
-    if(target.status?.[skill.condition] || (skillId==='discord' && target.status?.stone))return '目标已受此类限制';
+    if (target.status?.[skill.condition] || (skill.condition === 'confusion' && target.status?.stone)) return '目标已受此类限制';
   }
   if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
   if (skillId==='eightGates' && target.status?.ward) return '奇门可破八阵，请改选其他敌军';
@@ -422,9 +445,11 @@ export function battleTerrainEffects(battle, unit) {
   } else if (rangeRule === 'modern' && armyIndex(unit) === WATER_ARMY && isWaterway(tile)) {
     rangeChange = 1;
   }
+  const baseCost = baseMovementCost(unit, tile);
+  const mountSaving = mountStepSaving(unit, tile, baseCost);
   return {
     tile, attack: combat.attackPercent, defense: combat.defensePercent,
-    stepCost: movementCost(unit, tile), plainStepCost: movementCost(unit, 'plain'), rangeChange
+    stepCost: baseCost - mountSaving, plainStepCost: movementCost(unit, 'plain'), mountSaving, rangeChange
   };
 }
 
@@ -433,7 +458,7 @@ function battleAttribute(value, unit, coefficient, shift, scale) {
   return Math.trunc(Math.fround((base >> shift) * scale));
 }
 
-export function attackDamage(battle, source, target, multiplier = 1, ignoreCover = false) {
+export function attackDamage(battle, source, target, multiplier = 1, ignoreCover = false, defenseFactor = 1) {
   const a = armyIndex(source), b = armyIndex(target);
   const from = TERRAIN_COMBAT[a][terrainOf(battle, source)];
   const to = TERRAIN_COMBAT[b][terrainOf(battle, target)];
@@ -441,7 +466,8 @@ export function attackDamage(battle, source, target, multiplier = 1, ignoreCover
   const attack = battleAttribute(strength || 0, source, ATTACK_COEFFICIENTS[a], from.shift, from.attackScale);
   const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.leadership ?? target.intelligence ?? 0) * 7 / 10);
   const defenseAt = terrain => battleAttribute(weightedDefense,target,DEFENSE_COEFFICIENTS[b],terrain.shift,terrain.defenseScale);
-  const defense = Math.max(1,ignoreCover ? Math.min(defenseAt(to),defenseAt(TERRAIN_COMBAT[b][PLAIN])) : defenseAt(to));
+  const terrainDefense = ignoreCover ? Math.min(defenseAt(to), defenseAt(TERRAIN_COMBAT[b][PLAIN])) : defenseAt(to);
+  const defense = Math.max(1, terrainDefense * defenseFactor);
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;
   return Math.max(1, Math.round(damage * multiplier * fieldMultiplier(battle,source,target) * (source.status?.dread ? .75 : 1)));
@@ -462,13 +488,7 @@ export function branchMultiplier(battle,source,target,notes){
   if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
   if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply(.82,'背水');
   switch(source.branch){
-    case 'lancer': {
-      const dir=source.chargeDir;
-      const dx=target.x-source.x,dy=target.y-source.y;
-      if(source.moved && source.moveDistance>=2 && (dx===0 || dy===0) && dir===(Math.sign(dx)||2*Math.sign(dy)))
-        apply(1.25,'重骑冲阵');
-      break;
-    }
+    case 'lancer': if(attacksAlongCharge(source,target))apply(1.25,'重骑冲阵');break;
     case 'scout': if(isolated(battle,target))apply(1.1,'轻骑绕袭');break;
     case 'marksman': if(distance(source,target)>=3)apply(1.15,'神射远狙');break;
     case 'volley': if(distance(source,target)===2)apply(1.2,'连弩连发');break;
@@ -485,10 +505,41 @@ export function branchMultiplier(battle,source,target,notes){
 }
 
 export function normalAttackDamage(battle, source, target, multiplier = 1, notes, onBond) {
-  const charge = source.leadership != null && source.moveDistance >= 3 && source.equipmentNames?.includes('赤兔');
-  multiplier*=branchMultiplier(battle,source,target,notes);
-  multiplier*=attackBondFactor(battle,source,target,notes,onBond);
-  const damage = attackDamage(battle, source, target, charge ? multiplier * 1.15 : multiplier);
+  multiplier *= branchMultiplier(battle, source, target, notes);
+  multiplier *= attackBondFactor(battle, source, target, notes, onBond);
+  const gear = source.leadership == null ? null : source.equipmentNames;
+  let weaponBonus = 0;
+  let defenseFactor = 1;
+  if (gear?.includes('青虹剑')) {
+    defenseFactor = .8;
+    notes?.push('青虹剑破防');
+  } else if (gear?.includes('三尖刀') && distance(source, target) === 1) {
+    const opposite = passDestination(source, target);
+    const ally = occupantAt(battle, opposite.x, opposite.y);
+    if (ally?.side === source.side && ally.id !== source.id && canAttack(battle, ally, target)) {
+      defenseFactor = .85;
+      notes?.push('三尖刀夹击破防');
+    }
+  }
+  if (gear?.includes('望月枪') && target.armsType === '骑兵') {
+    weaponBonus += .2;
+    notes?.push('望月枪克骑');
+  }
+  if (gear?.includes('古淀刀') && source.troops * 2 <= (source.initialTroops ?? battleTroopCapacity(source))) {
+    weaponBonus += .2;
+    notes?.push('古淀刀背水');
+  }
+  if (source.moveDistance >= 3 && gear?.includes('赤兔')) multiplier *= 1.15;
+  else if (source.armsType === '骑兵' && gear?.includes('爪黄飞电') && attacksAlongCharge(source,target)) {
+    multiplier *= 1.12;
+    notes?.push('爪黄飞电冲锋');
+  }
+  const defending = target.side === (battle.mode === 'defend' ? 'player' : 'enemy');
+  if (defending && hasRelic(target, '墨子') && ['city', 'gate'].includes(tileAt(battle, target.x, target.y))) {
+    multiplier *= .85;
+    notes?.push('墨子守城');
+  }
+  const damage = attackDamage(battle, source, target, multiplier * (1 + weaponBonus), false, defenseFactor);
   return heartMirrorReady(target) ? Math.ceil(damage * 2 / 3) : damage;
 }
 
@@ -531,6 +582,11 @@ export function skillStatus(recipient,skillId) {
   return result;
 }
 
+export function tacticHit(target, skill, damage) {
+  if (skill.condition === 'rout') return {losses: Math.min(target.troops, damage), escaped: false};
+  return troopDamage(target, damage);
+}
+
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
   if (skillId==='riverRaid') {
     const afloat=[source,target].some(u=>isRiverTile(tileAt(battle,u.x,u.y)));
@@ -569,9 +625,17 @@ export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKI
     ? Math.floor(result * 1.2) : result;
 }
 
-export function skillSuccessChance(source, target, skillId) {
+export function skillSuccessChance(source, target, skillId, notes) {
   const { chance } = BATTLE_SKILLS[skillId];
-  if (chance != null) return advisorBoost(source,skillId) ? Math.min(1,(Math.round(chance*100)+8)/100) : chance;
+  if (chance != null) {
+    const advisor = advisorBoost(source, skillId);
+    const controlRelic = isControlTactic(skillId) && hasRelic(source, '鬼谷子');
+    if (!advisor && !controlRelic) return chance;
+    const base = Math.min(100, Math.round(chance * 100) + (advisor ? 8 : 0));
+    const bonus = controlRelic ? Math.min(10, Math.max(0, 95 - base)) : 0;
+    if (bonus) notes?.push(`鬼谷子提高 ${bonus} 个百分点`);
+    return (base + bonus) / 100;
+  }
   const ceiling = Math.floor((source.intelligence + (source.level || 1) + 5) / 2) + 1;
   const baseChance = Math.min(1, ceiling / (target.intelligence + (target.level || 1) + 25));
   const oddsMultiplier = 1.65;

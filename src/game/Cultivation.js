@@ -1,5 +1,6 @@
 import { careerEvent } from './OfficerCareer.js';
 import { officers } from './OfficerDefinitions.js';
+import { hasRelic, openingResolveBonus } from './Relics.js';
 
 export const grades = ['绝世','传奇','名将','良将','骁将'];
 export const disciplines = {
@@ -25,9 +26,16 @@ export const masteryOf = g => g?.level>=15 ? g.studies?.mastery?.id : undefined;
 export const POTENTIAL_LEVEL = 25;
 // Officers own the selection. Combatants carry only its deployed id.
 export const potentialOf = g => g?.level===POTENTIAL_LEVEL ? g.studies?.potential?.id ?? g.potential : undefined;
-export const openingResolve = g => potentialOf(g)==='initiative' ? 52 : 28;
+export function openingResolve(g, includeEquipment = true) {
+  const base = potentialOf(g) === 'initiative' ? 52 : 28;
+  return base + (includeEquipment ? openingResolveBonus(g) : 0);
+}
 export const tacticSaving = g => potentialOf(g)==='frugal' ? 3 : 0;
-export const tacticCost = (g,skill) => skill.cost>3 ? Math.max(3,skill.cost-tacticSaving(g)) : skill.cost;
+export function tacticCost(g, skill, includeEquipment = true) {
+  if (skill.cost <= 3) return skill.cost;
+  const equipmentSaving = includeEquipment && hasRelic(g, '孙子兵法') ? 2 : 0;
+  return Math.max(3, skill.cost - tacticSaving(g) - equipmentSaving);
+}
 export const loneDefense = g => potentialOf(g)==='bulwark' ? 20 : 0;
 export const inquiryBonus = g => potentialOf(g)==='detect' ? 10 : 0;
 export const civicBonus = g => potentialOf(g)==='benevolent' ? 2 : 0;

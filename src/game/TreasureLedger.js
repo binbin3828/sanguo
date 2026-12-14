@@ -51,16 +51,31 @@ export function knownHoldings(game) {
   const list=[];
   for(const {item,city,person,used,future,travel} of holdings(game.state)) {
     if(future) continue;
-    const row={name:item.name,origin:[item.origin,item.recovered].filter(Boolean).join(' · '),rank:relicRank[item.name]||'道具'};
+    const row={itemId:item.id,name:item.name,origin:[item.origin,item.recovered].filter(Boolean).join(' · '),rank:relicRank[item.name]||'道具'};
     if(used) {
       if(item.owner===game.player) list.push({...row,group:'used',location:item.date+' · '+item.place+' · '+item.recipient+'已使用'});
     } else if(person) {
       if(person.owner===game.player && person.status==='active')
         list.push({...row,group:'worn',location:person.name+' · '+(travel?'在途':city.name)});
-      else if(person.status==='captive' && city?.owner===game.player)
-        list.push({...row,group:'captive',location:city.name+' · '+person.name+'携带，可没收'});
+      else if(person.status==='captive' && city?.owner===game.player) {
+        const canConfiscate=!city.acted && !game.orderFor(person.id) && !game.battle &&
+          !game.state.pendingMonth && !game.state.rivalBattle && !game.state.succession && !game.state.winner;
+        const location=city.name+' · '+person.name+'携带'+(canConfiscate?'，可没收':'');
+        list.push({...row,group:'captive',cityId:city.id,personId:person.id,personName:person.name,canConfiscate,location});
+      }
     } else if(item.found && city.owner===game.player)
       list.push({...row,group:'stored',location:city.name+' · 可赏赐'});
   }
   return list;
+}
+
+// Check the original city register against the local vault and known holdings.
+// An unconfirmed destination must never depend on where an enemy item is now.
+export function missingTreasureStores(game,name,knownIds) {
+  const registered=new Map(game.state.treasureIndex);
+  if(!registered.size || !game.openingCities) return [];
+  const openingById=new Map(game.openingCities.map(city=>[city.id,city]));
+  return game.ownedCities().filter(city=>openingById.get(city.id)?.items.some(item=>
+    item.name===name && registered.get(item.id)===name && !knownIds.has(item.id) &&
+    !city.items.some(present=>present.id===item.id))).map(city=>city.name);
 }

@@ -558,6 +558,10 @@
   border-color: #265248;
 }
 #app .officer-roster-arrow { color: #7d5721 }
+#app .officer-roster-row.can-replace { --action-size: 40px }
+#app .officer-roster-row.can-replace .officer-roster-action { grid-row: 1; justify-items: center }
+#app .officer-roster-row.can-replace .officer-roster-stats { grid-column: 2 / -1 }
+#app .officer-roster-replace { color: #215948; font-size: 12px; font-weight: bold; white-space: nowrap }
 #app .officer-roster-stats { color: var(--roll-label) }
 #app .officer-roster-stats :is(b,.officer-roster-limit) {
   color: var(--roll-ink);
@@ -1312,6 +1316,8 @@
 #app .drill-range i {background:#2b7064}
 #app .drill-range b {background:#e8a64b}
 #app .drill p.drill-key {text-align:center;font-size:13px;margin:2px 0 8px}
+#app .loadout-battle {width:100%;border-top:1px solid var(--leaf-stroke);margin-top:8px;padding-top:5px}
+#app .loadout-battle .drill-compare {border-top:0;padding-top:0;margin-bottom:8px}
 #app .drill-changes {margin:0;font-size:15px;color:#214c40;width:100%}
 #app .drill-changes div {display:grid;grid-template-columns:4.7em 1fr;padding:6px 0;border-top:1px solid var(--leaf-stroke)}
 #app .drill-changes dt {font-weight:700}

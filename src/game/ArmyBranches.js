@@ -1,4 +1,5 @@
 import { careerEvent } from './OfficerCareer.js';
+import { hasRelic } from './Relics.js';
 // A promotion is a specialization of the existing army, not a new movement table.
 // Keep one choice per learned army. Only the current choice travels to combat.
 export const BRANCH_LEVEL=10;
@@ -87,12 +88,21 @@ export function validateBranches(s,g){
     throw Error('武将进阶记录损坏');
 }
 
+export const usesStraightCharge = unit => unit.branch === 'lancer' ||
+  (unit.armsType === '骑兵' && hasRelic(unit, '爪黄飞电'));
+
 // Derive direction from every step. Equal endpoints alone would reward a detour.
 export function chargeDirection(unit,path){
-  if(unit.branch!=='lancer'||!path||path.length<3)return undefined;
+  if(!usesStraightCharge(unit)||!path||path.length<3)return undefined;
   const dx=path[1].x-path[0].x,dy=path[1].y-path[0].y;
   if(Math.abs(dx)+Math.abs(dy)!==1 || path.some((p,i)=>p.x!==path[0].x+i*dx||p.y!==path[0].y+i*dy))return undefined;
   return dx || dy*2;
+}
+
+export function attacksAlongCharge(unit, target) {
+  if (!unit.moved || !(unit.moveDistance >= 2) || !unit.chargeDir) return false;
+  const dx = target.x - unit.x, dy = target.y - unit.y;
+  return (dx === 0 || dy === 0) && unit.chargeDir === (Math.sign(dx) || 2 * Math.sign(dy));
 }
 const elemental=new Set(['fire','blaze','wildfire','flood','torrent','tsunami','thunder']);
 const aided=new Set(['reinforce','reinforcements','ward','rumor','seal','bind','stone']);

@@ -1,5 +1,6 @@
 import { prepareOfficer } from './Cultivation.js';
 import { CITY_POSITIONS, WORLD_MAP_POSITIONS } from './MapData.js';
+import { relicRank } from './Relics.js';
 
 const children = (element, tag) => [...element.children].filter(child => child.tagName === tag);
 const first = (element, tag) => children(element, tag)[0];
@@ -47,17 +48,24 @@ export async function loadCatalog() {
     const cities = names.map((name, id) => {
       const node = configuredCities.get(name);
       if (!node) throw new Error(`剧本 ${index + 1} 缺少城池：${name}`);
+      const owner = node.getAttribute('归属') || null;
       const people = first(node, '城中人物');
       const generals = people ? children(people, '人物').map((person, personIndex) =>
         readGeneral(person, id, `${id}-${personIndex}`)) : [];
       const hiddenItems = first(node, '城中道具');
+      const inquiries = [];
       const items = hiddenItems ? children(hiddenItems, '道具').map((item, itemIndex) => {
         const itemName = item.getAttribute('名称');
         if (!goodsByName.has(itemName)) throw new Error(`未知城池道具：${itemName}`);
-        return { id: `${index}:c:${id}:${itemIndex}`, name: itemName, found: number(item, '已发现') === 1,
+        const treasure = { id: `${index}:c:${id}:${itemIndex}`, name: itemName, found: number(item, '已发现') === 1,
           patron: item.getAttribute('伯乐') || '' };
+        if (number(item, '开局线索') === 1) {
+          if (!owner || treasure.found || relicRank[itemName] === '神器')
+            throw new Error(`无效的开局宝物线索：${name} · ${itemName}`);
+          inquiries.push({ kind: 'treasure', id: treasure.id, name: itemName, owner, progress: 0 });
+        }
+        return treasure;
       }) : [];
-      const owner = node.getAttribute('归属') || null;
       const ownedGenerals = owner ? generals.filter(general => general.owner === owner).length : 0;
       const startingTroops = initialGeneralTroops * ownedGenerals;
       return {
@@ -68,7 +76,7 @@ export async function loadCatalog() {
         loyalty: number(node, '民忠', 50), money: number(node, '金钱'),
         food: number(node, '粮食'), disaster: number(node, '防灾', 50),
         troops: number(node, '后备兵力') + startingTroops, initialGeneralTroops,
-        generals, items, acted: false
+        generals, items, acted: false, ...(inquiries.length ? { inquiries } : {})
       };
     });
     const rulers = [...new Set(cities.map(city => city.owner).filter(Boolean))];

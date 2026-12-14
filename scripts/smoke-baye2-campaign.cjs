@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({rearOnly,buyRelief,strategy,advice,supply,trace,potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic})=>{
+    const runs=await page.evaluate(async({rearOnly,buyRelief,strategy,advice,supply,trace,potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic,treasures})=>{
       const {canAct}=await import('/src/game/BattleCore.js');
       const {createBattleRun}=await import('/src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('/src/game/AutoBattle.js');
@@ -19,6 +19,7 @@ const assert=require('node:assert/strict');
       const {assignPolicy,policies}=await import('/src/game/Governance.js');
       const {recommendMarch,marchScout,marchTargets}=await import('/src/game/MarchCouncil.js');
       const {frontSupplyPlan,dispatchFrontSupply}=await import('/src/game/FrontSupply.js');
+      const {itemTier,leads,checkLead,inquiryGain,namedTreasureRumours,registerTreasureRumour}=await import('/src/game/Discovery.js');
       const data=await loadCatalog();
       const runs=[];
       for(let run=0;run<sets;run++) for (const s of data.scenarios) {
@@ -33,6 +34,46 @@ const assert=require('node:assert/strict');
         const ruler=weakest || (s.rulers.includes('曹操')?'曹操':s.rulers.reduce((a,b)=>s.cities.filter(c=>c.owner===a).length>=s.cities.filter(c=>c.owner===b).length?a:b));
         record.ruler=ruler;record.startStaff=staff(ruler);
         let game=new GameModel(data,s.id,ruler,record.seed), stage='';
+        // Watch original hidden items without using the catalog to choose where to march.
+        const concealed=new Map();
+        const captures=new Map();
+        if(treasures){
+          for(const city of game.cities.filter(c=>c.owner && c.owner!==ruler)){
+            const items=city.items.filter(item=>!item.found && ['传世','神器'].includes(itemTier(item.name)));
+            if(!items.length)continue;
+            for(const item of items){
+              if(namedTreasureRumours(game,item.name).some(row=>row.item.id===item.id))
+                throw Error('外城宝物在开局泄露');
+            }
+            concealed.set(city.id,items.map(({id,name})=>({id,name})));
+          }
+          record.treasure={initialCities:concealed.size,capturedCities:0,orders:0};
+        }
+        const investigateCapture=month=>{
+          const sample=record.treasure;
+          if(sample.foundMonth)return;
+          for(const [cityId,capture] of captures){
+            if(sample.cityId && sample.cityId!==cityId)continue;
+            const city=game.city(cityId);
+            if(city.owner!==game.player)continue;
+            for(const item of concealed.get(cityId)){
+              if(sample.itemId && sample.itemId!==item.id)continue;
+              let lead=leads(city).find(row=>row.id===item.id);
+              if(!lead){
+                if(!namedTreasureRumours(game,item.name).some(row=>row.item.id===item.id))continue;
+                lead=registerTreasureRumour(game,cityId,item.id,item.name);
+              }
+              const actor=game.availableGenerals(cityId,'investigate')
+                .filter(person=>!checkLead(game,city,lead,person))
+                .sort((a,b)=>inquiryGain(game,b,lead)-inquiryGain(game,a,lead))[0];
+              if(!actor)continue;
+              game.action(cityId,'investigate',actor.id,{targetId:item.id});
+              if(!sample.itemId)Object.assign(sample,{...capture,cityId,city:city.name,itemId:item.id,item:item.name,firstOrderMonth:month});
+              sample.orders++;
+              return;
+            }
+          }
+        };
         if(graduates){
           const {studyBatch,studyRivals,studyRoster,bulkEligible}=await import('/src/game/OfficerStudy.js');
           record.talents={};
@@ -72,7 +113,7 @@ const assert=require('node:assert/strict');
             const assets=[c.food,c.money,c.troops,c.population,...c.generals.map(p=>p.troops)];
             if(assets.some(n=>!Number.isSafeInteger(n)||n<0))throw Error(c.name+' 资源异常 '+JSON.stringify(assets));
           }
-          if((sets>1 || push || crown) && where!=='结束' && !((push||crown) && where==='月初' && game.state.month===1) && !(crown && where==='整场战中' && record.saves<4))return;
+          if((sets>1 || push || crown) && !['结束','宝物入库'].includes(where) && !((push||crown) && where==='月初' && game.state.month===1) && !(crown && where==='整场战中' && record.saves<4))return;
           const slot=record.saves++%3+1;
           writeSlot(slot,snapshot);
           checkpoint(snapshot);
@@ -85,6 +126,7 @@ const assert=require('node:assert/strict');
         try {
           for(let month=0;month<months&&!game.state.winner;month++){
             const before=game.state.year*12+game.state.month;
+            if(treasures)investigateCapture(month+1);
             const targets=new Set();
             // An expansion playthrough uses legal orders, including redeployment from the rear.
             const field=c=>game.expeditionTargets(c).length;
@@ -373,6 +415,12 @@ const assert=require('node:assert/strict');
                   }
                   if(test) record.compared++;
                   if(game.battle) throw Error('战局未结束');
+                  if(treasures && opening.mode==='attack' && concealed.has(opening.toId) &&
+                    game.state.lastBattleReport.winner==='player' && game.city(opening.toId).owner===game.player){
+                    const {foodUsed,playerLoss,round}=game.state.lastBattleReport;
+                    if(!captures.has(opening.toId))captures.set(opening.toId,{captureMonth:month+1,foodUsed,playerLoss,battleRounds:round});
+                    record.treasure.capturedCities=captures.size;
+                  }
                   if(trace){
                     const {winner,reason,round,playerLoss,enemyLoss}=game.state.lastBattleReport;
                     console.log(JSON.stringify({...snapshot,winner,reason,round,playerLoss,enemyLoss}));
@@ -394,6 +442,18 @@ const assert=require('node:assert/strict');
             if(fights>1) record.multi++;
             if(game.state.pendingMonth || game.state.year*12+game.state.month!==before+1 || game.finishPendingMonth()!==null) throw Error('月份未正确推进');
             record.months++;
+            const sample=record.treasure;
+            if(sample?.itemId && !sample.foundMonth){
+              const inVault=()=> {
+                const city=game.city(sample.cityId);
+                return city.owner===game.player && city.items.some(item=>item.id===sample.itemId && item.found);
+              };
+              if(inVault()){
+                sample.foundMonth=month+1;
+                restore('宝物入库');
+                if(!inVault())throw Error('攻城取得的原物读档后不在府库');
+              }
+            }
           }
           restore('结束');
           record.result=game.state.winner||'进行中';
@@ -412,7 +472,7 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{rearOnly:process.env.REAR_ONLY==='1',buyRelief:process.env.BUY_RELIEF==='1',strategy:process.env.STRATEGY==='1',advice:process.env.ADVICE==='1',supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213)});
+    },{rearOnly:process.env.REAR_ONLY==='1',buyRelief:process.env.BUY_RELIEF==='1',strategy:process.env.STRATEGY==='1',advice:process.env.ADVICE==='1',supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213),treasures:process.env.TREASURES==='1'});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
     assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {

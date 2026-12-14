@@ -57,13 +57,26 @@ function conflicts(g,type){
 // Calculate both diagrams from the actual attack masks, including compatible
 // equipment. The preview assumes open ground, no movement and no walls.
 const plain={units:[],rangeRule:'balance16',map:{tiles:Array.from({length:9},()=>Array(9).fill('plain'))}};
+const river={...plain,map:{tiles:Array.from({length:9},()=>Array(9).fill('river'))}};
+const rangeMask=(board,unit)=>Array.from({length:7},(_,row)=>Array.from({length:7},(_,col)=>
+  attackRangeContains(board,unit,{x:col+1,y:row+1})));
+
+export function equipmentBattlePreview(game,city,officer){
+  const [unit]=game.battleUnits([officer],'player',[{x:4,y:4}],city.owner);
+  return {
+    stationary:rangeMask(plain,unit),
+    moved:rangeMask(plain,{...unit,moved:true}),
+    plainMove:battleMovementBudget(plain,unit),
+    riverMove:unit.armsType==='水军'?battleMovementBudget(river,unit):null
+  };
+}
+
 function projection(game,city,g,type,board=plain){
   const next={...g,x:4,y:4,armsType:type,isRuler:g.name===city.owner,
     equipment:g.equipment.filter(i=>!equipmentRestriction(i.name,type))};
   next.branch=activeBranch(next);
   next.equipmentNames=next.equipment.map(i=>i.name);
-  const mask=Array.from({length:7},(_,row)=>Array.from({length:7},(_,col)=>
-    attackRangeContains(board,next,{x:col+1,y:row+1})));
+  const mask=rangeMask(board,next);
   next.speed=game.itemBonus(next,'speed');
   return {mask,title:armyTitle(next),move:board===plain?movementBudget(next):battleMovementBudget(board,next),force:game.force(next),
     intelligence:game.intelligence(next),skills:skillLearningPath(next)};
@@ -72,7 +85,7 @@ function projection(game,city,g,type,board=plain){
 export function branchPreview(game,city,g,id){
   const type=armyName(g.armsType);
   if(branches[id]?.army!==type)throw Error('进阶路线不符');
-  const board=type==='水军'?{...plain,map:{tiles:Array.from({length:9},()=>Array(9).fill('river'))}}:plain;
+  const board=type==='水军'?river:plain;
   const choice={...g,level:Math.max(g.level,BRANCH_LEVEL),branches:{...g.branches,[type]:id}};
   return projection(game,city,choice,type,board);
 }

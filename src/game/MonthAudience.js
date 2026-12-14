@@ -132,6 +132,7 @@ export function monthAudienceDialog() {
       <span class="story-index" data-month-position></span>
       <button type="button" class="aud-auto" data-action="toggle-world-playback">连播</button>
       <button type="button" class="story-distribute" data-action="recruit-report-distribute" hidden>分配兵力</button>
+      <button type="button" class="story-award" data-action="inquiry-award" data-world-award="true" hidden>去赏赐</button>
       <button type="button" class="aud-next" data-month-next autofocus></button>
     </footer>
   </dialog>`;
@@ -139,7 +140,7 @@ export function monthAudienceDialog() {
 
 const settings = {
   farm:0, trade:1, govern:2, patrol:3, exchange:1,
-  search:4, investigate:5, give:6, confiscate:5, treat:7, banquet:7, 宴请:7, 赏赐:6, 没收:5, 流放:12, 处斩:13, 守城:11,
+  search:4, investigate:5, give:6, confiscate:5, treat:7, banquet:7, 宴请:7, 赏赐:6, 换装:6, 没收:5, 流放:12, 处斩:13, 守城:11,
   recruit:8, transport:9, canvass:10, induce:10, battle:11, raid:11,
   move:12, exile:12, release:12, surrender:13, execute:13, alienate:14, counterespionage:14
 };
@@ -235,6 +236,12 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     transcript.querySelector('p').textContent = transcript.hidden ? '' : world.transcript;
     pick('index').textContent = (index + 1) + ' / ' + scenes.length;
     pick('distribute').hidden = !last || !distribute;
+    const award = pick('award');
+    award.hidden = history || immediate || !shot.award || !game.awardableItem(shot.award.cityId, shot.award.itemId);
+    if (!award.hidden) {
+      award.dataset.city = shot.award.cityId;
+      award.dataset.id = shot.award.itemId;
+    }
     paper.scrollTop = 0;
     prev.disabled = index === 0;
     if (last) next.textContent = memory ? '返回' : immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回军情' : '进入下月';

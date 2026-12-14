@@ -78,7 +78,8 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
   const modern=game.state.ruleset==='baye2';
   const direction=settings.policy==='talent' ? settings.treasures?'treasure':'talent' : 'balanced';
   let canSearch=modern && civil && !searchReason(game,city,direction);
-  if(modern && !game.treasureInvestigator(city)) {
+  const assignedInvestigation=modern && game.treasureInvestigator(city);
+  if(modern && !assignedInvestigation) {
     const track=city.tracking;
     const pending=leads(city).filter(l=>track ? !track.paused && track.id===l.id : civil);
     for(const lead of pending) {
@@ -96,6 +97,16 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
 
   if (civil && lowFood && canDevelop('farm')) assignPriority('farm');
   if (civil && city.loyalty < 50) assignPriority('patrol');
+  // An explicit treasure policy gets one search before preventive work and recruitment.
+  // Keep disaster relief, food shortages, civic unrest, and existing investigations ahead.
+  const preferredSearcher=direction==='treasure' && canSearch && !untreated && !lowFood &&
+    !assignedInvestigation && !orders.some(order=>order.type==='investigate') &&
+    standby.find(member=>member.stamina>=rules.search.stamina);
+  if(preferredSearcher) {
+    assign('search',preferredSearcher);
+    orders.at(-1).direction=direction;
+    canSearch=false;
+  }
   if (civil && !hadDisaster && city.disaster < (settings.policy === 'frontier' ? 65 : 40)) assignPriority('govern');
 
   for (const member of standby) {
@@ -137,6 +148,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
       frontier:outlook.safeMonths < 12 ? ['farm','search','farm','trade'] : ['search','farm','search','trade']
     };
     const cycle = cycles[policy];
+    if(preferredSearcher) cursor=(cursor+1)%cycle.length;
     const ready = standby.filter(m=>civil && m.stamina>=rules.search.stamina);
     let idle = civil ? standby.length - ready.length : 0;
     while (ready.length) {

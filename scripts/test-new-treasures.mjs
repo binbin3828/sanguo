@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { attackDamage, battleMovementBudget, rangeCells, reachableTiles, skillDamage } from '../src/game/BattleCore.js';
 import { GameModel } from '../src/game/GameModel.js';
 import { treasureRumour } from '../src/game/TreasureClues.js';
+import { equipmentBattlePreview } from '../src/game/ArmyTraining.js';
 
 const book = { name: '孟德新书', intelligence: 3, type: '装备' };
 const mirror = { name: '护心镜', type: '装备' };
@@ -115,6 +116,46 @@ test('火药弹仅能赏赐给弓兵，保留武力加成和环形射程', () =>
   assert.equal(targets.length, 24);
   assert.ok(targets.some(tile => tile.x === 6 && tile.y === 3));
   assert.ok(targets.every(tile => Math.max(Math.abs(tile.x - 3), Math.abs(tile.y - 3)) > 1));
+});
+
+test('满槽换装的平原射程和水面起步移动预览与出战结算相同', () => {
+  const cases = [
+    { type: '弓兵', before: crossbow, after: fireBomb },
+    { type: '水军', before: {name:'白鸽',type:'装备',speed:1}, after: boat }
+  ];
+  for (const { type, before, after } of cases) {
+    const home = city(0, '蜀', [officer('甲', '蜀', { armsType: type,
+      equipment: [{ id:'old', name:before.name }, { id:'retained', name:mirror.name }] })]);
+    home.troops = 500;
+    home.items = [{ id:'new', name:after.name, found:true }];
+    let game = new GameModel({goods:[before,after,mirror],scenarios:[{cities:[home],rulers:['蜀'],year:208}]},0,'蜀',52);
+    const current = game.city(0), person = current.generals[0];
+    const original = equipmentBattlePreview(game,current,person);
+    const incoming = { ...person, equipment:[current.items[0],person.equipment[1]] };
+    const planned = equipmentBattlePreview(game,current,incoming);
+    game.manageItem(0,person.id,'new','give','old');
+    game = GameModel.restore(game.state);
+    const [actual] = game.battleUnits(game.city(0).generals,'player',[{x:3,y:3}],'蜀');
+    const enemy = unit('enemy',4,3);
+    const {battle} = gameWithBattle(actual,enemy);
+    const points = mask => mask.flatMap((row,y) => row.flatMap((hit,x) => hit ? [{x,y}] : []));
+    assert.deepEqual(rangeCells(battle,actual),points(planned.stationary));
+    assert.deepEqual(rangeCells(battle,{...actual,moved:true}),points(planned.moved));
+    assert.equal(battleMovementBudget(battle,actual),planned.plainMove);
+    if (type === '弓兵') {
+      assert.equal(original.stationary[3][6],true);
+      assert.equal(original.moved[3][6],false);
+      assert.equal(planned.moved[3][6],true);
+      assert.equal(planned.stationary[3][4],false);
+      assert.equal(planned.stationary.flat().filter(Boolean).length,24);
+    } else {
+      assert.deepEqual([original.plainMove,planned.plainMove],[6,5]);
+      assert.deepEqual([original.riverMove,planned.riverMove],[6,7]);
+      battle.map.tiles[3][3] = 'river';
+      assert.equal(battleMovementBudget(battle,actual),planned.riverMove);
+      assert.equal(reachableTiles(battle,actual).find(point => point.x===3 && point.y===0)?.cost,6);
+    }
+  }
 });
 
 test('旧档的非弓兵火药弹退回道具库，战斗中的加成也移除', () => {

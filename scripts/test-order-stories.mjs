@@ -160,8 +160,25 @@ test('宝物线索与追查成功分开，只在找到实物后给出名称及�
   const [[found]]=tell(g,rolls([0],()=>g.resolveOrders()));
   assert.equal(found.highlight,'六韬');
   assert.equal(found.reward, 'treasure');
+  assert.deepEqual(found.award,{cityId:0,itemId:'book'});
   assert.match(found.line,/六韬/);
   assert.equal(found.result,'智力提升。');
+});
+
+test('赏赐入口只接受月报所指的实际府库实例及可受赏武将', () => {
+  const g=fixture(), city=g.city(0);
+  city.items.push({id:'same',name:'六韬',found:true});
+  const report={type:'investigate',cityId:0,result:'寻得六韬，已入成都道具库。',
+    resultDetail:{status:'success',itemName:'六韬'}};
+  assert.equal(tell(g,[report])[0][0].award,undefined);
+  report.resultDetail.itemId='book';
+  assert.deepEqual(tell(g,[report])[0][0].award,{cityId:0,itemId:'book'});
+  assert.equal(g.awardableItem(0,'book').id,'book');
+  g.manageItem(0,'诸葛亮','book','give');
+  assert.equal(g.awardableItem(0,'book'),null);
+  assert.equal(g.awardableItem(0,'same').id,'same');
+  city.owner='曹操';
+  assert.equal(g.awardableItem(0,'same'),null);
 });
 
 test('月末照用游戏过滤，旧档只有文字仍可看，寻访未获不误报', () => {

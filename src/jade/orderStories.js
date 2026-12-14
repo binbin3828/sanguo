@@ -203,6 +203,7 @@ function diplomacyScene(r, scene, seed, ruler) {
 
 function itemScene(r, scene, ruler) {
   const d = heard(r), text = d.summary || textOf(r);
+  if (d.label === '已换装') return [{ ...scene, kind: '换装', line: text, highlight: d.itemName, importantResult: true }];
   const taken = d.label === '已没收' || text.startsWith('没收');
   scene.kind = taken ? '没收' : '赏赐';
   const name = d.itemName || (taken ? /^(.+?)已入/.exec(text)?.[1] : /(?:使用|装备)([^，；。]+)/.exec(text)?.[1]);
@@ -317,7 +318,11 @@ export function tellOrders(reports, game, orderLabel, month = 0) {
     const result = heard(r);
     if (!acknowledged(r) && result.status === 'success' && entry.length) {
       if (result.joinedName) entry.at(-1).reward = 'join';
-      else if (result.itemName && ['search', 'investigate'].includes(r.type)) entry.at(-1).reward = 'treasure';
+      else if (result.itemName && ['search', 'investigate'].includes(r.type)) {
+        const shot = entry.at(-1);
+        shot.reward = 'treasure';
+        if (result.itemId) shot.award = { cityId: r.cityId, itemId: result.itemId };
+      }
     }
     entries.push(entry);
     if (r.type !== 'recruit' || heard(r).status !== 'success' || acknowledged(r)) continue;

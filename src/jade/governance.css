@@ -74,6 +74,9 @@
 #app .inquiry-entry progress {display:block; width:100%; height:6px; margin-top:3px; accent-color:#225b4e}
 #app .inquiry-tools {display:flex;gap:6px;margin-top:6px}
 #app .inquiry-tools button {flex:1}
+#app .inquiry-tools.named-rumours {flex-wrap:wrap}
+#app .inquiry-tools.named-rumours:empty {display:none}
+#app .inquiry-tools.named-rumours button {flex:1 1 10rem}
 #app .inquiry-tools [data-action=pursue-treasure] {background:#18483f; color:#ffe5ae; flex:1.6}
 #app .inquiry .realm-options button[aria-pressed=true] {background:#18483f; color:#ffe5ae}
 #app .parley-retry {display:block;color:#893e24;font-size:14px;padding:2px 5px 8px}

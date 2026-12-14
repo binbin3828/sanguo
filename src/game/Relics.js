@@ -50,24 +50,49 @@ export const relicRank = Object.freeze({
 export const relicText = Object.freeze({
   方天画戟: '普攻波及目标左右两格的敌军，各受实际主伤的35%',
   青龙刀: '普攻击退目标后，追击其相邻一敌，造成实际主伤的50%',
+  丈八矛: '主动普攻相邻敌军时，可贯穿其正后一格的一支敌军，造成35%实际主伤。城墙和河流阻断贯穿',
+  三尖刀: '主动普攻相邻敌军时，若正对面的友军也能普攻该目标，本击无视15%物理防御。同类破防取较高值',
+  青虹剑: '主动普攻无视目标20%的物理防御，护心镜与固守仍可减伤',
+  望月枪: '主动普攻骑兵时伤害提高20%，对轻骑与重骑均有效',
+  古淀刀: '兵力不超过入场兵力一半时，主动普攻伤害提高20%',
+  孙子兵法: '普通计谋少消耗至多2点计谋点，可与巧算叠加，原消耗高于3点时最低降至3点',
+  鬼谷子: '定身、咒封、流言、石阵的成功率提高至多10个百分点，最多补至95%，仍受奇门与同类控制限制',
+  墨子: '守城方驻守城池或城门时，承受的主动普攻伤害减少15%',
+  三略: '已习得绝技的武将开战时额外获得12点战意，可与先声叠加',
   赤兔: '本次位移至少3格，普攻伤害提高15%',
+  的卢: '进入山地或森林每格少耗1点移动力，最低1点',
+  绝影: '每场首次因兵损即将退场时保留1兵。单挑直接击溃和粮尽败退仍照常结算',
+  爪黄飞电: '骑兵直线行军至少2格后，向正前方普攻伤害提高12%。可配合重骑冲阵，坐骑增伤同次取较高值',
   青囊书: '治疗计谋恢复量提高20%'
 });
 
+export function hasRelic(holder, name) {
+  return holder?.equipmentNames?.includes(name) ?? holder?.equipment?.some(item => item.name === name) ?? false;
+}
+
+export const openingResolveBonus = holder => hasRelic(holder, '三略') ? 12 : 0;
+export const tacticRefund = (holder, cost) => cost > 0 && hasRelic(holder, '白羽扇') ? Math.min(2, cost) : 0;
+
+export function troopDamage(target, damage, remaining = target.troops) {
+  const escaped = remaining > 0 && damage >= remaining && !target.status?.rout &&
+    !target.shadowUsed && hasRelic(target, '绝影');
+  return {losses: Math.min(damage, remaining - Number(escaped)), escaped};
+}
+
 // Side targets are determined before moving casualties off the board.
 // One secondary effect per action, with no additional rolls or counters.
-export function extraHits(battle, source, target, damage) {
+export function extraHits(battle, source, target, damage, defeated = damage >= target.troops) {
   const gear = source.equipmentNames;
   if (!gear || source.leadership == null || !damage) return [];
-  const cleave = gear.includes('方天画戟');
-  const pursuit = gear.includes('青龙刀') && damage >= target.troops;
-  if (!cleave && !pursuit) return [];
+  const base = Math.min(damage, target.troops);
+  const cleaveLoss = gear.includes('方天画戟') ? Math.floor(base * 35 / 100) : 0;
+  const pursuitLoss = gear.includes('青龙刀') && defeated ? Math.floor(base / 2) : 0;
+  if (!cleaveLoss && !pursuitLoss) return [];
   const neighbors = battle.units.filter(u => u.side !== source.side && u.troops > 0 && !u.status?.rout &&
     Math.abs(u.x-target.x) + Math.abs(u.y-target.y) === 1).sort((a,b) => a.y-b.y || a.x-b.x);
   const horizontal = Math.abs(source.x-target.x) >= Math.abs(source.y-target.y);
-  const flanks = cleave ? neighbors.filter(u => horizontal ? u.x === target.x : u.y === target.y) : [];
-  const victims = flanks.length ? flanks : pursuit ? neighbors.slice(0,1) : [];
-  const losses = Math.floor(Math.min(damage,target.troops) * (flanks.length ? 35 : 50) / 100);
-  return losses ? victims.map(unit => ({unit, losses: Math.min(unit.troops,losses),
-    reason: flanks.length ? '方天画戟溅射' : '青龙刀追击'})) : [];
+  const flanks = cleaveLoss ? neighbors.filter(u => horizontal ? u.x === target.x : u.y === target.y) : [];
+  if (flanks.length) return flanks.map(unit => ({unit, losses:Math.min(unit.troops,cleaveLoss), reason:'方天画戟溅射'}));
+  const first = neighbors[0];
+  return first && pursuitLoss ? [{unit:first, losses:Math.min(first.troops,pursuitLoss), reason:'青龙刀追击'}] : [];
 }

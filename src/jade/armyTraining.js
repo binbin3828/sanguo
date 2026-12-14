@@ -1,7 +1,7 @@
 import {schoolText} from '../game/ArtTactics.js';
 import {arts, artId, ART_LEVEL} from '../game/BattleArts.js';
 import {activeBranch,armyTitle,branches,branchOptions,branchError,BRANCH_LEVEL} from '../game/ArmyBranches.js';
-import {branchPreview,armies,armyName,drillPreview,drillPrice,requiredSeal} from '../game/ArmyTraining.js';
+import {branchPreview,armies,armyName,drillPreview,drillPrice,requiredSeal,equipmentBattlePreview} from '../game/ArmyTraining.js';
 
 const roles={
   步兵:'贴身作战，八面迎敌，近身克制弓兵。',
@@ -13,9 +13,29 @@ const roles={
 };
 const names=list=>list.map(s=>s.name).join('、');
 
-function mask(data,label,terrain="平原"){
-  return `<div class="drill-range" role="img" aria-label="${label}${terrain}原地普攻范围">${data.mask.flatMap((row,y)=>
+function mask(cells,label){
+  return `<div class="drill-range" role="img" aria-label="${label}">${cells.flatMap((row,y)=>
     row.map((hit,x)=>x===3 && y===3?'<b></b>':hit?'<i></i>':'<span></span>')).join('')}</div>`;
+}
+
+export function equipmentBattleChanges(game,city,officer,equipped){
+  const before=equipmentBattlePreview(game,city,officer);
+  const after=equipmentBattlePreview(game,city,equipped);
+  const delta=(key,label)=>before[key]!==after[key]?`<p>${label} ${before[key]} → ${after[key]}</p>`:'';
+  const different=(a,b)=>a.some((row,y)=>row.some((hit,x)=>hit!==b[y][x]));
+  const stationaryChanged=different(before.stationary,after.stationary);
+  const movedChanged=different(before.moved,after.moved);
+  const positionMatters=different(before.stationary,before.moved)||different(after.stationary,after.moved);
+  const compare=(key,label)=>`<p class="drill-key">${label}</p><div class="drill-compare">
+    <div>${mask(before[key],'换装前'+label)}<strong>换装前</strong></div><span aria-hidden="true">→</span>
+    <div>${mask(after[key],'换装后'+label)}<strong>换装后</strong></div></div>`;
+  const diagrams=positionMatters
+    ? (stationaryChanged?compare('stationary','平原原地普攻范围'):'')+
+      (movedChanged?compare('moved','平原移动后普攻范围'):'')
+    : stationaryChanged?compare('stationary','平原普攻范围'):'';
+  const movement=delta('plainMove','平原移动力')+delta('riverMove','水面起步移动力');
+  return movement||diagrams?`<div class="drill loadout-battle">${movement}${diagrams}
+    ${diagrams?'<p class="drill-key">金色为自身，绿色为可攻击格</p>':''}</div>`:'';
 }
 
 export function drillChanges(plan,safe){
@@ -48,9 +68,9 @@ export function drillSheet(game,city,g,chosen,{commandSheet,armyLabel,safe}){
     <div class="drill-choices">${choices}</div>
     <p class="drill-role">${roles[type]}</p>
     <div class="drill-compare">
-      <div>${mask(before,from)}<strong>${before.title}</strong><small>移动 ${before.move}</small></div>
+      <div>${mask(before.mask,from+'平原原地普攻范围')}<strong>${before.title}</strong><small>移动 ${before.move}</small></div>
       <span aria-hidden="true">→</span>
-      <div>${mask(after,type)}<strong>${after.title}</strong><small>移动 ${after.move}</small></div>
+      <div>${mask(after.mask,type+'平原原地普攻范围')}<strong>${after.title}</strong><small>移动 ${after.move}</small></div>
     </div>
     <p class="drill-key">平原原地普攻范围 · 金色为自身</p>
     ${drillChanges(plan,safe)}
@@ -72,7 +92,7 @@ export function promotionSheet(game,city,g,chosen,commandSheet){
     const tag=activeBranch(g)===id?'现役':info.title;
     return `<button data-action="branch-select" data-id="${id}" aria-pressed="${chosen===id}">
       <strong>${info.name}</strong><small>${tag}</small>
-      ${mask(panel,info.name,terrain)}
+      ${mask(panel.mask,info.name+terrain+'原地普攻范围')}
       <b>移动 ${panel.move}</b>
       <span>${info.text}</span>
     </button>`;

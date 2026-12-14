@@ -158,7 +158,7 @@ export function awakeningPlan(battle, unit, id, target, damage = 0) {
   return {points,note:'聚策 · '+near.length+' 队计谋点共 +'+amount,score:amount*3};
 }
 export const hasArt = unit => Boolean(artId(unit)) && unit.level >= ART_LEVEL;
-export const resolveValue = unit => hasArt(unit) ? Math.min(100, Math.max(0, unit.resolve ?? openingResolve(unit))) : 0;
+export const resolveValue = unit => hasArt(unit) ? Math.min(100, Math.max(0, unit.resolve ?? openingResolve(unit, false))) : 0;
 export const pinned = unit => Boolean(unit.status?.bind || unit.status?.dread);
 export const chargeLength = unit => Math.min(4,Number.isInteger(unit.moveDistance)?Math.max(0,unit.moveDistance):0);
 export const disabledBy = unit => ['stone','confusion','bind','silence','dread'].some(key => unit.status?.[key]);

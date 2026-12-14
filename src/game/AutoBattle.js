@@ -1,6 +1,7 @@
 import {chargeDirection} from './ArmyBranches.js';
+import {troopDamage} from './Relics.js';
 import { coverCore, defenseLine, lineScore } from './DefenseLine.js';
-import { terrainCombatModifiers, alive, canAct, normalAttackDamage, attackError, distance, distanceField, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
+import { terrainCombatModifiers, alive, canAct, normalAttackDamage, attackError, distance, distanceField, movementCostKey, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 
@@ -11,8 +12,9 @@ function marchField(battle,unit,goal) {
   if(!battle.cityDefense || goal!==battle.map.objective) return distanceField(battle,unit,goal);
   let fields=coreFields.get(battle.map);
   if(!fields) coreFields.set(battle.map,fields=new Map());
-  if(!fields.has(unit.armsType)) fields.set(unit.armsType,distanceField(battle,unit,goal));
-  return fields.get(unit.armsType);
+  const key = movementCostKey(unit);
+  if(!fields.has(key)) fields.set(key,distanceField(battle,unit,goal));
+  return fields.get(key);
 }
 
 const COMMANDER_RESERVE = .25;
@@ -24,7 +26,7 @@ function exposure(battle, unit, enemies) {
   let loss = 0;
   for (const enemy of enemies) {
     if (attackError(battle, enemy, unit, { ignoreAction: true }) === null) {
-      loss += Math.min(unit.troops, normalAttackDamage(battle, enemy, unit));
+      loss += troopDamage(unit, normalAttackDamage(battle, enemy, unit)).losses;
     }
   }
   return loss;

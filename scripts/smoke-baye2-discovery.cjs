@@ -54,6 +54,121 @@ const assert=require('node:assert/strict');
    assert.equal(await page.locator('[data-action=inquiry-stop]').count(),0);
    assert.ok(await page.evaluate(()=>window.bayeBack()));
    assert.equal(await page.locator('[data-command-group=intel]').count(),1);
+
+   await page.reload();
+   // The preceding campaign is finished. Start this smoke with empty test storage.
+   await page.evaluate(()=>localStorage.clear());
+   await tap('new'); await tap('scenario',3); await tap('rulers');
+   await page.locator('[data-ruler="公孙康"]').tap();
+   await tap('start'); await tap('open-command','intel'); await tap('open-command','discoveries');
+   await page.locator('[data-ask-officer]').fill('孙膑兵法');
+   assert.doesNotMatch(await page.locator('[data-answer]').innerText(),/北平/);
+   assert.equal(await page.locator('[data-inquiry-options] button').count(),0);
+   const alternative=page.locator('.inquiry-alternatives .inquiry-entry').filter({hasText:'吴子兵法'});
+   assert.match(await alternative.innerText(),/襄平.*已有线索/s);
+   assert.match(await alternative.innerText(),/智力\s*\+4/);
+   await shot('liaodong-alternative');
+   await alternative.locator('[data-action=pursue-treasure]').tap();
+   assert.match(await page.locator('.strategy-order-summary').innerText(),/预计 0 → 25/);
+   await tap('submit-order');
+   await page.waitForFunction(()=>[0,1].some(slot=>{
+     const state=JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+slot))?.state;
+     return state?.scenarioId===3 && state.player==='公孙康' && state.orders.some(order=>order.type==='investigate');
+   }));
+   const months=await page.evaluate(async()=>{
+     const {GameModel}=await import('/src/game/GameModel.js');
+     const {loadCatalog}=await import('/src/game/GameData.js');
+     const {checkpoint,readCheckpoint,writeSlot}=await import('/src/game/SaveStore.js');
+     const {informantReply}=await import('/src/jade/DiscoveryPanel.js');
+     const catalog=await loadCatalog();
+     let game=GameModel.restore(readCheckpoint().state,catalog);
+     const home=game.ownedCities()[0];
+     const book=home.items.find(item=>item.name==='吴子兵法');
+     const order=game.orders.find(row=>row.type==='investigate');
+     if(book?.found!==false || !order || order.targetId!==book.id || home.tracking?.id!==book.id)
+       throw Error('备选未关联开局实物和逐月追查 '+JSON.stringify({player:game.player,book,order:order?.targetId,tracking:home.tracking}));
+     const foreign=new GameModel(catalog,3,'曹丕',225);
+     const enemyReply=informantReply(foreign,'吴子兵法');
+     if((enemyReply.text+enemyReply.actions+enemyReply.alternatives).includes('襄平')) throw Error('外城线索泄露');
+     const priorCatalog=structuredClone(catalog);
+     const priorHome=priorCatalog.scenarios[3].cities[home.id];
+     priorHome.items=priorHome.items.filter(item=>item.id!==book.id);
+     delete priorHome.inquiries;
+     const prior=new GameModel(priorCatalog,3,'公孙康',225);
+     if(GameModel.restore(prior.state,catalog).city(home.id).items.some(item=>item.id===book.id))
+       throw Error('开局备选被加入旧存档');
+     for(let month=1;month<=4;month++){
+       // Isolate the UI's delegated pursuit. The pace smoke keeps rival moves enabled.
+       game.runAI=()=>{};
+       game.endMonth();
+       checkpoint(game.state);
+       game=GameModel.restore(readCheckpoint().state,catalog);
+       const item=game.city(home.id).items.find(row=>row.id===book.id);
+       if(item.found && item.origin.startsWith('襄平追查')) {
+         writeSlot(2,game.state);
+         return month;
+       }
+     }
+     throw Error('追查后未取得同一件吴子兵法');
+   });
+   assert.equal(months,4);
+   await page.reload();
+   await page.locator('[data-action=load-slot][data-slot="2"]').tap();
+   await tap('open-command','intel'); await tap('open-command','discoveries'); await tap('open-command','treasure-book');
+   assert.match(await page.locator('.treasure-line').filter({hasText:'吴子兵法'}).innerText(),/襄平追查/);
+
+   const originalId=await page.evaluate(async()=>{
+     const {GameModel}=await import('/src/game/GameModel.js');
+     const {loadCatalog}=await import('/src/game/GameData.js');
+     const {writeSlot}=await import('/src/game/SaveStore.js');
+     const game=new GameModel(await loadCatalog(),1,'吕布',20261213);
+     const city=name=>game.cities.find(candidate=>candidate.name===name);
+     const origin=city('徐州'), refuge=city('小沛'), base=city('濮阳');
+     const original=origin.items.find(item=>item.name==='爪黄飞电');
+     const holder=game.generals(origin.id).find(person=>person.name==='关羽');
+     game.discoverItem(origin,original,true);
+     game.grantCityItem(origin,holder,original.id);
+     const ruler=game.generals(origin.id).find(person=>person.name==='刘备');
+     game.stationExpedition(origin,refuge,[holder,ruler]);
+     game.occupyCity(origin,[{source:base,attackers:[game.generals(base.id).find(person=>person.name==='张辽')]}],[]);
+     writeSlot(1,game.state);
+     game.captureGeneral(holder,origin.name);
+     game.stationExpedition(refuge,origin,[holder]);
+     writeSlot(3,game.state);
+     return original.id;
+   });
+   const ask=async(slot)=>{
+     await page.reload();
+     if(slot) {
+       await tap('open-saves');
+       await page.locator('.save-slot-actions[data-slot="'+slot+'"] [data-action=load-slot]').tap();
+     } else await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+     await tap('open-command','intel'); await tap('open-command','discoveries');
+     await page.locator('[data-ask-officer]').fill('爪黄飞电');
+   };
+   await ask(1);
+   const answer=page.locator('[data-answer]');
+   assert.match(await answer.innerText(),/徐州 · 原藏已不在本城，去向待查/);
+   assert.doesNotMatch(await answer.innerText(),/关羽|小沛/);
+   assert.equal(await page.locator('[data-action=review-confiscate-item]').count(),0);
+   await shot('stale-treasure-lead');
+   await ask(3);
+   assert.match(await answer.innerText(),/徐州 · 关羽携带，可没收/);
+   await tap('review-confiscate-item',originalId);
+   assert.match(await page.locator('.strategy-personnel-review').innerText(),/关羽（俘虏） · 爪黄飞电/);
+   await tap('cancel-personnel-review');
+   assert.match(await answer.innerText(),/关羽携带/);
+   await tap('review-confiscate-item',originalId);
+   await tap('confirm-personnel-review');
+   await page.waitForFunction(id=>[0,1].some(slot=>{
+     const state=JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+slot))?.state;
+     return state?.scenarioId===1 && state.cities.some(city=>city.name==='徐州' &&
+       city.items.some(item=>item.id===id && item.found && item.recovered?.includes('关羽')));
+   }),originalId);
+   await ask(0);
+   assert.match(await answer.innerText(),/徐州 · 可赏赐/);
+   await tap('open-command','treasure-book');
+   assert.match(await page.locator('.treasure-line').filter({hasText:'爪黄飞电'}).innerText(),/徐州 · 从关羽处收缴/);
    assert.deepEqual(errors,[]);
    console.log('访贤问宝 OK',width);
    await page.close();

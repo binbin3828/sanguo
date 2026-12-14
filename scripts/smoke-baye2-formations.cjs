@@ -3,8 +3,8 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
  try {
-  const cases=[['曹操','weiBanner',320],['孙权','riverWall',430],['诸葛亮','eightGates',360],['刘备','benevolence',320],['司马懿','hawkWatch',320],['郭嘉','tenVictories',360]];
-  for(const [name,id,width] of cases){
+  const cases=[['曹操','weiBanner',320],['孙权','riverWall',430],['诸葛亮','eightGates',360],['刘备','benevolence',320],['司马懿','hawkWatch',320],['郭嘉','tenVictories',360],['郭嘉','tenVictories',430,true]];
+  for(const [name,id,width,pursuit=false] of cases){
     if(process.env.ONLY && !process.env.ONLY.includes(id))continue;
     const page=await browser.newPage({viewport:{width,height:width*2},isMobile:true,hasTouch:true});
     const errors=[];
@@ -20,11 +20,11 @@ const assert=require('node:assert/strict');
     const shot=async phase=>{await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));if(process.env.SCREEN)await page.screenshot({path:'test-results/'+id+'-'+phase+'.jpg'})};
     const tile=pos=>page.locator('[data-action=tile][data-x="'+pos.x+'"][data-y="'+pos.y+'"]');
     await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
-    const scene=await page.evaluate(async({name,id})=>{
+    const scene=await page.evaluate(async({name,id,pursuit})=>{
       const {loadCatalog}=await import('/src/game/GameData.js');
       const {GameModel}=await import('/src/game/GameModel.js');
       const {checkpoint}=await import('/src/game/SaveStore.js');
-      const {tileAt}=await import('/src/game/BattleCore.js');
+      const {normalAttackDamage,tileAt}=await import('/src/game/BattleCore.js');
       const data=await loadCatalog();
       const wei=name==='司马懿' || name==='郭嘉';
       const g=new GameModel(data,name==='郭嘉'?1:2,wei?'曹操':name==='诸葛亮'?'刘备':name,208);
@@ -56,18 +56,31 @@ const assert=require('node:assert/strict');
       }
       for(let y=5;y<b.map.height-4;y++)for(let x=5;x<b.map.width-5;x++){
         if(b.units.filter(p=>![u,a,v].includes(p)).some(p=>Math.abs(x-p.x)+Math.abs(y-p.y)<=6))continue;
-        if([0,1,2].some(i=>[null,'wall'].includes(tileAt(b,x+i,y))))continue;
+        if((pursuit?[0,1,2,3]:[0,1,2]).some(i=>[null,'wall'].includes(tileAt(b,x+i,y))))continue;
         Object.assign(u,{x,y});
         Object.assign(a,{x:x+1,y});
         Object.assign(v,{x:x+2,y});
         const target=id==='eightGates'||id==='tenVictories'?v:u;
         const preview=g.battleStrikePreview(u,target,id);
         if(!preview)continue;
+        let chase;
+        if(pursuit){
+          const rear=b.units.find(unit=>unit.side==='enemy' && unit!==v);
+          if(!rear)throw Error('追击需要第二支敌军');
+          Object.assign(rear,{x:x+3,y});
+          a.equipmentNames=['青龙刀'];
+          v.equipmentNames=v.equipmentNames.filter(item=>item!=='绝影');
+          const base=normalAttackDamage(b,a,v);
+          v.troops=v.initialTroops=base+2;
+          const losses=Math.min(rear.troops,Math.floor(base/2));
+          if(losses>=rear.troops)throw Error('追击样本缺少足够兵力的后队');
+          chase={rear:rear.id,primary:v.id,troops:rear.troops-losses,losses};
+        }
         checkpoint(g.state);
-        return {x:target.x,y:target.y,enemy:{x:v.x,y:v.y},total:preview.combinedHealing,friend:{x:a.x,y:a.y}};
+        return {x:target.x,y:target.y,enemy:{x:v.x,y:v.y},total:preview.combinedHealing,friend:{x:a.x,y:a.y},chase};
       }
       throw Error('找不到合法阵心');
-    },{name,id});
+    },{name,id,pursuit});
     await load();
     await tap('battle-skill-open');
     await page.locator('[data-action=battle-skill-info][data-id='+id+']').tap();
@@ -113,14 +126,33 @@ const assert=require('node:assert/strict');
         await tap('battle-attack');
         await tile(scene.enemy).evaluate(el=>el.click());
         assert.match(await panel.innerText(),/破绽增伤已计入/);
+        if(scene.chase)assert.match(await panel.innerText(),
+          new RegExp('青龙刀追击[^−]*−'+scene.chase.losses.toLocaleString('zh-CN')));
         await shot('strike');
         await tap('battle-preview-confirm');
-        await page.waitForFunction(()=>[0,1].some(i=>JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))?.state?.battle?.formations?.[0]?.charges===1));
-        await load();
-        await tile(scene.enemy).evaluate(el=>el.click());
-        await tap('battle-status-info');
-        assert.match(await status.innerText(),/剩 2 轮、1 次/);
-        await shot('remaining');
+        if(scene.chase){
+          await page.waitForFunction(({primary,rear,troops})=>[0,1].some(i=>{
+            const battle=JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))?.state?.battle;
+            return battle?.units.find(unit=>unit.id===primary)?.troops===0 &&
+              battle.units.find(unit=>unit.id===rear)?.troops===troops;
+          }),scene.chase);
+          await load();
+          const result=await page.evaluate(async({primary,rear})=>{
+            const {readCheckpoint}=await import('/src/game/SaveStore.js');
+            const b=readCheckpoint().state.battle;
+            return {primary:b.units.find(unit=>unit.id===primary).troops,
+              rear:b.units.find(unit=>unit.id===rear).troops,mark:!!b.formations?.some(field=>field.id==='tenVictories'),
+              pursuits:b.log.filter(record=>/青龙刀追击/.test(record.text)).length};
+          },scene.chase);
+          assert.deepEqual(result,{primary:0,rear:scene.chase.troops,mark:false,pursuits:1});
+        } else {
+          await page.waitForFunction(()=>[0,1].some(i=>JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))?.state?.battle?.formations?.[0]?.charges===1));
+          await load();
+          await tile(scene.enemy).evaluate(el=>el.click());
+          await tap('battle-status-info');
+          assert.match(await status.innerText(),/剩 2 轮、1 次/);
+          await shot('remaining');
+        }
       }
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

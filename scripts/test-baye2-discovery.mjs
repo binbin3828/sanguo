@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
 import {assignPolicy} from '../src/game/Governance.js';
-import {leads,localLegend,validateDiscovery,setTracking,investigateArea,searchReason} from '../src/game/Discovery.js';
-import {askInformant} from '../src/jade/DiscoveryPanel.js';
+import {leads,localLegend,validateDiscovery,setTracking,investigateArea,searchReason,namedTreasureRumours,registerTreasureRumour,treasureAlternatives} from '../src/game/Discovery.js';
+import {askInformant,informantReply} from '../src/jade/DiscoveryPanel.js';
+import {beginLedger} from '../src/game/TreasureLedger.js';
 
 function fixture() {
   const people=['甲','乙','丙','丁'].map((name,i)=>({id:name,name,status:'active',owner:'刘备',cityId:0,
@@ -21,6 +22,192 @@ function clue(city) {
   city.items.push({name:'走舸',found:false,id:'boat'});
   city.inquiries=[{kind:'treasure',id:'boat',owner:city.owner,name:'走舸',progress:0}];
 }
+
+test('按全名只提示己城的普通实物，登记不耗政令、资源、体力或随机数', () => {
+  const game = fixture();
+  const home = game.city(0), enemy = game.city(1);
+  game.state.goods = ['古淀刀','绝影'].map(name => ({name,type:'装备'}));
+  home.items.push({id:'local-blade',name:'古淀刀',found:false},{id:'local-horse',name:'绝影',found:false});
+  enemy.items.push({id:'enemy-blade',name:'古淀刀',found:false});
+  const snapshot = structuredClone(game.state);
+  assert.deepEqual(namedTreasureRumours(game,'古淀'),[]);
+  assert.deepEqual(namedTreasureRumours(game,'绝影'),[]);
+  assert.doesNotMatch(informantReply(game,'绝影').actions,/inquiry-register/);
+  assert.deepEqual(namedTreasureRumours(game,' 古淀刀 ').map(row => row.item.id),['local-blade']);
+  const reply = informantReply(game,'古淀刀');
+  assert.match(reply.text,/江夏 · 可登记传闻/);
+  assert.doesNotMatch(reply.text+reply.actions,/洛阳|enemy-blade/);
+  assert.deepEqual(game.state,snapshot);
+
+  assert.throws(()=>registerTreasureRumour(game,1,'enemy-blade','古淀刀'),/无法登记/);
+  assert.throws(()=>registerTreasureRumour(game,0,'local-horse','绝影'),/已失效/);
+  assert.throws(()=>registerTreasureRumour(game,0,'local-blade','的卢'),/已失效/);
+  assert.deepEqual(game.state,snapshot);
+
+  const lead = registerTreasureRumour(game,0,'local-blade',' 古淀刀 ');
+  assert.deepEqual(lead,{id:'local-blade',kind:'treasure',name:'古淀刀',owner:home.owner,progress:0});
+  assert.equal(registerTreasureRumour(game,0,'local-blade','古淀刀'),lead);
+  assert.deepEqual(leads(home),[lead]);
+  assert.equal(home.items[0].found,false);
+  assert.equal(home.money,1000);
+  assert.equal(home.food,5000);
+  assert.equal(home.generals[0].stamina,100);
+  assert.deepEqual(game.orders,[]);
+  assert.deepEqual(game.state.random,snapshot.random);
+  assert.match(askInformant(game,'古淀刀'),/已有线索/);
+  assert.doesNotMatch(informantReply(game,'古淀刀').actions,/inquiry-register/);
+  assert.match(searchReason(game,home,'treasure'),/暂无新消息/);
+});
+
+test('具名线索仍须合适伯乐，按月追查原实例，可续档且重名宝物各自登记', () => {
+  let game = fixture();
+  const city = game.city(0);
+  game.state.goods = [{name:'古淀刀',type:'装备',force:5}];
+  city.items.push({id:'first',name:'古淀刀',found:false,patron:'甲'},{id:'second',name:'古淀刀',found:false});
+  registerTreasureRumour(game,0,'first','古淀刀');
+  assert.deepEqual(namedTreasureRumours(game,'古淀刀').map(row => row.item.id),['second']);
+  assert.throws(()=>game.action(0,'investigate','乙',{targetId:'first'}),/须请甲/);
+  assert.equal(city.generals[1].stamina,100);
+
+  game.action(0,'investigate','甲',{targetId:'first',continueInquiry:true});
+  for (let elapsed = 1; elapsed <= 3; elapsed++) {
+    game.endMonth();
+    game = GameModel.restore(game.state);
+    game.runAI = ()=>{};
+    if (elapsed < 3) assert.equal(leads(game.city(0))[0].progress,elapsed * 35);
+  }
+  const home = game.city(0);
+  assert.deepEqual(home.items.map(item => [item.id,item.found]),[['first',true],['second',false]]);
+  assert.match(home.items[0].origin,/江夏追查/);
+  assert.deepEqual(leads(home),[]);
+  assert.equal(home.tracking,undefined);
+  home.owner = '曹操';
+  assert.deepEqual(namedTreasureRumours(game,'古淀刀'),[]);
+  assert.throws(()=>registerTreasureRumour(game,0,'second','古淀刀'),/无法登记/);
+});
+
+test('接管原藏城后才提示原物离库，查问不追踪敌将或泄露敌方所在地', () => {
+  let game=fixture();
+  game.state.goods=[{name:'爪黄飞电',type:'装备',speed:1},{name:'的卢',type:'装备',speed:2}];
+  const [home,source]=game.cities;
+  const original={id:'relic',name:'爪黄飞电',found:false};
+  source.items.push(original);
+  home.items.push({id:'alternative',name:'的卢',found:true});
+  const catalog={scenarios:{2:{year:208,cities:structuredClone(game.cities)}}};
+  beginLedger(game.state);
+  source.items=[];
+  game.cities.push({...source,id:2,name:'宛城',generals:[{...home.generals[0],id:'enemy',name:'敌方持有者',
+    cityId:2,owner:'曹操',equipment:[original]}]});
+  game=GameModel.restore(game.state,catalog);
+  assert.doesNotMatch(informantReply(game,'爪黄飞电').text,/洛阳|原藏|宛城|敌方持有者/);
+  game.city(1).owner=game.player;
+  const snapshot=structuredClone(game.state);
+  const reply=informantReply(game,'爪黄飞电');
+  assert.match(reply.text,/洛阳 · 原藏已不在本城，去向待查/);
+  assert.doesNotMatch(reply.text+reply.actions+reply.alternatives,/宛城|敌方持有者|data-id="relic"/);
+  assert.match(reply.alternatives,/的卢/);
+  assert.deepEqual(game.state,snapshot);
+
+  // A newly introduced catalog item does not become a missing original in an old save.
+  const old=structuredClone(snapshot);
+  old.treasureIndex=old.treasureIndex.filter(([id])=>id!=='relic');
+  old.cities[2].generals[0].equipment=[];
+  assert.doesNotMatch(askInformant(GameModel.restore(old,catalog),'爪黄飞电'),/洛阳|原藏/);
+});
+
+test('在押宝物按实例确认没收，重名副本的离库提示与登记互不覆盖', () => {
+  let game=fixture();
+  game.state.goods=[{name:'爪黄飞电',type:'装备',speed:1}];
+  const [home,source]=game.cities;
+  home.items.push({id:'copy',name:'爪黄飞电',found:false});
+  const original={id:'relic',name:'爪黄飞电',found:false};
+  source.items.push(original);
+  const catalog={scenarios:{2:{year:208,cities:structuredClone(game.cities)}}};
+  beginLedger(game.state);
+  source.owner=game.player;
+  source.items=[];
+  source.generals.push({...home.generals[0],id:'prisoner',name:'关羽',cityId:source.id,
+    status:'captive',owner:null,formerOwner:'曹操',equipment:[original]});
+  game=GameModel.restore(game.state,catalog);
+  const reply=informantReply(game,'爪黄飞电');
+  assert.match(reply.text,/洛阳 · 关羽携带，可没收/);
+  assert.doesNotMatch(reply.text,/原藏|去向待查/);
+  assert.match(reply.actions,/inquiry-register[^>]+data-id="copy"/);
+  assert.match(reply.actions,/review-confiscate-item[^>]+data-id="relic"[^>]+data-city="1"[^>]+data-person="prisoner"/);
+  game.city(1).acted=true;
+  assert.doesNotMatch(informantReply(game,'爪黄飞电').actions,/review-confiscate-item/);
+  game.city(1).acted=false;
+  game.manageItem(1,'prisoner','relic','confiscate');
+  const stored=informantReply(GameModel.restore(game.state,catalog),'爪黄飞电');
+  assert.match(stored.text,/洛阳 · 可赏赐/);
+  assert.doesNotMatch(stored.text+stored.actions,/原藏|关羽携带|review-confiscate-item/);
+});
+
+test('己城备选按真实可用装备和有效追查月数排序，保留同名最快的一件', () => {
+  const game = fixture();
+  const home = game.city(0), annex = game.city(1);
+  annex.owner = home.owner;
+  annex.generals = [{...home.generals[0],id:'支城甲',name:'支城甲',cityId:1,equipment:[]}];
+  game.state.goods = [
+    {name:'绝影',type:'装备',speed:2},{name:'赤兔',type:'装备',speed:3},
+    {name:'的卢',type:'装备',speed:2},{name:'白鸽',type:'装备',speed:1},
+    {name:'惊帆',type:'装备',speed:1},{name:'六韬',type:'装备',intelligence:9}
+  ];
+  home.items.push({id:'hidden-only',name:'赤兔',found:false},
+    {id:'stock',name:'白鸽',found:true,origin:'江夏府库'},
+    {id:'slow',name:'的卢',found:false},
+    {id:'wrong-stat',name:'六韬',found:true},
+    {id:'blocked',name:'惊帆',found:false,patron:'失约名士'});
+  annex.items.push({id:'fast',name:'的卢',found:false});
+  game.state.arrivals = [{year:220,general:{name:'失约名士'}}];
+  registerTreasureRumour(game,0,'slow','的卢');
+  registerTreasureRumour(game,1,'fast','的卢').progress = 70;
+  registerTreasureRumour(game,0,'blocked','惊帆');
+
+  const before = structuredClone(game.state);
+  const routes = treasureAlternatives(game,'绝影');
+  assert.deepEqual(routes.map(({item,city,months})=>[item.id,city.id,months]),[['stock',0,0],['fast',1,1]]);
+  const {text,alternatives} = informantReply(game,'绝影', name=>[name==='的卢'?'移动力 +2 · 山林更省力':'移动力 +1']);
+  assert.match(text,/尚无确切消息/);
+  assert.match(alternatives,/白鸽.*府库可赏赐.*的卢.*支城甲主办约 1 次有效追查/);
+  assert.match(alternatives,/inquiry-award[^>]+data-id="stock"/);
+  assert.match(alternatives,/pursue-treasure[^>]+data-city="1" data-person="支城甲"/);
+  assert.doesNotMatch(alternatives,/赤兔|惊帆|六韬/);
+  assert.equal(informantReply(game,'白鸽').alternatives,'');
+  const waiting = informantReply(game,'惊帆');
+  assert.match(waiting.text,/本月暂无主办/);
+  assert.match(waiting.alternatives,/白鸽/);
+  assert.deepEqual(game.state,before);
+  // Losing access to the quicker of two copies brings back the slower route.
+  annex.owner = '曹操';
+  assert.deepEqual(treasureAlternatives(game,'绝影').map(route=>route.item.id),['stock','slow']);
+  game.manageItem(home.id,home.generals[0].id,'stock','give');
+  assert.equal(home.items.some(item=>item.id==='stock'),false);
+  assert.equal(home.generals[0].equipment.find(item=>item.id==='stock').origin,'江夏府库');
+});
+
+test('暂无可受赏武将、城已派追查或目标不是装备时，不提示可立即执行的备选', () => {
+  const game = fixture();
+  const city = game.city(0);
+  game.state.goods = [
+    {name:'青虹剑',type:'装备',force:8},{name:'丈八矛',type:'装备',force:8},
+    {name:'火药弹',type:'装备',force:3},{name:'三尖刀',type:'装备',force:3},
+    {name:'武力果',type:'使用',force:2}
+  ];
+  city.items.push({id:'arrow',name:'火药弹',found:true},{id:'lead',name:'三尖刀',found:false},
+    {id:'on-hand',name:'丈八矛',found:true});
+  registerTreasureRumour(game,city.id,'lead','三尖刀');
+  assert.deepEqual(treasureAlternatives(game,'青虹剑').map(route=>route.item.id),['on-hand','lead']);
+  assert.deepEqual(treasureAlternatives(game,'武力果'),[]);
+  for (const general of city.generals) general.equipment = [{name:'青虹剑'},{name:'青虹剑'}];
+  assert.deepEqual(treasureAlternatives(game,'青虹剑').map(route=>route.item.id),['on-hand','lead']);
+  city.acted = true;
+  assert.deepEqual(treasureAlternatives(game,'青虹剑'),[]);
+  city.acted = false;
+  city.generals[0].equipment = [];
+  game.action(city.id,'investigate','甲',{targetId:'lead'});
+  assert.deepEqual(treasureAlternatives(game,'青虹剑').map(route=>route.item.id),['on-hand']);
+});
 
 test('指定方向无候选及越权重复寻访均原子拒绝，钱粮充足也不空跑',()=>{
   const g=fixture(), c=g.city(0);

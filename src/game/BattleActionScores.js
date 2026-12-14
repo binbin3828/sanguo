@@ -2,8 +2,9 @@ import {artOutcome} from './ArtTactics.js';
 import {isRiverTile} from './TerrainKinds.js';
 import {counterField,isFormation,makeField,beneficiaries} from './Formations.js';
 import { strikePlan } from './StrikePlan.js';
+import { tacticRefund, troopDamage } from './Relics.js';
 import { disabledBy, supportValue, cleansingArt } from './BattleArts.js';
-import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, tacticHit, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -36,8 +37,10 @@ function objectiveBonus(battle,source,target,damage) {
 
 export function attackScore(battle, unit, target) {
   const strike = strikePlan(battle,unit,target);
-  const damage = Math.min(target.troops,strike.damage);
-  const counterLoss = strike.chance ? attackDamage(battle,strike.responder,unit,.25)*strike.chance : 0;
+  const damage = strike.hit.losses;
+  const counter = strike.chance ? attackDamage(battle,strike.responder,unit,.25) : 0;
+  const reply = troopDamage(unit, counter);
+  const counterLoss = (reply.escaped ? reply.losses : counter) * strike.chance;
   const core = battle.map.objective;
   const defending = battle.mode === (unit.side === 'player' ? 'defend' : 'attack');
   const coreThreat = defending ? Math.max(0, 6 - distance(target, core)) * 6 : 0;
@@ -100,7 +103,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
             cleansedControl += replacedControlValue(recipient, skill.condition);
           }
         } else {
-          const damage = Math.min(recipient.troops, power);
+          const damage = tacticHit(recipient, skill, power).losses;
           benefit += damage + (damage >= recipient.troops ? 85 : 0) +
             objectiveBonus(battle,unit,recipient,skill.condition==='rout'?recipient.troops:damage);
           if (skill.condition && damage<recipient.troops && !recipient.status?.[skill.condition]) {
@@ -115,11 +118,13 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
       if (autoBattle && !cleansedControl && benefit < (MINIMUM_RECOVERY[skill.id] ?? -Infinity)) continue;
       benefit += cleansedControl;
       if (skill.resolveCost && (benefit>0 || skill.id==='riverSong' || skill.id==='supplyTrain')) {
-        benefit+=artOutcome(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id))?.score || 0;
+        const power = skillDamage(battle,unit,target,skill.id);
+        benefit+=artOutcome(battle,unit,skill.id,target,skill.target === 'enemy' ? tacticHit(target,skill,power).losses : power)?.score || 0;
       }
       if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
-      // A miss gives no benefit but still costs the full MP and action.
-      const score = benefit * skillSuccessChance(unit, target, skill.id) - skill.cost * 2;
+      const chance = skillSuccessChance(unit, target, skill.id);
+      const expectedCost = skill.cost - chance * tacticRefund(unit, skill.cost);
+      const score = benefit * chance - expectedCost * 2;
       if (score > 0 && (!best || score > best.score)) best = { type: 'skill', unitId: unit.id, skillId: skill.id, targetId: target.id, score };
     }
   }

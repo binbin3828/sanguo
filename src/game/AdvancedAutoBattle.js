@@ -1,5 +1,6 @@
 import {artOutcome} from './ArtTactics.js';
 import {tacticCost} from './Cultivation.js';
+import {tacticRefund,troopDamage} from './Relics.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {fieldScore,worthRescuing} from './BattleActionScores.js';
 import {counterField,isFormation} from './Formations.js';
@@ -7,8 +8,8 @@ import { cleansingArt, pinned, passDestination, resolveValue, supportValue } fro
 import { heldDamage, strikePlan } from './StrikePlan.js';
 import {
   alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
-  recoveryLimit, counterattackChance, distance, distanceField, battleMovementBudget,
-  reachableTiles, BATTLE_SKILLS as SKILLS, skillRecipients, skillDamage, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
+  recoveryLimit, counterattackChance, distance, distanceField, movementCostKey, battleMovementBudget,
+  reachableTiles, BATTLE_SKILLS as SKILLS, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
 import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
 import { isRiverTile } from './TerrainKinds.js';
@@ -64,14 +65,18 @@ function measureThreat(battle, threats, target, considerSkills = false) {
     const options = [];
     for (const origin of origins) {
       const range = distance(origin, target);
-      const normal = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? heldDamage(battle,target,normalAttackDamage(battle, origin, target)) : 0;
+      const normalPower = range <= maxAttackDistance && !attackError(battle, origin, target, { ignoreAction: true }) ? heldDamage(battle,target,normalAttackDamage(battle, origin, target)) : 0;
+      const normalHit = troopDamage(target, normalPower);
+      const normal = normalHit.escaped ? normalHit.losses : normalPower;
       let expected = normal;
       if (considerSkills && range <= maxSkillDistance) for (const skill of skills) {
         if (counterField(battle,origin,skill) || skillError(battle, origin, skill.id, target)) continue;
         const damage = skillDamage(battle, origin, target, skill.id);
         const chance = skillSuccessChance(origin, target, skill.id);
         // Enemy selection and casting are both probabilistic. Keep the separate kill check.
-        const impact = skill.condition === 'rout' ? target.troops : damage + (skill.condition === 'stone' ? target.troops / 8 : 0);
+        const hit = tacticHit(target, skill, damage);
+        const impact = skill.condition === 'rout' ? target.troops : hit.escaped ? hit.losses
+          : damage + (skill.condition === 'stone' ? target.troops / 8 : 0);
         expected = Math.max(expected, impact * chance * .4);
         if (impact >= target.troops) lethalSkill = Math.max(lethalSkill, chance);
       }
@@ -145,8 +150,9 @@ function prepareAttackCoverage(battle, formations, enemies, protectedUnit) {
       for (const enemy of nearby) {
         if (distance(origin, enemy) > maxAttackDistance || attackError(board, origin, enemy)) continue;
         const damage = normalAttackDamage(board, origin, enemy);
-        const counter = counterattackChance(board, { ...enemy, troops: enemy.troops - damage }, origin);
-        if (counter && attackDamage(board, { ...enemy, troops: enemy.troops - damage }, origin, .25) >= origin.troops) continue;
+        const defender = { ...enemy, troops: enemy.troops - troopDamage(enemy, damage).losses };
+        const counter = counterattackChance(board, defender, origin);
+        if (counter && troopDamage(origin, attackDamage(board, defender, origin, .25)).losses >= origin.troops) continue;
         shots.get(enemy.id).push({ cell: positionKey(origin), origin, damage });
       }
     }
@@ -164,9 +170,10 @@ function focusFireBonus(battle, unit, plan, enemies, coverage, exposure, protect
   let bonus = 0;
   for (const enemy of enemies) {
     const after = plan.changes.get(enemy.id);
-    if (!alive(after) || after.troops >= enemy.troops) continue;
+    if (!alive(after) || (after.troops >= enemy.troops && after.shadowUsed === enemy.shadowUsed)) continue;
     const firingCells = new Set([positionKey(unit)]);
     let followUp = 0;
+    let target = after;
     let allies = 0;
     for (const group of coverage.get(enemy.id)) {
       if (group.id === unit.id) continue;
@@ -178,7 +185,11 @@ function focusFireBonus(battle, unit, plan, enemies, coverage, exposure, protect
       });
       if (!shot) continue;
       firingCells.add(shot.cell);
-      followUp += shot.damage;
+      const hit = troopDamage(target, shot.damage, Math.max(0, after.troops - followUp));
+      if (hit.escaped) {
+        target = {...target,shadowUsed:true};
+        followUp += hit.losses;
+      } else followUp += shot.damage;
       allies++;
     }
     if (!allies) continue;
@@ -208,18 +219,20 @@ function damageValue(battle, enemy, lost) {
 
 function attackOption(battle, unit, enemy) {
   const strike = strikePlan(battle,unit,enemy);
-  const damage = Math.min(enemy.troops,strike.damage);
-  const defender = { ...enemy, troops: enemy.troops - damage, heartMirrorUsed: true };
+  const damage = strike.hit.losses;
+  const defender = { ...enemy, troops: enemy.troops - damage, heartMirrorUsed: true,
+    ...(strike.hit.escaped ? {shadowUsed:true} : {}) };
   const chance = strike.chance;
-  const counter = chance ? Math.min(unit.troops, attackDamage(battle, strike.responder, unit, .25)) : 0;
+  const reply = troopDamage(unit, chance ? attackDamage(battle, strike.responder, unit, .25) : 0);
+  const counter = reply.losses;
   const changes = new Map([[defender.id, defender]]);
   let bonus = 0;
   for (const hit of strike.secondary) {
     const previous = changes.get(hit.unit.id) || hit.unit;
-    changes.set(hit.unit.id, { ...previous, troops: previous.troops - hit.losses });
+    changes.set(hit.unit.id, { ...previous, troops: previous.troops - hit.losses, ...(hit.escaped ? {shadowUsed:true} : {}) });
     bonus += damageValue(battle, hit.unit, hit.losses);
   }
-  if (counter) changes.set(unit.id, { ...unit, troops: unit.troops - counter });
+  if (counter || reply.escaped) changes.set(unit.id, { ...unit, troops: unit.troops - counter, ...(reply.escaped ? {shadowUsed:true} : {}) });
   const victory = !alive(defender) && (battle.mode === 'defend' && defender.id === enemyCommanderId ||
     battle.units.filter(other => other.side === 'enemy' && alive(other)).length === 1);
   return { type: 'attack', unitId: unit.id, targetId: enemy.id, changes, chance: 1, victory,
@@ -228,7 +241,8 @@ function attackOption(battle, unit, enemy) {
 
 function projectArt(battle,unit,skill,target,changes) {
   if (!skill.resolveCost) return 0;
-  const plan=artOutcome(battle,unit,skill.id,target,skillDamage(battle,unit,target,skill.id));
+  const power = skillDamage(battle,unit,target,skill.id);
+  const plan=artOutcome(battle,unit,skill.id,target,skill.target === 'enemy' ? tacticHit(target,skill,power).losses : power);
   const caster={...(changes.get(unit.id) || unit),acted:true,resolve:0};
   if (plan?.holding) caster.holding=true;
   if (plan?.exposed) caster.exposed=true;
@@ -278,9 +292,10 @@ function skillOptions(battle, unit, skill, targets, threats) {
           threats.some(({ enemy }) => distance(enemy, recipient) <= 3)) value += 38;
         changes.set(recipient.id, { ...recipient, troops: recipient.troops + gain, status });
       } else {
-        const lost = skill.condition === 'rout' ? recipient.troops : Math.min(power, recipient.troops);
-        const next = { ...recipient, troops: Math.max(0, recipient.troops - power), status };
-        if(skill.id==='crescent') Object.assign(next,knockback(battle,unit,recipient,power));
+        const hit = tacticHit(recipient,skill,power);
+        const lost = skill.condition === 'rout' ? recipient.troops : hit.losses;
+        const next = { ...recipient, troops: recipient.troops - hit.losses, status, ...(hit.escaped ? {shadowUsed:true} : {}) };
+        if(skill.id==='crescent') Object.assign(next,knockback(battle,unit,recipient,hit.losses));
         value += damageValue(battle, recipient, lost);
         if (alive(next) && skill.condition && !recipient.status?.[skill.condition]) {
           const near = battle.units.some(other => other.side === unit.side && alive(other) && distance(other, recipient) <= 4);
@@ -303,11 +318,12 @@ function skillOptions(battle, unit, skill, targets, threats) {
     if (skill.id === 'dragonPass') changes.set(unit.id, {...unit,...passDestination(unit,target),resolve:0,acted:true});
     if (value>0 || skill.id==='riverSong' || skill.id==='supplyTrain') value+=projectArt(battle,unit,skill,target,changes);
     const chance = skillSuccessChance(unit, target, skill.id);
+    const expectedCost = skill.cost - chance * tacticRefund(unit, skill.cost);
     const victory = skill.target === 'enemy' && (battle.mode === 'defend' &&
       changes.has(enemyCommanderId) && !alive(changes.get(enemyCommanderId)) ||
       battle.units.every(other => other.side !== 'enemy' || !alive(changes.get(other.id) || other)));
     return { type: 'skill', unitId: unit.id, targetId: target.id, skillId: skill.id, changes, chance, victory,
-      score: value * chance - skill.cost * 2.5 };
+      score: value * chance - expectedCost * 2.5 };
   });
 }
 
@@ -440,8 +456,9 @@ export function planAdvancedAutoBattleAction(battle) {
     const actingRisk = unitDanger(unit, currentExposure.expected, battle, pressingGarrison);
     const holding = { type: 'wait', unitId: unit.id };
     if (!wait || (wait.unitId === protectedUnit?.id && unit.id !== protectedUnit.id)) wait = holding;
-    if (!fields.has(unit.armsType)) fields.set(unit.armsType, distanceField(battle, unit, goal));
-    const local = { ...context, field: fields.get(unit.armsType), urgency };
+    const fieldKey = movementCostKey(unit);
+    if (!fields.has(fieldKey)) fields.set(fieldKey, distanceField(battle, unit, goal));
+    const local = { ...context, field: fields.get(fieldKey), urgency };
     const direct = tacticalOptions(battle, unit, players, enemies, skills, threats);
     for (const option of direct) {
       // Keep firing from an established position to overcome the garrison's daily recovery.

@@ -65,6 +65,36 @@ test('追查锁定本城真实目标，手动已派则不重复，魅力与智�
   assert.equal(search.direction,'talent');
 });
 
+test('优先寻宝给最后一名待命武将留出寻访，救灾、缺粮、安民和已有追查仍优先',()=>{
+  const cases=[
+    {expected:'search'},
+    {expected:'search', city:{disaster:100}},
+    {expected:'govern', city:{calamity:'flood'}},
+    {expected:'farm', city:{food:0,troops:12000}},
+    {expected:'patrol', city:{loyalty:45}},
+    {expected:'investigate', onLead:true},
+    {expected:'govern', treasures:false},
+    {expected:'govern', noTreasure:true}
+  ];
+  for(const {expected,city:overrides,onLead,treasures=true,noTreasure} of cases) {
+    const game=fixture(1);
+    const city=game.city(0);
+    Object.assign(city,{disaster:35},overrides);
+    game.state.goods=[{name:'的卢',type:'装备'},{name:'快航',type:'装备'}];
+    if(!noTreasure) city.items.push({name:'的卢',id:'dilu',found:false},{name:'快航',id:'sail',found:false});
+    if(onLead) city.inquiries=[{kind:'treasure',id:'dilu',name:'的卢',owner:game.player,progress:25}];
+    assignPolicy(game,0,{enabled:true,policy:'talent',treasures,recruit:true});
+    const snapshot=JSON.stringify(game.state);
+    const [plan]=game.domesticDelegationPlans();
+    assert.equal(JSON.stringify(game.state),snapshot);
+    assert.deepEqual(plan.orders.map(order=>order.type),[expected]);
+    if(expected==='search') assert.equal(plan.orders[0].direction,'treasure');
+    if(expected==='investigate') assert.equal(plan.orders[0].targetId,'dilu');
+    const world=game.endMonth();
+    assert.deepEqual(world.reports.filter(report=>report.cityId===0).map(report=>report.type),[expected]);
+  }
+});
+
 test('募兵与补兵独立授权，预览与结算一致，暂停仅一月，设置随档',()=>{
   const game=fixture();
   assignPolicy(game,0,{recruit:true,replenish:'focus',paused:true});

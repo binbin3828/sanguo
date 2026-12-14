@@ -4,7 +4,10 @@ import {officers} from '../src/game/OfficerDefinitions.js';
 import {prepareOfficer,train} from '../src/game/Cultivation.js';
 import {GameModel} from '../src/game/GameModel.js';
 import {reinforce,reinforcementPlan} from '../src/game/Reinforcement.js';
-import {battleTroopCapacity} from '../src/game/BattleCore.js';
+import {attackDamage,battleTroopCapacity,normalAttackDamage,skillDamage} from '../src/game/BattleCore.js';
+import {attackScore} from '../src/game/BattleActionScores.js';
+import {createBattleRun} from '../src/game/BattleSimulation.js';
+import {makeField} from '../src/game/Formations.js';
 import {parseImport} from '../src/game/SaveStore.js';
 
 function fixture() {
@@ -102,6 +105,346 @@ test('青龙刀只追击一敌，按实际伤兵计算，排除友军与溃退�
   assert.deepEqual(extraHits(battle,a,b,29),[]);
   assert.deepEqual(extraHits(battle,a,b,300),[{unit:c,losses:15,reason:'青龙刀追击'}]);
 });
+
+function weaponBattle(side = 'player') {
+  const otherSide = side === 'player' ? 'enemy' : 'player';
+  const attacker = {
+    id: side + '-0', side, name: '赵云', armsType: '步兵', level: 1, force: 94, leadership: 80,
+    troops: 800, initialTroops: 1600, mp: 0, maxMp: 50, equipmentNames: [],
+    x: 1, y: 2, status: {}, moved: true
+  };
+  const defender = {
+    ...attacker, id: otherSide + '-0', side: otherSide, name: '张辽', armsType: '骑兵',
+    troops: 1600, x: 2, status: {}
+  };
+  const map = {width:5,height:5,tiles:Array.from({length:5},()=>Array(5).fill('plain')),objective:{x:4,y:4}};
+  const game = GameModel.restore({
+    version: 8, ruleset: 'baye2', year: 208, month: 1, scenarioId: 2, player: '刘备', cities: [],
+    battle: {
+      version: 2, map, units: [attacker, defender], mode: 'attack', turn: 2, turnLimit: 30,
+      supplies: {player:500,enemy:500}, log: [], rngState: 17
+    }
+  });
+  const [source, target] = game.battle.units;
+  return {game, source, target};
+}
+
+test('破绽补足致命伤时青龙刀可追击，附伤沿用基础兵损，绝影仍可阻止追击', () => {
+  const {game,source,target} = weaponBattle();
+  const battle=game.battle;
+  const rear={...target,id:'enemy-1',x:3,status:{}};
+  const commander={...source,id:'player-1',name:'郭嘉',x:1,y:3,acted:true,status:{}};
+  battle.units.push(rear,commander);
+  source.equipmentNames=['青龙刀'];
+  const base=normalAttackDamage(battle,source,target);
+  target.troops=base+2;
+  assert.equal(game.battleStrikePreview(source,target).secondary.length,0);
+  battle.formations=[makeField('tenVictories',commander,target)];
+  const preview=game.battleStrikePreview(source,target);
+  const loss=Math.floor(base*.5);
+  assert.equal(preview.defeated,true);
+  assert.deepEqual(preview.secondary,[{unit:rear,losses:loss,reason:'青龙刀追击'}]);
+
+  target.equipmentNames=['绝影'];
+  const escape=game.battleStrikePreview(source,target);
+  assert.equal(escape.defeated,false);
+  assert.equal(escape.secondary.length,0);
+  target.equipmentNames=[];
+  const restored=GameModel.restore(game.state);
+  const action=createBattleRun(restored,source.id).step();
+  assert.equal(action.targetId,target.id);
+  const automated=restored.battle.units.find(unit=>unit.id===rear.id);
+  assert.equal(automated.troops,rear.troops-loss);
+  assert.equal(restored.battle.formations,undefined);
+  const previousTroops=rear.troops;
+  game.battleAttack(source,target);
+  assert.equal(rear.troops,previousTroops-loss);
+  assert.equal(game.battle.formations,undefined);
+  assert.equal(game.battle.log.filter(entry=>/青龙刀追击/.test(entry.text)).length,1);
+});
+
+test('方天画戟的溅射取整为零时让出追击，产生实际溅射时优先触发', () => {
+  const {game,source,target}=weaponBattle();
+  const flank={...target,id:'enemy-1',y:1,troops:1000,status:{}};
+  game.battle.units.push(flank);
+  source.equipmentNames=['方天画戟','青龙刀'];
+  target.troops=3;
+  assert.deepEqual(game.battleStrikePreview(source,target).secondary,[{unit:flank,losses:1,reason:'方天画戟溅射'}]);
+  target.troops=2;
+  assert.deepEqual(game.battleStrikePreview(source,target).secondary,[{unit:flank,losses:1,reason:'青龙刀追击'}]);
+  game.battleAttack(source,target);
+  assert.equal(flank.troops,999);
+  assert.equal(game.battle.log.filter(entry=>/青龙刀追击/.test(entry.text)).length,1);
+});
+
+test('绝影在致命普攻时保留一兵，阻止追击，读档后下一击仍能击溃', () => {
+  const {game,source,target} = weaponBattle();
+  const battle = game.battle;
+  const next = {...target,id:'enemy-1',x:3,troops:1000,status:{}};
+  battle.units.push(next);
+  target.troops = 5;
+  target.equipmentNames = ['绝影'];
+  source.equipmentNames = ['青龙刀'];
+  const state = structuredClone(game.state);
+  const forecast = game.battleStrikePreview(source,target);
+  assert.equal(forecast.losses,4);
+  assert.equal(forecast.defeated,false);
+  assert.equal(forecast.secondary.length,0);
+  assert.match(forecast.note,/绝影脱险/);
+  assert.deepEqual(game.state,state);
+  assert.ok(attackScore(battle,source,target) < attackScore(battle,source,{...target,shadowUsed:true}));
+  const plan = createBattleRun(game,source.id).step();
+  assert.equal(plan.targetId,target.id);
+  assert.equal(target.troops,1);
+  assert.equal(target.shadowUsed,true);
+  assert.equal(next.troops,1000);
+  assert.ok(battle.log.some(entry => /凭绝影脱险/.test(entry.text)));
+  const restored = GameModel.restore(game.state);
+  const [attacker,defender] = restored.battle.units;
+  attacker.acted = false;
+  assert.equal(restored.battleStrikePreview(attacker,defender).defeated,true);
+  restored.battleAttack(attacker,defender);
+  assert.equal(defender.troops,0);
+  assert.equal(restored.battle.log.filter(entry => /凭绝影脱险/.test(entry.text)).length,1);
+});
+
+test('后排护卫在贯穿中脱险，反击双方也各按自己的绝影状态结算', () => {
+  const {game,source,target} = weaponBattle();
+  const battle = game.battle;
+  const guard = {...target,id:'enemy-1',x:3,troops:40,branch:'pike',armsType:'步兵',
+    equipmentNames:['绝影','护心镜'],guarding:target.id,moved:false,status:{}};
+  battle.units.push(guard);
+  source.equipmentNames = ['丈八矛'];
+  const preview = game.battleStrikePreview(source,target);
+  assert.deepEqual(preview.secondary.map(hit=>[hit.losses,hit.escaped]),[[39,undefined],[0,true]]);
+  game.battleAttack(source,target);
+  assert.equal(guard.troops,1);
+  assert.equal(guard.shadowUsed,true);
+  assert.equal(guard.heartMirrorUsed,undefined);
+  const {game:reply,source:attacker,target:holder} = weaponBattle();
+  Object.assign(holder,{troops:5,holding:true,equipmentNames:['绝影']});
+  const reaction = reply.battleStrikePreview(attacker,holder);
+  assert.equal(reaction.chance,1);
+  assert.equal(reaction.defeated,false);
+  reply.battleAttack(attacker,holder);
+  assert.equal(attacker.troops,800-reaction.counterLoss);
+  assert.ok(holder.countered);
+
+  const {game:hitByCounter,source:charging,target:fortified} = weaponBattle();
+  Object.assign(charging,{troops:2,equipmentNames:['绝影']});
+  fortified.holding = true;
+  const returnStrike = hitByCounter.battleStrikePreview(charging,fortified);
+  assert.equal(returnStrike.counterLoss,1);
+  assert.match(returnStrike.note,/若遭反击，绝影脱险/);
+  hitByCounter.battleAttack(charging,fortified);
+  assert.equal(charging.troops,1);
+  assert.equal(charging.shadowUsed,true);
+});
+
+test('围攻整次只触发一次绝影，后续业火可击溃，单挑直接退场', () => {
+  const {game,source,target} = weaponBattle();
+  Object.assign(source,{specialty:'围攻',mp:50});
+  Object.assign(target,{troops:40,equipmentNames:['绝影']});
+  const ally = {...source,id:'player-1',x:2,y:1,status:{}};
+  const burner = {...target,id:'enemy-1',x:3,troops:1000,equipmentNames:[],ember:'player',status:{}};
+  game.battle.units.push(ally,burner);
+  const preview = game.battleStrikePreview(source,target,'surround');
+  assert.equal(preview.losses,39);
+  game.battleSkillForSide(source.id,'surround',target.id,source.side,()=>0);
+  assert.equal(target.troops,1);
+  assert.equal(target.shadowUsed,true);
+  game.beginCombatSide('player');
+  assert.equal(target.troops,0);
+
+  source.acted = false;
+  source.specialty = '单挑';
+  burner.troops = 1;
+  burner.equipmentNames = ['绝影'];
+  const enemy = {...burner,id:'enemy-2',x:4,troops:1000,equipmentNames:[],status:{}};
+  game.battle.units.push(enemy);
+  const duel = game.battleStrikePreview(source,burner,'duel');
+  assert.equal(duel.defeated,true);
+  assert.doesNotMatch(duel.note,/绝影脱险/);
+  game.battleSkillForSide(source.id,'duel',burner.id,source.side,()=>0);
+  assert.equal(burner.status.rout,1);
+  assert.equal(burner.shadowUsed,undefined);
+});
+
+test('普通计谋和范围绝技都能触发绝影，预览按各目标实际兵损合计', () => {
+  for (const [id,name] of [['fire','赵云'],['peerless','吕布']]) {
+    const {game,source,target} = weaponBattle();
+    Object.assign(source,{name,specialty:'火攻',level:12,mp:50,resolve:100});
+    Object.assign(target,{troops:30,equipmentNames:['绝影']});
+    const second = {...target,id:'enemy-1',x:1,y:1,troops:45,status:{}};
+    game.battle.units.push(second);
+    const forecast = game.battleStrikePreview(source,target,id);
+    assert.equal(forecast.losses,29);
+    assert.equal(forecast.defeated,false);
+    if (id === 'peerless') assert.equal(forecast.combinedLoss,29+44);
+    game.battleSkillForSide(source.id,id,target.id,source.side,()=>0);
+    assert.equal(target.troops,1);
+    assert.equal(target.shadowUsed,true);
+    assert.equal(second.troops,id === 'peerless' ? 1 : 45);
+  }
+});
+
+test('丈八矛优先贯穿正后一敌，城墙和河流阻断，结算与托管共用预览', () => {
+  const {game,source,target} = weaponBattle();
+  const battle = game.battle;
+  const rear = {...target,id:'enemy-1',name:'李典',x:3,equipmentNames:['护心镜'],status:{}};
+  const flank = {...target,id:'enemy-2',name:'乐进',y:1,status:{}};
+  battle.units.push(rear,flank);
+  source.equipmentNames = ['方天画戟','丈八矛'];
+  const score = attackScore(battle,source,target);
+  const before = structuredClone(game.state);
+  const preview = game.battleStrikePreview(source,target);
+  const loss = Math.floor(preview.losses * .35);
+  assert.deepEqual(preview.secondary,[{unit:rear,losses:loss,reason:'丈八矛贯穿'}]);
+  assert.deepEqual(game.state,before);
+  for (const tile of ['wall','river']) {
+    battle.map.tiles[rear.y][rear.x] = tile;
+    assert.deepEqual(game.battleStrikePreview(source,target).secondary,
+      [{unit:flank,losses:loss,reason:'方天画戟溅射'}]);
+  }
+  battle.map.tiles[rear.y][rear.x] = 'plain';
+  rear.side = source.side;
+  assert.equal(game.battleStrikePreview(source,target).secondary[0].unit,flank);
+  rear.side = target.side;
+  rear.status.rout = 1;
+  assert.equal(game.battleStrikePreview(source,target).secondary[0].unit,flank);
+  rear.status = {};
+  source.equipmentNames = [];
+  assert.equal(score - attackScore(battle,source,target),loss);
+  const restored = GameModel.restore(before);
+  const plan = createBattleRun(restored,source.id).step();
+  assert.equal(plan.targetId,target.id);
+  const restoredRear = restored.battle.units.find(unit => unit.id === rear.id);
+  assert.equal(restoredRear.troops,rear.troops-loss);
+  assert.equal(restoredRear.heartMirrorUsed,undefined);
+  assert.equal(restoredRear.countered,undefined);
+  assert.equal(restored.battle.units.find(unit => unit.id === flank.id).troops,flank.troops);
+  assert.ok(restored.battle.log.some(entry => /丈八矛贯穿/.test(entry.text)));
+});
+
+test('丈八矛与后排护卫同时命中时总兵损受限，退场护卫无法反击', () => {
+  const {game,source,target} = weaponBattle('enemy');
+  source.equipmentNames = ['丈八矛'];
+  const guard = {...target,id:'player-1',x:3,troops:40,guarding:target.id,status:{}};
+  game.battle.units.push(guard);
+  const preview = game.battleStrikePreview(source,target);
+  assert.deepEqual(preview.secondary,[
+    {unit:guard,losses:39,reason:'护卫分担'},
+    {unit:guard,losses:1,reason:'丈八矛贯穿'}
+  ]);
+  assert.equal(preview.counterLoss,0);
+  game.battleAttack(source,target);
+  assert.equal(target.troops,1600-preview.losses);
+  assert.equal(guard.troops,0);
+  assert.equal(source.troops,800);
+  assert.equal(guard.countered,undefined);
+});
+
+test('三尖刀需正对的友军仍可攻击，夹击与青虹剑只取较强破防', () => {
+  const {game,source,target} = weaponBattle('enemy');
+  const battle = game.battle;
+  const ally = {...source,id:'enemy-1',name:'张飞',x:3,acted:true,status:{}};
+  battle.units.push(ally);
+  const forecast = () => game.battleStrikePreview(source,target);
+  const baseline = forecast().losses;
+  source.equipmentNames = ['三尖刀'];
+  const pincer = forecast();
+  assert.match(pincer.note,/三尖刀夹击破防/);
+  assert.equal(pincer.losses,attackDamage(battle,source,target,1,false,.85));
+  assert.ok(pincer.losses>baseline);
+  ally.status.stone = 1;
+  assert.equal(forecast().losses,baseline);
+  ally.status = {};
+  ally.x = 2;
+  ally.y = 1;
+  assert.equal(forecast().losses,baseline);
+  source.x = 3;
+  assert.equal(normalAttackDamage(battle,{...source,x:1},target),baseline);
+  source.x = 1;
+  ally.x = 3;
+  ally.y = 2;
+  ally.troops = 0;
+  assert.equal(forecast().losses,baseline);
+  ally.troops = 800;
+  source.equipmentNames.push('青虹剑');
+  const stronger = forecast();
+  assert.equal(stronger.note,'青虹剑破防');
+  source.equipmentNames = ['青虹剑'];
+  assert.deepEqual(forecast(),stronger);
+  source.equipmentNames = ['三尖刀'];
+  const preferred = game.enemyAttackTarget(battle,source,[target]);
+  assert.equal(preferred.unit,target);
+  game.battleAttack(source,target);
+  assert.equal(target.troops,1600-pincer.losses);
+  assert.ok(battle.log.some(entry => /三尖刀夹击破防/.test(entry.text)));
+});
+
+test('青虹剑只降低普攻防御项，护心镜、固守与反击仍按原规则结算', () => {
+  const {game,source,target} = weaponBattle();
+  game.battle.map.tiles[target.y][target.x] = 'bridge';
+  const base = game.battleStrikePreview(source,target).losses;
+  const skill = skillDamage(game.battle,source,target,'dragonPass');
+  source.equipmentNames = ['青虹剑'];
+  const pierced = game.battleStrikePreview(source,target).losses;
+  assert.ok(pierced > base);
+  assert.equal(pierced, attackDamage(game.battle,source,target,1,false,.8));
+  assert.equal(skillDamage(game.battle,source,target,'dragonPass'), skill);
+  target.equipmentNames = ['护心镜'];
+  target.holding = true;
+  const preview = game.battleStrikePreview(source,target);
+  assert.equal(preview.losses, Math.ceil(Math.ceil(pierced * 2 / 3) / 2));
+  assert.equal(preview.chance, 1);
+  target.equipmentNames.push('青虹剑');
+  assert.equal(game.battleStrikePreview(source,target).counterLoss, preview.counterLoss);
+  game.battleAttack(source,target);
+  assert.equal(target.troops, 1600 - preview.losses);
+  assert.equal(source.troops, 800 - preview.counterLoss);
+  assert.ok(target.heartMirrorUsed);
+});
+
+for (const side of ['player','enemy']) {
+  test(side + ' · 望月枪与古淀刀按兵种和入场兵力判定，读档与托管沿用预览', () => {
+    const {game,source,target} = weaponBattle(side);
+    const preview = () => game.battleStrikePreview(source,target);
+    const base = preview().losses;
+    const score = attackScore(game.battle,source,target);
+    source.equipmentNames = ['望月枪','古淀刀'];
+    assert.deepEqual(preview().note.split(' · '), ['望月枪克骑','古淀刀背水']);
+    assert.equal(preview().losses, Math.round(base * 1.4));
+    assert.ok(attackScore(game.battle,source,target) - score >= preview().losses - base);
+    target.branch = 'lancer';
+    assert.match(preview().note, /望月枪克骑/);
+    target.armsType = '极兵';
+    assert.equal(preview().note, '古淀刀背水');
+    source.troops = 801;
+    assert.equal(preview().note, '');
+    source.troops = source.initialTroops = 400;
+    assert.equal(preview().note, '');
+    source.initialTroops = 800;
+    target.armsType = '骑兵';
+    const saved = structuredClone(game.state);
+    const forecast = preview();
+    assert.deepEqual(game.state, saved);
+    const restored = GameModel.restore(saved);
+    const [actor, opponent] = restored.battle.units;
+    assert.deepEqual(restored.battleStrikePreview(actor,opponent), forecast);
+    if (side === 'player') {
+      const plan = createBattleRun(restored,actor.id).step();
+      assert.equal(plan.type, 'attack');
+      assert.equal(plan.targetId, opponent.id);
+    } else {
+      const plan = restored.enemyAttackTarget(restored.battle,actor,[opponent]);
+      assert.equal(plan.unit, opponent);
+      restored.battleAttack(actor,plan.unit);
+    }
+    assert.equal(opponent.troops, 1600 - forecast.losses);
+    assert.ok(restored.battle.log.some(entry => /望月枪克骑、古淀刀背水/.test(entry.text)));
+  });
+}
 
 test('在途武将保留重点名额，解除重点后可以轮换',()=>{
   const {game,generals}=fixture();

@@ -152,6 +152,75 @@ function remember(city,kind,target) {
   (city.inquiries??=[]).push(lead);
   return lead;
 }
+
+export function namedTreasureRumours(game, query) {
+  const name = query.trim();
+  if (!game.player || !name || !game.good(name) || itemTier(name) === '神器') return [];
+  return game.ownedCities().flatMap(city => {
+    const known = new Set(leads(city).map(lead => lead.id));
+    return city.items.filter(item => item.name === name && hidden(item) && !known.has(item.id))
+      .map(item => ({city, item}));
+  });
+}
+
+export function registerTreasureRumour(game, cityId, itemId, query) {
+  const city = game.city(cityId);
+  if (!game.player || city?.owner !== game.player || game.battle || game.state.rivalBattle ||
+      game.state.pendingMonth || game.state.succession || game.state.winner) throw new Error('当前无法登记宝物线索');
+  const name = query.trim();
+  const target = city.items.find(item => item.id === itemId && item.name === name && hidden(item));
+  if (!target || !game.good(name) || itemTier(name) === '神器') throw new Error('这条宝物传闻已失效');
+  const known = leads(city).find(lead => lead.id === itemId);
+  if (known) return known;
+  const lead = remember(city, 'treasure', target);
+  game.log(city.name + ' · 线人报出' + target.name + '的下落，可派人追查。');
+  return lead;
+}
+
+function equipmentStat(good) {
+  return good?.type === '装备' && ['speed','force','intelligence'].find(stat => good[stat] > 0);
+}
+
+export function treasureAlternatives(game, name) {
+  const stat = equipmentStat(game.good(name));
+  if (!game.player || !stat) return [];
+  const routes = [];
+  for (const city of game.ownedCities()) {
+    const officers = game.itemTargets(city, 'give');
+    const investigators = game.treasureInvestigator(city) ? [] : game.availableGenerals(city.id, 'investigate');
+    const localLeads = leads(city);
+    for (const item of city.items) {
+      if (item.name === name) continue;
+      const good = game.good(item.name);
+      if (equipmentStat(good) !== stat || !officers.some(person =>
+        !game.itemUseError(person,good) || game.equipmentReplacements(city,person,good).length)) continue;
+      if (item.found) {
+        routes.push({city,item,good,stat,months:0});
+        continue;
+      }
+      const leadIndex = localLeads.findIndex(lead => lead.kind === 'treasure' && lead.id === item.id);
+      if (leadIndex < 0) continue;
+      const lead = localLeads[leadIndex];
+      let actor;
+      let gain = 0;
+      for (const person of investigators) {
+        if (checkLead(game,city,lead,person)) continue;
+        const progress = inquiryGain(game,person,lead);
+        if (progress > gain) {
+          actor = person;
+          gain = progress;
+        }
+      }
+      if (actor) routes.push({city,item,good,stat,leadIndex,actor,months:Math.ceil((100-lead.progress)/gain)});
+    }
+  }
+  routes.sort((a,b) => a.months-b.months || b.good[stat]-a.good[stat] ||
+    a.item.name.localeCompare(b.item.name,'zh-CN') || a.city.id-b.city.id);
+  const byName = new Map();
+  for (const route of routes) if (!byName.has(route.item.name)) byName.set(route.item.name,route);
+  return [...byName.values()].slice(0,3);
+}
+
 export function investigateArea(game,city,actor,direction='balanced') {
   const lists=candidates(city,actor);
   const weights=directions[direction].slice(1).map((w,i)=>i<4&&!lists[i].length?0:w);

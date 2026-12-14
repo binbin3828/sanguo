@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
 import { legends,rewardFor } from '../src/game/RelicStories.js';
 import { localLegend,leads,validateDiscovery } from '../src/game/Discovery.js';
-import { knownHoldings,validateLedger,holdings } from '../src/game/TreasureLedger.js';
+import { beginLedger,knownHoldings,validateLedger,holdings } from '../src/game/TreasureLedger.js';
 import { askInformant,pursuitPreview } from '../src/jade/DiscoveryPanel.js';
 import { tellOrders } from '../src/jade/orderStories.js';
+import { skillDamage, skillError, skillSuccessChance } from '../src/game/BattleCore.js';
+import { bestSkill } from '../src/game/BattleActionScores.js';
 
 function example(name='赤兔') {
   const person={id:'officer',name:'赵云',owner:'刘备',status:'active',cityId:0,level:2,stamina:100,
@@ -18,6 +20,94 @@ function example(name='赤兔') {
   localLegend(game,game.city(0));
   return game;
 }
+
+function relicBattle(mode = 'attack') {
+  const side = mode === 'attack' ? 'player' : 'enemy';
+  const otherSide = side === 'player' ? 'enemy' : 'player';
+  const caster = {id:side+'-0',side,name:'诸葛亮',x:1,y:2,level:12,armsType:'玄兵',
+    troops:1400,initialTroops:1400,leadership:85,force:70,intelligence:95,mp:11,maxMp:100,
+    equipmentNames:[],specialty:'流言',status:{}};
+  const defender = {...caster,id:otherSide+'-0',side:otherSide,name:'张辽',x:2,
+    armsType:'步兵',equipmentNames:[],status:{}};
+  const map = {width:5,height:5,tiles:Array.from({length:5},()=>Array(5).fill('plain')),objective:{x:4,y:4}};
+  const game = GameModel.restore({
+    version:8,ruleset:'baye2',year:208,month:1,scenarioId:2,player:'刘备',cities:[],
+    battle:{version:2,mode,map,units:[caster,defender],turn:2,turnLimit:30,weather:'晴',rngState:17,
+      supplies:{player:500,enemy:500},log:[]}
+  });
+  const [source,target] = game.battle.units;
+  return {game,battle:game.battle,source,target};
+}
+
+test('鬼谷子提高四种控场计谋命中率，奇门、同类控制和上限仍有效', () => {
+  for (const mode of ['attack','defend']) {
+    const {game,battle,source,target} = relicBattle(mode);
+    const base = game.battleStrikePreview(source,target,'rumor');
+    assert.equal(base.success,.8);
+    const baseScore = bestSkill(battle,source).score;
+    source.equipmentNames = ['鬼谷子'];
+    const preview = game.battleStrikePreview(source,target,'rumor');
+    assert.equal(preview.success,.9);
+    assert.match(preview.note,/鬼谷子提高 10 个百分点/);
+    assert.ok(bestSkill(battle,source).score > baseScore);
+    for (const id of ['bind','seal','stone']) assert.equal(skillSuccessChance(source,target,id),.95);
+    source.branch = 'advisor';
+    assert.equal(skillSuccessChance(source,target,'bind'),.98);
+    delete source.branch;
+    assert.equal(skillSuccessChance(source,target,'eightGates'),1);
+    assert.equal(skillSuccessChance(source,target,'fire'),skillSuccessChance({...source,equipmentNames:[]},target,'fire'));
+
+    for (const [status,message] of [['ward',/奇门/],['confusion',/同类限制|此类限制/],['stone',/同类限制|此类限制/]]) {
+      target.status = {[status]:1};
+      assert.match(skillError(battle,source,'rumor',target),message);
+      assert.equal(game.battleStrikePreview(source,target,'rumor'),null);
+      assert.throws(() => game.battleSkillForSide(source.id,'rumor',target.id,source.side));
+      assert.equal(source.mp,11);
+      assert.equal(battle.rngState,17);
+      assert.ok(!source.acted);
+    }
+    target.status = {};
+    const resumed = GameModel.restore(game.state);
+    const [caster,defender] = resumed.battle.units;
+    assert.deepEqual(resumed.battleStrikePreview(caster,defender,'rumor'),preview);
+    resumed.battleSkillForSide(caster.id,'rumor',defender.id,caster.side,() => .85);
+    assert.equal(defender.status.confusion,1);
+    assert.equal(caster.mp,0);
+    assert.ok(resumed.battle.log.some(entry => /鬼谷子提高 10 个百分点/.test(entry.text)));
+  }
+});
+
+test('墨子只保护城门与城池上的守军，攻击预览、实战与日志同步', () => {
+  for (const mode of ['attack','defend']) {
+    const {game,battle,source,target} = relicBattle(mode);
+    source.armsType = '步兵';
+    const plain = game.battleStrikePreview(source,target).losses;
+    target.equipmentNames = ['墨子'];
+    assert.equal(game.battleStrikePreview(source,target).losses,plain);
+    for (const terrain of ['gate','city']) {
+      battle.map.tiles[target.y][target.x] = terrain;
+      target.equipmentNames = [];
+      const normal = game.battleStrikePreview(source,target).losses;
+      const fire = skillDamage(battle,source,target,'fire');
+      const retaliation = game.battleStrikePreview(target,source).losses;
+      source.equipmentNames = ['墨子'];
+      battle.map.tiles[source.y][source.x] = terrain;
+      assert.equal(game.battleStrikePreview(target,source).note,'');
+      assert.equal(skillDamage(battle,source,target,'fire'),fire);
+      battle.map.tiles[source.y][source.x] = 'plain';
+      assert.equal(game.battleStrikePreview(target,source).losses,retaliation);
+      target.equipmentNames = ['墨子'];
+      const preview = game.battleStrikePreview(source,target);
+      assert.equal(preview.note,'墨子守城');
+      assert.equal(preview.losses,Math.round(normal*.85));
+      assert.equal(skillDamage(battle,source,target,'fire'),fire);
+    }
+    const preview = game.battleStrikePreview(source,target);
+    game.battleAttack(source,target);
+    assert.equal(target.troops,1400-preview.losses);
+    assert.match(battle.log[0].text,/墨子守城/);
+  }
+});
 
 for(const [name,story] of Object.entries(legends)) test('专属故事 '+story.title+' 的两条路线与原物归属',()=>{
   for(const route of ['swift','pledge']) {
@@ -100,6 +190,57 @@ test('追查、赏赐、在途、被俘、没收与消耗只在一处，非己�
   c.items=[];
   g.state.usedItems=[];
   assert.throws(()=>validateLedger(g.state),/遗失/);
+});
+
+test('满槽换装按所选实例原地替换，归还原物，不刷忠诚且可读档换回',()=>{
+  let game=example('护心镜');
+  let city=game.city(0), officer=city.generals[0];
+  const armor=city.items[0];
+  Object.assign(armor,{found:true});
+  game.state.goods.push(
+    {name:'圆盾',type:'装备',intelligence:2},{name:'赤兔',type:'装备',speed:3},
+    {name:'火药弹',type:'装备',force:3}
+  );
+  city.items.push({id:'bomb',name:'火药弹',found:true});
+  officer.equipment=[{id:'shield',name:'圆盾'},{id:'horse',name:'赤兔',recovered:'旧日收缴'}];
+  beginLedger(game.state);
+  const snapshot=structuredClone(game.state);
+  assert.equal(game.awardableItem(0,armor.id)?.id,armor.id);
+  assert.equal(game.awardableItem(0,'bomb'),null);
+  assert.deepEqual(game.equipmentReplacements(city,officer,game.good(armor.name)).map(item=>item.id),['shield','horse']);
+  assert.deepEqual(game.state,snapshot);
+
+  assert.throws(()=>game.manageItem(0,officer.id,armor.id,'give','missing'),/无法更换/);
+  assert.throws(()=>game.manageItem(0,officer.id,'bomb','give','horse'),/无法更换/);
+  assert.throws(()=>game.manageItem(0,officer.id,'fruit','give','horse'),/无法更换/);
+  assert.deepEqual(game.state,snapshot);
+
+  game.action(city.id,'farm',officer.id);
+  const ordered=structuredClone(game.state);
+  assert.equal(game.awardableItem(0,armor.id),null);
+  assert.throws(()=>game.manageItem(0,officer.id,armor.id,'give','horse'),/无法更换/);
+  assert.deepEqual(game.state,ordered);
+
+  game=GameModel.restore(snapshot);
+  city=game.city(0);
+  officer=city.generals[0];
+  const report=game.manageItem(0,officer.id,armor.id,'give','horse');
+  assert.match(report.result,/赤兔退回成都府库/);
+  assert.deepEqual(officer.equipment.map(item=>item.id),['shield','item']);
+  assert.equal(officer.loyalty,80);
+  assert.equal(game.itemBonus(officer,'speed'),0);
+  assert.deepEqual(city.items.find(item=>item.id==='horse'),{...snapshot.cities[0].generals[0].equipment[1],found:true});
+  validateLedger(game.state);
+
+  game=GameModel.restore(game.state);
+  city=game.city(0);
+  officer=city.generals[0];
+  game.manageItem(0,officer.id,'horse','give','item');
+  assert.deepEqual(officer.equipment,snapshot.cities[0].generals[0].equipment);
+  assert.equal(officer.loyalty,80);
+  assert.equal(game.itemBonus(officer,'speed'),3);
+  assert.equal(city.items.find(item=>item.id==='item').origin,armor.origin);
+  validateLedger(game.state);
 });
 
 test('即使使用不同实例编号，神器也不能重复或隐藏在未来登场者身上',()=>{

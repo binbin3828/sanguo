@@ -4,7 +4,7 @@ import {CITY_POSITIONS,EXPEDITION_NEIGHBORS} from '../src/game/MapData.js';
 import {GameModel} from '../src/game/GameModel.js';
 import {branches,branchOptions,activeBranch,promoteArmy,promoteRivals,chargeDirection,validateBranches} from '../src/game/ArmyBranches.js';
 import {branchPreview,drillPreview,trainArmy} from '../src/game/ArmyTraining.js';
-import {makeBattleMap,reachableTiles,movementBudget,battleMovementBudget,attackError,attackDamage,branchMultiplier,normalAttackDamage,skillDamage,skillSuccessChance} from '../src/game/BattleCore.js';
+import {makeBattleMap,reachableTiles,movementBudget,battleMovementBudget,movementCost,movementCostKey,distanceField,battleTerrainEffects,attackError,attackDamage,branchMultiplier,normalAttackDamage,skillDamage,skillSuccessChance} from '../src/game/BattleCore.js';
 import {strikePlan} from '../src/game/StrikePlan.js';
 import {prepareOfficer} from '../src/game/Cultivation.js';
 
@@ -121,6 +121,70 @@ test('重骑直线冲锋须顺向，转弯、反向、撤回不触发，长枪�
   assert.equal(a.chargeDir,undefined);
   assert.equal(branchMultiplier(b,a,d),.75);
   assert.equal(chargeDirection(a,[{x:2,y:4},{x:2,y:3},{x:2,y:2}]),-2);
+});
+
+test('爪黄飞电使普通骑兵也能直线冲锋，与重骑冲阵同用，转弯和撤回失效', () => {
+  const {game} = setup();
+  const {b,a,d} = stage();
+  Object.assign(a,{x:1,armsType:'骑兵',equipmentNames:['爪黄飞电']});
+  d.x = 4;
+  Object.assign(b,{mode:'attack',turn:1,log:[]});
+  game.state.battle = b;
+  const straight = reachableTiles(b,a).find(point => point.x === 3 && point.y === 4);
+  assert.equal(chargeDirection(a,straight.path),1);
+  assert.equal(chargeDirection(a,[{x:1,y:4},{x:1,y:5},{x:2,y:5}]),undefined);
+  assert.equal(chargeDirection({...a,armsType:'步兵'},straight.path),undefined);
+  game.battleAction(a.id,straight.x,straight.y);
+  const charge = game.battleStrikePreview(a,d);
+  assert.equal(charge.losses,attackDamage(b,a,d,1.12));
+  assert.equal(charge.note,'爪黄飞电冲锋');
+  d.x = 2;
+  assert.equal(game.battleStrikePreview(a,d).note,'');
+  d.x = 4;
+  a.branch = 'lancer';
+  assert.deepEqual(strikePlan(b,a,d).traits,['重骑冲阵','爪黄飞电冲锋']);
+  assert.equal(strikePlan(b,a,d).damage,attackDamage(b,a,d,1.25*1.12));
+  a.moveDistance = 3;
+  a.equipmentNames.push('赤兔');
+  assert.equal(strikePlan(b,a,d).damage,attackDamage(b,a,d,1.25*1.15));
+  a.equipmentNames = ['爪黄飞电'];
+  game.battleUndoMove(a.id);
+  assert.equal(a.chargeDir,undefined);
+  assert.equal(a.moveDistance,0);
+  game.battleAction(a.id,straight.x,straight.y);
+  const forecast = game.battleStrikePreview(a,d);
+  game.battleAttack(a,d);
+  assert.equal(d.troops,1800-forecast.losses);
+  assert.match(b.log[0].text,/爪黄飞电冲锋/);
+});
+
+test('的卢只减山林步耗，距离场、路线和实际移动一致，墙和渡口代价仍有效', () => {
+  const {game} = setup();
+  const {b,a,d,tiles} = stage();
+  Object.assign(a,{x:1,armsType:'骑兵',speed:2,equipmentNames:['的卢']});
+  const ordinary = {...a,equipmentNames:[]};
+  Object.assign(d,{x:8,y:8});
+  for (const row of tiles) row.fill('wall');
+  tiles[4].fill('plain',1,8);
+  tiles[4][2] = 'forest';
+  tiles[4][3] = 'mountain';
+  tiles[8][8] = 'plain';
+  Object.assign(b,{mode:'attack',turn:1,log:[]});
+  game.state.battle = b;
+  const goal = {x:7,y:4};
+  const start = '1,4';
+  assert.notEqual(movementCostKey(a),movementCostKey(ordinary));
+  assert.equal(distanceField(b,ordinary,goal).get(start),8);
+  assert.equal(distanceField(b,a,goal).get(start),6);
+  assert.equal(reachableTiles(b,ordinary).some(point => point.x === goal.x && point.y === goal.y),false);
+  assert.equal(reachableTiles(b,a).find(point => point.x === goal.x && point.y === goal.y).cost,6);
+  assert.equal(movementCost(a,'wall'),Infinity);
+  for (const tile of ['river','ford','bridge']) assert.equal(movementCost(a,tile),movementCost(ordinary,tile));
+  assert.equal(movementCost({...a,armsType:'步兵'},'forest'),1);
+  assert.equal(battleTerrainEffects(b,{...a,x:2}).mountSaving,1);
+  game.battleAction(a.id,goal.x,goal.y);
+  assert.deepEqual([a.x,a.y],[goal.x,goal.y]);
+  assert.match(b.log[0].text,/的卢节省 2 点移动力/);
 });
 
 test('长枪不能穿墙、穿人或移动后隔格攻击，重盾只在据点减伤',()=>{

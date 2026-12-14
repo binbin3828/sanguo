@@ -17,6 +17,7 @@ import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
 import { studyRivals } from './OfficerStudy.js';
 import { openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
+import { openingResolveBonus, tacticRefund, troopDamage } from './Relics.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import {battleStoryRecorder,validMemories} from './BondStories.js';
@@ -24,7 +25,7 @@ import {friend as bondPartner,openBonds,refreshBonds,spellBond,studentFor} from 
 import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
@@ -141,6 +142,7 @@ export class GameModel {
   constructor(catalog, scenarioId, player, seed) {
     const scenario = catalog.scenarios[scenarioId];
     if (!scenario || !scenario.rulers.includes(player)) throw new Error('无效的剧本或君主');
+    this.openingCities = scenario.cities;
     this.state = {
       ruleset: 'baye2', version: 8, random: newStreams(seed), scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
       cities: copy(scenario.cities), goods: copy(catalog.goods), itemSystemInitialized: true,
@@ -201,6 +203,7 @@ export class GameModel {
     game.state.itemSystemInitialized ??= false;
     game.state.worldHistory = Array.isArray(game.state.worldHistory) ? game.state.worldHistory.slice(0, 12) : [];
     const scenario = catalog?.scenarios[game.state.scenarioId];
+    game.openingCities = scenario?.cities;
     if (scenario) game.state.scenarioStartYear = scenario.year;
     const referenceGenerals = new Map(scenario?.cities.flatMap(city =>
       city.generals.map(general => [general.id, general])) || []);
@@ -310,7 +313,7 @@ export class GameModel {
         }
         if (hasArt(unit)) {
           validateResolve(unit);
-          unit.resolve ??= openingResolve(unit);
+          unit.resolve ??= openingResolve(unit, false);
           unit.hitsTaken ??= 0;
         }
         unit.experience ??= general?.experience ?? 0;
@@ -372,7 +375,7 @@ export class GameModel {
   itemUseError(general, good) {
     if (!good) return '道具配置缺失';
     const restriction = equipmentRestriction(good.name, general.armsType);
-    if (good.name === '走舸' && restriction) return restriction;
+    if (good.type !== '使用' && restriction) return restriction;
     if (good.type !== '使用' && general.equipment.length >= 2) return '这名武将已装备两件道具';
     if (good.armyType && this.state.ruleset==='baye2') return sealError(this,general,good);
     if (good.name === '铁骑兵符' && this.force(general) < 90) return '需要武力至少 90';
@@ -390,15 +393,38 @@ export class GameModel {
       (action === 'confiscate' && person.status === 'captive'));
   }
 
+  equipmentReplacements(city, general, good) {
+    const { ruleset, winner, pendingMonth, rivalBattle, succession } = this.state;
+    if (ruleset !== 'baye2' || this.battle || winner || pendingMonth || rivalBattle || succession ||
+        !city || city.owner !== this.player || city.acted || good?.type !== '装备' ||
+        !city.generals.includes(general) || general?.owner !== city.owner || general.status !== 'active' ||
+        general.equipment.length !== 2 || this.orderFor(general.id)) return [];
+    return general.equipment.filter(old => !this.itemUseError({
+      ...general, equipment: general.equipment.filter(item => item !== old)
+    }, good));
+  }
+
+  awardableItem(cityId, itemId) {
+    const city = this.city(cityId);
+    if (!city || city.owner !== this.player || this.battle || this.state.winner || this.state.pendingMonth ||
+      this.state.rivalBattle || this.state.succession) return null;
+    const item = city.items.find(candidate => candidate.id === itemId && candidate.found);
+    const good = item && this.good(item.name);
+    return good && this.itemTargets(city, 'give').some(person =>
+      !this.itemUseError(person, good) || this.equipmentReplacements(city, person, good).length) ? item : null;
+  }
+
   loyaltyAfterItemGrant(city, general) {
     return general.name === city.owner ? general.loyalty : clamp(general.loyalty + 8, 0, 100);
   }
 
-  grantCityItem(city, general, itemId) {
+  grantCityItem(city, general, itemId, replaceId) {
     const index = city.items.findIndex(item => item.id === itemId && item.found);
     if (index < 0) throw new Error('本城没有这件可赏赐的道具');
     const item = city.items[index], good = this.good(item.name);
-    const error = this.itemUseError(general, good);
+    const replacing = replaceId != null;
+    const replaced = replacing && this.equipmentReplacements(city, general, good).find(item => item.id === replaceId);
+    const error = replacing ? (replaced ? '' : '所选装备已无法更换，请重新选择') : this.itemUseError(general, good);
     if (error) throw new Error(error);
     if (good.type === '使用') {
       if(this.state.ruleset==='baye2') consumeItem(this.state,city,general,item);
@@ -409,24 +435,33 @@ export class GameModel {
       general.force += good.force || 0;
       general.intelligence += good.intelligence || 0;
     } else {
-      general.equipment.push({ id: item.id, name: item.name, ...(item.origin && {origin:item.origin}), ...(item.recovered && {recovered:item.recovered}) });
+      const equipment = { id: item.id, name: item.name, ...(item.origin && {origin:item.origin}), ...(item.recovered && {recovered:item.recovered}) };
+      if (replaced) general.equipment.splice(general.equipment.indexOf(replaced), 1, equipment);
+      else general.equipment.push(equipment);
     }
     city.items.splice(index, 1);
-    general.loyalty = this.loyaltyAfterItemGrant(city, general);
+    if (replaced) city.items.push({ ...replaced, found: true });
+    else general.loyalty = this.loyaltyAfterItemGrant(city, general);
     if (city.owner === this.player) recordCampaignItem(this.state, item.name);
     recordCampaignOfficer(this.state, general);
-    careerEvent(this.state, general, (good.type === '使用' ? '领用' : '获赐') + item.name, 'award', city.name);
-    return { item, good };
+    careerEvent(this.state, general, (replaced ? '换上' : good.type === '使用' ? '领用' : '获赐') + item.name, 'award', city.name);
+    return { item, good, replaced };
   }
 
-  manageItem(cityId, personId, itemId, action) {
+  manageItem(cityId, personId, itemId, action, replaceId) {
     const city = this.city(cityId);
     if (!city || city.owner !== this.player || this.battle || this.state.winner) throw new Error('当前无法管理该城道具');
     const general = this.itemTargets(city, action).find(person => person.id === personId);
     if (action === 'give') {
       if (!general) throw new Error('请选择本城武将');
       const loyaltyBefore = general.loyalty;
-      const { item, good } = this.grantCityItem(city, general, itemId);
+      const { item, good, replaced } = this.grantCityItem(city, general, itemId, replaceId);
+      if (replaced) {
+        const summary = `${general.name}换上${item.name}，${replaced.name}退回${city.name}府库。`;
+        this.log(summary);
+        return this.report({ type: '道具', cityId: city.id, personId: general.id, personName: general.name }, summary,
+          { status: 'success', label: '已换装', summary, itemName: item.name });
+      }
       this.log(`${city.name}将${item.name}赏赐给${general.name}。`);
       const returned = good.armyType && general.drill?.returned?.length ? '，'+general.drill.returned.join('、')+'已退回府库' : '';
       const result = good.type === '使用'
@@ -1488,7 +1523,7 @@ export class GameModel {
     if (city.owner === this.player) recordCampaignItem(this.state, item.name, true);
     let text = `寻得${item.name}，已入${city.name}道具库。`;
     if (describe) text += this.good(item.name)?.description || '';
-    return { text, detail: { status: 'success', label: '寻得道具', itemName: item.name, summary: text } };
+    return { text, detail: { status: 'success', label: '寻得道具', itemId: item.id, itemName: item.name, summary: text } };
   }
 
   searchRecruitLevel(baseLevel) {
@@ -2224,7 +2259,10 @@ export class GameModel {
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
     this.battleLog(`出征携带 ${playerSupply} 粮、${playerMoney} 金；当前兵力每回合耗粮 ${playerNeed}。`);
-    if (defenders.length && enemySupply) openBonds(this.battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
+    if (defenders.length && enemySupply) {
+      this.logOpeningRelics();
+      openBonds(this.battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
+    }
     if (!defenders.length) this.finishBattle('player', '城内无可出战守军');
     else if (!enemySupply) this.finishBattle('player', '敌军粮草耗尽');
     else this.finishBattleIfNeeded();
@@ -2283,6 +2321,7 @@ export class GameModel {
     battle.tactic = battle.deployment.tactic || 'steady';
     if(battle.deployment.delegate===true) battle.delegate=true;
     delete battle.deployment;
+    this.logOpeningRelics();
     openBonds(battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     this.finishBattleIfNeeded();
   }
@@ -2300,7 +2339,8 @@ export class GameModel {
     unit.facing = battlePathFacing(move.path, unit.facing);
     unit.moveDistance = Math.abs(unit.x - x) + Math.abs(unit.y - y);
     unit.x = x; unit.y = y; unit.moved = true;
-    this.battleLog(`${unit.name}移至${tileAt(battle, x, y) === 'city' ? '城池核心' : '新位置'}，还可攻击、施计或待机。`);
+    const mountSaving = marchMountSaving(battle, unit, move.path);
+    this.battleLog(`${unit.name}移至${tileAt(battle, x, y) === 'city' ? '城池核心' : '新位置'}，还可攻击、施计或待机。${mountSaving ? `的卢节省 ${mountSaving} 点移动力。` : ''}`);
     if (battle.mode === 'attack' && x === battle.map.objective.x && y === battle.map.objective.y) {
       this.finishBattle('player', '攻占城池核心');
       return;
@@ -2317,6 +2357,13 @@ export class GameModel {
     delete unit.chargeDir;
     unit.moved = false; unit.previous = null; unit.moveDistance = 0;
     this.battleLog(`${unit.name}撤回移动，可重新选择路线。`);
+  }
+
+  logOpeningRelics() {
+    for (const unit of this.battle.units) {
+      const bonus = hasArt(unit) ? openingResolveBonus(unit) : 0;
+      if (bonus) this.battleLog(`${unit.name}携三略出战，战意 +${bonus}。`);
+    }
   }
 
   battleLog(message, retreatLine) {
@@ -2357,7 +2404,7 @@ export class GameModel {
         const art=artId(attacker);
         if (!this.battle.rival) careerLevel(this.state, general, SKILLS[art]?.name, this.city(this.battle.toId)?.name);
         if (art && general.level===ART_LEVEL) {
-          attacker.resolve=openingResolve(attacker);
+          attacker.resolve=openingResolve(attacker, false);
           attacker.hitsTaken=0;
           this.battleLog(general.name+'习得'+SKILLS[art].name+'。');
         }
@@ -2413,6 +2460,16 @@ export class GameModel {
     return effect;
   }
 
+  recordShadowEscape(unit) {
+    unit.shadowUsed = true;
+    this.battleLog(`${unit.name}凭绝影脱险，保留 1 兵。`);
+  }
+
+  applyTroopDamage(unit, hit) {
+    unit.troops -= hit.losses;
+    if (hit.escaped) this.recordShadowEscape(unit);
+  }
+
   battleStrikePreview(attacker, target, skillId = null) {
     const battle = this.battle;
     if (!battle || !target) return null;
@@ -2423,7 +2480,7 @@ export class GameModel {
     const cost=skillId?tacticCost(attacker,SKILLS[skillId]):0;
     const countered=skillId && counterField(battle,attacker,SKILLS[skillId]);
     if(countered)return {
-      cost,countered:true, note:'鹰视狼顾将抵消此计，消耗 '+cost+' 点及本次行动。',
+      cost,refund:0,countered:true, note:'鹰视狼顾将抵消此计，消耗 '+cost+' 点及本次行动。',
       losses:0,healing:0,supplyLoss:0,additionalTargets:0,combinedLoss:0,combinedHealing:0,
       secondary:[],defeated:false,chance:0,counterLoss:0,success:0
     };
@@ -2431,14 +2488,17 @@ export class GameModel {
     const damage = skillId ? skillDamage(battle, attacker, target, skillId) : strike.damage;
     const skill = SKILLS[skillId];
     const healing = skill?.target === 'ally' && damage ? Math.max(0,Math.min(recoveryLimit(target) - target.troops, damage)) : 0;
-    const losses = skill?.target === 'ally' ? 0 : Math.min(target.troops, damage);
+    const impact = strike?.hit || (skill?.target === 'enemy' ? tacticHit(target,skill,damage) : null);
+    const losses = impact?.losses ?? 0;
     const supplyLoss = skill?.supplies ? Math.min(battle.supplies[target.side],
       skillDamage(battle, attacker, target, skillId, skill.supplies)) : 0;
     const others = skill?.area ? skillRecipients(battle,attacker,skillId,target).slice(1) : [];
     const additionalTargets = others.length;
-    const combinedLoss = skill?.area && skill.target==='enemy' ? losses+others.reduce((sum,u)=>
-      sum+Math.min(u.troops,skillDamage(battle,attacker,u,skillId)),0) : 0;
-    const push = skillId==='crescent' ? knockback(battle,attacker,target,damage) : null;
+    const otherHits = skill?.area && skill.target === 'enemy'
+      ? others.map(unit => ({unit,...tacticHit(unit,skill,skillDamage(battle,attacker,unit,skillId))})) : [];
+    const combinedLoss = skill?.area && skill.target === 'enemy'
+      ? losses + otherHits.reduce((sum,hit) => sum + hit.losses, 0) : 0;
+    const push = skillId==='crescent' ? knockback(battle,attacker,target,losses) : null;
     const field=isFormation(skillId)?makeField(skillId,attacker,target):null;
     const combinedHealing = skill?.area && skill.target==='ally' ? healing + others.reduce((sum,u)=>
       sum+Math.max(0,Math.min(recoveryLimit(u)-u.troops,skillDamage(battle,attacker,u,skillId))),0) : 0;
@@ -2459,30 +2519,36 @@ export class GameModel {
     // Retaliation uses the defender's remaining troops and any promotion earned by the attacker.
     const defender = { ...target, troops: target.troops - losses };
     const chance = strike?.chance || 0;
-    let counterLoss = 0;
+    let counterHit;
     if (chance) {
       const general = this.battleGeneral(attacker);
-      const total = strikeExperience(attacker.level || 1, target.level || 1, losses, damage > target.troops);
+      const total = strikeExperience(attacker.level || 1, target.level || 1, losses, !impact.escaped && damage > target.troops);
       const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >= GENERAL_LEVEL_EXPERIENCE;
       const recipient = promoted ? { ...attacker, ...this.promotionStats(general, general.level + 1) } : attacker;
-      counterLoss = Math.min(attacker.troops, attackDamage(battle, strike.responder, recipient, COUNTER_DAMAGE_MULTIPLIER));
+      counterHit = troopDamage(recipient, attackDamage(battle, strike.responder, recipient, COUNTER_DAMAGE_MULTIPLIER));
     }
     const landing = skillId === 'dragonPass' ? passDestination(attacker,target) : null;
     const secondary = strike?.secondary || [];
-    const awakening = skill?.resolveCost ? artOutcome(battle,attacker,skillId,target,damage) : null;
-    return { cost, awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss,
-      success: skillId ? skillSuccessChance(attacker, target, skillId) : null };
+    const awakening = skill?.resolveCost ? artOutcome(battle,attacker,skillId,target,impact ? losses : damage) : null;
+    const chanceNotes = [];
+    const success = skillId ? skillSuccessChance(attacker, target, skillId, chanceNotes) : null;
+    if (impact?.escaped) chanceNotes.push('绝影脱险，保留 1 兵');
+    for (const hit of otherHits) if (hit.escaped) chanceNotes.push(hit.unit.name + '绝影脱险，保留 1 兵');
+    if (counterHit?.escaped) chanceNotes.push('若遭反击，绝影脱险保留 1 兵');
+    if (chanceNotes.length) note = [note, ...chanceNotes].filter(Boolean).join(' · ');
+    return { cost, refund:tacticRefund(attacker,cost), awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss:counterHit?.losses ?? 0,
+      success };
   }
 
   battleAttack(unit, target, multiplier = 1) {
     const error = attackError(this.battle, unit, target);
     if (error) throw new Error(error);
     const strike = strikePlan(this.battle,unit,target,multiplier,battleStoryRecorder(this.state));
-    const {damage,secondary} = strike;
+    const {damage,hit,secondary} = strike;
     const protectedByMirror = heartMirrorReady(target);
     if (protectedByMirror) target.heartMirrorUsed = true;
     const before = target.troops;
-    target.troops = Math.max(0, target.troops - damage);
+    this.applyTroopDamage(target, hit);
     const effect = this.recordBattleHit(unit, target, before);
     if(strike.mark){
       spendField(this.battle,strike.mark);
@@ -2490,12 +2556,12 @@ export class GameModel {
       if(effect)effect.spentField=strike.mark.sourceId;
       this.battleLog('十胜十败，'+target.name+'露出破绽，'+(next?'还可追击一次。':'标记消失。'));
     }
-    this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, before - target.troops, damage > before), effect);
+    this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, hit.losses, !hit.escaped && damage > before), effect);
     unit.acted = true;
     const facing = unit.facing;
     for (const hit of secondary) {
       const previous = hit.unit.troops;
-      hit.unit.troops -= hit.losses;
+      this.applyTroopDamage(hit.unit, hit);
       if (hit.reason === '护卫分担' && hit.losses > 0) creditGuard(this.state, hit.unit);
       this.recordBattleHit(unit, hit.unit, previous, 'attack');
       this.battleLog(`${hit.reason}，${hit.unit.name}损失 ${hit.losses} 兵。`);
@@ -2513,7 +2579,7 @@ export class GameModel {
     if (riposte) defender.guardSpent = true;
     const damage = attackDamage(this.battle, defender, attacker, COUNTER_DAMAGE_MULTIPLIER);
     const before = attacker.troops;
-    attacker.troops = Math.max(0, attacker.troops - damage);
+    this.applyTroopDamage(attacker, troopDamage(attacker, damage));
     this.recordBattleHit(defender, attacker, before, 'counter');
     defender.countered = true;
     return before - attacker.troops;
@@ -2537,14 +2603,18 @@ export class GameModel {
       ...(skill.resolveCost ? {artId:skillId} : {}),
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
       impacts: [] } : null;
-    const push = skillId==='crescent' ? knockback(battle,unit,target,skillDamage(battle,unit,target,skillId)) : null;
+    const artPower = skill.resolveCost ? skillDamage(battle,unit,target,skillId) : 0;
+    const artDamage = skill.resolveCost && skill.target === 'enemy' ? tacticHit(target,skill,artPower).losses : artPower;
+    const push = skillId==='crescent' ? knockback(battle,unit,target,artDamage) : null;
     const surrounding = skillId === 'surround' ? surroundAttackers(battle, unit, target) : [];
     if (effect && surrounding.length) effect.origins = surrounding.map(({ x, y }) => ({ x, y }));
-    const awakening = skill.resolveCost ? artOutcome(battle,unit,skillId,target,skillDamage(battle,unit,target,skillId)) : null;
+    const awakening = skill.resolveCost ? artOutcome(battle,unit,skillId,target,artDamage) : null;
     if (skill.resolveCost) unit.resolve = resolveValue(unit) - skill.resolveCost;
     const cost=tacticCost(unit,skill);
     unit.mp -= cost;
     unit.acted = true;
+    const saving = tacticCost(unit, skill, false) - cost;
+    if (saving) this.battleLog(`${unit.name}的孙子兵法节省 ${saving} 点计谋点。`);
     // A legal hostile cast can intentionally draw out the watch. The cost is
     // paid once, before any success roll, refund, splash or status change.
     const trap=counterField(battle,unit,skill);
@@ -2559,9 +2629,11 @@ export class GameModel {
       }
       return;
     }
-    const failed = !skill.resolveCost && rollSkill(battle) >= skillSuccessChance(unit, target, skillId);
+    const chanceNotes = [];
+    const failed = !skill.resolveCost && rollSkill(battle) >= skillSuccessChance(unit, target, skillId, chanceNotes);
+    for (const note of chanceNotes) this.battleLog(`${unit.name}施展${skill.name}，${note}。`);
     // A completed cast uses this unit's only action for the turn.
-    const refund = !failed && unit.equipmentNames?.includes('白羽扇') ? Math.min(2, cost) : 0;
+    const refund = failed ? 0 : tacticRefund(unit, cost);
     unit.mp += refund;
     if (effect) effect.skillPoints = { unitId: unit.id, value: unit.mp };
     if (failed) {
@@ -2614,6 +2686,7 @@ export class GameModel {
       for (const recipient of affected) {
         const before = recipient.troops;
         const power = skillDamage(battle, unit, recipient, skillId);
+        const impact = skill.target === 'enemy' ? tacticHit(recipient,skill,power) : null;
         // Ordinary skills replace the recipient's condition. Surround is a chain of attacks.
         const cleansed = skill.target === 'ally' && (!skill.resolveCost || cleansingArt(skillId)) && disabledBy(recipient);
         const afflicted = skill.condition && !recipient.status?.[skill.condition];
@@ -2622,15 +2695,18 @@ export class GameModel {
         else if (skill.condition === 'stone' && unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice)
           recipient.stoneSource = unit.id;
         if (skillId === 'surround') {
+          const remaining = before - impact.losses;
           for (const ally of surrounding) {
             const damage = attackDamage(battle, ally, recipient);
-            experience += strikeExperience(ally.level || 1, recipient.level || 1, Math.min(recipient.troops, damage), damage > recipient.troops);
             const prior = recipient.troops;
-            recipient.troops = Math.max(0, prior - damage);
+            const losses = Math.min(damage, prior - remaining);
+            experience += strikeExperience(ally.level || 1, recipient.level || 1, losses, !impact.escaped && damage > prior);
+            recipient.troops -= losses;
             creditImpact(this.state, ally, recipient, prior);
           }
+          if (impact.escaped) this.recordShadowEscape(recipient);
         } else if (skill.target === 'ally') recipient.troops += Math.max(0, Math.min(recoveryLimit(recipient) - before, power));
-        else if (power) recipient.troops = Math.max(0, before - power);
+        else if (impact) this.applyTroopDamage(recipient, impact);
         if (skillId === 'tigerGuard') {
           unit.guarding = recipient.id;
           this.battleLog(`${unit.name}护卫${recipient.name}。`);
@@ -2708,9 +2784,11 @@ export class GameModel {
     const commander = battle.mode === 'attack' && attackable.find(player => (battle.attackCommanderIds ?? ['player-0']).includes(player.id));
     if (commander) return { unit: commander, score: Infinity };
     return attackable.reduce((best, unit) => {
-      const {damage,secondary,chance,responder} = strikePlan(battle,enemy,unit);
-      const score = damage + secondary.reduce((sum,hit)=>sum+hit.losses,0) -
-        (chance ? chance * attackDamage(battle,responder,enemy,COUNTER_DAMAGE_MULTIPLIER) : 0);
+      const {damage,hit,secondary,chance,responder} = strikePlan(battle,enemy,unit);
+      const counter = chance ? attackDamage(battle,responder,enemy,COUNTER_DAMAGE_MULTIPLIER) : 0;
+      const reply = troopDamage(enemy, counter);
+      const score = (hit.escaped ? hit.losses : damage) + secondary.reduce((sum,hit)=>sum+hit.losses,0) -
+        chance * (reply.escaped ? reply.losses : counter);
       return !best || score > best.score ? { unit, score } : best;
     }, null);
   }
@@ -2728,8 +2806,8 @@ export class GameModel {
     const returning=line && distance(enemy,objective)>line.radius;
     if(line?.guard && !returning && line.nearest>line.radius+8) return;
     const aim = battle.mode === 'defend' || returning || (guardsCore && !line?.urgent) ? objective : priority;
-    // The field depends on terrain, troop type and destination, never on current occupancy.
-    const fieldKey = `${enemy.armsType}:${aim.x},${aim.y}`;
+    // Share the terrain field only when step costs and destination match.
+    const fieldKey = `${movementCostKey(enemy)}:${aim.x},${aim.y}`;
     if (!movementFields.has(fieldKey)) movementFields.set(fieldKey, distanceField(battle, enemy, aim));
     const field = movementFields.get(fieldKey);
     const reachable = reachableTiles(battle, enemy);
@@ -2774,6 +2852,8 @@ export class GameModel {
     enemy.moveDistance = distance(enemy, best);
     enemy.facing = battlePathFacing(best.path, enemy.facing);
     enemy.x = best.x; enemy.y = best.y; enemy.moved = true;
+    const mountSaving = marchMountSaving(battle, enemy, best.path);
+    if (mountSaving) this.battleLog(`${enemy.name}骑乘的卢，节省 ${mountSaving} 点移动力。`);
   }
 
   tryEnemySkill(battle, enemy, attackTarget) {
@@ -2848,7 +2928,7 @@ export class GameModel {
         if (other.side !== unit.side || !alive(other) || distance(other,unit) !== 1 ||
             fireproof(tileAt(battle,other.x,other.y))) continue;
         const before = other.troops;
-        other.troops = Math.max(0,before-450);
+        this.applyTroopDamage(other, troopDamage(other,450));
         creditImpact(this.state, caster, other, before);
         this.battleLog(`业火蔓延，${other.name}损失 ${before-other.troops} 兵。`);
         if (this.battleEffects) impacts.push(this.battleImpact(other,before));

@@ -1,6 +1,6 @@
 import {isFormation} from './Formations.js';
 import { ARMY_ORDER, TERRAIN_ORDER } from './Balance16BattleData.js?v=20261202-rules16';
-import { BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER } from './BattleCore.js?v=20261204-battle-facing';
+import { BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER, isControlTactic } from './BattleCore.js?v=20261204-battle-facing';
 
 const specialEffects = {
   change: '改变战场天气。',
@@ -34,6 +34,7 @@ export function battleSkillInfo(id, level) {
     id==='eightGates' ? '选择三格内无奇门的敌军，城墙阻挡施展' : skill.target === 'none' ? '无需选择目标' :
     skill.target === 'ally' ? '选择施展范围内的我军' : '选择施展范围内的敌军');
   if (id === 'surround') conditions.push('目标相邻格须有我军');
+  if (isControlTactic(id)) conditions.push('奇门护身或仍受同类控制的部队不可选');
   const blockedWeather = list(WEATHER, skill.weather, false);
   if (blockedWeather) conditions.push(`无法施展的天气包括${blockedWeather}`);
   if (skill.sourceTerrain.includes(0)) conditions.push(`施计者须位于${list(terrainNames, skill.sourceTerrain, true)}`);

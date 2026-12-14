@@ -1,6 +1,7 @@
 import {masteryOf,potentialOf} from './Cultivation.js';
 import {validateStudies} from './OfficerStudy.js';
-import {activeBranch, validateBranches} from './ArmyBranches.js';
+import {activeBranch, usesStraightCharge, validateBranches} from './ArmyBranches.js';
+import {hasRelic} from './Relics.js';
 import { validateDrill } from './ArmyTraining.js';
 import { validateFields, validateResolve } from './BattleArts.js';
 import { validateRivalBattle } from './RivalBattle.js';
@@ -47,10 +48,15 @@ function validateBattle(state, ids, people) {
     if(unit.studies!==undefined || unit.mastery!==masteryOf(person) || unit.potential!==potentialOf(person) ||
        unit.potential!==undefined && unit.level!==person.level)throw Error('战场修习记录损坏');
     if(unit.branches!==undefined || unit.branch!==(person && activeBranch(person)) ||
-       unit.branch && unit.branch!==activeBranch(unit) ||
-       unit.chargeDir!==undefined && (unit.branch!=='lancer'||!unit.moved||!Number.isInteger(unit.moveDistance)||
-          unit.moveDistance<2||unit.moveDistance>7||![-2,-1,1,2].includes(unit.chargeDir)))
+       unit.branch && unit.branch!==activeBranch(unit))
       throw Error('战场兵种进阶损坏');
+    if (unit.chargeDir !== undefined && (!usesStraightCharge(unit) ||
+      (unit.branch !== 'lancer' && !hasRelic(person,'爪黄飞电')) || !unit.moved ||
+      !Number.isInteger(unit.moveDistance) || unit.moveDistance < 2 || unit.moveDistance > 7 ||
+      ![-2,-1,1,2].includes(unit.chargeDir))) throw Error('战场冲锋记录损坏');
+    if (unit.shadowUsed !== undefined && (unit.shadowUsed !== true || !hasRelic(unit,'绝影') || !hasRelic(person,'绝影'))) {
+      throw Error('战场绝影记录损坏');
+    }
     units.add(unit.id);
     deployed.add(unit.personId);
     if (unit.troops && !unit.status?.rout) {
