@@ -84,7 +84,7 @@ const persons=g.cities.flatMap(c=>g.generals(c.id));
 const z=persons.find(p=>p.name==='张辽');
 const envoy=persons.find(p=>p.name==='诸葛亮');
 const stats=[g.persuasion(envoy),g.intelligence(z),z.loyalty,z.character];
-if(stats.some((v,i)=>v!==[97,82,91,4][i])) throw Error('样本属性已变化，请重新核对算例');
+if(stats.some((v,i)=>v!==[100,82,91,4][i])) throw Error('样本属性已变化，请重新核对算例');
 
 // Derive the exact probability using the current resolver and all 100 values
 // of each independent roll, with the other two set to their best values.

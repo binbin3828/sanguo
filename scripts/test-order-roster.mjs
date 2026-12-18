@@ -265,3 +265,14 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
     }
   } finally { await browser.close(); }
 });
+
+test('治理与出巡按所选武将的实际统率估算最大扣费人数',()=>{
+  for(const type of ['govern','patrol']) {
+    const {city,model,rows,count}=setup(type);
+    Object.assign(city,{loyalty:98,disaster:98-model.localBenefit(city,'disaster'),population:city.populationLimit});
+    for(const {general} of rows)general.leadership=80;
+    assert.equal(count(2),1);
+    for(const {general} of rows)general.leadership=79;
+    assert.equal(count(2),2);
+  }
+});

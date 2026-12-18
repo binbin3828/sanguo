@@ -7,14 +7,18 @@ export function maxExecutingCount(game, { type, cityId, selectedIds }) {
   const count = selectedIds.length;
   if (!count || !['farm','trade','govern','patrol'].includes(type)) return count;
   const city = game.city(cityId);
-  if (type === 'govern') {
-    const minimum = 1 + game.localBenefit(city, 'disaster');
-    const relief = city.calamity || city.famine ? 1 : 0;
-    return Math.min(count, Math.max(relief, Math.ceil((100 - city.disaster) / minimum)));
-  }
-  if (type === 'patrol') {
-    const population = Math.ceil((city.populationLimit - city.population) / 100);
-    return Math.min(count, Math.max(0, 100 - city.loyalty, population));
+  if (type === 'govern' || type === 'patrol') {
+    const govern=type==='govern', selected=new Set(selectedIds);
+    const minimum=1+(govern?game.localBenefit(city,'disaster'):0);
+    let remaining=100-(govern?city.disaster:city.loyalty), executed=0;
+    const required=govern ? Number(!!(city.calamity || city.famine)) : Math.ceil((city.populationLimit-city.population)/100);
+    for(const {general} of game.rankedGenerals(cityId,type)){
+      if(remaining<=0 && executed>=required)break;
+      if(!selected.has(general.id))continue;
+      remaining-=minimum+(game.state.ruleset==='baye2'?administrationBonus(general):0);
+      executed++;
+    }
+    return executed;
   }
   // Submission uses the engine's tie-breaks, not click order or roster name order.
   const field = type === 'farm' ? 'farming' : 'commerce';
