@@ -10,7 +10,7 @@ const types={html:'text/html',js:'text/javascript',css:'text/css',xml:'applicati
   png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml',mp3:'audio/mpeg',
   woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf',ogg:'audio/ogg',wav:'audio/wav',ico:'image/x-icon'};
 function archive(path){
-  const zip=spawn(process.env.PYTHON||'python',['-u','-X','utf8','-c',`
+  const zip=spawn(process.env.PYTHON||(process.platform==='win32'?'python':'python3'),['-u','-X','utf8','-c',`
 import zipfile,sys,base64,json
 with zipfile.ZipFile(sys.argv[1]) as z:
  for line in sys.stdin:
@@ -21,7 +21,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   createInterface({input:zip.stdout}).on('line',line=>pending.shift()?.(line==='!'?null:Buffer.from(line,'base64')));
   let closed=false;
   const finish=()=>{closed=true;pending.splice(0).forEach(resolve=>resolve(null))};
-  zip.on('error',finish);
+  zip.on('error',e=>{console.error('APK 读取程序无法启动',e.message);finish();});
   zip.once('close',finish);
   return {
     read:name=>new Promise(resolve=>{
@@ -94,6 +94,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    assert.match(await page.locator('.supply-plan').innerText(),/前线留足口粮/);
    await tap('supply-back');
    await tap('close-command');
+   await tap('open-command','diplomacy');
+   await tap('open-embassy');
+   assert.equal(await page.locator('.fo-city').count(),38);
+   await page.locator('[data-action=embassy-tab][data-tab=relations]').tap();
+   assert.match(await page.locator('.fo').innerText(),/诸侯关系图/);
+   await tap('close-command');
    await tap('open-command','military');
    await tap('start-map-order','battle');
    await tap('open-map-panel','destinations');
@@ -103,13 +109,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await tap('march-adopt');
    assert.match(await page.locator('[data-battle-cargo-preview]').innerText(),/留守/);
    assert.ok(await page.locator('[data-action=submit-order]').isEnabled());
-   for(const file of ['game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
+   for(const file of ['game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内开局、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

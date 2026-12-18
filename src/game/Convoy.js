@@ -1,9 +1,11 @@
+import { isProtected } from './Treaties.js';
+
 // Prefer a longer inland road to an exposed crossing. Both planner and
 // settlement select the least exposed route, breaking ties by distance.
 export function convoyRoute(game,from,to,escort) {
   const source=game.city(from), target=game.city(to);
   if (!source || !target || source===target || source.owner!==game.player || target.owner!==game.player) return null;
-  const danger=c=>Number(game.adjacent(c).some(n=>n.owner && n.owner!==game.player));
+  const danger=c=>Number(game.adjacent(c).some(n=>n.owner && n.owner!==game.player && !isProtected(game,game.player,n.owner)));
   const queue=[{city:source,road:[source.id],fronts:danger(source)}], seen=new Set();
   while(queue.length) {
     queue.sort((a,b)=>a.fronts-b.fronts || a.road.length-b.road.length || a.city.id-b.city.id);

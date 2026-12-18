@@ -2,11 +2,11 @@ import {createBattleRun} from './BattleSimulation.js';
 
 // A remote siege shares the city's actual units, inventory and RNG. Keep its
 // battlefield out of the player's HUD, including at an interrupted move.
-export function resolveRivalBattle(game,{source,target,attackers,food,money=0},events) {
+export function resolveRivalBattle(game,{source,target,attackers,food,money=0,columns},events) {
   if(game.battle || game.state.rivalBattle) throw Error('上场战斗尚未结束');
   game.rivalEvents=events;
   try {
-    game.openJointAttackBattle(target,[{source,attackers}],food,money,true);
+    game.openJointAttackBattle(target,columns || [{source,attackers}],food,money,true);
     // An empty or starving garrison can surrender immediately.
     if(!game.battle) return;
     game.state.rivalBattle=game.battle;
@@ -52,11 +52,14 @@ export function validateRivalBattle(state) {
   const order=state.orders.find(o=>o.type==='battle' && o.ai && o.resolved && o.cityId===b.fromId &&
     o.targetId===b.toId && o.owner===p?.ruler);
   if(!p || !state.pendingMonth || state.battle || state.succession || !order || b.mode!=='attack' ||
-    b.deployment || b.attackSourceIds || b.attackCommanderIds || b.turnLimit!==30 || !p.ruler || !b.targetOwner ||
+    b.deployment || !b.contingents && (b.attackSourceIds || b.attackCommanderIds) || b.turnLimit!==30 || !p.ruler || !b.targetOwner ||
     p.ruler===state.player || target?.owner!==b.targetOwner || target.owner===state.player || target.owner===p.ruler ||
     !Number.isInteger(p.steps) || p.steps<0 || p.steps>=b.turnLimit*(2*b.units.length+1) ||
     p.selectedId!=null && !b.units.some(u=>u.side==='player' && u.id===p.selectedId))
     throw Error('诸侯交战记录损坏');
+  // GameModel.restore validates both paid orders, both rulers and the actual
+  // source of each officer before a suspended coalition can resume.
+  if (b.contingents) return;
   for(const u of b.units) {
     const attacker=u.side==='player';
     const person=(attacker?source:target)?.generals.find(g=>g.id===u.personId);

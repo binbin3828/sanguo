@@ -1,3 +1,4 @@
+import {isProtected} from './Treaties.js';
 import {battleFoodConsumption,MAX_BATTLE_GENERALS} from './BattleCore.js';
 
 const sum=team=>team.reduce((n,g)=>n+g.troops,0);
@@ -127,7 +128,7 @@ export function marchTargets(game,city){
     const current=!!game.currentCityIntel(target);
     const joined=!!plan.review?.joined;
     const support=supportingMarch(game,city,target,plan);
-    const hostileRoads=game.adjacent(target).filter(t=>t.owner && t.owner!==game.player).length;
+    const hostileRoads=game.adjacent(target).filter(t=>t.owner && t.owner!==game.player && !isProtected(game,game.player,t.owner)).length;
     const sent=game.orders.some(o=>o.type==='battle' && !o.resolved && o.owner===game.player && o.targetId===target.id);
     let action,label,priority;
     if(!target.owner && sent)[action,label,priority]=['hold','已派兵进驻',8];

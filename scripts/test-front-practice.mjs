@@ -1,37 +1,13 @@
+import { realCatalog } from './real-catalog.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { alive, movementCost } from '../src/game/BattleCore.js';
 import { campaignFronts } from '../src/game/BattleFronts.js';
 import { createBattleRun } from '../src/game/BattleSimulation.js';
 import { frontPractice } from '../src/game/FrontPractice.js';
-import { loadCatalog } from '../src/game/GameData.js';
 import { GameModel } from '../src/game/GameModel.js';
 import { EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
 import { checkpoint, parseImport, writeSlot } from '../src/game/SaveStore.js';
-
-// Node lacks DOMParser. Use the standard XML parser for the DOM adapter and
-// let the game's loader construct every scenario, officer, item and city.
-async function realCatalog() {
-  const path = fileURLToPath(new URL('../data/dat.xml', import.meta.url));
-  const root = JSON.parse(execFileSync('python3', ['-c', `
-import json, sys, xml.etree.ElementTree as ET
-def node(element):
-    return [element.tag, element.attrib, list(map(node, element))]
-print(json.dumps(node(ET.parse(sys.argv[1]).getroot()), ensure_ascii=False))
-`, path], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }));
-  const element = ([tagName, attrs, children]) => ({
-    tagName, children: children.map(element), getAttribute: key => attrs[key] ?? null
-  });
-  const fetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, text: async () => root });
-  globalThis.DOMParser = class {
-    parseFromString(value) { return { documentElement: element(value), querySelector: () => null }; }
-  };
-  try { return await loadCatalog(); }
-  finally { globalThis.fetch = fetch; delete globalThis.DOMParser; }
-}
 
 const catalog = await realCatalog();
 const original = structuredClone(catalog);

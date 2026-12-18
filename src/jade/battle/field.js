@@ -387,7 +387,6 @@ async function initialize(view,battle,month) {
       const shift=point(0,camera.height*.045/camera.zoom);
       camera.view(camera.plane.inverse(delta(camera.plane.at(focal),shift)),camera.scale);
       camera.frame([selected]);
-      if(focus&&(focus.x!==selected.x||focus.y!==selected.y))camera.focus(focus);
       if(isSiege(map) && !busy && battle.turn===1 && !battle.units.some(u=>u.moved||u.acted)){
         camera.openReedbeds(selected);
       } else if(atlas.panorama && !busy && !battle.units.some(u=>u.moved||u.acted) && battle.turn===1){
@@ -401,6 +400,9 @@ async function initialize(view,battle,month) {
         camera.view(center,z);
         camera.frame([selected]);
       }
+      // A commander may switch to the second route while artwork loads.
+      // Honour that explicit focus after computing the default opening frame.
+      if(focus&&(focus.x!==selected.x||focus.y!==selected.y))camera.focus(focus);
     } else if(focus)camera.focus(focus);
     // A skill tray or confirmation may cover the lower part of the map.
     // Keep the active pair on screen and restore the previous framing when

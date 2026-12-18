@@ -138,7 +138,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const stance=riverStance(unit,battle.map.tiles[unit.y][unit.x]);
     spriteFor(entry,stance);
     if (commander) {
-      entry.crest=xy(node.addChild(atlas.tag('帅',isAlly?'#992812':'#133767','#ffdf95',11)),point(17,-31));
+      const seal=commander.classList.contains('is-ally')?'#155849':isAlly?'#992812':'#133767';
+      entry.crest=xy(node.addChild(atlas.tag(commander.textContent,seal,'#ffdf95',11)),point(17,-31));
       entry.crest.scale.set(.9/atlas.textScale);
     }
     const inactive=unit.acted || unit.status?.stone || unit.status?.confusion;

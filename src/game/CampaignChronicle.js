@@ -76,7 +76,10 @@ export function recordCampaignBattle(state, battle, winner, city, sources, reaso
   if (!chronicle) return;
   const won = winner === 'player', defending = battle.mode === 'defend';
   chronicle.totals[defending ? (won ? 'defenseWins' : 'defenseLosses') : (won ? 'attackWins' : 'attackLosses')]++;
-  const deployed = battle.units.filter(unit => unit.side === 'player' && unit.personId);
+  // A former officer may now march under an allied banner. Commanding that
+  // column for one siege does not count as resuming service for the player.
+  const deployed = battle.units.filter(unit => unit.side === 'player' && unit.personId &&
+    (defending || !battle.contingents || unit.originCityId===battle.fromId));
   // A city with no garrison or no starting provisions falls without a fight.
   if (battle.initialSupplies?.enemy !== 0 && battle.initialSupplies?.player !== 0 &&
       battle.units.some(unit => unit.side === 'enemy' && unit.initialTroops !== 0)) {

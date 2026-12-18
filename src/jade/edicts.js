@@ -5,7 +5,7 @@ const ORDER_ART = {
   farm: 0, trade: 1, govern: 2, patrol: 3, search: 4, investigate: 4, exchange: 5,
   transport: 6, captives: 7, surrender: 7, move: 8, execute: 9, banish: 10,
   'treat-people': 11, items: 12, scout: 13, recruit: 14, distribution: 15, raid: 16,
-  rescue: 7, battle: 17, alienate: 18, canvass: 19, counterespionage: 20, induce: 21
+  embassy: 21, rescue: 7, battle: 17, alienate: 18, canvass: 19, counterespionage: 20, induce: 21
 };
 const lock = '<svg aria-hidden="true" width="13" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.55"><path d="M4 8V5a4 4 0 0 1 8 0V8"/><rect x="1.5" y="7.5" width="13" height="9" rx="1.6"/><path d="M8 11v2" stroke-linecap="round"/></svg>';
 const chevron = '<svg aria-hidden="true" width="11" height="17" viewBox="0 0 10 17" fill="none"><path d="M2 2L8 8.5 2 15" stroke="currentColor" stroke-width="1.85"/></svg>';
@@ -119,7 +119,10 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
       (!knownDiplomacyTargets(game, type).length && (type === 'induce' ? '无可劝降势力' : hasIntel ? '暂无合适目标' : needIntel));
     return entry(type, detail, { action: 'diplomacy-action', blocked });
   };
+  const letters=game.state?.diplomacy?.inbox.length||0;
   return [
+    game.state?.diplomacy && entry('embassy',letters?'使者候见，议定条约或援助':'察看诸侯关系、议和结盟与联合讨伐',
+      {action:'open-embassy',label:'天下外交',cost:letters?letters+' 封来书':'舆图 · 盟约'}),
     scout(),
     game.state?.ruleset==='baye2' && entry('rescue','交换俘虏或支付赎金，接回旧部',{action:'open-command',label:'换俘赎将',cost:rules.surrender.stamina+' 体力'}),
     !hasIntel && `<p class="edict-callout">${lock}${needIntel}</p>`,

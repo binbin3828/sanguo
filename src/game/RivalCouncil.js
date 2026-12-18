@@ -1,4 +1,4 @@
-import { fieldPlan, rearSupport } from './RivalStrategy.js';
+import { fieldPlan, jointFronts, rearSupport, rulerStyle } from './RivalStrategy.js';
 import { incomingSupplies } from './Convoy.js';
 import { monthIndex } from './Recovery.js';
 import { leads, checkLead } from './Discovery.js';
@@ -34,12 +34,12 @@ function march(game,view,city,foodCost,maxOfficers) {
   const plan=fieldPlan(view,city,foodCost,maxOfficers);
   if(plan.blocked) return plan.blocked;
   const {target,party,strength,food,scout}=plan;
-  if(view.roll(100)>=plan.pace) return '整军待机';
+  if(!plan.support && view.roll(100)>=plan.pace) return '整军待机';
   if(target.owner) {
     const {scoutIntel:intel}=issue(view,city,'scout',scout,{targetId:target.id});
     city.recon={ruler:city.owner,target:target.id,enemy:intel.owner,month:monthIndex(game.state),
       troops:intel.totalTroops,arms:[...new Set(intel.defenders.map(p=>p.armsType))]};
-    if(strength<intel.totalTroops*plan.ratio) {
+    if(strength+plan.support<intel.totalTroops*plan.ratio) {
       const officer=party.at(-1);
       const subject=intel.defenders.filter(p=>p.name!==intel.owner).sort((a,b)=>a.loyalty-b.loyalty)[0];
       if(subject && city.money>=100) issue(view,city,subject.loyalty<60?'canvass':'alienate',officer,
@@ -47,7 +47,9 @@ function march(game,view,city,foodCost,maxOfficers) {
       return '敌众暂缓';
     }
   }
-  game.orderExpedition(city,target,party,food);
+  const order=game.orderExpedition(city,target,party,food);
+  const invitee=!plan.support && plan.flanks.find(name=>name!==game.player);
+  if(invitee) order.invited=invitee;
   city.lastMarch={ruler:city.owner,month:monthIndex(game.state),target:target.id,strength};
   return plan.reason;
 }
@@ -60,7 +62,9 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
     const view=perspective(game,city.owner);
     const front=isFront(view,city);
     const small=view.generals(city.id).length<=3;
-    const settings={enabled:true,policy:front?'frontier':'balanced',recruit:front || (small && border.has(city)),
+    const style=rulerStyle(city.owner);
+    const settings={enabled:true,policy:front?'frontier':style.policy,
+      recruit:front || (small && border.has(city)) || (style.levy && city.troops<800),
       replenish:small?'fair':'strength'};
     const before=game.orders.length;
     const start={money:city.money,food:city.food,troops:view.totalTroops(city)};
@@ -69,7 +73,11 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
     const hasInquiry=leads(city).some(lead=>view.availableGenerals(city.id,'investigate')
       .some(person=>!checkLead(view,city,lead,person)));
     let decision=hasInquiry?'追查线索':'救灾';
-    if(!city.calamity && !city.famine && !hasInquiry) {
+    // The campaign can end before a multi-month treasure inquiry finishes.
+    // Keep the army's opening, then let uncommitted officers follow the lead.
+    const concert=hasInquiry && jointFronts(view,city.owner)
+      .some(p=>view.expeditionTargets(city).some(t=>t.owner===p.target));
+    if(!city.calamity && !city.famine && (!hasInquiry || concert)) {
       const aid=!border.has(city) && rearSupport(view,city);
       if(aid) {
         issue(view,city,aid.type,aid.actor,aid.options);

@@ -5,6 +5,7 @@ import {hasRelic} from './Relics.js';
 import { validateDrill } from './ArmyTraining.js';
 import { validateFields, validateResolve } from './BattleArts.js';
 import { validateRivalBattle } from './RivalBattle.js';
+import { defenseLimit } from './AlliedArmies.js';
 import { validateLedger } from './TreasureLedger.js';
 import { validateRoute } from './RelicStories.js';
 import { validateDiscovery, directions } from './Discovery.js';
@@ -68,7 +69,7 @@ function validateBattle(state, ids, people) {
   if (b.deployment) {
     const selected=b.deployment.selectedIds;
     const defenders=state.cities.find(c=>c.id===b.toId).generals;
-    if (selected.length>MAX_BATTLE_GENERALS || new Set(selected).size!==selected.length ||
+    if (selected.length>defenseLimit(b) || new Set(selected).size!==selected.length ||
         selected.some(id=>!defenders.some(p=>p.id===id && p.owner===state.player && p.status==='active' && p.troops>0))) {
       throw Error('守城编成损坏');
     }

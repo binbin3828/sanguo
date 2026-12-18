@@ -1,16 +1,136 @@
 import {monthIndex} from './Recovery.js';
 import {incomingSupplies} from './Convoy.js';
+import {campaignFronts} from './BattleFronts.js';
+import {ARMY_ORDER, MATCHUPS} from './Balance16BattleData.js';
+import {canCombine,relation} from './Treaties.js';
 
 // Public geography and a short memory of the faction's own campaigns.
 // Neither neighbouring troops nor enemy orders are inspected before scouting.
 const hubs=new Set(['洛阳','长安','襄阳','许昌','建业','成都','邺']);
 const sum=people=>people.reduce((n,p)=>n+p.troops,0);
 const fronts=(view,c)=>view.expeditionTargets(c).filter(n=>n.owner).length;
-const profile=ruler=>['吕布','董卓','马腾','公孙瓒'].includes(ruler)
-  ? {pace:26,guard:0.21,ratio:0.88}
-  : ['刘表','司马懿','刘璋'].includes(ruler)
-    ? {pace:14,guard:0.36,ratio:1.16}
-    : {pace:20,guard:0.27,ratio:1};
+// Pace is the monthly chance to mobilize when the army is ready. Guard is
+// the minimum share left behind. Ratio is checked *after* paid reconnaissance.
+function style(name,focus,weakness,pace,guard,ratio,traits={}) {
+  return {name,focus,weakness,pace,guard,ratio,envoy:0,policy:'balanced',...traits};
+}
+const steady=style('审势而进','相邻城池相互策应','战线过长时缩兵',20,.27,1);
+const cautious=style('安民守土','囤粮固守，遇强求和','出击迟缓，易失先手',14,.36,1.16,
+  {policy:'farming',envoy:6});
+const river=style('据江拓土','遣水军夺渡，沿江通商','远离水路时趋于保守',21,.29,1,
+  {terrain:'river',policy:'commerce',envoy:5});
+const statesmen={
+  曹操:style('据险求贤','多路争夺要地，广纳贤才','分兵过多时粮道吃紧',23,.25,1,
+    {hub:34,policy:'talent'}),
+  袁绍:style('聚众压境','集结重兵后争夺枢纽','集结较慢，怕被牵制',17,.24,1.16,
+    {hub:30,muster:1.4}),
+  刘备:style('结义兴师','优先会盟，借友军夹攻','独自出击时更为谨慎',16,.31,1.08,
+    {envoy:12,policy:'talent',concert:12}),
+  刘表:cautious,
+  刘璋:style('固守蜀道','屯粮守山道，等敌疲再进','平原推进慢',14,.38,1.17,
+    {terrain:'hills',policy:'farming',envoy:4}),
+  刘焉:style('据蜀养兵','依山募兵，聚众后再出关','远离山道倾向留守',17,.33,1.1,
+    {terrain:'hills',policy:'military',muster:1.25}),
+  刘禅:style('托盟固疆','借盟军策应，屯粮保境','独立进攻须有兵力优势',14,.36,1.16,
+    {policy:'farming',envoy:6,concert:7}),
+  孙权:river,
+  孙策:style('渡江争先','快攻渡口，沿江扩军','后方留兵偏少',28,.22,.93,
+    {terrain:'river',policy:'military',envoy:1}),
+  孙坚:style('江上先锋','争渡口与要地，敢战强敌','深入内陆放慢攻势',25,.25,.97,
+    {terrain:'river',hub:24,duel:true}),
+  公孙度:style('据边屯粮','先保边城，兵足才出击','容易错过战机',15,.37,1.12,
+    {policy:'farming',frontier:true}),
+  公孙康:style('辽东自守','留重兵守边，优先收复失地','少主动争夺腹地',16,.35,1.13,
+    {frontier:true,counter:true,policy:'farming'}),
+  张杨:style('并州驰援','从开阔地出兵，积极响应合讨','离开平地趋于保守',22,.28,1,
+    {terrain:'plain',concert:9}),
+  孔融:style('延贤睦邻','求贤修好，借盟军解围','孤军不轻战',15,.34,1.12,
+    {envoy:10,concert:12,policy:'talent'}),
+  王匡:style('河内扼要','就近争夺交通要地','兵力不足时宁守不进',18,.31,1.06,{hub:27}),
+  韩馥:style('屯田自保','保住粮仓，遇强休兵','需有兵力优势才出战',14,.38,1.18,
+    {envoy:5,policy:'farming'}),
+  陶谦:style('安徐通商','通商积财，优先和邻','主动攻势偏慢',15,.35,1.1,
+    {envoy:8,policy:'commerce'}),
+  张鲁:style('守关蓄力','倚山守关，失地后择机反扑','平原不利主动出击',16,.36,1.12,
+    {terrain:'hills',counter:true,policy:'farming'}),
+  刘岱:style('逐鹿中原','从平原出击，争夺中原要地','山林与水路放慢推进',23,.25,.98,
+    {terrain:'plain',hub:28}),
+  袁术:style('重兵夺隘','扩军集结，重兵攻取要地','整备时间较长',19,.24,1.08,
+    {policy:'military',muster:1.35,levy:true,hub:30,envoy:-3}),
+  张邈:style('结邻求援','经营商贸，携盟友共进','单独进军偏慢',16,.31,1.06,
+    {policy:'commerce',envoy:7,concert:14}),
+  李傕:style('强兵争关','积极征兵，强攻交通要地','后方守军较少',27,.21,.91,
+    {policy:'military',hub:29,levy:true,envoy:-5}),
+  张绣:style('乘隙复地','平原抢攻，优先收复失城','不擅水路推进',21,.29,1.01,
+    {terrain:'plain',counter:true}),
+  韩玄:style('据郡练兵','募兵保境，集结后再战','不轻易离城',18,.32,1.08,
+    {policy:'military',muster:1.2}),
+  金旋:style('武陵策应','邻军合讨时积极出兵','单独出兵倾向留守',20,.27,1,
+    {concert:10,policy:'balanced'}),
+  刘度:style('南境屯守','以农养兵，优先保全本境','兵力相当时少主动进攻',15,.36,1.14,
+    {policy:'farming',frontier:true,envoy:3}),
+  赵范:style('联邻自保','通商求和，倚靠邻军夹击','缺少盟友时谨慎',16,.33,1.08,
+    {policy:'commerce',envoy:6,concert:11}),
+  孟获:style('据险伏击','优先争夺山林险道','平原用兵较为谨慎',22,.29,.98,{terrain:'hills'}),
+  吕布:style('逢强争先','敢以少击多，迎战强敌','后方留守兵力偏少',32,.18,.82,
+    {envoy:-7,duel:true}),
+  董卓:style('强征拓境','重征兵，频繁向外用兵','后方民生承压',29,.2,.88,
+    {envoy:-6,policy:'military',levy:true}),
+  马腾:style('轻骑奔袭','从开阔地派骑兵突袭','山路与林地拖慢进军',27,.22,.9,
+    {terrain:'plain'}),
+  公孙瓒:style('白马争边','派快骑抢占边地小城','遇山林和水网趋于保守',25,.24,.92,
+    {terrain:'plain',frontier:true}),
+  司马懿:style('蓄锐反击','保全主力，择机收复失地','未见破绽时容易错失战机',13,.37,1.17,
+    {counter:true,envoy:4}),
+  曹丕:style('控扼中原','以富城供养前线重镇','外围空地容易被抢占',19,.3,1.04,
+    {hub:29,policy:'commerce',muster:1.15})
+};
+export const rulerStyle=ruler=>Object.hasOwn(statesmen,ruler)?statesmen[ruler]:steady;
+
+// Read the public exterior of this particular approach. Two roads into the
+// same city can favour different armies. Never examine a hidden garrison.
+const routes=new WeakMap();
+function approach(source,target) {
+  const road=campaignFronts[target.name]?.roads[source.name];
+  if(!road) return '';
+  if(!routes.has(road)) {
+    const tiles=road.rows.join('').replace(/[ #]/g,'');
+    const share=pattern=>(tiles.match(pattern)||[]).length/tiles.length;
+    routes.set(road,share(/[~fb]/g)>=.09?'river':share(/[FM]/g)>=.21?'hills':'plain');
+  }
+  return routes.get(road);
+}
+
+function armPriority(p,ground,known) {
+  const arm=p.armsType==='水兵'?'水军':p.armsType;
+  const army=ARMY_ORDER.indexOf(arm);
+  const observed=Array.isArray(known?.arms) && known.arms.map(type=>ARMY_ORDER.indexOf(type==='水兵'?'水军':type)).filter(i=>i>=0);
+  const match=army>=0 && observed?.length ? observed.reduce((n,i)=>n+MATCHUPS[army][i],0)/observed.length : 1;
+  const terrain=ground==='river' && arm==='水军' ? 1.32 :
+    ground==='plain' && arm==='骑兵' ? 1.15 :
+    ground==='hills' && ['骑兵','水军'].includes(arm) ? .78 : 1;
+  return p.troops*terrain*match;
+}
+
+export function jointFronts(view,ruler,now=monthIndex(view.state)) {
+  return (view.state.diplomacy?.treaties||[]).filter(t=>t.kind==='alliance' && t.target &&
+    now<t.campaignUntil && now<t.until && (t.a===ruler || t.b===ruler))
+    .map(t=>({name:t.a===ruler?t.b:t.a,target:t.target}));
+}
+
+// A signed campaign discloses an objective, never the other side's orders.
+// Only an explicit, still valid invitation shares the named column's strength.
+function invitation(view,city,target) {
+  for(const order of view.orders) {
+    if(order.invited!==city.owner || order.type!=='battle' || order.resolved || !order.prepaid ||
+      order.targetId!==target.id || !canCombine(view,city.owner,order.owner,target.owner)) continue;
+    const source=view.city(order.cityId);
+    if(source?.owner!==order.owner || !view.adjacent(source).includes(target)) continue;
+    const strength=sum(view.expeditionAttackers(source,order));
+    if(strength>0) return strength;
+  }
+  return 0;
+}
 
 export function rememberMarch(game,source,target,ruler,won) {
   if(game.state.ruleset!=='baye2' || !ruler || ruler===game.player) return;
@@ -26,23 +146,42 @@ export function rememberMarch(game,source,target,ruler,won) {
 
 export function rivalTargets(view,city) {
   const now=monthIndex(view.state);
+  const style=rulerStyle(city.owner);
+  const partners=jointFronts(view,city.owner,now);
   const result=[];
   for(const target of view.expeditionTargets(city)) {
+    const joint=partners.filter(p=>p.target===target.owner);
+    // One flank per invited faction. A second city may still take another road.
+    if(joint.length && view.orders.some(o=>o.owner===city.owner && o.type==='battle' &&
+      !o.resolved && o.targetId===target.id)) continue;
+    const support=joint.length?invitation(view,city,target):0;
     const record=city.marchHistory?.find(r=>r.target===target.id && r.ruler===city.owner && r.enemy===target.owner);
     const age=record ? now-record.month : Infinity;
-    if(record?.defeats>=2 && age<=3) continue;
+    if(record?.defeats>=2 && age<=3 && !support) continue;
     const neighbors=view.adjacent(target);
     const border=neighbors.filter(n=>n.owner && n.owner!==city.owner).length;
     const allies=neighbors.filter(n=>n.owner===city.owner).length;
     const hub=hubs.has(target.name);
     const lost=target.lostBy===city.owner && now-target.lostMonth<=4;
-    const intel=city.recon;
-    const superior=intel?.ruler===city.owner && intel.target===target.id && intel.enemy===target.owner &&
-      now-intel.month<=2 && intel.troops>view.totalTroops(city)*0.8;
-    const score=(superior?-45:0)+(!target.owner?95:0)+allies*14-border*6+
-      (hub?(['曹操','袁绍'].includes(city.owner)?32:14):0)+(lost?24:0)-
-      (age<=3?26:0);
-    result.push({target,score,reason:!target.owner?'进驻空城':lost?'收复失地':allies>1?'邻城策应':hub?'争夺要地':'稳固边界'});
+    const report=city.recon;
+    const known=report?.ruler===city.owner && report.target===target.id && report.enemy===target.owner &&
+      now-report.month<=2 ? report : null;
+    const superior=known && known.troops>view.totalTroops(city)*0.8;
+    const ground=approach(city,target);
+    const favored=style.terrain===ground;
+    // The other ruler's orders stay secret. Prefer a meeting point both
+    // armies can reach, even when the ally is human and has issued no order.
+    const flanks=joint.filter(p=>neighbors.some(c=>c.owner===p.name)).map(p=>p.name);
+    const pincer=flanks.length>0;
+    const campaign=joint.length>0;
+    const attitude=target.owner && view.state.diplomacy ? relation(view,city.owner,target.owner).relation : 0;
+    const score=(superior ? style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
+      (hub?style.hub??14:style.frontier?12:0)+(lost?style.counter?55:24:0)-(age<=3?26:0)+
+      (favored?25:style.terrain?-6:0)+(campaign?110:0)+(pincer?42:0)-attitude*.35+(support?500:0);
+    const reason=support?'应邀合围':pincer?'盟军夹击':campaign?'响应讨伐':!target.owner?'进驻空城':lost?'收复失地':
+      favored?({plain:'轻骑奔袭',river:'沿江争渡',hills:'争夺险道'})[ground]:
+      allies>1?'邻城策应':hub?'争夺要地':'稳固边界';
+    result.push({target,score,reason,ground,known,campaign,pincer,flanks,support,lost});
   }
   return result.sort((a,b)=>b.score-a.score||a.target.id-b.target.id);
 }
@@ -56,17 +195,37 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
   if(all.length<2) return {blocked:'须留守将'};
   const choice=rivalTargets(view,city)[0];
   if(!choice) return {blocked:'暂缓进军'};
-  const {target}=choice;
-  const style=profile(city.owner);
+  const {target,ground,known,campaign,pincer,support,lost}=choice;
+  const style=rulerStyle(city.owner);
+  const stage=view.state.diplomacy?.stage||0;
+  const home=style.terrain===ground;
+  const thrust=style.counter && lost;
+  const pace=style.pace+stage*3+(campaign?32+(style.concert||0):0)+(pincer?18:0)+
+    (home?8:style.terrain?-5:0)+(thrust?23:0);
+  const ratio=Math.max(pincer ? .74 : .82,style.ratio-(campaign ? .1 : 0)-
+    (pincer ? .15 : 0)-(thrust ? .14 : 0));
   const reserve=Math.ceil(sum(all)*Math.min(0.45,style.guard+Math.max(0,fronts(view,city)-1)*0.05));
   let remaining=sum(all);
   const party=[];
-  const candidates=target.owner?troops:[...troops].reverse();
+  const candidates=target.owner?troops.sort((a,b)=>armPriority(b,ground,known)-armPriority(a,ground,known)):
+    [...troops].reverse();
   for(const p of candidates) {
     if(party.length>=maxOfficers || (!target.owner && party.length)) break;
     if(remaining-p.troops<reserve || (!target.owner && p.troops<150)) continue;
     party.push(p);
     remaining-=p.troops;
+  }
+  const scouts=target.owner ? view.availableGenerals(city.id,'scout')
+    .sort((a,b)=>view.intelligence(b)-view.intelligence(a)) : [];
+  let scout=scouts.find(p=>!party.includes(p));
+  // A governor who just carried a letter may account for the entire reserve.
+  // Leave an actual scout available instead of filling every remaining slot.
+  if(!scout && target.owner && party.length>1) {
+    scout=scouts.filter(p=>party.includes(p)).sort((a,b)=>a.troops-b.troops)[0];
+    if(scout) {
+      party.splice(party.indexOf(scout),1);
+      remaining+=scout.troops;
+    }
   }
   const strength=sum(party);
   if(!party.length || (target.owner && strength<450)) return {blocked:'集结兵力'};
@@ -76,13 +235,9 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
   const spare=Math.min(city.food,view.foodOutlook(city,city.food,-strength).minimum-1);
   const food=Math.min(spare,daily*(target.owner?20:3)+1);
   if(food<daily*(target.owner?14:3)+1) return {blocked:'留足收粮前军粮'};
-  const scout=target.owner && view.availableGenerals(city.id,'scout').filter(p=>!party.includes(p))
-    .sort((a,b)=>view.intelligence(b)-view.intelligence(a))[0];
-  if(city.recon?.ruler===city.owner && city.recon.target===target.id && city.recon.enemy===target.owner &&
-    monthIndex(view.state)-city.recon.month<=2 && strength<city.recon.troops*style.ratio)
-    return {blocked:'增兵再议'};
+  if(known && strength+support<known.troops*ratio) return {blocked:'增兵再议'};
   if(target.owner && (!scout || city.money<view.rules.scout.money)) return {blocked:'缺少侦察人手或经费'};
-  return {...choice,party,strength,food,remaining,scout,ratio:style.ratio,pace:target.owner?style.pace:40};
+  return {...choice,party,strength,food,remaining,scout,ratio,pace:support?100:target.owner?pace:40};
 }
 
 // Use actual roads and only surplus assets. Planned transports are already paid,
@@ -96,6 +251,8 @@ export function rearSupport(view,source) {
     view.foodOutlook(source,source.food-incomingSupplies(view,source).food).minimum-ownNeed));
   const escort=view.availableGenerals(source.id,'transport').sort((a,b)=>(b.leadership||0)-(a.leadership||0))[0];
   const guards=view.battleDefenders(source);
+  const style=rulerStyle(source.owner);
+  const objectives=jointFronts(view,source.owner,monthIndex(view.state));
   const choices=[];
   for(const {city,distance} of view.transportTargets(source.id)) {
     const pressure=fronts(view,city);
@@ -108,12 +265,13 @@ export function rearSupport(view,source) {
     const sentGold=inbound.reduce((v,o)=>v+(o.type==='transport'?o.cargo.money:0),0);
     const arrivals=inbound.filter(o=>o.type==='move').length;
     const present=view.totalTroops(city)+incoming.troops;
-    const priority=pressure*20-distance*4+(hubs.has(city.name)?10:0);
+    const joint=objectives.length && view.expeditionTargets(city).some(c=>objectives.some(o=>o.target===c.owner));
+    const priority=pressure*20-distance*4+(hubs.has(city.name)?style.hub??10:0)+(joint?45:0);
     const intel=city.recon;
     const known=intel?.ruler===view.player && monthIndex(view.state)-intel.month<=4 &&
       view.expeditionTargets(city).some(c=>c.id===intel.target && c.owner===intel.enemy);
     const rally=known ? Math.min(12000,Math.ceil(intel.troops*1.5)) : 0;
-    const demand=Math.max(0,Math.max(1800+pressure*650,rally)-present);
+    const demand=Math.max(0,Math.max(Math.ceil((1800+pressure*650)*(style.muster||1))+(joint?900:0),rally)-present);
     if(escort) {
       const food=Math.min(spareFood,gap?gap+view.garrisonFoodConsumption(city):Math.max(0,100-expected.minimum-incoming.uncertain));
       const money=pressure ? Math.max(0,Math.min(source.money-200,120-city.money-sentGold)) : 0;

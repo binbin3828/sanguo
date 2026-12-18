@@ -998,3 +998,6 @@ front-survey[data-view=terrain] .front-thumbnail canvas {display:none}
 .battle-gallery .front-list [role=status]{color:#74411a;font-size:13px;line-height:1.6;margin:0 0 10px}
 .battle-gallery .front-card[aria-pressed=true]{box-shadow:inset 0 0 0 2px #af482b;background:#f9e6c1}
 .front-card[aria-pressed=false] b{background:#214b40;box-shadow:inset 0 0 0 2px #69816a}
+
+/* Allied contingents keep the player colour and carry a jade command seal. */
+.battle-grid .tile .battle-commander-mark.is-ally { background:#155849; border-color:#efd995; color:#fff6da; text-shadow:0 1px #0d382e }

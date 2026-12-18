@@ -573,3 +573,9 @@
   .jade-campaign .world-city-stat:nth-child(3) { padding-inline-start: 0 }
   .jade-campaign .world-city-stat:nth-child(3)::before { display: none }
 }
+.jade-campaign .play-command-grid .envoy-count {
+  position:absolute; top:3%; right:12%; padding:0 4px; min-width:18px;
+  color:#fff9df; background:#a23424; border:1px solid #ffebbb;
+  border-radius:16px; font:700 12px/16px system-ui; text-shadow:none;
+  box-shadow:0 1px 3px #4d231d55;
+}

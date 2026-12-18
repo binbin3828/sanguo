@@ -1,3 +1,4 @@
+import { adjust, record } from './Treaties.js';
 import { monthIndex } from './Recovery.js';
 import { civicDeed } from './OfficerCareer.js';
 import { recordCampaignHoldings } from './CampaignChronicle.js';
@@ -94,6 +95,10 @@ export function recoverOfficer(game,draft) {
   envoy.stamina-=game.rules.surrender.stamina;
   if(other) welcome(game,other,jail);
   welcome(game,target,city);
+  if(game.state.diplomacy) {
+    adjust(game,game.player,jail.owner,4,3);
+    record(game,game.player,jail.owner,'exchange',game.player+'与'+jail.owner+'议定'+(other?'换俘':'赎将')+'，关系 +4，信任 +3。');
+  }
   recordCampaignHoldings(game.state);
   civicDeed(game.state,envoy,'迎回'+target.name);
   const order={type:other?'换俘':'赎将',cityId:city.id,personId:envoy.id,personName:envoy.name,resolved:true};
