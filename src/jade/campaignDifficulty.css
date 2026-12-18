@@ -1,17 +1,8 @@
 /* The level selector stays next to the chapter and the chosen ruler.
    Only the paintings and officer roster scroll on very short screens. */
-#app .jade-tales .jade-sky {min-height:clamp(50px,8dvh,91px)}
 #app .jade-opening :is(.jade-sky,.jade-chosen):before {left:0;right:0}
-#app .jade-tales .jade-scroll {gap:clamp(5px,1dvh,12px)}
-#app .jade-opening .jade-tale {flex-basis:clamp(76px,14dvh,106px)}
-#app .jade-tales .jade-tale strong {margin:.09em 0 .2em}
-#app .df-dock {flex:none;margin-top:clamp(3px,1.15dvh,13px)}
-#app .df-title {display:flex;align-items:center;justify-content:space-between;gap:8px}
-#app .df-title:after {content:"";height:1px;background:var(--jade-brass);opacity:.4;flex:1}
-#app .df-title h2 {font:clamp(21px,2.8dvh,27px)/1.2 var(--jade-font)}
-#app .df-title button,#app .df-open {display:flex;align-items:center;color:var(--jade-ink);font:700 15px/1.25 var(--jade-body)}
-#app .df-title button {order:1;min-height:38px;gap:6px}
-#app :is(.df-open,.df-title button) b {margin:-2px 2px 0 0;font:24px/1 Georgia,serif}
+#app .df-open {display:flex;align-items:center;color:var(--jade-ink);font:700 15px/1.25 var(--jade-body)}
+#app .df-open b {margin:-2px 2px 0 0;font:24px/1 Georgia,serif}
 #app .df-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,1.65vw,10px)}
 #app .df-choices button {
   --corner:5px;clip-path:var(--jade-cut);border:0;isolation:isolate;position:relative;
@@ -30,8 +21,7 @@
 #app .df-choices span {font-size:clamp(12px,3.25vw,15px);color:#85532a;letter-spacing:.1em}
 #app .df-choices button[aria-pressed=true] span {color:#ffdc91}
 #app .df-choices button[aria-pressed=true] span:before {content:"✓";margin-right:.2em}
-#app .df-dock p {display:flex;align-items:center;gap:5px;margin-top:7px;color:#5a422b;font:700 clamp(12px,3.4vw,16px)/1.3 var(--jade-body)}
-#app :is(.df-dock,.df-open,.df-heading) svg {width:1.38em;height:1.38em;flex:none;color:var(--jade-red)}
+#app :is(.df-open,.df-heading) svg {width:1.38em;height:1.38em;flex:none;color:var(--jade-red)}
 #app .df-open {
   flex:none;gap:6px;width:100%;min-height:44px;color:#79421e;justify-content:flex-start;
   border-block:var(--jade-border);font-size:clamp(14px,3.9vw,18px);white-space:nowrap;
@@ -45,6 +35,10 @@
   background:var(--jade-sheet);color:var(--ink);border:1px solid #8f633a;border-radius:4px;
   box-shadow:inset 0 0 0 3px #fff8e4,inset 0 0 0 4px #a77a4459,0 8px 32px #121c148c;
   font:700 clamp(15px,3.9vw,18px)/1.5 var(--jade-body);overflow:hidden;
+}
+#app .df-sheet.df-bottom {
+  margin:auto auto 0;width:min(100%,510px);max-width:100%;
+  padding-bottom:env(safe-area-inset-bottom);border-radius:14px 14px 0 0;
 }
 #app .df-sheet[open]{display:flex;flex-direction:column}
 #app .df-sheet::backdrop {background:#071f1ada}
@@ -107,9 +101,6 @@
   #app .jade-entry .jade-key small {letter-spacing:0}
 }
 @media(max-height:630px) and (orientation:portrait) {
-  #app .jade-tales .jade-tale strong {font-size:24px;line-height:1.08;margin-block:2px}
-  #app .jade-tale span,#app .jade-tale small {font-size:12px}
-  #app .df-dock p {margin-top:4px}
   #app .df-sheet .df-choices {margin-top:7px}
   #app .df-scroll {padding-block:9px}
   #app .df-sheet .df-note {margin-top:8px;padding-top:5px}
@@ -139,13 +130,6 @@
   #app .jade-lords footer .jade-key {font-size:18px;min-height:40px}
   #app .jade-lords .df-open {grid-area:4/1/5/2;font-size:14px;border-top:0}
   #app .jade-welcome .jade-entry .jade-key small {font-size:13px}
-  #app .jade-tales .jade-sky {min-height:37px}
-  #app .jade-tales .jade-scroll {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,minmax(72px,1fr));gap:5px}
-  #app .jade-tales .jade-tale strong {font-size:22px;margin:1px 0}
-  #app .jade-tales .jade-tale small {font-size:12px}
-  #app .jade-tales .df-dock {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;margin-top:6px}
-  #app .df-title h2,#app .df-dock p,#app .df-title:after {display:none}
-  #app .df-title button {font-size:16px}
   #app .df-choices button {font-size:16px}
   #app .df-choices span {font-size:12px}
   #app .df-open {min-height:38px}

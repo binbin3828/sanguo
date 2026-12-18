@@ -29,6 +29,7 @@ async function check(browser,[width,height,id,leader]){
         if(el.matches('button')&&el.scrollHeight>el.clientHeight+3)issue.push('文字截断 '+el.innerText);
         if(el.matches('.rv-nav,.rv-actions button,footer,.jade-tale')){
           const b=el.getBoundingClientRect();
+          if(el.matches('.jade-tale') && el.getAttribute('aria-pressed')!=='true')continue;
           if(b.top< -1||b.left< -1||b.bottom>innerHeight+1||b.right>innerWidth+1)issue.push('屏外 '+el.innerText);
         }
       }
@@ -40,7 +41,6 @@ async function check(browser,[width,height,id,leader]){
   try{
     await page.goto(url);
     await act('new');
-    if(id>=4)await act('scenario-volume');
     await tap('[data-action=scenario][data-id="'+id+'"]');
     await shot('tales');
     await act('rulers');

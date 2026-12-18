@@ -59,24 +59,40 @@
 .jade-sky h1 {font:clamp(32px,4.8vh,48px)/1 var(--cover-font);letter-spacing:-.045em;margin-left:2px}
 .jade-sky p{font-size:15px;font-weight:700}
 .jade-sky p b,.jade-tale span{color:var(--jade-red)}
-.jade-tales .jade-sky{min-height:clamp(68px,11.7dvh,122px)}
+/* One continuous, single-column history scroll. The controls never scroll away. */
+.jade-tales .jade-sky{min-height:clamp(52px,8dvh,82px);flex:none;display:grid;grid-template-columns:1fr auto 1fr}
+.jade-tales .jade-sky:before{inset:0;opacity:.54;mask-image:linear-gradient(105deg,transparent 27%,#000 68%,transparent 98%)}
+.jade-tales .jade-sky h1{font-size:clamp(29px,4.35dvh,43px);letter-spacing:.04em;margin:0}
+.jade-tales .rv-nav{display:flex;align-items:center;gap:5px;min-height:44px;min-width:52px;color:#57391e;font:700 clamp(15px,3.9vw,18px) var(--jade-body)}
+.jade-tales .rv-nav:last-child{justify-self:end;justify-content:end}
+.jade-tales .rv-nav i{width:10px;height:10px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg);margin-left:5px}
+.jade-tales .rv-nav svg{width:1.2em;height:1.2em}
 .jade-opening .jade-scroll{overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#865b316b transparent;flex:1}
-.jade-tales .jade-scroll{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px)}
-.jade-opening .jade-tale{isolation:isolate;position:relative;flex:1 0 110px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-left:4.6%;clip-path:var(--jade-cut);background:#a17a48;text-align:left;text-shadow:0 1px 3px #fff9e8}
+.jade-tales .jade-scroll{display:flex;flex-direction:column;gap:clamp(7px,1.05dvh,12px);overflow-anchor:none;mask-image:linear-gradient(black calc(100% - 9px),transparent);padding-bottom:9px}
+.jade-opening .jade-tale{isolation:isolate;position:relative;flex:none;width:100%;aspect-ratio:8/3;min-height:100px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-left:4.6%;clip-path:var(--jade-cut);background:#a17a48;text-align:left;text-shadow:0 1px 3px #fff9e8}
 .jade-tale:before {content:"";position:absolute;inset:1px;z-index:-1;clip-path:var(--jade-cut);--corner:7px;
- background:linear-gradient(90deg,#fbf2dfcf,#fcf2ddc9 31%,transparent 58%),url(../assets/jade/tales.webp) center var(--row)/100% 403%}
-.jade-tale span,.jade-tale small {font-size:clamp(13px,1.83vh,18px);font-weight:bold;color:#523d29}
+ background:linear-gradient(90deg,#fbf2dfcf,#fcf2ddcf 34%,#fcf2dd6b 43%,transparent 58%),var(--painting,url(../assets/jade/tales.webp)) center var(--row,50%)/var(--size,100% 403%) no-repeat}
+.jade-tale span,.jade-tale small {font-size:clamp(12px,3.7vw,18px);font-weight:bold;color:#523d29}
 .jade-tale span b {font:700 1.36em Georgia,serif;color:#8c2913}
-.jade-tale strong{font:clamp(28px,3.95vh,42px)/1.18 var(--cover-font);margin:.24em 0 .36em}
+.jade-tale strong{font:clamp(24px,7.8vw,43px)/1.15 var(--cover-font);margin:.13em 0 .23em}
+.jade-tale[data-id="8"] strong{font-size:clamp(23px,7.15vw,41px)}
+.jade-tale em{display:inline-block;vertical-align:middle;color:#982f1a;border:1px solid;border-radius:3px;padding:1px 4px;font:700 .9em/1.15 var(--jade-body);letter-spacing:.08em}
+.jade-tale span b~em,.jade-tale em+em{margin-left:.55em}
+.jade-tale:focus-visible:before{box-shadow:inset 0 0 0 3px #164e43}
+.jade-tales .jade-tale[aria-pressed=true] i{border-radius:5px;text-shadow:none;box-shadow:0 0 0 2px #9f321d,0 2px 6px #28150d69;transform:rotate(-6deg);right:11px;bottom:11px}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-quality=light]) .jade-tale[aria-pressed=true] i{animation:tale-seal .19s ease-out}
+ @keyframes tale-seal{from{opacity:.2;transform:scale(1.4) rotate(-12deg)}to{opacity:1;transform:scale(1) rotate(-6deg)}}
+}
 .jade-opening .jade-tale[aria-pressed=true]{background:#a42d13}
-.jade-tale[aria-pressed=true]:before{inset:2px;--corner:6px;box-shadow:inset 0 0 0 2px #ffffe4a8}
+.jade-tale[aria-pressed=true]:before{filter:brightness(1.035);inset:2px;--corner:6px;box-shadow:inset 0 0 0 2px #ffffe4a8}
 .jade-tale[aria-pressed=true] i,.jade-lords [aria-pressed=true] i:after{content:"✓";position:absolute;right:6px;bottom:6px;border-radius:100%;background:#ae351a;color:white;border:1.5px solid #fff6d4;width:25px;height:25px;text-align:center;font:600 17px/22px Arial,sans-serif;box-shadow:0 1px 4px #37231a88}
 .jade-tale[aria-pressed=true] i:before {content:"✓"}
 .jade-opening footer {grid-template-columns:1fr 2fr;padding:clamp(7px,1.5dvh,15px) 0 1px}
 .jade-opening footer .jade-key:first-child{font-size:clamp(16px,5vw,23px);padding-inline:2px;white-space:nowrap;letter-spacing:0}
 .jade-chosen,.jade-undecided {position:relative;flex:none;height:clamp(128px,19dvh,214px);isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:5px}
 .jade-chosen:before{inset:0;opacity:.28;mask-image:linear-gradient(transparent,#000 25%,#000 84%,transparent)}
-.jade-undecided:before {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#f8efd9eb 24%,transparent 69%),url(../assets/jade/tales.webp) center var(--row)/100% 402%;clip-path:var(--jade-cut)}
+.jade-undecided:before {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#f8efd9eb 24%,transparent 69%),var(--painting,url(../assets/jade/tales.webp)) center var(--row,50%)/var(--size,100% 402%) no-repeat;clip-path:var(--jade-cut)}
 .jade-undecided h2{font:clamp(28px,4dvh,40px)/1.1 var(--cover-font);margin-bottom:12px}
 .jade-undecided p{font-size:14px;width:10em;font-weight:700}
 .jade-lord-art{position:absolute;z-index:-1;right:-4%;width:auto;height:105%;max-width:55%;aspect-ratio:1;mask-image:linear-gradient(90deg,transparent,#000 25%),linear-gradient(0deg,transparent,#000 19%,#000 85%,transparent);mask-composite:intersect;mix-blend-mode:multiply}
@@ -119,4 +135,34 @@
  .jade-lords .jade-sky,.jade-sky{min-height:40px}.jade-sky h1{font-size:26px}
  .jade-lord-count{display:none}.jade-faction-stats{padding:3px 0}.jade-faction-stats div{display:flex;justify-content:center}
  .jade-opening footer{padding-top:5px}.jade-lords .jade-scroll{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+
+
+.jade-tales .tale-actions{
+ flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ border-top:1px solid #ad874e9c;margin-top:5px;padding:1px 0 0;
+ font:700 clamp(13px,3.6vw,17px)/1.2 var(--jade-body)
+}
+.tale-summary,.jade-tales .df-dock{display:flex;align-items:center;gap:clamp(4px,1.4vw,10px);white-space:nowrap}
+.tale-summary small,.tale-summary span,.jade-tales .df-dock span{font-size:.93em;color:#70502d}
+.tale-summary strong{font:clamp(18px,4.9vw,26px)/1.2 var(--cover-font);color:#8f2918}
+.jade-tales .df-dock{min-height:46px;justify-content:flex-end;color:#1a493f}
+.jade-tales .df-dock b{font:25px/1 Georgia,serif;margin-top:-3px}
+.jade-tales .df-dock:before{content:"";height:1.25em;border-left:var(--jade-border);margin-right:1vw}
+.jade-tales .tale-actions .jade-key{grid-column:1/-1;width:100%;letter-spacing:.13em;font-size:clamp(22px,2.9dvh,29px)}
+@media(max-width:359px){
+ .tale-summary span{display:none}
+ .jade-tales .jade-sky h1{font-size:27px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .jade-tales .jade-sky{min-height:44px}
+ .jade-tales .jade-sky h1{font-size:25px}
+ .jade-tales .jade-scroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px}
+ .jade-tales .jade-tale{min-height:90px}
+ .jade-tales .jade-tale strong{font-size:21px}
+ .jade-tales .jade-tale[data-id="8"] strong{font-size:19px}
+ .jade-tales .jade-tale span,.jade-tales .jade-tale small{font-size:11px}
+ .jade-tales .tale-actions{grid-template-columns:1fr auto 28%;gap:12px;font-size:13px}
+ .jade-tales .tale-actions .jade-key{grid-column:auto;font-size:19px}
+ .tale-summary span{display:none}
 }

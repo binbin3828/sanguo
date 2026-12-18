@@ -37,6 +37,10 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
         if(e.matches('button') && e.scrollHeight>e.clientHeight+2)bad.push('按钮文字截断 '+e.innerText);
         if(e.matches('.df-open,.df-choices button,.jade-key,.df-sheet footer button,.jade-tale')){
           const r=e.getBoundingClientRect();
+          if(e.matches('.jade-tale')){
+            const list=e.parentElement.getBoundingClientRect();
+            if(r.top<list.top||r.bottom>list.bottom)continue;
+          }
           if(r.left< -1||r.right>innerWidth+1||r.top< -1||r.bottom>innerHeight+1)bad.push('屏幕外 '+e.innerText);
           if(!e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push('遮挡 '+e.innerText);
         }
@@ -50,13 +54,18 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
   try{
     await page.goto(url);
     await action('new');
-    assert.equal(await page.locator('[data-action=difficulty]').count(),4);
-    assert.equal(await find('.df-dock [aria-pressed=true]').getAttribute('data-id'),'standard');
+    const chooseLevel=async choice=>{
+      await action('open-difficulty');
+      assert.equal(await page.locator('[data-df-preview]').count(),4);
+      await tap('[data-df-preview][data-id='+choice+']');
+      await tap('[data-df-confirm]');
+    };
+    assert.equal(await find('.df-dock').getAttribute('data-id'),'standard');
     for(const choice of Object.keys(levels)){
-      await action('difficulty',choice);
-      assert.equal(await find('.df-dock [aria-pressed=true]').getAttribute('data-id'),choice);
+      await chooseLevel(choice);
+      assert.equal(await find('.df-dock').getAttribute('data-id'),choice);
     }
-    await action('difficulty',id);
+    await chooseLevel(id);
     await action('scenario',scenario);
     await shot('tales');
     await action('open-difficulty');
@@ -64,7 +73,7 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     await tap('[data-df-preview][data-id='+other+']');
     assert.equal(await text('.df-heading h3'),levels[other]);
     await back();
-    assert.equal(await find('.df-dock [aria-pressed=true]').getAttribute('data-id'),id);
+    assert.equal(await find('.df-dock').getAttribute('data-id'),id);
     await action('rulers');
     assert.ok(await find('[data-action=start]').isDisabled());
     await tap('[data-ruler="'+ruler+'"]');
@@ -94,8 +103,8 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     await tap('[data-df-confirm]');
     assert.ok((await text('.df-open')).includes(levels[other]));
     await action('scenarios');
-    assert.equal(await find('.df-dock [aria-pressed=true]').getAttribute('data-id'),other);
-    await action('difficulty',id);
+    assert.equal(await find('.df-dock').getAttribute('data-id'),other);
+    await chooseLevel(id);
     await action('rulers');
     assert.equal(await find('.jade-scroll [aria-pressed=true]').getAttribute('data-ruler'),ruler);
     await action('start');
@@ -142,7 +151,7 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     await tap('.play-menu summary');
     await action('return-scenarios');
     await action('confirm-scenarios');
-    assert.equal(await find('.df-dock [aria-pressed=true]').getAttribute('data-id'),'standard');
+    assert.equal(await find('.df-dock').getAttribute('data-id'),'standard');
     const saved=await page.evaluate(async()=>{
       const {readCheckpoint}=await import('/src/game/SaveStore.js');
       const {difficulty,random}=readCheckpoint().state;

@@ -5,7 +5,7 @@ const confirmations = new Set([
   'start', 'load-slot', 'save-slot', 'submit-order', 'save-distribution',
   'battle-preview-confirm', 'battle-turn'
 ]);
-const selections = new Set(['scenario', 'ruler', 'city', 'unit', 'choose-general', 'battle-skill-pick']);
+const selections = new Set(['ruler', 'city', 'unit', 'choose-general', 'battle-skill-pick']);
 const skillAudioSprite = 'sh-skills';
 // These two takes have the windup and the strike in a single recording.
 const strikes = {
@@ -95,10 +95,9 @@ export function prepareBattleSkillAudio() {
   }
 }
 
-function playSample(clip, volume, offset = 0, duration) {
+function playSample(clip, volume, offset = 0, duration, selection=selectionClips.has(clip)) {
   if (!soundEnabled || !clip || document.hidden) return;
   const requestedAt = performance.now();
-  const selection=selectionClips.has(clip);
   if(selection)stopSelectionSound();
   const serial=selectionSerial;
   try {
@@ -232,6 +231,7 @@ const uiActions = {
 function buttonCue(button) {
   const action = button.dataset.action || '';
   if (Object.hasOwn(uiActions, action)) return uiActions[action];
+  if (action === 'scenario') return button.getAttribute('aria-pressed')==='true' ? null : 'scrollSeal';
   if (action === 'city') return 'sh-city';
   if (action === 'unit' || button.matches('.officer-roster-row:not([aria-pressed="true"])')) return 'sh-officer';
   if (['submit-order', 'confirm-personnel-review', 'confirm-treat-batch', 'deploy-defenders'].includes(action)) return 'sh-order';
@@ -264,6 +264,8 @@ export function playButtonSound(control) {
   const now = performance.now();
   if (now - lastPlayed < (cue==='sh-city'?150:45)) return;
   lastPlayed = now;
+  // A quiet seal, subject to the same stale-tap cancellation as city selections.
+  if (cue==='scrollSeal') return playSample('sh-order', .23, 0, .32, true);
   if (interfaceClips.has(cue)) {
     playSample(cue, cue === 'sh-order' ? .51 : cue==='sh-city' ? .19 : .36);
     return;

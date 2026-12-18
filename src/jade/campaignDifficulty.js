@@ -5,21 +5,18 @@ const mark = '<svg aria-hidden="true" viewBox="0 0 36 36" fill="currentColor"><p
 const tier = level => difficulties.indexOf(level)+1;
 const names = ['入门','标准','进阶','挑战'];
 
-function choices(level, preview=false) {
+function choices(level) {
   return `<div class="df-choices" role="group" aria-label="选择战局难度">${difficulties.map((option,i)=>
-    `<button type="button" ${preview?'data-df-preview':'data-action="difficulty"'} data-id="${option.id}"
+    `<button type="button" data-df-preview data-id="${option.id}"
       aria-label="${option.name} · ${names[i]}" aria-pressed="${option.id===level.id}">
       <strong>${option.name}</strong><span>${names[i]}</span></button>`).join('')}</div>`;
 }
 
 export function difficultyDock(id) {
   const level=difficultyOf({difficulty:id});
-  return `<section class="df-dock" aria-labelledby="df-title">
-    <div class="df-title"><h2 id="df-title">战局难度</h2>
-      <button type="button" data-action="open-difficulty" aria-haspopup="dialog">规则说明 <b aria-hidden="true">›</b></button></div>
-    ${choices(level)}
-    <p aria-live="polite">${mark}${level.features[0]}</p>
-  </section>`;
+  return `<button type="button" class="df-dock" data-action="open-difficulty" data-id="${level.id}" aria-haspopup="dialog">
+    <span>战局难度</span><strong>${names[tier(level)-1]}</strong><b aria-hidden="true">›</b>
+  </button>`;
 }
 
 export function openingChallenge(id,scenario,ruler,safe) {
@@ -58,11 +55,11 @@ export function showDifficulty(root,{game,scenario,ruler,id,safe,onChoose,onPeac
   const guide=game?campaignGuidance(game):null;
   const peace=onPeace && peaceDraft(game);
   const sheet=document.createElement('dialog');
-  sheet.className='df-sheet';
+  sheet.className=root.querySelector('.jade-tales')?'df-sheet df-bottom':'df-sheet';
   sheet.setAttribute('aria-labelledby','df-heading');
   sheet.innerHTML=`<header><h2 id="df-heading">${game?'本局难度':'战局难度'}</h2>
     <button type="button" data-df-close aria-label="关闭难度说明" autofocus>×</button></header>
-    ${game?'':choices(active,true)}
+    ${game?'':choices(active)}
     <div class="df-scroll" tabindex="0">
       <div class="df-rules" aria-live="polite"></div>
       ${guide?`<aside class="df-assessment"><h3>${safe(guide.title)}<small>${game.state.year} 年 ${game.state.month} 月</small></h3>

@@ -67,7 +67,7 @@ async function readSaved(){
     // an expansion campaign including its new artwork and story records.
     const fresh=await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     page=await open(fresh,to);
-    await act('new');await act('scenario-volume');await tap('[data-action=scenario][data-id="5"]');
+    await act('new');await tap('[data-action=scenario][data-id="5"]');
     await act('rulers');await tap('[data-ruler="张角"]');await act('start');
     await tap('.sg-open');
     assert.ok(await page.locator('.sg-sheet[open]').isVisible());

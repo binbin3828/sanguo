@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>天下地图 · 竖屏交互草案</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#132c29;color:#30271d;font:15px/1.4 "Songti SC",SimSun,serif}
+main{position:relative;display:flex;flex-direction:column;margin:auto;max-width:430px;height:100vh;height:100dvh;min-height:510px;background:#f8f1e3;overflow:hidden;box-shadow:0 0 60px #0005;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}
+button{font:inherit;font-weight:bold;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;padding:4px 8px}button:active{background-color:#decaab}button:focus-visible{outline:2px solid #b34125;outline-offset:-3px}
+header,footer,.line,.tabs,.menu,.stats{display:flex;align-items:center;gap:4px}header{background:#f9f4e9;border-bottom:1px solid #c6ae89;padding-right:7px}header button:first-child{padding:0}header img{width:58px;display:block}header div{flex:1}strong,.name,h2{font:700 22px/1.25 "Kaiti SC",KaiTi,serif}small{display:block;color:#685338;font-size:13px;font-weight:500}header small{font-size:12px}
+.ink,.tabs .on{color:#922f1b}.field{flex:1;min-height:0;position:relative;background:#eae2c9;container-type:size;display:grid;place-items:center}
+.atlas{position:relative;width:min(100cqw,81.25cqh);aspect-ratio:390/480;background:url(map-audit.jpg) center/contain no-repeat}
+#layer{position:absolute;top:6px;right:7px;background:#fff8e8f2;border:1px solid #a7814c;border-radius:4px;font-size:14px;box-shadow:0 2px 5px #3926042b}
+.pin{position:absolute;transform:translate(-50%,-50%);padding:0;width:13%;min-height:34px;height:10%;border-radius:50%}.pin:hover,.pin:focus-visible{outline:2px solid #a02c11}
+#urgent{display:flex;align-items:center;justify-content:space-between;color:#8e2814;background:#f5e5cc;border-block:1px solid #d3b98b;padding:0 15px;font-size:14px}
+.line,.stats{margin:0 10px;border-bottom:1px solid #c8b697;justify-content:space-between}
+.line button{padding-inline:4px}.line small{display:inline;font-size:13px}.name{font-size:26px}.city-info{color:#245247}.stats>*{flex:1;text-align:center;font:bold 17px Georgia,serif;padding:4px 0;border-left:1px solid #d9c9b0}.stats>*:first-child{border:0}.stats small{font:13px/1.4 serif}
+.menu{margin:0 10px;gap:0}.menu button{flex:1;display:flex;align-items:center;justify-content:center;font-size:17px;padding:0}
+.menu i{display:block;background:url(orders.jpg) var(--i) 0/400% auto no-repeat;width:42px;height:26px}
+footer{padding:5px 10px 8px;gap:7px}footer button,.tile,.paper{border:1px solid #b59769;background:#fffaee;border-radius:5px}footer button{flex:1;min-height:48px;font-size:17px}
+.jade{background:linear-gradient(115deg,#20564b,#103833);color:#fff1cd;border:1px solid #173a33;box-shadow:inset 0 0 0 2px #c4a268;border-radius:5px}footer .jade{flex:1.6}em{font:600 13px Georgia;background:#a13621;color:#fff2d8;display:inline-block;padding:2px 6px;border-radius:15px}
+dialog{position:absolute;inset:auto 0 0;margin:0 auto;width:100%;max-width:430px;max-height:min(88dvh,680px);padding:0;border:1px solid #9b7341;background:#fbf5e9;color:inherit;border-radius:16px 16px 0 0;box-shadow:0 -6px 35px #162b2844}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#0b221d85}
+h2{margin:0;font-size:21px}dialog header{padding:7px 8px;background:linear-gradient(105deg,#f5e3be,#f9f4e9)}dialog header button{width:48px;font-size:22px}
+dialog header>div{text-align:center}#content{overflow:auto;min-height:0;padding:0 13px max(14px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+.tabs{border-bottom:1px solid #ccaf7a;gap:0}.tabs button{flex:1;font-size:16px}.tabs .on{box-shadow:inset 0 -3px #9c4127}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tile{padding:9px 10px;text-align:left;min-height:58px;font-size:17px}.wide{grid-column:1/-1}.tile small{margin-top:3px;line-height:1.45}.jade small{color:#f2e5c8}
+p{font-size:15px;line-height:1.7;margin:12px 0}.note{color:#784e22;background:#f2e8d3;padding:9px 11px;border-left:3px solid #9f7840}
+.row{display:flex;width:100%;min-height:51px;align-items:center;justify-content:space-between;text-align:left;border-bottom:1px solid #d5c3a6}.row span{color:#825522;font-size:14px}#message{position:absolute;inset:auto 5% 12px;padding:10px;background:#193f38;color:#fff3d8;border-radius:6px;text-align:center;pointer-events:none}
+@media(max-width:359px){header img{width:45px}strong{font-size:18px}header button{font-size:13px}.line button{font-size:14px}.line .name{font-size:23px}.menu i{width:30px;height:18px}.menu button,footer button{font-size:15px}.stats small{font-size:12px}}
+@media(max-height:690px){header img{width:44px}footer{padding-block:2px 4px}.stats>*{padding-block:1px}#urgent{min-height:36px}}
+</style>
+<main>
+<header><button data-go="主公" aria-label="主公"><img src="sun.jpg" alt=""></button><div><strong>孙权的霸业</strong><small>赤壁之战 · 208 年 1 月</small></div><button data-go="天下">5 / 38 城</button><button data-go="选项">☰ 选项</button></header>
+<section class="field" aria-label="建业局示意图"><div class="atlas">
+<button class="pin" style="left:80%;top:65%" aria-label="建业" data-go="概况"></button><button class="pin" style="left:63%;top:58%" aria-label="寿春" data-go="寿春"></button><button class="pin" style="left:58%;top:45%" aria-label="许昌" data-go="许昌"></button></div><button id="layer" data-go="图层">图层 ▾</button></section>
+<button id="urgent" data-go="调粮"><b>庐江 · 下月预计缺粮 320</b><span>前往处理 ›</span></button>
+<div class="line"><button class="name" data-go="概况">建业 › <small>太守 陆逊</small></button><button class="city-info" data-go="城略">江东水师 ›</button></div>
+<div class="stats"><div><small>总兵力</small>3,100</div><button data-go="分配兵力"><small>后备兵 ›</small>1,500</button><button data-go="粮账"><small>粮草 ›</small>1,407</button><div><small>金钱</small>297</div></div>
+<div class="line"><button data-go="武将">待命 16 将 ›</button><button data-go="邻城">邻敌 2 城 ›</button><button data-go="托管">托管 · 关 ›</button></div>
+<nav class="menu"><button data-go="内政"><i style="--i:0%"></i>内政</button><button data-go="人事"><i style="--i:33.333%"></i>人事</button><button data-go="军备"><i style="--i:66.666%"></i>军备</button><button data-go="外交"><i style="--i:100%"></i>外交</button></nav>
+<footer><button data-go="天下">天下</button><button data-go="待办">军情 <em>3</em></button><button class="jade" data-go="月结">结束本月 ›</button></footer>
+<dialog aria-labelledby="title"><header><button data-go="返回" aria-label="返回">‹</button><div><h2 id="title"></h2><small>交互草案 · 示例数据，不写入战局</small></div><button data-go="关闭" aria-label="关闭">×</button></header><div id="content"></div></dialog>
+<div hidden id="message" role="status"></div>
+</main>
+<script>
+const dlg=document.querySelector('dialog'), area=document.getElementById('content'), titleEl=document.getElementById('title')
+const groups=[['概况','武将','城略','政令'],['内政','人事','军备','外交'],['待办','军报','政报','纪事']]
+const pages={
+概况:['建业 · 太守陆逊','农业 3,631 / 7,727　商业 2,681 / 5,830','民忠 44　防灾 39　人口 171,651','粮账|收支与补给','托管|本城方针'],
+武将:['本城待命 16 将 · 节选','陆逊|智 99 · 水军','吕蒙|智 93 · 水军','凌统|武 90 · 水军','分配兵力|后备 1,500'],
+城略:['江东水师 · 练兵','水军在此每月额外获得 3 经验、恢复 4 体力。','武将|查看可受训武将','邻城|来路与城防','城池特色|查看天下城略'],
+政令:['本月政令 · 建业','尚未下令。出征、运输与托管安排将在此汇总。','内政|办理本城事务','军备|筹备出征'],
+内政:['建业 · 金 297　民忠 44　待命 16 将','开垦|农业 · 50 金','招商|商业 · 50 金','出巡|安民增户 · 50 金','治理|防灾救灾 · 50 金','交易|买粮 / 卖粮','输送|运往己方城池','寻访|本城每月一次|wide'],
+人事:['建业 · 16 将待命　俘虏 0 人','武将名册|查看驻将','调动武将|前往己城','武将修习|成长与进阶','装备赏赐|赏赐与没收','宴请|恢复体力','招降俘虏|本城暂无俘虏','特殊处置|流放与处斩|wide ink'],
+军备:['建业 · 总兵力 3,100　后备 1,500','出征|可出征 16 将 · 敌城 2 / 无主 1|wide jade','侦察|查明敌情','征兵|10 兵 1 金','分配兵力|手动 / 智能','常用编队|查看阵容','出征部队|本月行军','前线补给|查看粮道','掠夺|民忠、农业和商业减半|wide ink'],
+外交:['孙权 · 5 城　来使 1 封','诸侯关系|舆图与交涉','来使|刘备来书','盟约|结盟与停战','军事合作|互援与合讨','劝降势力|以城数与局势判断|wide','离间|需本月情报','招揽|需本月情报','策反|需本月情报','换俘赎将|接回旧部'],
+天下:['孙权 · 5 城　34 将','势力总览|城池、兵力与收支|wide','天下治略|分城方针、批量委任、前线互济|wide','人才管理|名册、修习、生涯与重点将|wide','访贤问宝|打听、追查与宝物簿|wide','天下外交|诸侯、盟约、来使与军事|wide'],
+待办:['本月急务 3 件','调粮|庐江下月预计缺粮 320|wide','来使|刘备请求结盟 · 本月到期|wide','救灾|会稽发生灾情|wide'],
+军报:['边境与侦察','寿春|守军未知','许昌|守军未知'],
+政报:['本月政务记录','政令|查看建业任务','武将修习|本月培养'],
+纪事:['月末纪事','当前为开局首月，尚无历史记录。'],
+月结:['208 年 1 月 · 结算前检查','仍有 3 件急务。可先查看，返回后再决定。','待办|查看并处理急务|wide','继续下令|返回地图','确认结束本月|仅演示'],
+图层:['天下图层 · 一次选一种','天下形势|城池归属','军事态势|已知兵力','粮草供应|缺口与余粮','城池特色|六类资源','外交关系|盟约与停战','武将分布|驻将与待命'],
+邻城:['建业周边 · 敌城 2 座','寿春|曹操 · 兵力未知','许昌|曹操 · 兵力未知'],
+出征:['从建业出发 · 3 座目标城','寿春|曹操 · 兵力未知','许昌|曹操 · 兵力未知','小沛|无主城'],
+调粮:['庐江 · 下月预计缺粮 320','买粮|在庐江交易','调运粮草|以庐江为终点'],
+来使:['刘备请求结盟 · 本月到期','查看条款|期限与影响','稍后处理|保留待办'],
+粮账:['建业 · 当前粮草 1,407','交易|买卖粮草','输送|支援其他城池'],
+托管:['建业 · 当前关闭','分城方针|安排本城政务','军务授权|募兵、补兵','天下治略|批量设置|wide'],
+主公:['孙权 · 人物与霸业','历史章回|人物关系','成就|统一纪事','战役图鉴|目标与收集'],
+选项:['系统选项','游戏存档|存取与备份','战局难度|标准','音画设置|画质与声音','指引帮助|初阵与规则','返回剧本|离开战局|wide ink'],
+特殊处置:['危险操作 · 须再次确认','流放|选择处置对象','处斩|永久失去俘虏'],
+开垦:['建业 · 选将预览','按预计收益排序，当前仅展示两名候选。','陆逊|智 99 · 体 100','吕蒙|智 93 · 体 100'],
+调运粮草:['庐江 · 选择供给城','建业供粮|库存 1,407 · 补足 320|wide'],
+建业供粮:['建业 → 庐江','预计调运 320 粮，实际出发前还需选将并核验存粮。','返回待办|保留未处理事项|wide'],
+救灾:['会稽 · 灾情','治理|选择当地待命武将|wide'],
+城池特色:['天下城略 · 六类特色','练兵|建业 · 江东水师','守备|防守增益','转运|物资往来','农桑|人口与收成','商贸|经济收益','人文|人才与修习']
+}
+const titles=['城池档案 · 建业','本城政令','军情中心']
+let stack=[],timer
+function draw(){
+ if(!stack.length){dlg.close();return}
+ const {name,top}=stack.at(-1),g=groups.findIndex(list=>list.includes(name)),prev=stack.at(-2)?.name
+ titleEl.textContent=g<0?name:titles[g]
+ let entries=pages[name]||[name+' · 操作预览','此处衔接游戏原有业务页面。']
+ if(['寿春','许昌','小沛'].includes(name)) entries=[name+(name==='小沛'?' · 无主城':' · 曹操，守军未知'),'侦察|查看本月情报','选择出发城|从目标反向出征']
+ if(name==='选择出发城')entries=['进攻'+prev+' · 可选出发城','建业出兵|16 将待命 · 1,407 粮|wide']
+ if(name==='建业出兵')entries=['建业 → '+stack.at(-3).name,'本步进入原出征编成，按道路、兵力、粮草和盟约再次校验。']
+ if(['离间','招揽','策反'].includes(name))entries=['暂无本月情报','侦察|先侦察目标，随后返回'+name+'|wide']
+ if(prev==='开垦')entries=['建业 · '+name,'1 名武将 · 50 金 · 5 体力','模拟下令|完成后留在内政|wide jade']
+ const tabs=g<0?'':'<div class="tabs">'+groups[g].map(t=>'<button data-tab="'+t+'" class="'+(name===t?'on':'')+'">'+t+'</button>').join('')+'</div>'
+ let body=tabs+'<p class="note">'+entries[0]+'</p><div class="grid">'
+ for(const entry of entries.slice(1)){const [key,hint,cls]=entry.split('|');body+=hint?'<button class="tile '+(cls||'')+'" data-go="'+key+'">'+key+' ›<small>'+hint+'</small></button>':'<p class="wide">'+key+'</p>'}
+ area.innerHTML=body+'</div>';if(!dlg.open)dlg.showModal();area.scrollTop=top
+}
+function back(){stack.pop();draw()}
+function toast(msg){const el=document.getElementById('message');el.hidden=false;el.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,1800)}
+document.addEventListener('click',event=>{
+ const b=event.target.closest('button');if(!b)return
+ if(stack.length)stack.at(-1).top=area.scrollTop
+ if(b.dataset.tab){stack.pop();stack.push({name:b.dataset.tab,top:0});return draw()}
+ const name=b.dataset.go
+ if(['返回','稍后处理'].includes(name))return back()
+ if(['关闭','继续下令','确认结束本月'].includes(name)){stack=[];draw();if(name==='确认结束本月')toast('月结预览结束，未改变战局');return}
+ if(name==='模拟下令'||name==='返回待办'){stack=[{name:name==='模拟下令'?'内政':'待办',top:0}];draw();if(name==='模拟下令')area.querySelector('.note').textContent='已模拟开垦 · 余 247 金 · 待命 15 将';return}
+ const alias={武将名册:'武将',天下外交:'外交',买粮:'交易'}
+ stack.push({name:alias[name]||name,top:0});draw()
+})
+dlg.addEventListener('cancel',event=>{event.preventDefault();back()})
+</script>
+</html>

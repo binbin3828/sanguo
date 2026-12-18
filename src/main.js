@@ -2,7 +2,7 @@ import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
 import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioExpansion.js';
 import {draftScenario,resetDraft,showDraft,showGallery,collectGallery,challengeRecord} from './jade/replay.js';
-import { difficulties, difficultyOf } from './game/Difficulty.js';
+import { difficultyOf } from './game/Difficulty.js';
 import { difficultyDock, openingChallenge, openingAssessment, showDifficulty, battleGrowth } from './jade/campaignDifficulty.js';
 import { officerPathsEntry, showOfficerPaths } from './jade/officerPaths.js';
 import { compareLoadouts } from './game/LoadoutCouncil.js';
@@ -327,22 +327,48 @@ function menu() {
   </main>${saveManager()}`;
 }
 
+// Display order is independent of the stable scenario ids used by saves and RNG.
+const scrollArt = ['0%', '33.3333%', '66.6667%', '100%', 'heroes', '184', '200', '219', '234'];
+const scenarioPreference = 'sanguo-baye2-last-scenario';
+let lastScenario = 0;
+let scrollBookmark = null;
+try {
+  const saved = Number(localStorage.getItem(scenarioPreference));
+  if (Number.isInteger(saved) && saved >= 0 && saved < scrollArt.length) lastScenario = saved;
+} catch { /* The preference is optional in private browsing. */ }
+
+function scrollPainting(id) {
+  const art = scrollArt[id];
+  return art.endsWith('%') ? `--row:${art}` : `--painting:url(../assets/jade/tales/${art}.webp);--size:cover`;
+}
+
 function scenarios() {
-  const extra=ui.scenario>=4;
-  return `<main class="jade-opening jade-tales${extra?' rv-extra':''}">
-    <header class="jade-sky"><h1>${extra?'新篇五卷':'选择剧本'}</h1>
-      <button class="rv-nav" data-action="gallery59" aria-haspopup="dialog">图鉴</button>
-      <button class="rv-nav rv-book" data-action="scenario-volume">${extra?'原篇四卷':'新篇五卷'} ›</button>
+  const volumes = ui.catalog.scenarios;
+  const order = volumes.map((_,id)=>id).sort((a,b)=>
+    Number(a===4)-Number(b===4) || volumes[a].year-volumes[b].year);
+  const completed = new Set(campaignArchive().filter(r=>r.cityTotal>0 && r.cityCount===r.cityTotal).map(r=>r.scenarioId));
+  const selected = ui.scenario;
+  const era = selected===4 ? '架空' : volumes[selected].year+' 年';
+  return `<main class="jade-opening jade-tales">
+    <header class="jade-sky">
+      <button class="rv-nav" data-action="menu" aria-label="返回首页"><i aria-hidden="true"></i>首页</button>
+      <h1>选择剧本</h1>
+      <button class="rv-nav" data-action="gallery59" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 6Q8 3 2 4v14q6-1 10 2 4-3 10-2V4q-6-1-10 2v14M5 8l4 1m6 0 4-1M5 12l4 1m6 0 4-1"/></svg>图鉴</button>
     </header>
-    <div class="jade-scroll" role="group" aria-label="历史剧本">${ui.catalog.scenarios.map((s, id) => {
-      if((id>=4)!==extra)return '';
+    <div class="jade-scroll" role="group" aria-label="剧本长卷，共${order.length}卷">${order.map(id => {
+      const s = volumes[id];
       const total = s.cities.reduce((n, city) => n + city.generals.filter(g => g.owner).length, 0);
-      return `<button class="jade-tale" data-action="scenario" data-id="${id}" style="--row:${(id%4)*100/3}%" aria-pressed="${ui.scenario === id}">
-        <span>${id===4?'架空':`公元 <b>${s.year}</b> 年`} ${chapters[id]?.tag||''}</span><strong>${safe(NAMES[id])}</strong>
+      return `<button class="jade-tale" data-action="scenario" data-id="${id}" style="${scrollPainting(id)}" aria-pressed="${selected===id}">
+        <span>${id===4?'<em>架空</em>':`公元 <b>${s.year}</b> 年`}${completed.has(id)?'<em>已统一</em>':''}</span>
+        <strong>${safe(NAMES[id])}</strong>
         <small>${s.rulers.length} 方势力 · ${total} 将</small><i aria-hidden="true"></i></button>`;
     }).join('')}</div>
-    ${difficultyDock(ui.difficulty)}
-    <footer class="jade-entry-options"><button class="jade-key" data-action="menu">返回首页</button><button class="jade-key is-main" data-action="rulers">选择势力</button></footer>
+    <footer class="tale-actions">
+      <div class="tale-summary" aria-live="polite"><small>已选</small><strong>${safe(NAMES[selected])}</strong><span>${era}</span></div>
+      ${difficultyDock(ui.difficulty)}
+      <button class="jade-key is-main" data-action="rulers">选择势力</button>
+    </footer>
   </main>`;
 }
 
@@ -371,7 +397,7 @@ function rulers() {
       <div>${openingAssessment(s,lord.name,safe)}${lord.cities.map(c=>`<section><h3>${safe(c.name)}<small>总兵力 ${fmt(c.troops)} · 粮草 ${fmt(c.food)} · 金钱 ${fmt(c.money)}</small></h3>
         <div>${c.generals.filter(g=>g.owner===lord.name).map(g=>`<span>${generalPortrait(g)}${safe(g.name)}</span>`).join('')}</div></section>`).join('')}</div>
       <button class="jade-key is-main" data-action="close-opening-detail">返回选择</button>
-    </dialog>` : '<section class="jade-undecided" style="--row:'+(ui.scenario%4)*100/3+'%"><h2>择一方诸侯</h2><p>'+(chapters[ui.scenario]?'开局规则可查看本篇要地与战役目标。':'点选主公，查看城池与麾下武将')+'</p></section>';
+    </dialog>` : '<section class="jade-undecided" style="'+scrollPainting(ui.scenario)+'"><h2>择一方诸侯</h2><p>'+(chapters[ui.scenario]?'开局规则可查看本篇要地与战役目标。':'点选主公，查看城池与麾下武将')+'</p></section>';
   return `<main class="jade-opening jade-lords">
     <header class="jade-sky"><h1>选择势力</h1><p>${safe(NAMES[ui.scenario])} · <b>${s.year}</b> 年</p></header>
     ${section}
@@ -3331,6 +3357,9 @@ function render() {
   const wasEnding = !!app.querySelector('.campaign-ending');
   const openingList = app.querySelector('.jade-opening .jade-scroll');
   const openingScroll = openingList?.scrollTop || 0;
+  if (renderedScreen==='scenarios' && ui.screen==='rulers' && openingList) {
+    scrollBookmark = {top:openingScroll, width:openingList.clientWidth, height:openingList.clientHeight};
+  }
   const focusedOpeningCard = openingList ? Array.from(openingList.children).indexOf(document.activeElement) : -1;
   const previousMapPanel = app.querySelector('.world-map-dialog')?.dataset.panel;
   const focusedTile = document.activeElement?.closest('.battle-grid .tile');
@@ -3364,8 +3393,15 @@ function render() {
   if (nextOpeningList && ui.screen === renderedScreen) {
     nextOpeningList.scrollTop = openingScroll;
     nextOpeningList.children[focusedOpeningCard]?.focus({ preventScroll: true });
+    if (ui.screen==='scenarios' && openingList.querySelector('[aria-pressed="true"]')?.dataset.id!==String(ui.scenario))
+      nextOpeningList.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
     if(ui.screen==='rulers' && ui.ruler && openingList.querySelector('[aria-pressed="true"]')?.dataset.ruler!==ui.ruler)
       nextOpeningList.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+  } else if (ui.screen==='scenarios' && nextOpeningList) {
+    if (renderedScreen==='rulers' && scrollBookmark?.width===nextOpeningList.clientWidth &&
+        scrollBookmark.height===nextOpeningList.clientHeight) nextOpeningList.scrollTop=scrollBookmark.top;
+    else nextOpeningList.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+    scrollBookmark=null;
   } else if (ui.screen === 'rulers' && ui.ruler) {
     nextOpeningList?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }
@@ -4246,18 +4282,13 @@ app.addEventListener('click', event => {
     else if (a === 'cancel-scenarios') { ui.confirmScenarios = false; nextFocus = '.play-menu summary'; }
     else if (a === 'confirm-scenarios') {
       saveProgress();
-      resetDraft(ui,0); ui.confirmScenarios = false; ui.screen = 'scenarios'; ui.game = null; ui.ruler = null; ui.difficulty='standard';
+      resetDraft(ui,lastScenario); ui.confirmScenarios = false; ui.screen = 'scenarios'; ui.game = null; ui.ruler = null; ui.difficulty='standard';
       ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null;
       endMapOrder(); ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null;
       ui.pendingSiegeWorldReport = null; ui.confirmMonth = false; ui.saveMenu = false;
       Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [] }); commandScroll.clear();
     }
-    else if (a === 'new') { resetDraft(ui,0); ui.screen = 'scenarios'; ui.ruler = null; ui.difficulty='standard'; Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [] }); commandScroll.clear(); }
-    else if (a === 'difficulty' && ui.screen==='scenarios') {
-      if(!difficulties.some(d=>d.id===t.dataset.id))return;
-      ui.difficulty=t.dataset.id;
-      nextFocus='[data-action="difficulty"][aria-pressed="true"]';
-    }
+    else if (a === 'new') { resetDraft(ui,lastScenario); ui.screen = 'scenarios'; ui.ruler = null; ui.difficulty='standard'; Object.assign(ui, { mapPanel: null, personnelReview: null, disposalSelection: [] }); commandScroll.clear(); }
     else if (a === 'open-difficulty') {
       const game=ui.screen==='game'?ui.game:null;
       if(game)closePlayMenu(true);
@@ -4276,8 +4307,13 @@ app.addEventListener('click', event => {
       return;
     }
     else if (a === 'scenarios') ui.screen = 'scenarios';
-    else if (a === 'scenario-volume') resetDraft(ui,ui.scenario>=4?0:5);
-    else if (a === 'scenario' && ui.scenario !== Number(t.dataset.id)) resetDraft(ui,Number(t.dataset.id));
+    else if (a === 'scenario') {
+      const id = Number(t.dataset.id);
+      if (id===ui.scenario || !ui.catalog.scenarios[id]) return;
+      resetDraft(ui,id);
+      lastScenario=id;
+      try { localStorage.setItem(scenarioPreference,String(id)); } catch { /* Keep the in-session choice. */ }
+    }
     else if (a === 'rulers') ui.screen = 'rulers';
     else if (a === 'ruler') ui.ruler = t.dataset.ruler;
     else if (a === 'random-ruler') {

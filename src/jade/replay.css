@@ -1,36 +1,7 @@
-/* Scroll stays inside the illustrated field. Controls and the primary action
-   remain visible with a short display or the on-screen keyboard open. */
-#app .jade-tales .rv-nav{font:700 15px var(--jade-body);min-block-size:40px;padding:0 10px;background:#fff8e4bc;color:#6b4124;border:1px solid #a68555;border-radius:3px;white-space:nowrap}
-#app .jade-tales .rv-nav:first-of-type{margin-left:auto}
-#app .jade-tales .rv-book{color:#fff3d0;background:linear-gradient(132deg,#295d50,#153831);box-shadow:inset 0 0 0 2px #e9c5864d}
 #app .jade-lords footer.rv-actions{grid-template-columns:.87fr 1.08fr 1.15fr;gap:6px}
 #app .jade-lords footer.rv-actions .jade-key{font-size:clamp(16px,4.9vw,23px);padding-inline:2px;letter-spacing:0;white-space:nowrap}
-#app .rv-extra .jade-scroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(76px,1fr));flex:1}
-#app .rv-extra .jade-tale{min-width:0;padding:5px 7%;color:#392918}
-#app .rv-extra .jade-tale strong{font-size:clamp(20px,5.75vw,34px);line-height:1.1;margin:.19em 0}
-#app .rv-extra .jade-tale small,#app .rv-extra .jade-tale span{font-size:clamp(11px,3.05vw,15px)}
-#app .rv-extra .jade-tale span b{font-size:1.12em}
-#app .rv-extra .jade-tale[data-id="4"]{grid-column:1/-1;padding-left:4%}
-#app .rv-extra .jade-tale:before{background:linear-gradient(105deg,#fff6dfa6,#ffefd88c 54%,#e4c07a21),var(--rv-paint) center/cover}
-#app .rv-extra [data-id="4"]{--rv-paint:url(../assets/images/dispatch/campaign.webp)}
-#app .rv-extra [data-id="5"]{--rv-paint:url(../assets/images/dispatch/dry-fields.webp)}
-#app .rv-extra [data-id="6"]{--rv-paint:url(../assets/images/dispatch/tent.webp)}
-#app .rv-extra [data-id="7"]{--rv-paint:url(../assets/images/scenarios/208.webp)}
-#app .rv-extra [data-id="8"]{--rv-paint:url(../assets/images/scenarios/225.webp)}
-#app .rv-extra .jade-tale:after{content:"";position:absolute;z-index:-1;inset:2px;background:linear-gradient(90deg,#fff1d3a6 4%,#fff7dc80 43%,#fff8e10d 92%);clip-path:var(--jade-cut)}
-#app .rv-extra .jade-tale[aria-pressed=true] i{right:7px;bottom:7px;font-size:12px;line-height:16px;width:18px;height:18px}
-@media(max-width:365px){
- #app .jade-tales .rv-nav{padding:0 7px;font-size:13px}
- #app .jade-tales .jade-sky h1{font-size:27px}
- #app .rv-extra .jade-tale small,#app .rv-extra .jade-tale span{font-size:10px}
-}
 @media(orientation:landscape) and (max-height:550px){
  #app .jade-lords footer.rv-actions .jade-key{font-size:clamp(13px,2.65vw,18px)}
- #app .rv-extra .jade-scroll{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(66px,1fr))}
- #app .rv-extra .jade-tale[data-id="4"]{grid-column:1/3}
- #app .rv-extra .jade-tale strong{font-size:19px;margin:2px 0}
- #app .rv-extra .jade-tale small,#app .rv-extra .jade-tale span{font-size:11px}
- #app .jade-tales .rv-nav{min-height:34px}
 }
 #app .rv-dialog{position:fixed;inset:0;margin:auto;padding:0;border:1px solid #856237;border-radius:6px;
  width:min(94vw,510px);max-width:94vw;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
