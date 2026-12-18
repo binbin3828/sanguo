@@ -595,6 +595,7 @@ export class GameModel {
         // Intelligence is an immutable snapshot. Capture final attributes once,
         // without copying the training plan or reapplying its bonuses in the roster.
         return { id, name, armsType, level, troops, loyalty, character,
+          ...(Number.isInteger(person.tier) ? {tier:person.tier} : {}),
           ...(person.leadership!=null ? {leadership:commandOf(person)} : {}),
           ...(activeBranch(person)?{branch:activeBranch(person)}:{}),
           force: this.force(person), intelligence: this.intelligence(person) };

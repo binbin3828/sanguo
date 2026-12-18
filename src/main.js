@@ -1,3 +1,4 @@
+import { officerGrade } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
 import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioExpansion.js';
@@ -523,6 +524,7 @@ function officerRow(game, person, {
   const badges = gear.map(({ owned, type }) => officerItemBadge(owned, type));
   return `<${tag} class="officer-roster-row${promotionReady?' can-promote':''}${scouted ? ' is-scouted' : ''}${canReplace ? ' can-replace' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name,promotionReady?'可进阶':'', hint].filter(Boolean).join(' · '))}">
     ${generalPortrait(person, side)}
+    ${officerGrade(person,scouted && game.state.ruleset==='baye2')}
     ${promotionReady?'<span class="officer-roster-a11y">兵种可进阶</span>':''}
     <span class="officer-roster-identity">
       <span class="officer-roster-person">
@@ -1511,7 +1513,7 @@ function generalProfile(game, city, general, learning) {
     </button></li>`;
   }).join('');
   return `<div class="general-profile">
-    <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
+    <div class="general-profile-head campaign-chapter"><span class="profile-portrait">${generalPortrait(general)}${officerGrade(general)}</span><div><h3>${safe(general.name)} ${Number.isInteger(general.tier) && grades[general.tier] ? `<span class="study-tier t${general.tier}">${grades[general.tier]}</span>` : ''}</h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
     ${officerPathsEntry(game,city,general)}
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
     ${careerEntry(game.state,general,safe)}
