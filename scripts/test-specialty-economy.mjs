@@ -170,20 +170,21 @@ test('前线输送只取发运地加成，实际劫损与押送预览、存档�
   assert.throws(()=>deliverConvoy(copy,copy.orders[0]),/已经结算/);
 });
 
-test('邺出使只提高招揽首关，已显示的成功率、实际判定与忠诚门槛一致',()=>{
+test('邺出使提高招揽系数 12 点，单次判定与忠诚门槛一致',()=>{
   const game=start(0,'韩馥'), home=city(game,'邺');
   const officer=game.generals(home.id)[0];
-  const rival={intelligence:game.persuasion(officer),loyalty:0,character:1,equipment:[]};
-  assert.equal(game.diplomacyThreshold(officer,rival,'canvass'),37);
-  assert.equal(game.diplomacyThreshold(officer,rival,'alienate'),50);
-  assert.equal(game.diplomacyChance(officer,rival,'canvass'),16);
-  game.random=()=>.37;
+  const rival={intelligence:game.persuasion(officer),loyalty:60,character:0,equipment:[]};
+  assert.equal(game.diplomacyChance(officer,rival,'canvass'),28);
+  game.random=()=>.28;
+  assert.equal(game.rollDiplomacy(officer,rival,'canvass'),false);
+  game.random=()=>.279;
   assert.ok(game.rollDiplomacy(officer,rival,'canvass'));
   rival.loyalty=100;
   assert.equal(game.diplomacyChance(officer,rival,'canvass'),0);
   assert.equal(game.rollDiplomacy(officer,rival,'canvass'),false);
   home.owner='曹操';
-  assert.equal(game.diplomacyThreshold(officer,rival,'canvass'),25);
+  rival.loyalty=60;
+  assert.equal(game.diplomacyChance(officer,rival,'canvass'),25);
 });
 
 test('洛阳、北海只增加实存人物或宝物线索的权重，不额外抽签，不产生空线索',()=>{

@@ -1,4 +1,4 @@
-import {alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
+import {canvassReason,projectedContact,alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
 import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
@@ -658,7 +658,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   </section></div>`;
 }
 
-const singleActor=(game,type)=>SINGLE_GENERAL_ORDERS.has(type) || game.state.ruleset==='baye2' && type==='alienate';
+const singleActor=(game,type)=>SINGLE_GENERAL_ORDERS.has(type) || usesContacts(game,type);
 const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout', 'search']);
 const STRATEGY_ORDER_NOTES = {
   search: '寻访结果在月末呈报。',
@@ -687,7 +687,8 @@ function setRecruitTotal(amount) {
 
 function orderInstructions(type) {
   const modern=ui.game.state.ruleset==='baye2';
-  const note=modern && type==='alienate'?'每将每月可被离间一次。招揽率按同等使者估算。':STRATEGY_ORDER_NOTES[type];
+  const note=modern && type==='canvass'?'每月对同一人可招揽一次。先派人离间，再由另一人招揽，按前令生效估算。':
+    modern && type==='alienate'?'每将每月可被离间一次。招揽率按同等使者估算。':STRATEGY_ORDER_NOTES[type];
   const conflict=modern && ['alienate','canvass','counterespionage','induce'].includes(type)?
     '<p>游说无论成败，关系 −8、信任 −5，同月对同一势力只扣一次。</p>':'';
   const { money, stamina } = ui.game.rules[type];
@@ -1397,9 +1398,11 @@ function personnelReviewDialog(game, city, review) {
 }
 
 function knownDiplomacyTargets(game, type) {
-  if(usesContacts(game,type))return knownContacts(game,isProtected).map(t=>({
-    ...t,reason:t.reason || (type==='alienate'?alienationReason(game,t.person,t.owner):'')
-  }));
+  if(usesContacts(game,type))return knownContacts(game,isProtected).map(t=>{
+    const person=type==='canvass'?projectedContact(game,t.person,t.cityId):t.person;
+    const check=type==='alienate'?alienationReason:canvassReason;
+    return {...t,person,reason:t.reason || check(game,person,t.owner)};
+  });
   const enemies = game.cities.filter(city => city.owner && city.owner !== game.player && !isProtected(game,game.player,city.owner));
   if (type === 'induce') return [...new Set(enemies.map(city => city.owner))].map(owner => ({ owner }));
   return enemies.flatMap(city => {
@@ -1429,7 +1432,7 @@ function diplomacyOfficerRoster(game, cityId, type, targets) {
     }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || a.priority-b.priority || compareOfficerNames(a.person,b.person))
       .map(({person,city,owner,year,month,fresh,reason,chance})=>{
         const date=fresh?'本月侦察':`${year}年${month}月旧报`;
-        const detail=`${city.name} · ${date} · ${reason || `忠${fresh?'':'约'}${person.loyalty}　招揽约${chance}%`}`;
+        const detail=`${city.name} · ${date} · ${person.projected?'前令后 ':''}${reason || `忠${fresh?'':'约'}${person.loyalty}　招揽约${chance}%`}`;
         const row=officerRow(game,person,{action:'diplomacy-target',scouted:true,detail,reason,
           data:{'target-city':city.id,'target-owner':owner,'target-name':person.name}});
         return orderRow(row,detail,person,0,safe);

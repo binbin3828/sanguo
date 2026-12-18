@@ -45,7 +45,7 @@ for(const [id,scenario] of catalog.scenarios.entries()){
         if(person.name===city.owner || person.owner!==city.owner || person.status!=='active')continue;
         const estimate=proposal(game,envoy,person);
         const moderate=proposal(game,envoy,person,true);
-        targets.push([game.diplomacyChance(envoy,person,'alienate'),game.diplomacyChance(envoy,person,'canvass'),
+        targets.push([game.diplomacyChance(envoy,person,'alienate',true),game.diplomacyChance(envoy,person,'canvass',true),
           ...[0,1,3,5].map(n=>estimate(n).chance),...[1,3,5].map(n=>moderate(n).chance)]);
       }
     }
@@ -70,7 +70,7 @@ for(const [id,scenario] of catalog.scenarios.entries()){
 }
 console.log(sums);
 console.log('使者目标组合',targets.length,'显示 0%、中位数、至少 50% 的组合数');
-for(const [index,label] of ['现行离间','现行招揽','直接招揽','离间一次','离间三次','离间五次','温和一次','温和三次','温和五次'].entries()){
+for(const [index,label] of ['基线离间','基线招揽','直接招揽','离间一次','离间三次','离间五次','温和一次','温和三次','温和五次'].entries()){
   const sorted=targets.map(t=>t[index]).sort((a,b)=>a-b);
   const median=(sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2;
   console.log(label,sorted.filter(x=>!x).length,median+'%',sorted.filter(x=>x>=50).length);
@@ -99,7 +99,7 @@ function percent(type,target){
         // Loyalty passes on a high roll, persuasion and character on low rolls.
         return roll===index?(face+0.5)/100:(roll===1 ? 0.995 : 0);
       };
-      if(sample.rollDiplomacy(envoy,target,type))hits++;
+      if(sample.rollDiplomacy(envoy,target,type,true))hits++;
     }
     return hits;
   });
@@ -108,8 +108,8 @@ function percent(type,target){
 console.log('诸葛亮交涉、张辽智力、忠诚、性格',stats);
 for(const kind of ['alienate','canvass']){
   const value=percent(kind,z);
-  assert.equal(Math.round(value),g.diplomacyChance(envoy,z,kind));
-  console.log('现行',kind,value+'%','显示',g.diplomacyChance(envoy,z,kind)+'%');
+  assert.equal(Math.round(value),g.diplomacyChance(envoy,z,kind,true));
+  console.log('基线',kind,value+'%','显示',g.diplomacyChance(envoy,z,kind,true)+'%');
 }
 
 // Isolated proposal, not used by the game. No gifts, movement or other intervening events.

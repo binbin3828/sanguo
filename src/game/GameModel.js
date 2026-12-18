@@ -1,4 +1,4 @@
-import {alienationLoss, alienationReason, noteLoss, knownDefender, rememberScout, usesContacts, contactReason} from './Envoy.js';
+import {canvassChance, canvassReason, projectedContact, forgetContact, alienationLoss, alienationReason, noteLoss, knownDefender, rememberScout, usesContacts, contactReason} from './Envoy.js';
 import { difficultyOf } from './Difficulty.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
 import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
@@ -750,8 +750,11 @@ export class GameModel {
         dialogue, reply: { name: captive.name, armsType: captive.armsType, owner: captive.owner, line: this.officerDialogue('decline', captive) },
         metrics: [change('忠诚', loyaltyBefore, captive.loyalty)] });
   }
-  diplomacyChance(officer, target, type) {
-    if(this.state.ruleset==='baye2' && type==='alienate')return target.loyalty>0?100:0;
+  diplomacyChance(officer, target, type, legacy=false) {
+    if(!legacy && this.state.ruleset==='baye2'){
+      if(type==='alienate')return target.loyalty>0?100:0;
+      if(type==='canvass')return canvassChance(this,officer,target);
+    }
     const iqThreshold = this.diplomacyThreshold(officer,target,type);
     const iqChance = Math.min(100, iqThreshold + 1);
     const loyaltyChance = type === 'induce' ? 100 : 100 - clamp(target.loyalty || 0, 0, 100);
@@ -760,6 +763,10 @@ export class GameModel {
   }
   rollDiplomacy(officer, target, type, legacy=false) {
     if(!legacy && this.state.ruleset==='baye2' && type==='alienate')return target.loyalty>0;
+    if(!legacy && this.state.ruleset==='baye2' && type==='canvass'){
+      const chance=canvassChance(this,officer,target);
+      return chance>0 && this.random()*100<chance;
+    }
     const threshold = this.diplomacyThreshold(officer,target,type);
     if (Math.floor(this.random() * 100) > threshold) return false;
     if (type !== 'induce' && Math.floor(this.random() * 100) < (target.loyalty || 0)) return false;
@@ -813,8 +820,9 @@ export class GameModel {
       return { status: 'success', text: `离间成功：${target.name}对${targetOwner}的忠诚 ${before} → ${target.loyalty}。`,
         summary: `${target.name}对${targetOwner}的忠诚下降。`, metrics: [change('忠诚', before, target.loyalty)] };
     }
-    if (type === 'canvass' && this.rollDiplomacy(officer, target, type)) {
+    if (type === 'canvass' && this.rollDiplomacy(officer, target, type,!modern)) {
       if (target.name === targetOwner) return { status: 'failure', text: '目标为势力君主，需使用劝降。' };
+      if(modern && officer.owner===this.player)forgetContact(this,target.id);
       const sourceCity = targetCity;
       sourceCity.generals.splice(sourceCity.generals.indexOf(target), 1);
       if (sourceCity.governor === target.name) sourceCity.governor = sourceCity.generals.find(person => person.owner === targetOwner && person.status === 'active')?.name || targetOwner;
@@ -985,7 +993,8 @@ export class GameModel {
           score=alienationLoss(this,general,target);
           reason=`预计忠诚 −${score}`;
         }else{
-          score = target ? this.diplomacyChance(general, target, type) : this.intelligence(general);
+          const estimate=type==='canvass'?projectedContact(this,target,targetCity?.id):target;
+          score = estimate ? this.diplomacyChance(general, estimate, type) : this.intelligence(general);
           reason = target ? `预计成功率 ${score}% · 智力 ${this.intelligence(general)}` : `智力 ${this.intelligence(general)}`;
         }
       } else if (type === 'raid') {
@@ -1190,6 +1199,11 @@ export class GameModel {
         if(type==='alienate'){
           if(selected.length!==1)throw Error('离间只需一名使者');
           const blocked=alienationReason(this,known,diplomacyTargetOwner);
+          if(blocked)throw Error(blocked);
+        }else{
+          if(selected.length!==1)throw Error('招揽只需一名使者');
+          const forecast=projectedContact(this,known,diplomacyTargetCity.id);
+          const blocked=canvassReason(this,forecast,diplomacyTargetOwner);
           if(blocked)throw Error(blocked);
         }
       }else if (type !== 'induce' && !knownDefender(this,diplomacyTargetCity,options.targetId,type)) {
@@ -1476,8 +1490,9 @@ export class GameModel {
         const target = targetCity?.generals.find(person => person.id === order.targetId);
         const protectedTarget=isProtected(this,city.owner,order.targetOwner);
         const modern=this.state.ruleset==='baye2' && order.envoyRules!==0;
-        const blocked=modern && order.type==='alienate' && target &&
-          alienationReason(this,target,order.targetOwner,order);
+        const blocked=modern && target && (order.type==='alienate'
+          ? alienationReason(this,target,order.targetOwner,order)
+          : order.type==='canvass' && canvassReason(this,target,order.targetOwner,order));
         const valid = !protectedTarget && !blocked && target?.status === 'active' && target.owner === order.targetOwner &&
           targetCity.owner === order.targetOwner &&
           (!(modern && order.type==='alienate' || order.type === 'canvass' || order.type === 'counterespionage') || !this.onExpedition(target.id));

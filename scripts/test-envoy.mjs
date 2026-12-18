@@ -120,3 +120,50 @@ test('电脑离间我方，月报标明受影响武将并仅提供可直接赏�
   assert.ok(game.grantOptions(shot.cityId,shot.alienatedId).some(i=>i.id==='award-test'));
   assert.deepEqual(game.grantOptions(city.id,defender.id),[]);
 });
+
+test('张辽招揽曲线、满忠限制与先离间后招揽的预估一致',()=>{
+  const {game,home,city,target,opts,actors}=setup();
+  const envoy=actors.find(p=>p.name==='诸葛亮');
+  const other=actors.find(p=>p!==envoy);
+  assert.deepEqual([91,84,77,70,63,56,100].map(loyalty=>
+    game.diplomacyChance(envoy,{...target,loyalty},'canvass')),[2,5,9,14,20,28,0]);
+  target.loyalty=100;
+  const report=game.recordCityIntel(city);
+  assert.throws(()=>game.action(home.id,'canvass',other.id,opts),/先离间/);
+  assert.throws(()=>game.issueOrders(home.id,'canvass',[envoy.id,other.id],opts),/一名使者/);
+  game.action(home.id,'alienate',envoy.id,opts);
+  const forecast=rankOfficerOrder(game,{type:'canvass',cityId:home.id,...opts}).ranked.find(i=>i.general===other);
+  assert.ok(forecast.projected && forecast.score>0);
+  assert.equal(forecast.score,game.diplomacyChance(other,{...target,loyalty:93},'canvass'));
+  assert.equal(report.defenders.find(p=>p.id===target.id).loyalty,100);
+  game.action(home.id,'canvass',other.id,opts);
+  const third=actors.find(p=>p!==envoy && p!==other);
+  assert.throws(()=>game.action(home.id,'canvass',third.id,opts),/本月已/);
+  let rolls=0;
+  game.random=()=>{rolls++;return forecast.score/100;};
+  const results=game.resolveOrders();
+  assert.equal(rolls,1);
+  assert.equal(results[1].resultDetail.status,'failure');
+  assert.equal(home.money,900);
+  assert.equal(game.state.diplomacy.history.filter(h=>h.a===game.player && h.b===city.owner).length,1);
+  assert.throws(()=>game.action(home.id,'canvass',third.id,opts),/本月已/);
+});
+
+test('招揽太守只带走本人，移除旧名单且保留原侦报',()=>{
+  const {game,home,city,target,opts,actors}=setup();
+  city.governor=target.name;
+  target.focus=true;
+  const original=city.owner;
+  const report=game.recordCityIntel(city);
+  game.action(home.id,'canvass',actors[0].id,opts);
+  game.random=()=>0;
+  const [result]=game.resolveOrders();
+  assert.equal(result.resultDetail.status,'success');
+  assert.equal(city.owner,original);
+  assert.notEqual(city.governor,target.name);
+  assert.ok(home.generals.includes(target) && !city.generals.includes(target));
+  assert.equal(target.focus,false);
+  assert.equal(target.loyalty,40);
+  assert.equal(game.state.officerIntel[target.id],undefined);
+  assert.ok(report.defenders.find(p=>p.id===target.id));
+});

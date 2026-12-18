@@ -82,3 +82,42 @@ export function alienationPreview(game,actor,target){
   const chance=p=>game.diplomacyChance(actor,p,'canvass');
   return {loss,text:`忠 ${target.loyalty}→${after.loyalty}　招揽 ${chance(target)}%→${chance(after)}%`};
 }
+
+// Index by loyalty in tens. Intermediate values use linear interpolation.
+const odds=[95,90,85,70,55,40,25,15,8,3,0];
+const disposition=[0,10,15,-5,-25]; // 卤莽、怕死、贪财、大志、忠义
+export function canvassChance(game,actor,target){
+  const loyalty=Math.max(0,Math.min(100,target.loyalty??100));
+  if(loyalty===100)return 0;
+  const step=Math.floor(loyalty/10);
+  const base=odds[step]+(odds[step+1]-odds[step])*(loyalty%10)/10;
+  const city=game.city(actor.cityId);
+  const bonus=city && city.owner===actor.owner?game.localBenefit(city,'canvass'):0;
+  const percent=100+game.persuasion(actor)-game.intelligence(target)+(disposition[target.character]??0)+bonus;
+  const factor=Math.max(55,Math.min(145,percent));
+  return Math.max(1,Math.min(95,Math.round(base*factor/100)));
+}
+
+// Only preceding, pending orders belonging to this perspective may
+// affect a forecast. The actual roll uses the target at resolution instead.
+export function projectedContact(game,person,cityId){
+  if(!person || game.state.ruleset!=='baye2')return person;
+  const order=game.orders.find(o=>o.type==='alienate' && !o.resolved && o.envoyRules===1 &&
+    o.owner===game.player && o.targetCityId===cityId && o.targetId===person.id);
+  if(!order)return person;
+  const actor=game.generals(order.cityId).find(p=>p.id===order.personId && p.owner===game.player);
+  return actor?{...person,loyalty:person.loyalty-alienationLoss(game,actor,person),projected:true}:person;
+}
+
+export function canvassReason(game,target,owner,order){
+  if(!target || target.name===owner)return '不能招揽君主';
+  const first=game.orders.find(o=>o.type==='canvass' && o.targetId===target.id &&
+    (o.owner??game.state.player)===(order?.owner??game.player));
+  if(first && first!==order)return '本月已招揽';
+  return target.loyalty>=100?'忠诚已满，请先离间':'';
+}
+
+export function forgetContact(game,id){
+  const book=game.state.officerIntel??=fromCityReports(game.state);
+  delete book[id];
+}

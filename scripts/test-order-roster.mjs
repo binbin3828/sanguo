@@ -8,7 +8,7 @@ import { realCatalog } from './real-catalog.mjs';
 
 const game = { city: () => ({ farming: 95, farmingLimit: 100 }), state: {ruleset:'baye2'},
   rankedGenerals: () => ranked,
-  force: () => 60, intelligence: p => p.intelligence, developmentGain: (_,n) => {
+  persuasion: () => 85, force: () => 60, intelligence: p => p.intelligence, developmentGain: (_,n) => {
     assert.ok([2,5].includes(n)); return n*2;
   } };
 const ranked = ['甲','乙','丙','丁'].map((id,i) => ({
