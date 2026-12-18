@@ -1,0 +1,171 @@
+/* The level selector stays next to the chapter and the chosen ruler.
+   Only the paintings and officer roster scroll on very short screens. */
+#app .jade-tales .jade-sky {min-height:clamp(50px,8dvh,91px)}
+#app .jade-opening :is(.jade-sky,.jade-chosen):before {left:0;right:0}
+#app .jade-tales .jade-scroll {gap:clamp(5px,1dvh,12px)}
+#app .jade-opening .jade-tale {flex-basis:clamp(76px,14dvh,106px)}
+#app .jade-tales .jade-tale strong {margin:.09em 0 .2em}
+#app .df-dock {flex:none;margin-top:clamp(3px,1.15dvh,13px)}
+#app .df-title {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#app .df-title:after {content:"";height:1px;background:var(--jade-brass);opacity:.4;flex:1}
+#app .df-title h2 {font:clamp(21px,2.8dvh,27px)/1.2 var(--jade-font)}
+#app .df-title button,#app .df-open {display:flex;align-items:center;color:var(--jade-ink);font:700 15px/1.25 var(--jade-body)}
+#app .df-title button {order:1;min-height:38px;gap:6px}
+#app :is(.df-open,.df-title button) b {margin:-2px 2px 0 0;font:24px/1 Georgia,serif}
+#app .df-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,1.65vw,10px)}
+#app .df-choices button {
+  --corner:5px;clip-path:var(--jade-cut);border:0;isolation:isolate;position:relative;
+  min-height:clamp(46px,6.6dvh,63px);background:#aa8149;padding:5px 0 4px;
+  display:grid;align-content:center;justify-content:center;gap:3px;color:#453021;
+  font:700 clamp(14px,4.25vw,19px)/1.12 var(--jade-body);white-space:nowrap;
+}
+#app .df-choices button:before {
+  content:"";position:absolute;inset:1px;z-index:-1;--corner:4px;
+  clip-path:var(--jade-cut);background:var(--jade-sheet);
+}
+#app .df-choices button[aria-pressed=true] {background:#9e682e;color:#fff4ce}
+#app .df-choices button[aria-pressed=true]:before {
+  background:var(--jade-key);box-shadow:inset 0 0 0 1px #143d34,inset 0 0 0 2px #d3b976;
+}
+#app .df-choices span {font-size:clamp(12px,3.25vw,15px);color:#85532a;letter-spacing:.1em}
+#app .df-choices button[aria-pressed=true] span {color:#ffdc91}
+#app .df-choices button[aria-pressed=true] span:before {content:"✓";margin-right:.2em}
+#app .df-dock p {display:flex;align-items:center;gap:5px;margin-top:7px;color:#5a422b;font:700 clamp(12px,3.4vw,16px)/1.3 var(--jade-body)}
+#app :is(.df-dock,.df-open,.df-heading) svg {width:1.38em;height:1.38em;flex:none;color:var(--jade-red)}
+#app .df-open {
+  flex:none;gap:6px;width:100%;min-height:44px;color:#79421e;justify-content:flex-start;
+  border-block:var(--jade-border);font-size:clamp(14px,3.9vw,18px);white-space:nowrap;
+}
+#app .df-open strong {font-size:1.12em;color:var(--jade-ink)}
+#app .df-open span {margin-left:auto}
+#app .df-sheet {
+  --df-gutter:clamp(12px,4vw,22px);
+  position:fixed;inset:0;box-sizing:border-box;margin:auto;padding:0;width:min(94vw,490px);
+  max-width:94vw;max-height:calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  background:var(--jade-sheet);color:var(--ink);border:1px solid #8f633a;border-radius:4px;
+  box-shadow:inset 0 0 0 3px #fff8e4,inset 0 0 0 4px #a77a4459,0 8px 32px #121c148c;
+  font:700 clamp(15px,3.9vw,18px)/1.5 var(--jade-body);overflow:hidden;
+}
+#app .df-sheet[open]{display:flex;flex-direction:column}
+#app .df-sheet::backdrop {background:#071f1ada}
+#app .df-sheet :is(h2,h3,p,ul) {margin:0}
+#app .df-sheet :is(button,.df-scroll):focus-visible {outline:2px solid #a03822;outline-offset:-3px}
+#app .df-sheet > header {
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:6px 6px 5px var(--df-gutter);border-bottom:var(--jade-border);
+  background:linear-gradient(95deg,#fbf3df 22%,#fbf3df14 78%,#fbf3dfdc),url(../assets/jade/header.webp) center 53%/cover;
+}
+#app .df-sheet h2 {font:clamp(26px,3.7dvh,35px)/1.25 var(--jade-font)}
+#app .df-sheet header button {width:44px;height:44px;padding:0;color:var(--jade-ink);font:29px/1 Georgia,serif;background:none;border:0}
+#app .df-sheet .df-choices {flex:none;margin:12px var(--df-gutter) 0;gap:5px}
+#app .df-sheet .df-choices button {font-size:clamp(14px,4.1vw,18px)}
+#app .df-scroll {
+  min-height:0;overflow:auto;overscroll-behavior:contain;padding:15px var(--df-gutter) 12px;
+  scrollbar-color:#98713e77 transparent;scrollbar-width:thin;
+}
+#app .df-heading {display:flex;align-items:center;gap:5px;color:var(--jade-ink)}
+#app .df-heading h3 {font:clamp(24px,3.5dvh,31px)/1.15 var(--jade-font)}
+#app .df-heading small {margin-left:4px;padding-inline:5px;line-height:1.25;font-size:14px;color:var(--jade-red);border:1px solid;border-radius:2px}
+#app .df-rules p {margin:9px 0;color:#6f441d}
+#app .df-rules ul {display:grid;gap:6px;list-style:none;padding:0 0 0 16px}
+#app .df-rules li {position:relative}
+#app .df-rules li:before {content:"";position:absolute;left:-13px;top:.54em;transform:rotate(45deg);height:5px;width:5px;background:#945b28;border:1px solid #8d6227}
+#app .df-assessment {
+  font:700 clamp(15px,3.85vw,18px)/1.5 var(--jade-body);color:#302619;
+  background:#2c695912;border-left:3px solid #2e6250;margin:13px 0 5px;padding:9px 11px;
+}
+#app .df-assessment h3 {font:700 1.12em/1.35 var(--jade-body);color:var(--jade-ink);display:flex;gap:6px;align-items:center;justify-content:space-between;padding:0;margin:0 0 5px}
+#app .df-assessment small {color:#775232;font:700 13px/1.2 var(--jade-body);white-space:nowrap}
+#app .jade-faction-detail .df-assessment {margin-top:0}
+#app .df-sheet .df-note {font-size:.92em;line-height:1.4;color:#725337;margin-top:13px;border-top:var(--jade-border);padding-top:9px}
+#app .df-sheet footer {
+  flex:none;display:flex;gap:10px;padding:9px var(--df-gutter) 13px;
+  border-top:var(--jade-border);box-shadow:0 -4px 10px #744c1c0c;
+}
+#app .df-sheet footer button {
+  flex:1;min-height:44px;padding:3px 6px;background:#fbefd8;color:#503418;border:1px solid #9e713e;font:21px/1.35 var(--jade-font);
+}
+#app .df-sheet footer [data-df-confirm] {flex:2;background:var(--jade-key);color:#fff2c8;box-shadow:inset 0 0 0 2px #18382e,inset 0 0 0 3px #d5b27c}
+#app .df-sheet button:active {filter:brightness(.93)}
+#app .play-menu-panel {max-height:calc(100dvh - var(--jw-bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);overflow-y:auto;overscroll-behavior:contain}
+#app .play-menu-panel [data-action="open-difficulty"] span {color:var(--jade-ink);font-size:15px}
+#app .save-dialog .save-slot-info .df-save {color:var(--jade-ink);white-space:nowrap}
+#app .campaign-ending-context {flex-wrap:wrap;gap:3px 8px}
+#app .campaign-ending-context time {white-space:nowrap}
+#app .campaign-ending.chronicle-archive .chronicle-list small {white-space:normal}
+#app .df-growth summary {display:flex;align-items:center;gap:5px;justify-content:space-between;min-height:44px;cursor:pointer}
+#app .df-growth summary span {color:var(--jade-ink);font-weight:bold}
+#app .df-growth summary small {font:700 14px var(--jade-body)}
+#app .df-growth dl {margin:0;padding:0 2px 9px}
+#app .df-growth dl>div {display:grid;align-items:center;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:4px 0;line-height:1.4}
+#app .df-growth dt {font:700 16px var(--jade-body);color:var(--jade-ink)}
+#app .df-growth dd {margin:0;text-align:right;font-size:14px;color:var(--ink)}
+#app .df-growth dd strong {color:var(--jade-red)}
+@media (max-width:350px) {
+  #app .df-sheet .df-choices {margin-inline:9px;gap:3px}
+  #app .df-sheet .df-choices button {font-size:14px}
+  #app .jade-entry .jade-key small {letter-spacing:0}
+}
+@media(max-height:630px) and (orientation:portrait) {
+  #app .jade-tales .jade-tale strong {font-size:24px;line-height:1.08;margin-block:2px}
+  #app .jade-tale span,#app .jade-tale small {font-size:12px}
+  #app .df-dock p {margin-top:4px}
+  #app .df-sheet .df-choices {margin-top:7px}
+  #app .df-scroll {padding-block:9px}
+  #app .df-sheet .df-note {margin-top:8px;padding-top:5px}
+  #app .df-sheet footer {padding-block:6px 8px}
+}
+@media (orientation:landscape) and (max-height:520px) {
+  #app .jade-lords {
+    display:grid;width:min(100%,834px);grid-template-columns:minmax(0,5fr) minmax(0,6fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto auto;column-gap:14px;padding-inline:12px;
+  }
+  #app .jade-lords .jade-sky {grid-area:1/1/2/2}
+  #app .jade-lords .jade-sky h1 {font-size:clamp(20px,3.8vw,26px)}
+  #app .jade-lords .jade-sky p {font-size:clamp(12px,2.05vw,16px)}
+  #app .jade-lords :is(.jade-undecided,.jade-chosen) {grid-area:2/1/3/2;height:auto;min-height:0}
+  #app .jade-lords .jade-chosen p {font-size:clamp(12px,2.1vw,16px)}
+  #app .jade-lords .jade-chosen button {font-size:14px;min-height:30px}
+  #app .jade-lords .jade-faction-stats {grid-area:3/1/4/2;padding-block:5px}
+  #app .jade-lords .jade-faction-stats div {display:grid;font-size:12px}
+  #app .jade-lords .jade-faction-stats dd {font-size:14px}
+  #app .jade-lords .jade-scroll {
+    grid-area:1/2/6/3;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px;
+    border-left:var(--jade-border);padding:6px 0 0 9px;
+  }
+  #app .jade-lords .jade-scroll small {font-size:clamp(10px,1.8vw,14px)}
+  #app .jade-lords .jade-scroll strong {font-size:clamp(15px,2.85vw,21px)}
+  #app .jade-lords footer {grid-area:5/1/6/2;grid-template-columns:1fr 1.6fr}
+  #app .jade-lords footer .jade-key {font-size:18px;min-height:40px}
+  #app .jade-lords .df-open {grid-area:4/1/5/2;font-size:14px;border-top:0}
+  #app .jade-welcome .jade-entry .jade-key small {font-size:13px}
+  #app .jade-tales .jade-sky {min-height:37px}
+  #app .jade-tales .jade-scroll {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,minmax(72px,1fr));gap:5px}
+  #app .jade-tales .jade-tale strong {font-size:22px;margin:1px 0}
+  #app .jade-tales .jade-tale small {font-size:12px}
+  #app .jade-tales .df-dock {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;margin-top:6px}
+  #app .df-title h2,#app .df-dock p,#app .df-title:after {display:none}
+  #app .df-title button {font-size:16px}
+  #app .df-choices button {font-size:16px}
+  #app .df-choices span {font-size:12px}
+  #app .df-open {min-height:38px}
+  #app .df-sheet {width:min(88vw,610px)}
+  #app .df-sheet>header {padding-block:0}
+  #app .df-sheet>header button {height:38px}
+  #app .df-sheet .df-choices {margin-top:6px}
+  #app .df-sheet footer {padding-block:5px 7px}
+  #app .df-sheet footer button {min-height:38px}
+  #app .df-scroll {padding-block:8px}
+  #app .play-menu-panel>button {min-height:40px}
+}
+#app .jade-chosen .jade-lord-art {right:0}
+
+#app .df-sheet .df-peace {
+  display:grid;gap:4px;width:100%;padding:10px 12px;margin-top:10px;text-align:left;
+  color:var(--jade-ink);background:#fffaea9c;border:1px solid #a68049;border-radius:3px;
+  font:16px/1.4 var(--jade-body);white-space:normal;
+}
+#app .df-peace strong {display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#app .df-peace span {color:#125549}
+#app .df-peace small {font-size:14px}
+#app .df-peace:active {background:#ebd9b6}

@@ -353,3 +353,23 @@ test('AI 发来求援不偷看玩家库存，缺粮时仅能婉拒，补足后�
   answerEnvoy(g,p.id,true);
   assert.equal(home(g).food,30);
 });
+
+test('同月两封赠金国书逐封重核，前一封填满城库后，第二封不能溢出或偷偷交割',()=>{
+  const g=start();
+  home(g).money=29900;
+  for(const from of [ally,enemy])assert.ok(proposeAI(g,{from,to:g.player,kind:'gift'},[]));
+  const [first,second]=foreignOffice(g).inbox;
+  assert.equal(first.reason,'');
+  assert.equal(second.reason,'');
+  answerEnvoy(g,first.id,true);
+  assert.equal(home(g).money,30000);
+  const before=structuredClone(g.state);
+  assert.match(foreignOffice(g).inbox[0].reason,/库存已满/);
+  assert.throws(()=>answerEnvoy(g,second.id,true),/库存已满/);
+  assert.deepEqual(g.state,before);
+  const resumed=reload(g);
+  assert.match(foreignOffice(resumed).inbox[0].reason,/库存已满/);
+  answerEnvoy(resumed,second.id,false);
+  assert.equal(home(resumed).money,30000);
+  assert.equal(foreignOffice(resumed).inbox.length,0);
+});

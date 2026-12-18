@@ -62,3 +62,43 @@ node --input-type=module -e "
 ```
 
 在开发服务与 Chrome 可用时，可再跑 `CROWN=1 FULL=1 VERIFY=1 MONTHS=24 node scripts/smoke-baye2-campaign.cjs`，逐场比较正式剧本的自动指令与快算。指定 `SCENARIO=2 MONTHS=180` 可单独跟踪赤壁剧本至统一或上限。
+
+## 第 56 轮长局
+
+在仓库根目录用 `node scripts/balance/campaign-report.mjs --check` 解压[验收数据](../../docs/天下难度/README.md)，核对种子配对、月份、胜负、战斗数、恢复次数、延长推演节点、汇总 JSON 和 Markdown 分表。此检查无需浏览器。
+
+实际复跑用 Node.js、Python 3 和 Git，浏览器检查还需 Chrome、Playwright 和在 8080 端口提供当前工作区的静态服务。下例使用新的输出目录。一次运行中断可以用相同命令恢复，程序仅跳过参数相符且有末次节点的文件。修改引擎或脚本后请换目录，避免混合两个版本的数据。
+
+```sh
+R=test-results/replay56
+mkdir -p "$R/v55"
+git archive f251077 src/game src/jade data/dat.xml scripts/real-catalog.mjs scripts/balance | tar -xf - -C "$R/v55"
+cp scripts/balance/campaign.mjs "$R/v55/scripts/balance/"
+node "$R/v55/scripts/balance/campaign.mjs" "$R/base" standard 30 5 180
+node scripts/verify-difficulty-migration.mjs "$R/v55" "$R/migration.json"
+
+node scripts/balance/campaign.mjs "$R/final" all 30 8 180
+node scripts/balance/campaign.mjs "$R/extend" all 30 9 360 paired "$R/final"
+node scripts/balance/campaign.mjs "$R/flank" standard 6 3 240 concentrate
+node scripts/balance/campaign.mjs "$R/central" all 6 4 240 central
+node scripts/balance/campaign.mjs "$R/muster" all 6 4 240 muster
+node scripts/balance/campaign.mjs "$R/island" all 30 6 180 shelter
+for seed in 20261218 56 52053
+do
+  MONTHS=24 SEED=$seed node scripts/balance/defense.mjs || exit 1
+done > "$R/defense56.log"
+PRACTICE_JSON="$R/fronts.json" node --test scripts/test-*.mjs
+node scripts/balance/paths.mjs "$R/arms.json.gz" all 8
+cmp "$R/arms.json.gz" docs/武将流派/第55轮配兵对照.json.gz
+
+SCREEN="$R/ui" node scripts/smoke-baye2-difficulty.cjs
+CROWN=1 FULL=1 VERIFY=1 MONTHS=24 node scripts/smoke-baye2-campaign.cjs > "$R/campaign56.log"
+CROWN=1 WIN=1 FULL=1 VERIFY=1 MONTHS=180 SCENARIO=2 node scripts/smoke-baye2-campaign.cjs >> "$R/campaign56.log"
+node scripts/balance/campaign-report.mjs "$R" "$R/report"
+```
+
+- 参数依次是输出目录、难度、种子数量、并行数、月数上限、打法组、可选的前期记录目录。难度可用 `all` 或逗号分隔的 `novice,standard,veteran,expert`，并行数 1–10。仅补测某一档时可直接读逐局 JSON。完整汇总按本轮规定的样本组合校验。
+- `paired` 按三位君主与两种打法轮换。延长运行从相同种子重放，限第 180 月未决局，到 360 月或提前结局。逐项比对 24、120、180 月的城数、人数、粮食、等级、势力分布和发现记录。遇到同月多封国书，每答复一封后重查下一封的合法性。
+- `concentrate` 集中调兵，`central` 限 198 年曹操，`muster` 增加整备期、招降和按剩余额度征兵，`shelter` 只取原 208、225 年公孙康的审慎样本，首年可议和时签停战。每种打法用独立目录。
+- `long` 来自调整前的历史实测。未提供该目录时，汇总工具从已归档的第 56 轮记录读取初测，保留原对照。最后一城的修正前记录也从归档读取，单独比较同一场战局。第 55 轮标准档由历史代码另跑。切勿把当版引擎的运行结果标为旧版。
+- `aiIdle` 从上次 AI 发出出征令算起，含首次发令之前的月份。进驻空城也算出征。战斗按双方有兵有粮且实际结算统计。`recurring` 限同一君主、同一出发城、同一目标及守方，三个月内重复战败。`regained` 以第一次净失城前的城数为准，直至恢复才开启下一段。初测没有使用这个改进口径，故不横比该项。

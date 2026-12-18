@@ -112,6 +112,7 @@ function normalizeState(snapshot) {
     const validReport=r=>validCampaign(r) && typeof r.enemy==='string';
     const recon=city.recon;
     if((city.lastMarch!==undefined && (!validCampaign(city.lastMarch) || !nonnegative(city.lastMarch.strength))) ||
+      (city.repelled!==undefined && !validReport(city.repelled)) ||
       (city.lostBy!==undefined && (typeof city.lostBy!=='string' || !validMonth(city.lostMonth))) ||
       (city.marchHistory!==undefined && (!Array.isArray(city.marchHistory) || city.marchHistory.length>8 ||
         city.marchHistory.some(r=>!validReport(r) || ![1,2].includes(r.defeats)))) ||

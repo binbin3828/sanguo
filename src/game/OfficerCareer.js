@@ -1,6 +1,8 @@
 import {confer,honors,pendingHonors} from './OfficerHonors.js';
 import {validMemories,tuitionStory} from './BondStories.js';
 import {bonds} from './OfficerBonds.js';
+import {monthIndex} from './Recovery.js';
+import {officers} from './OfficerDefinitions.js';
 
 // Per-officer history belongs to this campaign. Combat counters stay on the
 // deployed unit until settlement, independently of animation and replay.
@@ -92,6 +94,11 @@ export function leaveService(s,g,text,city){
 }
 
 export function civicDeed(s,g,text,kind){
+  // AI city views share actual officers but intentionally have no chronicle.
+  // Record a successful assignment before filtering the player's diary.
+  if(s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38 &&
+    g?.status==='active' && g.owner && g.level<25 && Object.hasOwn(officers,g.name) &&
+    g.tier===officers[g.name][0])g.civicPracticeMonth=monthIndex(s);
   if(!mine(s,g))return;
   const c=careerFor(s,g.id);
   if(!c?.serving)return;
@@ -136,7 +143,16 @@ function counters(s,u){
   return u.service??=zero(combat);
 }
 
+// Keep one bounded score per combatant. Counters in the personal chronicle
+// only represent our own side, while field experience must work for both.
+function creditDrill(s,u,points){
+  if(points>0 && u?.personId && s.battle?.growthRules===1 && s.battle.buildRules===1 &&
+    s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38 &&
+    Object.hasOwn(officers,u.name))u.fieldPractice=Math.min(72,(u.fieldPractice||0)+points);
+}
+
 export function creditGuard(s,u){
+  creditDrill(s,u,36);
   const a=counters(s,u);
   if(a)a.guards++;
 }
@@ -147,6 +163,16 @@ export function creditCast(s,u,art){
 }
 
 export function creditImpact(s,u,target,before,cleansed=false){
+  if(u && before>0 && target!==u && s.battle?.growthRules===1){
+    if(target.side===u.side) {
+      creditDrill(s,u,Math.ceil(Math.max(0,target.troops-before)/8)+(cleansed?36:0));
+    }else{
+      const harm=Math.max(0,before-Math.max(0,target.troops));
+      const disabled=['bind','confusion','silence','stone','dread'].some(id=>target.status?.[id]);
+      creditDrill(s,u,Math.ceil(harm/8)+(disabled && !harm?36:0));
+      creditDrill(s,target,Math.ceil(harm/16));
+    }
+  }
   const a=counters(s,u);
   if(!a || before<=0)return;
   if(target.side===u.side){

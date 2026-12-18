@@ -7,6 +7,7 @@ import { leads, checkLead } from './Discovery.js';
 import { planDomesticDelegation } from './DomesticDelegation.js';
 import { reinforce } from './Reinforcement.js';
 import { isFront } from './Governance.js';
+import { patrol, holdForCounter, expectedDefense, supplyView, counterOrigin } from './StrategicPressure.js';
 
 // A rival uses the campaign's actual cities, order queue and RNG. Keep its
 // private reports, reconnaissance and collection history out of the player's UI.
@@ -47,7 +48,8 @@ function issue(view,city,type,actor,options={}) {
 }
 
 function resupply(view,city) {
-  const deficit=Math.max(view.foodOutlook(city).needed-incomingSupplies(view,city).uncertain,
+  const ledger=supplyView(view);
+  const deficit=Math.max(ledger.foodOutlook(city).needed-incomingSupplies(ledger,city).uncertain,
     view.garrisonFoodConsumption(city)+1-city.food,0);
   if(deficit<=0) return;
   const merchant=view.availableGenerals(city.id,'exchange').at(-1);
@@ -55,17 +57,30 @@ function resupply(view,city) {
   if(merchant && amount) issue(view,city,'exchange',merchant,{direction:'buy',amount});
 }
 
+function reconnaissance(view,city,target,scout) {
+  const {scoutIntel:intel}=issue(view,city,'scout',scout,{targetId:target.id});
+  city.recon={ruler:city.owner,target:target.id,enemy:intel.owner,month:monthIndex(view.state),
+    troops:intel.totalTroops,arms:[...new Set(intel.defenders.map(p=>p.armsType))]};
+  return intel;
+}
+
 function march(game,view,city,foodCost,maxOfficers) {
   const plan=fieldPlan(view,city,foodCost,maxOfficers);
-  if(plan.blocked) return plan.blocked;
+  const standBy=reason=>{
+    const order=patrol(view,city,plan.blocked?plan.choice:plan);
+    if(!order)return reason;
+    reconnaissance(view,city,order.target,order.actor);
+    return '先遣侦察';
+  };
+  if(plan.blocked) return standBy(plan.blocked);
   const {target,scout}=plan;
   let {party,strength,food}=plan;
-  if(!plan.support && view.roll(100)>=plan.pace) return '整军待机';
+  if(!plan.support && view.roll(100)>=plan.pace) return standBy('整军待机');
   if(target.owner) {
-    const {scoutIntel:intel}=issue(view,city,'scout',scout,{targetId:target.id});
-    city.recon={ruler:city.owner,target:target.id,enemy:intel.owner,month:monthIndex(game.state),
-      troops:intel.totalTroops,arms:[...new Set(intel.defenders.map(p=>p.armsType))]};
+    const report=reconnaissance(view,city,target,scout);
+    const intel={...report,totalTroops:expectedDefense(plan,report,maxOfficers)};
     ({party,strength,food}=reviseColumn(view,city,plan,intel,foodCost,maxOfficers));
+    if(holdForCounter(view,city,plan,strength,intel.totalTroops))return '据险待敌';
     if(strength+plan.support<intel.totalTroops*plan.ratio) {
       const officer=party.at(-1);
       const subject=intel.defenders.filter(p=>p.name!==intel.owner).sort((a,b)=>a.loyalty-b.loyalty)[0];
@@ -97,13 +112,16 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
     const start={money:city.money,food:city.food,troops:view.totalTroops(city)};
     reinforce(view,city,settings.replenish);
     resupply(view,city);
-    const hasInquiry=leads(city).some(lead=>view.availableGenerals(city.id,'investigate')
+    const inquiries=leads(city);
+    const hasInquiry=inquiries.some(lead=>view.availableGenerals(city.id,'investigate')
       .some(person=>!checkLead(view,city,lead,person)));
     let decision=hasInquiry?'追查线索':'救灾';
     // The campaign can end before a multi-month treasure inquiry finishes.
     // Keep the army's opening, then let uncommitted officers follow the lead.
-    const concert=hasInquiry && jointFronts(view,city.owner)
-      .some(p=>view.expeditionTargets(city).some(t=>t.owner===p.target));
+    const concert=hasInquiry && (jointFronts(view,city.owner)
+      .some(p=>view.expeditionTargets(city).some(t=>t.owner===p.target)) ||
+      (city.repelled || game.state.difficulty==='expert') && view.expeditionTargets(city)
+        .some(t=>counterOrigin(view,city,t,monthIndex(game.state),game.state.difficulty==='expert')));
     if(!city.calamity && !city.famine && (!hasInquiry || concert)) {
       const aid=!border.has(city) && rearSupport(view,city);
       if(aid) {
@@ -119,7 +137,15 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
           events.push({type:'general',cityId:city.id,ruler:city.owner,text:`${captive.name}已投效${city.owner}。`});
       }
     }
-    const plan=planDomesticDelegation(view,city,view.rules,settings);
+    const office=supplyView(view);
+    // The discovery rules distinguish a living patron in transit from a
+    // missing one. Keep only the name needed to validate an introduction,
+    // never a foreign convoy's destination, strength or cargo.
+    if(inquiries.length)for(const order of view.orders) {
+      if(order.owner!==view.player && !order.resolved && order.traveler)
+        office.orders.push({traveler:{name:order.traveler.name}});
+    }
+    const plan=planDomesticDelegation(office,city,view.rules,settings);
     for(const o of plan.orders) {
       if(o.type==='banquet') view.treatGeneral(city.id,o.personId);
       else issue(view,city,o.type,{id:o.personId},{recruitAmount:o.amount,targetId:o.targetId,direction:o.direction});

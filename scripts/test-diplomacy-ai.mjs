@@ -287,3 +287,18 @@ test('使者占用本城主将时，出征队保留真正可侦察的将领',()=
   assert.equal(plan.remaining,3570);
   assert.ok(!plan.party.includes(plan.scout));
 });
+
+test('六城领先时入门暂缓合讨，挑战可在首阶段制衡，双方都不能越过预警直接开战',()=>{
+  for(const difficulty of ['novice','standard','veteran','expert']){
+    const g=world('曹操');
+    g.state.difficulty=difficulty;
+    g.state.diplomacy.stage=0;
+    conductDiplomacy(g);
+    assert.equal(g.state.diplomacy.warnings.length,difficulty==='expert'?1:0);
+    assert.ok(!g.state.diplomacy.treaties.some(t=>t.target==='曹操'));
+    const late=world('曹操');
+    late.state.difficulty=difficulty;
+    conductDiplomacy(late);
+    assert.equal(late.state.diplomacy.warnings.length,difficulty==='novice'?0:1);
+  }
+});

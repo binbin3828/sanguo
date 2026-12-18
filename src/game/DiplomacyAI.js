@@ -1,4 +1,5 @@
 import {monthIndex} from './Recovery.js';
+import {difficultyOf} from './Difficulty.js';
 import {commonEnemies, relation, warnCoalition} from './Treaties.js';
 import {proposeAI} from './Diplomacy.js';
 import {rulerStyle} from './RivalStrategy.js';
@@ -24,6 +25,11 @@ function pairOrder(game,a,b) {
 
 function dominantPower(game,map) {
   const [first,next]=map.values();
+  const level=difficultyOf(game.state).id;
+  // Threats are evaluated from public borders, for every ruler alike.
+  if(level==='novice' && first.count<10)return null;
+  if(level==='expert' && map.size>=3 && first.count>=6 &&
+    first.count>=next.count+2 && first.count*5>=next.count*6)return first;
   if(!game.state.diplomacy.stage || map.size<3 || first.count<6 ||
     first.count<next.count+2 || first.count*4<next.count*5) return null;
   return first;
@@ -34,7 +40,7 @@ function coalition(game,map,now,events) {
   const leader=dominantPower(game,map);
   if(!leader) return;
   const target=leader.name;
-  const limit=d.stage===3?2:1;
+  const limit=d.stage===3 || difficultyOf(game.state).id==='expert' && leader.count>=12?2:1;
   if(d.treaties.filter(t=>t.target===target && t.campaignUntil>now).length>=limit) return;
   const eligible=[...map.values()].filter(r=>r.fronts.has(target) &&
     !activePartners(game,map,r.name,now).length);
@@ -111,6 +117,13 @@ function candidates(game,map,now) {
           ['truce','alliance','campaign','decline','gift'].includes(h.kind))) continue;
       if(warnings.some(w=>now<w.until && (w.a===from || w.b===from || w.a===to || w.b===to))) continue;
       const adjacent=own.fronts.has(to);
+      // A recently displaced ruler can buy time on one border. Do not
+      // seal off the last front or override the normal diplomacy checks.
+      if(adjacent && lost && own.count<=2 && own.fronts.size>=2 && other.fronts.size>=2 &&
+        willingness(game,{from:to,to:from,kind:'truce'},map).accept) {
+        add('truce',89,'新失城池，愿暂息一线，收拢残部。');
+        continue;
+      }
       const common=commonEnemies(game,from,to);
       // A challenge to the largest realm is always preceded by a warning.
       if(!busy.length && common.length && !common.includes(first) &&

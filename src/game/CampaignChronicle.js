@@ -1,3 +1,4 @@
+import { difficultyOf,validDifficulty } from './Difficulty.js';
 import { teamBonds } from './OfficerBonds.js';
 import { enlist, settleCareer, validCareer } from './OfficerCareer.js';
 import { treasureRumour } from './TreasureClues.js';
@@ -171,7 +172,7 @@ export function campaignSummary(state, scenario) {
     [...acquired, ...(chronicle?.treasureNames ?? []), ...state.cities.flatMap(city => [...city.items.map(item => item.name), ...city.generals.flatMap(equipped)])]);
   return {
     id: chronicle?.id || legacyId(state, endedAt, [...current.values()].sort((a, b) => byName(a.id, b.id))),
-    player: state.player, scenarioId: state.scenarioId, startedAt, endedAt, founder: chronicle?.founder,
+    player: state.player, scenarioId: state.scenarioId, difficulty:difficultyOf(state).id, startedAt, endedAt, founder: chronicle?.founder,
     cityCount: state.cities.filter(city => city.owner === state.player).length, cityTotal: state.cities.length,
     officerCount: current.size, officers: [...roster.values()].sort((a, b) => Number(b.active) - Number(a.active) || b.level - a.level || byName(a.name, b.name)),
     totals: chronicle?.totals ?? null, milestones: chronicle?.milestones ?? {}, knownLeads, missedOfficers, missedTreasures, notArrived,
@@ -217,7 +218,7 @@ export function validCampaignChronicle(data) {
 export function campaignArchive() {
   try {
     const saved = JSON.parse(localStorage.getItem(ARCHIVE_KEY));
-    return Array.isArray(saved) ? saved.filter(record => typeof record?.id === 'string' && validDate(record.endedAt) &&
+    return Array.isArray(saved) ? saved.filter(record => (record?.difficulty===undefined || validDifficulty(record.difficulty)) && typeof record?.id === 'string' && validDate(record.endedAt) &&
       (record.startedAt === null || validDate(record.startedAt)) && validMilestones(record.milestones) &&
       (record.totals === null || validTotals(record.totals)) && Array.isArray(record.officers) && record.officers.every(validOfficer) &&
       Array.isArray(record.knownLeads) && strings(record.notArrived) && (record.missedOfficers === null || strings(record.missedOfficers)) &&

@@ -1,3 +1,5 @@
+import { difficultyOf } from './Difficulty.js';
+import { settleCampaignGrowth, monthlyDrill, validateGrowth } from './CampaignGrowth.js';
 import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor } from './OfficerTraits.js';
 import {artOutcome} from './ArtTactics.js';
 import { citySpecialty, specialtyEffect, garrisonBenefits } from './CitySpecialties.js';
@@ -147,12 +149,12 @@ function faceStartingFormations(battle) {
 }
 
 export class GameModel {
-  constructor(catalog, scenarioId, player, seed) {
+  constructor(catalog, scenarioId, player, seed, difficulty='standard') {
     const scenario = catalog.scenarios[scenarioId];
     if (!scenario || !scenario.rulers.includes(player)) throw new Error('无效的剧本或君主');
     this.openingCities = scenario.cities;
     this.state = {
-      ruleset: 'baye2', version: 8, random: newStreams(seed), scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
+      ruleset: 'baye2', version: 8, difficulty:difficultyOf({difficulty}).id, random: newStreams(seed), scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
       cities: copy(scenario.cities), goods: copy(catalog.goods), itemSystemInitialized: true,
       arrivals: copy(scenario.arrivals || []), cityIntel: {}, pendingSieges: [], orders: [], reports: [], worldHistory: [], battle: null, messages: [], winner: null
     };
@@ -173,6 +175,7 @@ export class GameModel {
     }
     const game = Object.create(GameModel.prototype);
     game.state = copy(snapshot);
+    if(game.state.ruleset==='baye2')game.state.difficulty=difficultyOf(game.state).id;
     restoreStreams(game.state);
     if (Object.values(game.state.chronicle?.officers || {}).some(o => !validCareer(o?.career,o?.name))) throw Error('武将生涯记录损坏');
     if (!validCampaignChronicle(game.state.chronicle)) delete game.state.chronicle;
@@ -360,6 +363,7 @@ export class GameModel {
       for (const city of game.cities) city.generals.forEach(resume);
       for (const order of game.orders) if (!order.resolved && order.traveler) resume(order.traveler);
     }
+    validateGrowth(game.state);
     game.state.version = 8;
     return game;
   }
@@ -1848,13 +1852,14 @@ export class GameModel {
         const order=this.orderFor(general.id);
         const local=this.state.ruleset==='baye2'?garrisonBenefits(city,general,order):{stamina:0,experience:0};
         const rested = this.state.ruleset==='baye2' && !order && !general.foughtThisMonth;
+        const drill=monthlyDrill(this.state,general,order);
         const staminaRecovery = local.stamina + (this.state.ruleset==='baye2' ? (rested ? 20 : 8) : 4) +
           (general.equipment.some(item => item.name === '青囊书') ? 4 : 0);
         delete general.foughtThisMonth;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
-        const monthlyExperience = local.experience + (general===student?6:0) + (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        const monthlyExperience = drill + local.experience + (general===student?6:0) + (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
@@ -2328,7 +2333,7 @@ export class GameModel {
     const enemySupply = target.food;
     target.food = 0;
     this.state.battle = {
-      version: 2, mode: 'attack', ...(this.state.ruleset==='baye2'?{cityRules:1,buildRules:1}:{}), cityDefense:this.state.ruleset==='baye2', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
+      version: 2, mode: 'attack', ...(this.state.ruleset==='baye2'?{cityRules:1,buildRules:1,growthRules:1}:{}), cityDefense:this.state.ruleset==='baye2', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
       ...(rival?{rival:{ruler:columns[0].attackers[0].owner,selectedId:null,steps:0}}:{}),
       ...(jointAttack ? { attackSourceIds: columns.map(({ source }) => source.id), attackCommanderIds } : {}),
       ...battleContingents(columns),
@@ -2392,7 +2397,7 @@ export class GameModel {
     }
     if (reservedFood == null) source.food = 0;
     target.food = 0;
-    this.state.battle = { version: 2, mode: 'defend', ...(this.state.ruleset==='baye2'?{cityRules:1,buildRules:1}:{}), cityDefense:this.state.ruleset==='baye2', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
+    this.state.battle = { version: 2, mode: 'defend', ...(this.state.ruleset==='baye2'?{cityRules:1,buildRules:1,growthRules:1}:{}), cityDefense:this.state.ruleset==='baye2', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
       map, turn: 1, turnLimit: 30,
       rngState: (this.roll(0x100000000,'war') ^ source.id * 101 ^ target.id * 65537) >>> 0,
       supplies: { player: playerSupply, enemy: enemySupply },
@@ -3228,6 +3233,7 @@ export class GameModel {
     const previousOwner = target.owner;
     if(this.state.ruleset==='baye2') {
       delete target.recon;
+      delete target.repelled;
       delete target.lastMarch;
       delete target.marchHistory;
       if(previousOwner) {
@@ -3316,7 +3322,7 @@ export class GameModel {
     for (const city of this.cities) {
       if(city.lastMarch?.ruler===ruler) city.lastMarch.ruler=successor.name;
       if(city.lostBy===ruler) city.lostBy=successor.name;
-      for(const record of [...(city.marchHistory||[]),city.recon].filter(Boolean)) {
+      for(const record of [...(city.marchHistory||[]),city.recon,city.repelled].filter(Boolean)) {
         if(record.ruler===ruler) record.ruler=successor.name;
         if(record.enemy===ruler) record.enemy=successor.name;
       }
@@ -3364,6 +3370,7 @@ export class GameModel {
     const source = this.city(battle.fromId), target = this.city(battle.toId);
     const attackerSide = playerAttacks ? 'player' : 'enemy';
     const attackersWin = winner === attackerSide;
+    const growth=settleCampaignGrowth(this,winner,reason,retreated);
     if(!battle.rival) {
       recordCampaignHoldings(this.state);
       recordCampaignBattle(this.state, battle, winner, target,
@@ -3387,7 +3394,8 @@ export class GameModel {
       if (!columns.has(city.id)) columns.set(city.id, { source: city, attackers: [] });
       columns.get(city.id).attackers.push(general);
     }
-    if(!playerAttacks || battle.rival || battle.contingents) for(const column of columns.values())
+    if(!playerAttacks || battle.rival || battle.contingents ||
+      battle.growthRules && ['veteran','expert'].includes(this.state.difficulty)) for(const column of columns.values())
       rememberMarch(this,column.source,target,column.attackers[0]?.owner,attackersWin);
     const returned = attackersWin ? returnAlliedColumn(this,battle,columns,attackerSide) : null;
     const foodSettled = battle.supplies.player + battle.supplies.enemy - (returned?.food || 0);
@@ -3428,6 +3436,7 @@ export class GameModel {
       return true;
     }
     this.state.lastBattleReport = {
+      ...(growth.length?{growth}:{}),
       ...(battle.contingents ? {contingents:battle.contingents.map(c=>({...c,
         losses:armies[attackerSide].filter(a=>a.city.id===c.cityId)
           .reduce((n,a)=>n+Math.max(0,a.unit.initialTroops-a.general.troops),0)

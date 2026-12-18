@@ -3,6 +3,8 @@ import {incomingSupplies} from './Convoy.js';
 import {marchColumn, marchTerrain} from './MarchTerrain.js';
 import {strategicCityValue} from './CityStrategy.js';
 import {canCombine,relation} from './Treaties.js';
+import {campaignFront,frontPressure,approach,counterWindow,supplyView} from './StrategicPressure.js';
+import {difficultyOf} from './Difficulty.js';
 
 // Public geography and a short memory of the faction's own campaigns.
 // Neither neighbouring troops nor enemy orders are inspected before scouting.
@@ -108,8 +110,12 @@ function invitation(view,city,target) {
 }
 
 export function rememberMarch(game,source,target,ruler,won) {
-  if(game.state.ruleset!=='baye2' || !ruler || ruler===game.player) return;
+  if(game.state.ruleset!=='baye2' || !ruler) return;
   const now=monthIndex(game.state);
+  if(!won && target.owner && target.owner!==game.player && target.owner!==ruler &&
+     game.battle?.growthRules===1 && ['veteran','expert'].includes(difficultyOf(game.state).id))
+    target.repelled={ruler:target.owner,enemy:ruler,target:source.id,month:now};
+  if(ruler===game.player)return;
   const old=source.marchHistory||[];
   const same=r=>r.target===target.id && r.ruler===ruler && r.enemy===target.owner;
   const last=old.find(same);
@@ -121,6 +127,7 @@ export function rememberMarch(game,source,target,ruler,won) {
 
 export function rivalTargets(view,city) {
   const now=monthIndex(view.state);
+  const front=campaignFront(view,city);
   const style=rulerStyle(city.owner);
   const partners=jointFronts(view,city.owner,now);
   const result=[];
@@ -130,6 +137,8 @@ export function rivalTargets(view,city) {
     if(joint.length && view.orders.some(o=>o.owner===city.owner && o.type==='battle' &&
       !o.resolved && o.targetId===target.id)) continue;
     const support=joint.length?invitation(view,city,target):0;
+    const pressure=frontPressure(view,city,target,front,now);
+    if(pressure.duplicate && !support)continue;
     const record=city.marchHistory?.find(r=>r.target===target.id && r.ruler===city.owner && r.enemy===target.owner);
     const age=record ? now-record.month : Infinity;
     if(record?.defeats>=2 && age<=3 && !support) continue;
@@ -140,6 +149,7 @@ export function rivalTargets(view,city) {
     const lost=target.lostBy===city.owner && now-target.lostMonth<=4;
     const report=city.recon;
     const known=report?.ruler===city.owner && report.target===target.id && report.enemy===target.owner &&
+      (!pressure.counter || report.month>pressure.repelledMonth) &&
       now-report.month<=2 ? report : null;
     const superior=known && known.troops>view.totalTroops(city)*0.8;
     const ground=marchTerrain(city,target)?.ground || '';
@@ -151,13 +161,15 @@ export function rivalTargets(view,city) {
     const pincer=flanks.length>0;
     const campaign=joint.length>0;
     const attitude=target.owner && view.state.diplomacy ? relation(view,city.owner,target.owner).relation : 0;
-    const score=value+(superior ? style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
+    const score=value+pressure.priority+(superior ? front.advanced?-90:style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
       (hub?style.hub??14:style.frontier?12:0)+(lost?style.counter?55:24:0)-(age<=3?26:0)+
       (favored?25:style.terrain?-6:0)+(campaign?110:0)+(pincer?42:0)-attitude*.35+(support?500:0);
-    const reason=support?'应邀合围':pincer?'盟军夹击':campaign?'响应讨伐':!target.owner?'进驻空城':lost?'收复失地':
+    const reason=support?'应邀合围':pincer?'盟军夹击':campaign?'响应讨伐':!target.owner?'进驻空城':
+      pressure.counter?'乘胜反击':pressure.parallel?'分路牵制':lost?'收复失地':
       favored?({plain:'轻骑奔袭',river:'沿江争渡',hills:'争夺险道'})[ground]:
       allies>1?'邻城策应':hub?'争夺要地':'稳固边界';
-    result.push({target,score,value,reason,ground,known,campaign,pincer,flanks,support,lost});
+    result.push({target,score,value,reason,ground,known,campaign,pincer,flanks,support,lost,
+      front,pressure,recent:age<=1});
   }
   return result.sort((a,b)=>b.score-a.score||a.target.id-b.target.id);
 }
@@ -176,11 +188,13 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
   const stage=view.state.diplomacy?.stage||0;
   const home=style.terrain===ground;
   const thrust=style.counter && lost;
-  const pace=style.pace+stage*3+(campaign?32+(style.concert||0):0)+(pincer?18:0)+
+  const basePace=style.pace+stage*3+(campaign?32+(style.concert||0):0)+(pincer?18:0)+
     (home?8:style.terrain?-5:0)+(thrust?23:0);
-  const ratio=Math.max(pincer ? .74 : .82,style.ratio-(campaign ? .1 : 0)-
+  const baseRatio=Math.max(pincer ? .74 : .82,style.ratio-(campaign ? .1 : 0)-
     (pincer ? .15 : 0)-(thrust ? .14 : 0));
-  const reserve=Math.ceil(sum(all)*Math.min(0.45,style.guard+Math.max(0,fronts(view,city)-1)*0.05));
+  const {pace,ratio,guard}=approach(view,city,choice,basePace,baseRatio,
+    style.guard+Math.max(0,fronts(view,city)-1)*0.05);
+  const reserve=Math.ceil(sum(all)*guard);
   const budget=sum(all)-reserve;
   const party=marchColumn(city,target,troops,{budget,limit:maxOfficers,arms:known?.arms,minimum:150});
   const scouts=target.owner ? view.availableGenerals(city.id,'scout')
@@ -195,18 +209,18 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
     }
   }
   const strength=sum(party);
-  if(!party.length || (target.owner && strength<450)) return {blocked:'集结兵力'};
+  if(!party.length || (target.owner && strength<450)) return {blocked:'集结兵力',choice};
   const food=rations(view,city,target,strength,foodCost);
-  if(!food) return {blocked:'留足收粮前军粮'};
-  if(known && strength+support<known.troops*ratio) return {blocked:'增兵再议'};
+  if(!food) return {blocked:'留足收粮前军粮',choice};
+  if(known && (!choice.front.quiet || known.month===monthIndex(view.state)-1) && strength+support<known.troops*ratio) return {blocked:'增兵再议'};
   if(target.owner && (!scout || city.money<view.rules.scout.money)) return {blocked:'缺少侦察人手或经费'};
-  return {...choice,party,strength,food,remaining:sum(all)-strength,budget,scout,ratio,pace:support?100:target.owner?pace:40};
+  return {...choice,party,strength,food,remaining:sum(all)-strength,budget,scout,ratio,pace};
 }
 
 // Take up to twenty turns of supplies without compromising the next harvest.
 function rations(view,city,target,strength,foodCost) {
   const daily=foodCost(strength);
-  const spare=Math.min(city.food,view.foodOutlook(city,city.food,-strength).minimum-1);
+  const spare=Math.min(city.food,supplyView(view).foodOutlook(city,city.food,-strength).minimum-1);
   const food=Math.min(spare,daily*(target.owner?20:3)+1);
   return food>=daily*(target.owner?14:3)+1 ? food : 0;
 }
@@ -229,6 +243,7 @@ export function reviseColumn(view,city,plan,intel,foodCost,limit) {
 // Use actual roads and only surplus assets. Planned transports are already paid,
 // so count them at the receiving end without allowing forwarding in the same month.
 export function rearSupport(view,source) {
+  view=supplyView(view);
   if(source.famine || source.calamity || view.expeditionTargets(source).length ||
      !view.availableGenerals(source.id,'move').length) return;
   const soldiers=view.totalTroops(source);
@@ -238,6 +253,10 @@ export function rearSupport(view,source) {
   const escort=view.availableGenerals(source.id,'transport').sort((a,b)=>(b.leadership||0)-(a.leadership||0))[0];
   const guards=view.battleDefenders(source);
   const style=rulerStyle(source.owner);
+  const {advanced,expert,quiet,size}=campaignFront(view,source);
+  // Against the last walled city, five veterans can exceed the ordinary
+  // rally cap. Use a recent paid report, never the besieged city's roster.
+  const finalSiege=quiet && size>=8 && size+1===view.cities.length;
   const objectives=jointFronts(view,source.owner,monthIndex(view.state));
   const choices=[];
   for(const {city,distance} of view.transportTargets(source.id)) {
@@ -252,21 +271,25 @@ export function rearSupport(view,source) {
     const arrivals=inbound.filter(o=>o.type==='move').length;
     const present=view.totalTroops(city)+incoming.troops;
     const joint=objectives.length && view.expeditionTargets(city).some(c=>objectives.some(o=>o.target===c.owner));
-    const priority=pressure*20-distance*4+strategicCityValue(view,source,city,style)/2+(hubs.has(city.name)?style.hub??10:0)+(joint?45:0);
+    const counter=advanced && view.expeditionTargets(city).some(c=>counterWindow(city,c,monthIndex(view.state)));
+    const priority=pressure*20-distance*4+strategicCityValue(view,source,city,style)/2+(hubs.has(city.name)?style.hub??10:0)+(joint?45:0)+(counter?70:0);
     const intel=city.recon;
     const known=intel?.ruler===view.player && monthIndex(view.state)-intel.month<=4 &&
       view.expeditionTargets(city).some(c=>c.id===intel.target && c.owner===intel.enemy);
-    const rally=known ? Math.min(12000,Math.ceil(intel.troops*1.5)) : 0;
+    const rally=known ? Math.min(finalSiege?40000:12000,Math.ceil(intel.troops*1.5)) : 0;
     const demand=Math.max(0,Math.max(Math.ceil((1800+pressure*650)*(style.muster||1))+(joint?900:0),rally)-present);
     if(escort) {
-      const food=Math.min(spareFood,gap?gap+view.garrisonFoodConsumption(city):Math.max(0,100-expected.minimum-incoming.uncertain));
+      // Provision one sortie before the front actually runs out. Origin and
+      // receiving depot still pay the normal transport cost and road risk.
+      const reserve=advanced && pressure ? (expert?520:380)+(joint||counter?180:0) : 100;
+      const food=Math.min(spareFood,gap?gap+view.garrisonFoodConsumption(city):Math.max(0,reserve-expected.minimum-incoming.uncertain));
       const money=pressure ? Math.max(0,Math.min(source.money-200,120-city.money-sentGold)) : 0;
       const room=staff.reduce((n,p)=>n+view.maxTroops(p)-p.troops,0)-city.troops-incoming.reserve;
       let troops=Math.max(0,Math.min(source.troops,soldiers-600,demand,room,1000));
       if(!pressure || view.foodOutlook(city,city.food,troops).needed) troops=0;
       if(food>=20 || gap && food>0 || money>=30 || troops>=100) {
         choices.push({type:'transport',actor:escort,options:{targetId:city.id,food,money,troops},
-          reason:gap?'补足粮期':'支援边军',score:priority+(gap && food?180:0)+troops/20+money/5});
+          reason:gap?'补足粮期':advanced && food>=20?'前置军粮':'支援边军',score:priority+(gap && food?180:0)+troops/20+money/5});
       }
     }
     if(!pressure || arrivals || staff.length>=(rally?9:Math.min(6,pressure+3)) || guards.length<2) continue;

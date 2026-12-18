@@ -56,9 +56,22 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    });
    const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id==null?'':'[data-id="'+id+'"]')).first().tap();
    await page.goto(root+'index.html');
-   await tap('new');await tap('scenario',2);await tap('rulers');
+   await tap('new');await tap('scenario',2);
+   assert.equal(await page.locator('[data-action=difficulty]').count(),4);
+   assert.match(await page.locator('[data-action=difficulty][aria-pressed=true]').innerText(),/群雄逐鹿/);
+   await tap('difficulty','veteran');
+   await tap('rulers');
    await page.locator('[data-ruler="刘备"]').first().tap();
+   assert.match(await page.locator('.df-open').innerText(),/诸侯争霸/);
+   await tap('open-difficulty');
+   assert.match(await page.locator('.df-sheet[open] .df-assessment').innerText(),/开局/);
+   await page.locator('[data-df-confirm]').tap();
    await tap('start');
+   await page.locator('.play-menu summary').tap();
+   await tap('open-difficulty');
+   assert.match(await page.locator('.df-sheet[open] .df-heading').innerText(),/诸侯争霸/);
+   assert.equal(await page.locator('.df-sheet[open] [data-df-preview]').count(),0);
+   await page.locator('[data-df-confirm]').tap();
    await tap('open-atlas');
    assert.equal(await page.locator('.ca-node').count(),38);
    assert.match(await page.locator('.ca-detail').innerText(),/双江练舟/);
@@ -100,6 +113,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    assert.match(await potential.innerText(),/主办追查/);
    await tap('command-back');await tap('drill-open');await tap('drill-confirm');
    await page.reload();
+   assert.match(await page.locator('[data-action=load-slot][data-slot="0"]').innerText(),/诸侯争霸/);
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
    await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
@@ -135,10 +149,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
    assert.ok(assets.has('src/jade/officerPaths.css'));
+   for(const name of ['src/jade/campaignDifficulty.css','src/jade/campaignDifficulty.js','src/game/Difficulty.js'])
+     assert.ok(assets.has(name),name);
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内四档难度、开局与续玩、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
