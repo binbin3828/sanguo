@@ -1,3 +1,4 @@
+import { companionWeight } from './OfficerPaths.js';
 import { campaignFronts } from './BattleFronts.js';
 import { ARMY_ORDER, MATCHUPS } from './Balance16BattleData.js';
 import { normalizeArmy as normalize } from './ArmyBranches.js';
@@ -60,7 +61,7 @@ export function marchColumn(source, target, candidates, {budget, limit, arms = [
     for (const [index, {p, arm, first, base}] of pool.entries()) {
       if (strength + p.troops > budget) continue;
       const count = seen.get(arm) || 0;
-      const score = p.troops * (count ? base * (1 - .10 * Math.min(2, count)) : first);
+      const score = p.troops * companionWeight(p,party) * (count ? base * (1 - .10 * Math.min(2, count)) : first);
       if (score > value) { best = index; value = score; }
     }
     if (best < 0) break;

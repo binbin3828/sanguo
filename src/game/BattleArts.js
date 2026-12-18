@@ -1,6 +1,7 @@
 import { openingResolve } from './Cultivation.js';
 import { officers } from './OfficerDefinitions.js';
 import {formations} from './Formations.js';
+import {heroArts} from './HeroArts.js';
 
 // Signature arts share targeting and effect playback with ordinary tactics.
 // Resolve belongs to the combatant and is serialized with the battle.
@@ -25,7 +26,9 @@ const aura = (id,cue) => art(formations[id].name,cue,'ally',false,0,
 const threeSteps=['0001000','0011100','0111110','1112111','0111110','0011100','0001000'];
 const twoSteps=['00100','01110','11011','01110','00100'];
 const ranged=['0001000','0011100','0110110','1100011','0110110','0011100','0001000'];
+const additions=heroArts(art);
 export const arts = {
+  ...additions,
   chainStratagem: {...art('连环计','trap','enemy',true,690,threeSteps,
     '从指定敌军沿上下左右相连的敌阵传递，最多伤及三队。只在三格射程内传递，不穿墙，不重复命中。'),focus:'chain'},
   burningCamp: {...art('火烧连营','wildfire','enemy',true,760,threeSteps,
@@ -86,9 +89,9 @@ export const arts = {
     '狙击距离三至四格的一敌，无视有利地形提供的额外防御。贴近或退出射程可避。'),
   loneHunt: art('威震逍遥津','assault','enemy',false,1,adjacent,
     '突袭相邻一敌。目标上下左右没有同阵营部队时，额外重创孤军。相互靠拢可防。'),
-  tigerGuard: art('古之恶来','ward','ally',false,0,
+  tigerGuard: {...art('古之恶来','ward','ally',false,0,
     ['010','101','010'],
-    '至下次己方行动前，为相邻的一名友军分担一半普攻伤害，至少保留自身1兵。若攻击者在本人射程内，首次可反击一次。不能相互护卫。'),
+    '至下次己方行动前，为相邻的一名友军分担一半普攻伤害，至少保留自身1兵。若攻击者在本人射程内，首次可反击一次。不能相互护卫。'),guards:true},
   bridgeStand: art('横刀守隘','ward','ally',false,0,
     ['000','010','000'],
     '固守至下次己方行动，受到的普攻减伤三成，桥梁、城门、浅滩减伤五成。可反击一次射程内的普攻。'),
@@ -116,14 +119,22 @@ const assigned = new Map(signature);
 for (const [name, [, , force, intelligence]] of Object.entries(officers)) {
   if (!assigned.has(name)) assigned.set(name, force >= intelligence ? 'breakingRanks' : 'fieldAid');
 }
-export const artId = unit => unit?.leadership != null && unit.personId !== null && assigned.get(unit.name);
-export const cleansingArt = id => id==='reedSong' || id==='springCure' || id==='benevolence' || id==='fieldAid';
+// Preserve the generic art of any officer who took the field before the
+// expanded roster, including a mid-battle promotion from level 11 to 12.
+const expanded=new Map(assigned);
+for(const [id,{hero}] of Object.entries(additions))expanded.set(hero,id);
+export function artId(unit) {
+  if(unit?.leadership==null || unit.personId===null)return false;
+  return (unit.personId!=null && unit.side && unit.buildRules!==1?assigned:expanded).get(unit.name);
+}
+export const cleansingArt = id => id==='reedSong' || id==='springCure' || id==='benevolence' || id==='fieldAid' || !!arts[id]?.cleanse;
 export const AWAKEN_LEVEL = 20;
 
 const riposte = {name:'回锋', description:'施展后固守至下次己方行动，普攻减伤三成，桥梁、城门、浅滩减伤五成，可反击一次射程内的普攻。'};
 const drain = {name:'断策', description:'目标若未退场，削减其至多 12 点计谋点。'};
 const rally = {name:'聚策', description:'自身及两格内友军中，计谋点缺口最大的三队各恢复至多 6 点。'};
 export const awakenings = {
+  ...Object.fromEntries(Object.entries(additions).map(([id,s])=>[id,({drain,rally,riposte})[s.awaken]])),
   riverRaid:riposte, mountainRaid:riposte, flameBlades:riposte,
   chainStratagem:drain, burningCamp:drain, ridingBow:drain, tigerFury:drain, swallow:drain,
   qilin:rally, discord:drain, beauty:drain, riverSong:rally, supplyTrain:rally, luoSpirit:drain, reedSong:rally,
@@ -190,8 +201,8 @@ export function supportValue(battle,unit,target,id) {
   if (id==='bridgeStand') {
     return (strongPoint(battle.map.tiles[unit.y][unit.x]) ? 240 : 80) * Math.min(3,foes.length);
   }
-  if (id==='tigerGuard') {
-    const priority = target.id.endsWith('-0') || target.troops < 800;
+  if (arts[id]?.guards) {
+    const priority = target.id.endsWith('-0') || battle.buildRules && battle.attackCommanderIds?.includes(target.id) || target.troops < 800;
     return Math.min(unit.troops*.4, (priority ? 260 : 110) * Math.min(3,foes.length));
   }
   return 0;
@@ -206,6 +217,21 @@ export function validateResolve(unit) {
 }
 
 export function validateFields(battle){
+  if(battle.buildRules===1){
+    const linked=new Set();
+    for(const guard of battle.units) {
+      if(guard.guarding===undefined)continue;
+      const ally=battle.units.find(u=>u.id===guard.guarding);
+      // A protected officer can move away or fall before the escort expires.
+      // Validate the original order, not today's adjacency or troop count.
+      if(!hasArt(guard) || !arts[artId(guard)]?.guards || !ally || guard===ally || guard.side!==ally.side)
+        throw Error('战场护卫记录损坏');
+      if(!guard.troops || guard.status?.rout || !ally.troops || ally.status?.rout)continue;
+      if(linked.has(guard.id) || linked.has(ally.id))throw Error('战场护卫关系重复');
+      linked.add(guard.id);
+      linked.add(ally.id);
+    }
+  }
   if(battle.formations===undefined)return;
   const fields=battle.formations;
   if(!Array.isArray(fields) || fields.length>10)throw Error('战场阵法记录损坏');

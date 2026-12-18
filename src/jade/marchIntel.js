@@ -1,3 +1,4 @@
+import { columnAdvice } from '../game/OfficerPaths.js';
 import { citySpecialty } from '../game/CitySpecialties.js';
 import { marchTerrain } from '../game/MarchTerrain.js';
 import { normalizeArmy } from '../game/ArmyBranches.js';
@@ -38,8 +39,9 @@ export function routeAdvice(city, target, party, safe, proposed = false) {
   }[focus];
   const text = !party.length ? '宜用'+focus+task :
     vanguard ? safe(vanguard.name)+'领'+focus+task : '无'+focus+'，'+alternate;
+  const lineup=columnAdvice(party);
   const lead = party.length ? (proposed ? '建议 · ' : '本阵 · ') : '';
   const hold = local ? ' · '+(local===vanguard?'夺城后留驻':safe(local.name)+'宜留驻') : '';
   return `<aside class="march-route-advice"><b>${name}</b> ${metric}
-    <small>${lead}${text}${hold}</small></aside>`;
+    <small>${lead}${text}${hold}</small>${lineup?`<small class="march-lineup">${safe(lineup)}</small>`:''}</aside>`;
 }

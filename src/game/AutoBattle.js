@@ -1,3 +1,4 @@
+import { screenValue } from './OfficerTraits.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {siegeMarchField} from './SiegeMarch.js';
 import {assaultLeader,campaignSiege,commanderScreen,holdOutpost,incomingDamage,takeOpenCore} from './SiegeTactics.js';
@@ -81,13 +82,14 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
     const movedBattle = { ...battle, units: battle.units.map(other => other.id === unit.id ? movedUnit : other) };
     const risk = incomingDamage(movedBattle, movedUnit, enemies);
     if (!alternatives && risk >= unit.troops * .8) continue;
+    const escort=screenValue(movedBattle,movedUnit);
     const attack = bestAction(movedBattle, movedUnit, enemies);
     // A short sortie is allowed against archers firing from outside the perimeter.
     if(sortie && (!attack || !enemies.some(e=>e.id===attack.targetId &&
       line.allies.some(a=>attackError(battle,e,a,{ignoreAction:true})===null)))) continue;
     if (attack) {
       const score = attack.score - risk * (battle.tactic==='guard'?.7:battle.tactic==='charge'?.2:.35) - move.cost * .8;
-      const value=score+(line?lineScore(battle,line,unit,move):0);
+      const value=score+escort+(line?lineScore(battle,line,unit,move):0);
       const strike = { ...plan, follow: attack, score:value, priority: 800 + value };
       alternatives?.push(strike);
       if (!strikeMove || strike.score > strikeMove.score) strikeMove = strike;
@@ -100,7 +102,7 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
     const terrain = terrainCombatModifiers(unit, tileAt(battle, move.x, move.y),battle);
     const coreGain = battle.mode === 'attack' ? Math.max(0, distance(unit, core) - distance(move, core)) * 3 : 0;
     const advanceWeight = battle.tactic==='charge' ? 14 : battle.tactic==='guard' ? 6 : 9;
-    const score = progress * advanceWeight + coreGain + terrain.defensePercent * .15 -
+    const score = progress * advanceWeight + escort + coreGain + terrain.defensePercent * .15 -
       risk * (battle.tactic==='guard' ? .8 : battle.tactic==='charge' ? .25 : .45) - move.cost * .5;
     const advance = { ...plan, score, priority: (progress > 0 ? 100 : -10) + score };
     alternatives?.push(advance);

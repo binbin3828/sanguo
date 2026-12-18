@@ -1,5 +1,6 @@
 import { careerEvent } from './OfficerCareer.js';
 import { hasRelic } from './Relics.js';
+import { traitsFor } from './OfficerTraits.js';
 // A promotion is a specialization of the existing army, not a new movement table.
 // Keep one choice per learned army. Only the current choice travels to combat.
 export const BRANCH_LEVEL=10;
@@ -71,10 +72,21 @@ export function promoteRivals(game,city){
     if(g.level<BRANCH_LEVEL||activeBranch(g))continue;
     const [a,b]=branchOptions(g.armsType);
     if(!a)continue;
+    const traits=traitsFor(g),has=id=>traits.some(t=>t.id===id);
+    const guard=traits.some(t=>t.role==='护卫') || has('post') || hasRelic(g,'墨子');
     const offense=game.force(g)>=90 || g.path==='vanguard';
-    const preferred=({步兵:offense?b:a,骑兵:offense?a:b,极兵:offense?b:a,弓兵:g.equipment?.some(i=>i.name==='火药弹')?a:b,
-      玄兵:g.path==='command'?b:a})[g.armsType]||a;
-    const id=count(a)===count(b)?preferred:count(a)<count(b)?a:b;
+    const support=traits.some(t=>t.role==='医者') || hasRelic(g,'鬼谷子') || hasRelic(g,'青囊书');
+    const preferred=({
+      步兵:guard?a:offense || hasRelic(g,'望月枪')?b:a,
+      骑兵:offense || hasRelic(g,'爪黄飞电')?a:b,
+      极兵:guard?a:offense?b:a,
+      弓兵:hasRelic(g,'火药弹') || has('snipe') || has('aim')?a:b,
+      水军:hasRelic(g,'走舸') || has('landing') && !has('hull')?b:a,
+      玄兵:support || g.path==='command'?b:a
+    })[normalizeArmy(g.armsType)];
+    // A crossbow already grants the marksman's stationary range.
+    const id=g.armsType==='弓兵' && hasRelic(g,'诸葛连弩')?b:
+      count(a)===count(b)?preferred:count(a)<count(b)?a:b;
     if(!branchError(game,g,id)){applyBranch(game,g,id);counts.set(id,count(id)+1);}
   }
 }

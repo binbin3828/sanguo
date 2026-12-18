@@ -1,4 +1,6 @@
-import {artId, awakeningPlan, chargeLength, strongPoint} from './BattleArts.js';
+import {arts, artId, awakeningPlan, chargeLength, strongPoint} from './BattleArts.js';
+import {heroHold} from './HeroArts.js';
+import {hasRelic} from './Relics.js';
 import {isRiverTile} from './TerrainKinds.js';
 
 const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
@@ -90,6 +92,22 @@ export function artOutcome(battle,unit,id,target,damage=0){
     points.set(target.id,current(target)-loss);
     result.score+=loss*4;
     notes.push('洛神 · 敌计谋点 −'+loss);
+  }
+  const art=arts[id];
+  if(art?.hero) {
+    if(heroHold(battle,unit,target,id))hold(art.name);
+    if(art.restore){
+      const {ally,amount}=art.restore;
+      const group=ally==='near'?allies(2):[ally==='self'?unit:target];
+      restore(art.name,group.filter(u=>u.personId!==null),amount);
+    }
+    if(art.drain && target.troops>damage && current(target)>0){
+      const boost=id==='poisonedPlan' && hasRelic(unit,'鬼谷子');
+      const amount=Math.min(current(target),art.drain+(boost?6:0));
+      points.set(target.id,current(target)-amount);
+      result.score+=amount*4;
+      notes.push(art.name+(boost?' · 鬼谷子':'')+' · 敌计谋点 −'+amount);
+    }
   }
   const school=schools[unit.branch];
   if(school?.when(battle,unit,target)){

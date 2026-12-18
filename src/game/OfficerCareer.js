@@ -123,7 +123,9 @@ export function recordTuition(s,city,student){
 }
 
 export function careerLevel(s,g,artName,city){
+  // An imported battle keeps its old rules through settlement, including the officer's diary.
   const event={5:'可立志',10:'可进阶兵种',12:artName && '习得'+artName,15:'可精修',
+    18:(!s.battle || s.battle.buildRules===1) && '特性精通',
     20:artName && artName+'觉醒',25:'可突破潜能'}[g.level];
   if(event)careerEvent(s,g,'升至 LV.'+g.level+' · '+event,'growth',city);
 }

@@ -1,5 +1,7 @@
 import { sceneFrame, layer, oval, smooth, TAU } from './BattleSkillDrawing.js';
 import { standardEffects } from '../jade/battle/standardEffects.js';
+import { arts } from './BattleArts.js';
+import { heroEffects } from '../jade/battle/heroEffects.js';
 import { vanguard } from '../jade/battle/vanguard.js';
 import { elements } from '../jade/battle/elements.js';
 import { martial } from '../jade/battle/martial.js';
@@ -23,8 +25,10 @@ for(const [id,cue] of Object.entries(martial)) {
   SKILL_CUES[id] = {...cue,power:force[id],palette:inks[cue.sound]};
 }
 
+export const heroCues = heroEffects(arts,SKILL_CUES);
+
 export function battleSkillCue(effect) {
-  return effect.type === 'status' ? pulses[effect.pulse] : standardEffects[effect.artId] ?? vanguard[effect.artId] ?? SKILL_CUES[effect.skillId];
+  return effect.type === 'status' ? pulses[effect.pulse] : standardEffects[effect.artId] ?? vanguard[effect.artId] ?? heroCues[effect.artId] ?? SKILL_CUES[effect.skillId];
 }
 
 function fizzle(s) {

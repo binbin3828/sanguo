@@ -276,9 +276,9 @@ function skillOptions(battle, unit, skill, targets, threats) {
       const power = skillDamage(battle, unit, recipient, skill.id);
       const status = skillStatus(recipient,skill.id);
       if (skill.target === 'ally') {
-        if (skill.id === 'bridgeStand' || skill.id === 'tigerGuard') {
+        if (skill.id === 'bridgeStand' || skill.guards) {
           value += supportValue(battle,unit,recipient,skill.id);
-          changes.set(unit.id,{...unit,resolve:0,acted:true,...(skill.id === 'tigerGuard' ? {guarding:recipient.id} : {holding:true})});
+          changes.set(unit.id,{...unit,resolve:0,acted:true,...(skill.guards ? {guarding:recipient.id} : {holding:true})});
           continue;
         }
         const gain = Math.max(0, Math.min(power, recoveryLimit(recipient) - recipient.troops));
@@ -286,6 +286,10 @@ function skillOptions(battle, unit, skill, targets, threats) {
         const urgency = recipient.troops < 400 ? 1.28 : 1;
         value += gain * (isCommander ? 1.08 : .64) * urgency;
         if (actionBlocked(recipient) && !status.stone && !status.confusion) value += isCommander ? 260 : 105;
+        // A missed reinforcement leaves a critically wounded, disabled unit
+        // exposed through the enemy phase. A cleansing art removes that risk.
+        if (battle.buildRules===1 && cleansingArt(skill.id) && actionBlocked(recipient) &&
+            recipient.troops*4<=recipient.initialTroops) value+=Math.min(135,recipient.initialTroops*.05);
         if (cleansingArt(skill.id) && !actionBlocked(recipient) &&
             (recipient.status?.silence || pinned(recipient))) value+=90;
         if (skill.condition === 'ward' && !recipient.status?.ward && !recipient.moved && !recipient.acted &&

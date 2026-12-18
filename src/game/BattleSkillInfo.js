@@ -34,7 +34,9 @@ export function battleSkillInfo(id, level) {
     id==='eightGates' ? '选择三格内无奇门的敌军，城墙阻挡施展' : skill.target === 'none' ? '无需选择目标' :
     skill.target === 'ally' ? '选择施展范围内的我军' : '选择施展范围内的敌军');
   if (id === 'surround') conditions.push('目标相邻格须有我军');
-  if (isControlTactic(id)) conditions.push('奇门护身或仍受同类控制的部队不可选');
+  if (isControlTactic(id) || skill.heroControl) conditions.push('奇门护身或仍受同类控制的部队不可选');
+  if (skill.throughWall===false) conditions.push('城墙阻挡施展，范围内的每一队都需有通路');
+  if (skill.guards) conditions.push('护卫双方须保持相邻，不可相互或重复护卫');
   const blockedWeather = list(WEATHER, skill.weather, false);
   if (blockedWeather) conditions.push(`无法施展的天气包括${blockedWeather}`);
   if (skill.sourceTerrain.includes(0)) conditions.push(`施计者须位于${list(terrainNames, skill.sourceTerrain, true)}`);

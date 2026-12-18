@@ -1,3 +1,5 @@
+import { addTraitSkills, traitFactor, studyPower } from './OfficerTraits.js';
+import { heroPower } from './HeroArts.js';
 import { localGuard } from './CityService.js';
 import { citySpecialty } from './CitySpecialties.js';
 import {attackBondFactor,spellBond} from './OfficerBonds.js';
@@ -69,6 +71,7 @@ export function skillLearningPath(unit) {
   branch.forEach((id, index) => {
     if (!ids.has(id)) ids.set(id, Math.max(1, Math.ceil(index * (MAX_GENERAL_LEVEL + 1) / branch.length)));
   });
+  addTraitSkills(unit,ids);
   return ids;
 }
 
@@ -267,8 +270,9 @@ export function skillRangeContains(battle, unit, skillId, target) {
   const skill = BATTLE_SKILLS[skillId];
   if (!skill || !unit || !target || skill.target === 'none') return false;
   if (tileAt(battle, target.x, target.y) === 'wall') return false;
-  if (WALL_BLOCKED_SKILLS.has(skillId) && wallBlocks(battle, unit, target)) return false;
+  if ((WALL_BLOCKED_SKILLS.has(skillId) || skill.throughWall===false) && wallBlocks(battle, unit, target)) return false;
   if ((skillId === 'redCliffs' || skillId==='eightGates' || skillId==='tenVictories') && wallBlocks(battle,unit,target)) return false;
+  if (unit.buildRules && (skillId==='trap' || skillId==='volley' && armyIndex(unit)===WATER_ARMY) && wallBlocks(battle,unit,target))return false;
   if (skillId === 'dragonPass') {
     const landing = passDestination(unit,target);
     const blocked = point => [null,'wall','river','ford'].includes(tileAt(battle,point.x,point.y));
@@ -344,6 +348,11 @@ function castingError(battle,unit,skillId,level) {
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
+  if (unit.buildRules && level===3 && (skillId==='volley' || skillId==='trap' && unit.level<6)) {
+    if(skillId==='volley' && isRiverTile(tileAt(battle,unit.x,unit.y)))return '上岸后才能协射';
+    if(!battle.units.some(p=>p.side===unit.side && armyIndex(p)!==armyIndex(unit) &&
+      alive(p) && !actionBlocked(p) && distance(unit,p)===1))return '须与未受混乱或石化的异兵种友军相邻';
+  }
   if (skillId==='supplyTrain') {
     if (unit.supplied) return '本场已经运粮';
     if (!(battle.initialSupplies?.[unit.side]>battle.supplies?.[unit.side])) return '本方粮草尚足';
@@ -373,13 +382,14 @@ export function skillTargetError(battle,unit,skillId,target) {
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';
   if (!skillAllowsTargetTerrain(skillId, tileAt(battle, target.x, target.y))) return '目标地形不适用';
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
-  if (skillId === 'tigerGuard' && (unit.guarding || target.guarding ||
+  if (skill.guards && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId==='riverSong' && (target.personId===null || !(target.mp<target.maxMp))) return '该部队无需恢复计谋点';
-  if ((battle.cityDefense && isControlTactic(skillId)) || ['discord','beauty','luoSpirit'].includes(skillId)) {
+  if ((battle.cityDefense && isControlTactic(skillId)) || skill.heroControl || ['discord','beauty','luoSpirit'].includes(skillId)) {
     if(target.status?.ward)return '奇门护身，请改选其他敌军';
     if (target.status?.[skill.condition] || (skill.condition === 'confusion' && target.status?.stone)) return '目标已受此类限制';
   }
+  if(unit.buildRules && skillId==='trap' && (target.status?.bind || target.status?.ward))return '已被定身或受奇门保护';
   if (skillId === 'redCliffs' && target.ember) return '该部队已被点燃';
   if (skillId==='eightGates' && target.status?.ward) return '奇门可破八阵，请改选其他敌军';
   if ((cleansingArt(skillId) || unit.leadership != null && ['reinforce','reinforcements','harmony'].includes(skillId)) &&
@@ -522,6 +532,7 @@ export function branchMultiplier(battle,source,target,notes){
 }
 
 export function normalAttackDamage(battle, source, target, multiplier = 1, notes, onBond) {
+  multiplier *= traitFactor(battle,source,target,notes);
   multiplier *= branchMultiplier(battle, source, target, notes);
   multiplier *= attackBondFactor(battle, source, target, notes, onBond);
   const gear = source.leadership == null ? null : source.equipmentNames;
@@ -605,6 +616,7 @@ export function tacticHit(target, skill, damage) {
 }
 
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
+  if(BATTLE_SKILLS[skillId].hero)amount=heroPower(battle,source,target,skillId,amount,attackDamage);
   if (skillId==='riverRaid') {
     const afloat=[source,target].some(u=>isRiverTile(tileAt(battle,u.x,u.y)));
     return attackDamage(battle,source,target,afloat?2.35:1.35)+160;
@@ -633,7 +645,9 @@ export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKI
   const skill = BATTLE_SKILLS[skillId];
   const factors = [skill.weather[weatherIndex(battle)], skill.targetArmy[armyIndex(target)],
     skill.targetTerrain[terrainOf(battle, target)], skill.sourceTerrain[terrainOf(battle, source)]];
-  const result = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
+  const boost=amount===skill.power ? studyPower(source,skill,skillId) : 0;
+  const base = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
+  const result=boost ? Math.round(base*(100+boost)/100) : base;
   if(amount===skill.power && spellBond(battle,source,skillId,skill)){
     return Math.round(result*(mysticBoost(source,skillId)?1.15:1)*1.12);
   }

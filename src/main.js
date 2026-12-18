@@ -1,3 +1,6 @@
+import { officerPathsEntry, showOfficerPaths } from './jade/officerPaths.js';
+import { compareLoadouts } from './game/LoadoutCouncil.js';
+import { fieldStudy,fieldPath,traitsFor,talentSaving,liveTraitText } from './game/OfficerTraits.js';
 import { citySpecialty, garrisonBenefits } from './game/CitySpecialties.js';
 import { localGuard, fireSaving } from './game/CityService.js';
 import { cityAtlasEntry, showCityAtlas } from './jade/cityAtlas.js';
@@ -30,7 +33,7 @@ import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible
 import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
 import {careerEntry,careerRoster,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
-import { openingResolve, tacticCost, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
+import { openingResolve, tacticCost, tacticSaving, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { itemPicture, portraitStyle } from './jade/art.js';
 import { mountBattlefield, releaseBattlefield } from './jade/battle/field.js';
@@ -1204,6 +1207,8 @@ function giveItemReviewDialog(game, city, person, { itemId, replaceId }) {
     const loyalty = changing ? person.loyalty : game.loyaltyAfterItemGrant(city, person);
     const replaced = replacement && { ...person, equipment: person.equipment.map(old => old === replacement ? item : old) };
     const equipped = replaced || (!consumed && !changing && { ...person, equipment: [...person.equipment,item] });
+    const comparison=equipped && game.state.ruleset==='baye2' && compareLoadouts(game,city,person,item)
+      .find(p=>p.replace?.id===replacement?.id);
     const removedEffects = replacement ? equipmentEffects(game, replacement.name, { showBonuses: false }) : [];
     const changes = replaced && [
       ['武力', game.force(person), game.force(replaced)],
@@ -1226,6 +1231,7 @@ function giveItemReviewDialog(game, city, person, { itemId, replaceId }) {
       ${changing ? `<div class="realm-options pair" role="group" aria-label="选择退回府库的装备">
         ${replacements.map(old => `<button data-action="choose-equipment-replacement" data-id="${safe(old.id)}" aria-pressed="${old === replacement}">换下${safe(old.name)}</button>`).join('')}
       </div><p>${replacement ? safe([replacement.name + '退回' + city.name + '府库', ...changes].join(' · ')) : '请选择一件装备退回本城府库。'}</p>` : ''}
+      ${comparison?`<p class="item-fit"><strong>配装参谋</strong>　${safe(comparison.reason)}${comparison.score<0?'。与现有搭配相比收益偏低。':''}</p>`:''}
       ${removedEffects.length ? `<p>移除${safe(replacement.name)}的战斗效果 · ${safe(removedEffects.join(' · '))}</p>` : ''}
       ${equipped && game.state.ruleset==='baye2'?equipmentBattleChanges(game,city,person,equipped):''}
       ${good.armyType?drillChanges(drillPreview(game,city,person,good.armyType),safe):''}
@@ -1337,6 +1343,44 @@ function localCaster(game,city,general) {
   return game.localBenefit(city,'fire') ? {...general,fieldOrigin:city.name} : general;
 }
 
+function openOfficerPaths(city,id) {
+  const game=ui.game;
+  showOfficerPaths(app,game,city,id,{generalPortrait,itemPicture,equipmentEffects,onAction(action,g,choice) {
+    try {
+      if(game!==ui.game || ui.cityId!==city.id || city.owner!==game.player || !game.generals(city.id).includes(g))
+        throw Error('武将已离开本城，请重新选择');
+      ui.generalId=g.id;
+      ui.commandMenu='general';
+      if(action==='train'){
+        train(game,city.id,g.id,choice.id);
+        saveProgress();
+        render();
+        openOfficerPaths(city,g.id);
+        return;
+      }
+      if(action==='award'){
+        const current=compareLoadouts(game,city,g,choice.item).find(p=>p.replace===choice.replace);
+        if(!current)throw Error('装备或指令已改变，请重选');
+        ui.personnelReview={kind:'give',cityId:city.id,personId:g.id,itemId:current.item.id,replaceId:current.replace?.id};
+      } else if(action==='study'){
+        ui.studyDraft=studyDraft(game,g,city.id,'general');
+        commandScroll.delete(city.id+'-lesson');
+        ui.commandMenu='lesson';
+      } else if(action==='drill'){
+        ui.drillType=g.armsType==='骑兵'?'步兵':'骑兵';
+        ui.commandMenu='drill';
+      } else if(action==='branch'){
+        ui.branchId=activeBranch(g)||branchOptions(g.armsType)[0];
+        ui.commandMenu='promotion';
+      } else if(action==='art'){
+        ui.generalSkillId=choice;
+        ui.commandMenu='general-skill';
+      }
+    } catch(error) { ui.toast=error.message; }
+    render();
+  }});
+}
+
 function generalProfile(game, city, general, learning) {
   const caster=localCaster(game,city,general);
   const {stamina,experience}=garrisonBenefits(city,general,game.orderFor(general.id));
@@ -1366,6 +1410,7 @@ function generalProfile(game, city, general, learning) {
   }).join('');
   return `<div class="general-profile">
     <div class="general-profile-head campaign-chapter">${generalPortrait(general)}<div><h3>${safe(general.name)} <span class="study-tier t${general.tier}">${grades[general.tier]}</span></h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
+    ${officerPathsEntry(game,city,general)}
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
     ${careerEntry(game.state,general,safe)}
     ${trainingPanel(game,general)}
@@ -1997,7 +2042,7 @@ function gameHelpDialog() {
       <div><dt>选城与下令</dt><dd>点地图选城，再点下方的城池卡片查看详情。选中己方城池后，可办理内政、人事、军备和外交。每名武将每月最多接一项政令。</dd></div>
       <div><dt>天下外交</dt><dd>在己方城池打开外交，再点天下外交。来使有答复期限，议和与结盟立即止战。盟友可沿双方道路互援，约定合讨后，同月攻同城可两路合围，先发者得城。毁约会失信于各家。</dd></div>
       <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。兵种进阶后，施展战法还可触发流派效果。点战法旁的 ⓘ 查看触发条件与觉醒效果。</dd></div>
-      <div><dt>武将培养</dt><dd>在城池档案中点武将，5 级立志、10 级兵种进阶、12 级习得战法、15 级精修、20 级战法自动觉醒，25 级潜能突破。可在「军情 → 全军修习」一次补选立志、精修和突破。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
+      <div><dt>武将培养</dt><dd>在城池档案中点武将，可在「武将流派」查看特性与同阵搭档、对比换装。5 级立志并开启流派效果、10 级兵种进阶、12 级习得战法、15 级精修、18 级特性精通、20 级战法自动觉醒，25 级潜能突破。可在「军情 → 全军修习」一次补选立志、精修和突破。最多指定三名重点武将，他们的修习由你亲选。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。军情中可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
       <div><dt>行军与战斗</dt><dd>选中我军武将，点高亮格移动。移动后可攻击、施计或待机。点天气图标可查看天气对计谋的影响。</dd></div>
@@ -2442,10 +2487,13 @@ function toggleBattleDetailPanel(panelId, trigger, restoreFocus = false) {
   }
   const anchor = trigger.getBoundingClientRect();
   panel.hidden = false;
-  panel.style.maxHeight = `${Math.max(80, anchor.top - 16)}px`;
+  const above=anchor.top-16,below=window.innerHeight-anchor.bottom-16;
+  const openBelow=above<160 && below>above;
+  panel.style.maxHeight = `${Math.max(80,openBelow?below:above)}px`;
+  panel.scrollTop=0;
   const bounds = panel.getBoundingClientRect();
   panel.style.left = `${Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8))}px`;
-  panel.style.top = `${Math.max(8, anchor.top - bounds.height - 6)}px`;
+  panel.style.top = `${openBelow?anchor.bottom+6:Math.max(8,anchor.top-bounds.height-6)}px`;
   return true;
 }
 
@@ -2479,9 +2527,11 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : alliedUnit(battle,unit) ? '<span class="battle-detail-faction">盟军</span>' : ''}
-        ${activeBranch(unit)||unit.mastery||unit.potential?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
+        ${unit.buildRules||activeBranch(unit)||unit.mastery||unit.potential?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
             <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
+            ${unit.buildRules?traitsFor(unit).map(t=>`<p><strong>${unit.level>=18?'精通 · ':''}${safe(t.name)}</strong>　${safe(liveTraitText(t,unit))}</p>`).join(''):''}
+            ${fieldPath(unit)?`<p><strong>${fieldStudy[fieldPath(unit)][0]}</strong>　${fieldStudy[fieldPath(unit)][1]}</p>`:''}
             ${unit.branch?`<p>${branches[unit.branch].text}</p><p>战法联动 · ${schoolText(unit.branch)}</p>`:''}
             ${unit.potential?`<p><strong>突破 · ${potentials[unit.potential][0]}</strong>　${potentials[unit.potential][1]}</p>`:''}
             ${unit.mastery?`<p><strong>${talents[unit.mastery][0]}</strong>　${talents[unit.mastery][1]}</p>`:''}
@@ -2557,13 +2607,31 @@ function skillInfoContent(skill, reason, caster) {
   const cost = tacticCost(caster, base);
   const refund = tacticRefund(caster, cost);
   const fire=fireSaving(caster,base);
+  const saving=talentSaving(caster,base);
+  const talent=saving && traitsFor(caster).find(t=>t.label===base.name);
+  const reductions=cost<base.cost ? [
+    talent && talent.name+'省 '+saving+' 点',
+    tacticSaving(caster) && '巧算省 '+tacticSaving(caster)+' 点',
+    hasRelic(caster,'孙子兵法') && '孙子兵法省 2 点',
+    fire && '浔阳火营省 '+fire+' 点'
+  ].filter(Boolean).join('，')+'。'+(cost===3?'减耗后最低 3 点。':'') : '';
+  const extra=[];
+  if(caster.buildRules || !caster.side && caster.path) {
+    if(skill.id==='trap'){
+      if(caster.armsType==='玄兵' && skill.level===3)extra.push('未满 6 级须与未受混乱或石化的异兵种友军相邻。');
+      extra.push('城墙阻断，已定身或有奇门的目标免疫。');
+    }
+    if(skill.id==='volley' && ['水军','水兵'].includes(caster.armsType))
+      extra.push(skill.level===3?'上岸后与未受混乱或石化的异兵种友军相邻才能协射，城墙阻断。':'水军施放飞矢时受城墙阻挡。');
+    if(talent)extra.push(talent.name+' · '+liveTraitText(talent,caster)+'叠加减耗后最低 3 点。');
+  }
   return `${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
         <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null || skill.resolveCost ? '' : ` <span class="battle-skill-chance">基础成功率 ${Math.round(skill.chance * 100)}%。</span>`}${isControlTactic(skill.id) && hasRelic(caster,'鬼谷子') ? ' 鬼谷子最多再加 10 个百分点，装备加成最多补至 95%。' : ''}</dd></div>
         ${branch ? `<div><dt>流派</dt><dd><strong>${branches[branch].name}</strong><br>${schoolText(branch)}</dd></div>` : ''}
         ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
-        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${fire?`浔阳火营省 ${fire} 点。`:''}${refund?`成功后白羽扇返还 ${refund} 点。`:''}失败也会消耗。`}</dd></div>
-        <div><dt>条件</dt><dd><ul>${conditions.map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
+        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${reductions}${refund?`成功后白羽扇返还 ${refund} 点。`:''}失败也会消耗。`}</dd></div>
+        <div><dt>条件</dt><dd><ul>${[...extra,...conditions].map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
       ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
 }
@@ -2595,8 +2663,8 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     const skill = SKILLS[preview.skillId];
     const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
-    const support = {tigerGuard:'相邻时分担一半普攻伤害',bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'};
-    const results = [impact, forecast.note, ...(forecast.awakening?.lines || []), support[preview.skillId], forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}${h.escaped?'（绝影脱险）':''}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
+    const support = skill?.guards?'相邻时分担一半普攻伤害':({bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'})[preview.skillId];
+    const results = [impact, forecast.note, ...(forecast.awakening?.lines || []), support, forecast.chance === 1 && `反击损失 ${fmt(forecast.counterLoss)} 兵`, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}${h.escaped?'（绝影脱险）':''}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
       skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' : SKILL_CONDITION_TEXT[skill?.condition],
       forecast.additionalTargets && (forecast.combinedHealing ? `共 ${forecast.additionalTargets+1} 队恢复 ${fmt(forecast.combinedHealing)} 兵` : forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
       (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
@@ -3941,6 +4009,10 @@ app.addEventListener('click', event => {
   try {
     ui.toast = '';
     const a = t.dataset.action;
+    if(a==='open-paths') {
+      openOfficerPaths(ui.game.city(t.dataset.city),t.dataset.id);
+      return;
+    }
     if(a==='open-atlas') {
       // A preview must leave the source, allies, cargo and selection intact.
       const locate=ui.pendingOrder || ui.mapOrderDraft ? null : id=>{
@@ -5021,7 +5093,7 @@ window.addEventListener('keydown', event => {
 
 window.bayeBack = () => {
   if(ui.game?.state.rivalBattle && suspendRivalBattle(true)){saveProgress();return true;}
-  const modal = app.querySelector('.ca-sheet[open]') || app.querySelector('.memory-replay[open]') || app.querySelector('dialog[open]');
+  const modal = app.querySelector('.op-sheet[open]') || app.querySelector('.ca-sheet[open]') || app.querySelector('.memory-replay[open]') || app.querySelector('dialog[open]');
   if(ui.game?.state.practice && modal?.matches('.dispatch-report')){
     modal.querySelector('.dispatch-report-footer button')?.click();
     return true;

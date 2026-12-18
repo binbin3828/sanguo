@@ -8,7 +8,9 @@ const assert=require('node:assert/strict');
     const sheet=await p.evaluate(async()=>{
       const {vanguard}=await import('/src/jade/battle/vanguard.js');
       const {standardEffects}=await import('/src/jade/battle/standardEffects.js');
-      const all={...vanguard,...standardEffects};
+      const {heroCues}=await import('/src/game/BattleSkillVfx.js');
+      if(Object.keys(heroCues).length!==32)throw Error('新增战法演出缺失');
+      const all={...vanguard,...standardEffects,...heroCues};
       const {arts}=await import('/src/game/BattleArts.js');
       const {battleSkillCue,paintSkillCue}=await import('/src/game/BattleSkillVfx.js');
       const canvas=document.createElement('canvas');
@@ -35,10 +37,10 @@ const assert=require('node:assert/strict');
           c.fillStyle='#ffebba';c.font='14px serif';c.fillText(skill.name+'  '+age+' ms',x+9,y+18);
         }
       }
-      return canvas.toDataURL('image/jpeg',.94);
+      return {jpeg:canvas.toDataURL('image/jpeg',.94),count:Object.keys(all).length};
     });
     assert.ok(sheet);
-    require('node:fs').writeFileSync('test-results/vanguard.jpg',Buffer.from(sheet.split(',')[1],'base64'));
-    console.log('十二绝技共 36 个采样帧绘制通过');
+    require('node:fs').writeFileSync('test-results/vanguard.jpg',Buffer.from(sheet.jpeg.split(',')[1],'base64'));
+    console.log(sheet.count+' 门独立演出，共 '+sheet.count*3+' 个采样帧绘制通过');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

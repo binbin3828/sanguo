@@ -1,4 +1,5 @@
 import { careerEvent } from './OfficerCareer.js';
+import { preferredStudy } from './OfficerPaths.js';
 import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, politicsOf, charismaOf, masteryOf, battleMaxMp} from './Cultivation.js';
 
 export const talents={
@@ -148,12 +149,26 @@ export function studyBatch(game,tokens){
 }
 
 export function studyRivals(game,city){
-  if(!city.owner||city.owner===game.player)return;
+  if(!city.owner||city.owner===game.player||city.acted)return;
   for(const g of game.generals(city.id)){
-    if(!missingStudies(g).length||restriction(game,g))continue;
-    const plan=changeSet(game,g,fill(g));
-    // Filling a blank can only raise capacity. Never transfer troops in bulk.
-    apply(city,g,plan);
+    if(!(g.level>=nodes.foundation.level)||restriction(game,g))continue;
+    // Keep an inherited choice or appointment. A change of equipment later
+    // must never reset an officer's training or already selected studies.
+    const choosePath=!g.trainedMonth;
+    if(choosePath){
+      const post=roleHints.get(g.name);
+      const inherited=g.studies?.foundation?.id;
+      const suggested=inherited || (['civil','envoy'].includes(post)?post:preferredStudy(g));
+      if(suggested && own(disciplines,suggested)) {
+        g.path=suggested;
+        g.trainedMonth=now(game.state);
+      }
+    }
+    if(missingStudies(g).length)apply(city,g,changeSet(game,g,fill(g)));
+    if(choosePath){
+      const returned=Math.max(0,g.troops-game.maxTroops(g));
+      if(returned){g.troops-=returned;city.troops+=returned;}
+    }
   }
 }
 

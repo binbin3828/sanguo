@@ -106,6 +106,7 @@ function normalizeState(snapshot) {
     if (city.domesticDelegation !== undefined && typeof city.domesticDelegation?.enabled !== 'boolean') throw new Error('政令托管设置损坏');
     validateRecovery(city,state);
     const validMonth=n=>Number.isInteger(n) && n>0 && n<=monthIndex(state);
+    if(city.lastGrantMonth!==undefined && !validMonth(city.lastGrantMonth))throw Error('城池赏赐月份损坏');
     const validCampaign=r=>r && Number.isInteger(r.target) && r.target>=0 && r.target<38 && r.target!==city.id &&
       typeof r.ruler==='string' && !!r.ruler && validMonth(r.month);
     const validReport=r=>validCampaign(r) && typeof r.enemy==='string';
@@ -132,6 +133,7 @@ function normalizeState(snapshot) {
     }
     for (const general of city.generals) {
       if(general.fieldOrigin!==undefined)throw Error('驻将不能携带战时城略');
+      if(general.fieldPath!==undefined || general.buildRules!==undefined || general.traits!==undefined || general.supportTurn!==undefined)throw Error('武将流派记录损坏');
       if (typeof general.id !== 'string' || personIds.has(general.id) || typeof general.name !== 'string' ||
           !Number.isFinite(general.troops) || general.troops < 0 ||
           !['active', 'free', 'captive'].includes(general.status) ||
@@ -191,7 +193,7 @@ function normalizeState(snapshot) {
     }
     if (order.type !== 'move') continue;
     const general = order.traveler;
-    if (!general || general.fieldOrigin!==undefined || (order.ai && general.owner!==order.owner) || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
+    if (!general || general.fieldOrigin!==undefined || general.fieldPath!==undefined || general.buildRules!==undefined || general.traits!==undefined || general.supportTurn!==undefined || (order.ai && general.owner!==order.owner) || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
         general.status !== 'active' || !general.owner || !Number.isFinite(general.troops) || general.troops < 0 ||
         !Array.isArray(general.equipment) || general.equipment.length > 2 ||
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');

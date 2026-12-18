@@ -1,3 +1,4 @@
+import { rivalGrantPlan } from './LoadoutCouncil.js';
 import {localPolicy} from './CityStrategy.js';
 import { fieldPlan, reviseColumn, jointFronts, rearSupport, rulerStyle } from './RivalStrategy.js';
 import { incomingSupplies } from './Convoy.js';
@@ -13,6 +14,29 @@ export function perspective(game,ruler) {
   const view=Object.create(game);
   view.state={...game.state,player:ruler,cityIntel:{},messages:[],reports:[],chronicle:null};
   return view;
+}
+
+// Called once after orders and battles settle. The local view shares actual
+// people and inventory, but never writes the rival's log into our chronicle.
+export function awardRivalEquipment(game,city) {
+  const s=game.state;
+  if(s.ruleset!=='baye2' || s.winner || s.battle || s.rivalBattle || s.succession ||
+    !city?.owner || game.city(city.id)!==city || city.owner===s.player || city.acted ||
+    city.lastGrantMonth===monthIndex(s) || !city.items.some(i=>i.found))return;
+  const view=perspective(game,city.owner);
+  // Completed orders remain listed until upkeep. Only unfinished commitments
+  // prevent a recipient from equipping gear after returning to the garrison.
+  view.state.orders=s.orders.filter(o=>!o.resolved);
+  if(s.pendingMonth && view.orders.length)return;
+  delete view.state.pendingMonth;
+  const plan=rivalGrantPlan(view,city);
+  if(!plan)return;
+  const {g,item,replace}=plan;
+  // Consume seals/fruit against the real campaign so the first usedItems
+  // entry cannot be stranded in a temporary perspective.
+  const result=(replace?view:game).grantCityItem(city,g,item.id,replace?.id);
+  city.lastGrantMonth=monthIndex(s);
+  return result;
 }
 
 function issue(view,city,type,actor,options={}) {

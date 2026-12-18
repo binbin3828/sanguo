@@ -94,7 +94,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
       for (const recipient of affected) {
         const power = skillDamage(battle, unit, recipient, skill.id);
         if (skill.target === 'ally') {
-          if (['bridgeStand','tigerGuard'].includes(skill.id)) {
+          if (skill.id==='bridgeStand' || skill.guards) {
             benefit += supportValue(battle,unit,recipient,skill.id);
             continue;
           }

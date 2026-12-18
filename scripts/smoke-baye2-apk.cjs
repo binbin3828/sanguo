@@ -68,6 +68,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await page.locator('[data-ca-close]').tap();
    await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
+   await tap('open-paths');
+   const paths=page.locator('.op-sheet[open]');
+   assert.match(await paths.innerText(),/护主/);
+   assert.match(await paths.innerText(),/七进七出/);
+   await paths.locator('[data-op-tab=path]').tap();
+   assert.equal(await paths.locator('[data-op-path]').count(),5);
+   await paths.locator('[data-op-tab=gear]').tap();
+   assert.equal(await paths.locator('.op-slot').count(),2);
+   await paths.locator('[data-op-tab=team]').tap();
+   assert.ok(await paths.locator('[data-op-mate]').count()>0);
+   await paths.locator('[data-op-close]').tap();
    await tap('officer-career');
    assert.match(await page.locator('.career-scroll[open]').innerText(),/加入刘备麾下/);
    const topics=page.locator('.career-scroll nav button');
@@ -120,13 +131,14 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await tap('march-adopt');
    assert.match(await page.locator('[data-battle-cargo-preview]').innerText(),/留守/);
    assert.ok(await page.locator('[data-action=submit-order]').isEnabled());
-   for(const file of ['game/CitySpecialties','game/CityStrategy','game/CityService','game/MarchTerrain','jade/cityAtlas','jade/marchIntel','game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
+   for(const file of ['game/OfficerTraits','game/OfficerPaths','game/HeroArts','game/LoadoutCouncil','jade/officerPaths','jade/battle/heroEffects','game/CitySpecialties','game/CityStrategy','game/CityService','game/MarchTerrain','jade/cityAtlas','jade/marchIntel','game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
+   assert.ok(assets.has('src/jade/officerPaths.css'));
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内开局、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
