@@ -9,12 +9,69 @@ import {readSlot,writeSlot,parseImport,exportSlot} from '../src/game/SaveStore.j
 import {conductDiplomacy} from '../src/game/DiplomacyAI.js';
 import {advanceDiplomacy,canCombine,relation} from '../src/game/Treaties.js';
 import {realCatalog} from './real-catalog.mjs';
+import {stageView,aidPartners,vowOptions,tales} from '../src/game/SagaGoals.js';
 
 const catalog=await realCatalog();
 const game=(id=0,name='刘备')=>new GameModel(catalog,id,name,5801);
 const town=(g,name)=>g.cities.find(c=>c.name===name);
 const find=(g,name)=>g.cities.flatMap(c=>c.generals).find(p=>p.name===name);
 const copy=value=>JSON.parse(JSON.stringify(value));
+
+test('同袍研习只在同驻时生效，不可改约',()=>{
+  const g=game(),control=game();
+  const pick={id:'crossing',choice:'study'};
+  assert.equal(tales.length,12);
+  assert.ok(vowOptions(g.state,eligibleFollowers(g)).some(o=>o.tale.key===pick.id&&o.together));
+  sagaOrder(g,'vow',pick);
+  assert.throws(()=>sagaOrder(g,'vow',{...pick,choice:'field'}));
+  for(const m of [g,control]){m.runAI=()=>{};m.endMonth();}
+  for(const name of ['刘备','关羽']){
+    const xp=p=>p.level*100+p.experience;
+    assert.equal(xp(find(g,name))-xp(find(control,name)),4);
+  }
+  const p=find(g,'关羽');
+  shift(g,p,g.cities.find(c=>c.id!==p.cityId));
+  assert.equal(vowOptions(g.state,eligibleFollowers(g))[0].together,false);
+});
+
+test('临阵相援按人物、距离和控制判定，计谋点不溢出',()=>{
+  const g=game();
+  sagaOrder(g,'vow',{id:'crossing',choice:'field'});
+  const units=g.state.saga.vows[0].ids.map((personId,i)=>({personId,x:2*i,y:0,troops:200,side:'player',mp:i,maxMp:2}));
+  const round=()=>aidPartners(g.state,{units,bondRules:1},()=>{});
+  units[1].x=3;round();assert.equal(units[0].mp,0);
+  units[1].x=2;units[1].status={stone:1};round();assert.equal(units[0].mp,0);
+  units[1].status={};round();assert.deepEqual(units.map(u=>u.mp),[2,2]);
+});
+
+test('本卷目标用实际政绩，库满、跳章和重复领赏不扣奖',()=>{
+  const g=game(),city=g.ownedCities()[0],actor=eligibleFollowers(g)[0];
+  const pick={id:String(city.id),path:'0',choice:'money'};
+  assert.throws(()=>sagaOrder(g,'claim',pick));
+  for(let i=0;i<4;i++)civicDeed(g.state,actor,'政务','administration');
+  assert.equal(stageView(g.state).value,4);
+  const events=[];
+  settleSaga(g,events);
+  settleSaga(g,events);
+  assert.equal(events.filter(e=>e.title?.startsWith('本卷目标')).length,1);
+  city.money=30000;
+  assert.throws(()=>sagaOrder(g,'claim',pick),/库容/);
+  assert.throws(()=>sagaOrder(g,'claim',{...pick,path:'1'}));
+  city.money=100;sagaOrder(g,'claim',pick);
+  assert.equal(city.money,160);
+  assert.throws(()=>sagaOrder(g,'claim',pick));
+  g.state.chronicle.officers[actor.id].career.damage=1600;
+  const second={...pick,path:'1',choice:'food'};
+  assert.throws(()=>sagaOrder(g,'claim',second));
+  g.state.month++;
+  const before=city.food;
+  sagaOrder(g,'claim',second);
+  assert.equal(city.food,before+300);
+  g.state.month++;
+  g.state.chronicle.officers[actor.id].career.wins=3;
+  sagaOrder(g,'claim',{...pick,path:'2'});
+  assert.equal(stageView(g.state),null);
+});
 const storage=new Map();
 globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
 const resume=g=>{

@@ -1,4 +1,5 @@
 import {careerLevel} from './OfficerCareer.js';
+import {vowOptions,paths as vowPaths,stageView,validGoals} from './SagaGoals.js';
 import {arts,artId} from './BattleArts.js';
 import {localChapters,localStories} from './SagaChapters.js';
 import {reviewLeads} from './Discovery.js';
@@ -216,6 +217,24 @@ export function sagaOrder(game,action,{id,path,student,choice}={}){
   const followers=eligibleFollowers(game);
   const person=followers.find(p=>p.id===id);
   const pledges=s.saga?.pledges||[];
+  if(action==='vow'){
+    const option=vowOptions(s,followers).find(o=>o.tale.key===id);
+    if(!option?.together||option.vow||!Object.hasOwn(vowPaths,choice))throw Error('须两人同城在职，且未立过此约');
+    beginSaga(s);
+    const {pair,tale}=option,city=game.city(pair[0].cityId);
+    (s.saga.vows??=[]).push({key:id,path:choice,date:now(s),ids:pair.map(g=>g.id)});
+    return entry(s,'chapter',tale.title,tale.names.join('与')+'立约「'+vowPaths[choice]+'」。'+tale[choice],tale.names,city.name).text;
+  }
+  if(action==='claim'){
+    const goal=stageView(s),city=game.ownedCities().find(c=>String(c.id)===id);
+    if(!goal||String(goal.index)!==path||goal.value<goal.target||!city||!['money','food'].includes(choice)||
+      s.saga?.claims?.at(-1)?.date===now(s))throw Error('请核对目标进度、入库城池和本月领取记录');
+    beginSaga(s);
+    if(city[choice]+goal[choice]>(choice==='money'?30000:65535))throw Error('库容不足，请换一座城或换一种赏赐');
+    city[choice]+=goal[choice];
+    (s.saga.claims??=[]).push({index:goal.index,city:city.name,date:now(s),choice});
+    return entry(s,'goal',goal.title,city.name+'收到'+goal[choice]+(choice==='money'?'金':'粮')+'。',[],city.name).text;
+  }
   if(action==='pledge'){
     if(!person||!Object.hasOwn(paths,path)||pledges.some(p=>p.id===id))throw Error('请选尚未立志的在职武将');
     if(pledges.filter(p=>!p.done).length>=3)throw Error('至多同时立下三志');
@@ -284,6 +303,12 @@ export function settleSaga(game,events){
   beginSaga(s);
   const count=game.ownedCities().length;
   const fresh=thresholds.filter(([need,key])=>count>=need&&!s.saga.marks[key]);
+  const goal=stageView(s);
+  if(goal&&goal.value>=goal.target&&s.saga.notifiedStage!==goal.index&&!s.winner){
+    s.saga.notifiedStage=goal.index;
+    events.push({type:'saga',ruler:s.player,title:'本卷目标 · '+goal.title,
+      text:'目标已达成。点君主头像，在「大事」中选城领取 '+goal.money+' 金或 '+goal.food+' 粮。'});
+  }
   for(const [,key,title,text] of fresh)entry(s,'stage',title,text,[s.player],'',key);
   if(fresh.length){
     const [,,title,text]=fresh.at(-1);
@@ -310,6 +335,7 @@ export function validSaga(book,limit=1e7,officers){
   if(book===undefined)return true;
   if(!book||book.version!==1||!integer(book.rank,0,2)||!array(book.events,72)||!array(book.links,96)||!array(book.pledges,1000))return false;
   const m=book.marks,date=n=>integer(n,1,limit);
+  if(!validGoals(book,date,officers))return false;
   if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!tags.includes(k)||!date(m[k])))return false;
   if(m.petition&&(!m.foothold||m.petition<m.foothold))return false;
   if(!!m.king!==(book.rank>0)||!!m.emperor!==(book.rank===2)||m.emperor&&m.emperor<=m.king||

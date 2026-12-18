@@ -1,5 +1,6 @@
 import {chapters,eligibleFollowers,mentors,students,paths,pledgeProgress,sagaOrder,thresholds,titleOf} from '../game/Saga.js';
 import {monthIndex} from '../game/Recovery.js';
+import {stageView,vowOptions,paths as vowPaths} from '../game/SagaGoals.js';
 
 const date=n=>Math.floor((n-1)/12)+'年'+((n-1)%12+1)+'月';
 const tabs=['大事','夙愿','师友','列传'];
@@ -11,7 +12,8 @@ const chaptersOpen=game=>chapters(game).items.filter(c=>!c.done&&!c.why);
 
 export function sagaButton(game,portraitHTML){
   if(!game.state.chronicle||game.state.ruleset!=='baye2')return `<span class="play-ruler-avatar">${portraitHTML}</span>`;
-  const ready=chaptersOpen(game).length;
+  const goal=stageView(game.state);
+  const ready=chaptersOpen(game).length+Number(!!goal&&goal.value>=goal.target&&game.state.saga?.claims?.at(-1)?.date!==monthIndex(game.state));
   return `<button type="button" class="play-ruler-avatar sg-open" data-action="open-saga" aria-label="人物与霸业${ready?'，可议 '+ready+' 件':''}" aria-haspopup="dialog">
     ${portraitHTML}${ready?'<b aria-hidden="true">议</b>':''}</button>`;
 }
@@ -22,6 +24,20 @@ function chronicle(book,safe,art){
     <div><small>${date(e.date)}${e.place?' · '+safe(e.place):''}</small>
     <h3>${safe(e.title)}</h3><p>${safe(e.text)}</p></div></li>`).join('')}</ol>`:
     empty('人物入仕、陷敌、营救与改投，以及每次重大抉择，都将在此留下一笔。');
+}
+
+function goals(game,safe){
+  const s=game.state,g=stageView(s);
+  if(!g)return empty('本卷三项目标已完成，赏赐去向可在列传查看。');
+  const locked=s.saga?.claims?.at(-1)?.date===monthIndex(s);
+  return `<article class="sg-card sg-form">
+    <h3>本卷目标 · ${g.index+1}/3　${g.title}</h3>
+    <label>${g.label}　${g.value} / ${g.target}<progress value="${Math.min(g.value,g.target)}" max="${g.target}"></progress></label>
+    ${locked?'<p>本月已领赏，下月可再领。</p>':g.value<g.target?'<small>本局累计，每月可领一次。达成后任选金或粮。</small>':
+    `<label>入库城池<select name="rewardCity">${game.ownedCities().map(c=>`<option value="${safe(String(c.id))}">${safe(c.name)} · 金 ${c.money} / 粮 ${c.food}</option>`).join('')}</select></label>
+    <div>任选一项　<button type="button" class="sg-primary" data-sg-act="claim" data-stage="${g.index}" data-choice="money">领 ${g.money} 金</button>
+    <button type="button" class="sg-primary" data-sg-act="claim" data-stage="${g.index}" data-choice="food">领 ${g.food} 粮</button></div>`}
+  </article>`;
 }
 
 function court(game,safe,art,confirm){
@@ -45,6 +61,7 @@ function court(game,safe,art,confirm){
   return `<section class="sg-route"><header><strong>${safe(game.player)} · ${titleOf(s)}</strong><span>领有 ${n} 城</span></header><ol>
     ${thresholds.map(([count,id,title])=>`<li class="${marks[id]?'sg-past':n>=count?'sg-soon':''}"><b>${count}城</b><i></i>${title}</li>`).join('')}
     </ol><p>月底据城记功，失地仍留旧绩。封王、称帝由你决定。</p></section>
+    ${goals(game,safe)}
     <div class="sg-grid">${cards}</div><p class="sg-note">章回依本局人物与驻地演绎。更多人物聚于帐下后，会出现新的议题。</p>`;
 }
 function choices(options,render){
@@ -75,6 +92,18 @@ function pledges(game,safe,art){
     ${all.some(p=>p.done)?`<h3 class="sg-title">夙愿已成</h3>${all.filter(p=>p.done).map(card).join('')}`:''}`;
 }
 
+function vows(game,safe,art){
+  const options=vowOptions(game.state,eligibleFollowers(game));
+  const rules={field:'同场相距两格内，双方未石化、混乱或溃退，每轮各恢复 2 点计谋点。',study:'同城在职且未出征，月底各得 4 点经验，满级除外。'};
+  return '<h3 class="sg-title">同袍誓约</h3>'+(options.length?options.map(({tale,pair,together,vow})=>
+    `<article class="sg-card"><header>${tale.names.map(n=>portrait(n,art)).join('')}<div><h3>${tale.title}</h3>${tale.names.join(' · ')}</div></header>
+    ${vow?`<p><strong>${vowPaths[vow.path]}</strong> · ${date(vow.date)}</p><p>${rules[vow.path]}</p>${vow.path==='study'&&!together?'<small>暂未同驻，研习暂停。</small>':''}`:
+    !together?`<p>分别驻守${pair.map(g=>safe(game.city(g.cityId).name)).join('、')}，调到同城可立约。</p>`:
+    `<p>${tale.scene}</p><details><summary>选择誓约 · 立约后不可更改</summary>
+    ${Object.entries(rules).map(([key,text])=>`<p>${text}</p><button type="button" class="sg-primary" data-sg-act="vow" data-officer="${tale.key}" data-choice="${key}">立约 · ${vowPaths[key]}</button>`).join('')}</details>`}
+    </article>`).join(''):empty('特定同袍同城在职时可立约，例如刘备与关羽、曹操与夏侯惇。'));
+}
+
 function companions(game,safe,art){
   const book=game.state.saga,teachers=mentors(game),done=book?.lastLesson===monthIndex(game.state);
   const history=(book?.links||[]).slice().sort((a,b)=>(b.settled||b.last)-(a.settled||a.last));
@@ -86,6 +115,7 @@ function companions(game,safe,art){
     `<div class="sg-card sg-form"><label>师者<select name="teacher">${officers(game,teachers,safe)}</select></label>
       <label>弟子<select name="student">${officers(game,students(game,teacher.id),safe)}</select></label>
       <button type="button" class="sg-primary" data-sg-act="teach">传授兵法</button></div>`}
+    ${vows(game,safe,art)}
     <h3 class="sg-title">相知与旧怨</h3>
     ${history.length?`<ol class="sg-journal">${history.map(l=>`<li>${portrait(l.a,art)}<div>
       <small>${safe(l.place)} · ${date(l.settled||l.last)}${l.count>1?' · '+l.count+'次':''}</small>
@@ -135,7 +165,7 @@ export function showSaga(app,game,{safe,generalPortrait,save,refresh}){
     confirm='';
     if(action==='cancel'){render();return;}
     try{
-      const text=sagaOrder(game,action,{id:button.dataset.officer||value('officer')||value('teacher'),student:value('student'),path:value('path'),choice:button.dataset.choice});
+      const text=sagaOrder(game,action,{id:action==='claim'?value('rewardCity'):button.dataset.officer||value('officer')||value('teacher'),student:value('student'),path:button.dataset.stage??value('path'),choice:button.dataset.choice});
       dirty=true;
       save();
       render(text);

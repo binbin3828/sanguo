@@ -40,6 +40,11 @@
 #app .sg-card p {margin-top:7px}
 #app .sg-card .sg-reason {color:#874021;font-size:14px}
 #app .sg-card progress {width:100%;height:9px;accent-color:var(--jade-ink)}
+#app .sg-card details summary {cursor:pointer;color:var(--jade-ink);padding:12px 0;font-weight:700}
+#app .sg-card details button {margin:6px 0 10px;min-height:42px}
+#app .sg-card.sg-form label:has(progress) {grid-template-columns:minmax(0,1fr)}
+#app .sg-card.sg-form progress {min-width:0}
+#app .sg-card.sg-form [data-sg-act="claim"] {margin:4px 0}
 #app .sg-seal {display:grid;place-items:center;flex:none;width:32px;height:32px;background:#982f1b;color:#fff0cb;border:3px double #fff0cb;outline:1px solid #9c3626;transform:rotate(-5deg);font:22px/1 var(--jade-font)}
 #app .sg-face {flex:none;display:block;width:46px;height:46px;overflow:hidden;background:#e8d6b3;border:1px solid #9b703f;border-radius:50%}
 #app .sg-face .general-arm-frame {display:block;width:100%;height:100%;border:0;box-shadow:none}

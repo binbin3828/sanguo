@@ -5,6 +5,7 @@ import {canvassChance, canvassReason, projectedContact, forgetContact, alienatio
 import { difficultyOf } from './Difficulty.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
 import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
+import { studyPartners,aidPartners } from './SagaGoals.js';
 import {campaignOpening,restoredOpening,validateReplay,battleDeath,chapterTick,closeWinter,timeExpired} from './ScenarioExpansion.js';
 import { settleCampaignGrowth, monthlyDrill, validateGrowth } from './CampaignGrowth.js';
 import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor } from './OfficerTraits.js';
@@ -1957,6 +1958,7 @@ export class GameModel {
       delete city.drafted;
       if (city.domesticDelegation?.paused) city.domesticDelegation.paused = false;
       const student=this.state.ruleset==='baye2' && studentFor(city);
+      const studying=studyPartners(this,city);
       for (const general of city.generals) {
         const order=this.orderFor(general.id);
         const local=this.state.ruleset==='baye2'?garrisonBenefits(city,general,order):{stamina:0,experience:0};
@@ -1972,7 +1974,7 @@ export class GameModel {
         }
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
-        const monthlyExperience = drill + local.experience + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        const monthlyExperience = drill + local.experience + (studying.has(general.id)?4:0) + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
@@ -3282,6 +3284,7 @@ export class GameModel {
     if (!battle.supplies.enemy) { this.finishBattle('player', '敌军粮草耗尽'); return; }
     battle.turn++;
     refreshBonds(battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
+    aidPartners(this.state,battle,text=>this.battleLog(text));
     const stateChanges = new Map();
     battle.units.forEach(unit => {
       delete unit.chargeDir;
