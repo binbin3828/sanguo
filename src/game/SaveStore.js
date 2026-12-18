@@ -15,6 +15,7 @@ import { treasureRumour } from './TreasureClues.js';
 import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';
 
+const cityNames=Object.keys(CITY_POSITIONS);
 const SLOT_KEY = slot => `sanguo-baye2-save-slot-${slot}`;
 export const SAVE_SLOT_COUNT = 3;
 const FORMAT = 'sanguo-baye2-save';
@@ -97,9 +98,11 @@ function normalizeState(snapshot) {
     itemIds.add(item.id);
   };
   for (const city of state.cities) {
-    if (!Number.isInteger(city.id) || city.id < 0 || city.id >= 38 || ids.has(city.id) || names.has(city.name) || !CITY_POSITIONS[city.name] ||
+    if (!Number.isInteger(city.id) || city.id < 0 || city.id >= 38 || ids.has(city.id) || names.has(city.name) || cityNames[city.id]!==city.name ||
         !Array.isArray(city.generals) || !Number.isFinite(city.troops) || city.troops < 0 ||
         !Number.isFinite(city.money) || !Number.isFinite(city.food) || !Array.isArray(city.items)) throw new Error('城池数据损坏');
+    if(city.cityRules!==undefined || city.specialtyEffects!==undefined || city.fieldOrigin!==undefined)
+      throw Error('城略必须由所在城市决定');
     if (city.domesticDelegation !== undefined && typeof city.domesticDelegation?.enabled !== 'boolean') throw new Error('政令托管设置损坏');
     validateRecovery(city,state);
     const validMonth=n=>Number.isInteger(n) && n>0 && n<=monthIndex(state);
@@ -128,6 +131,7 @@ function normalizeState(snapshot) {
       }
     }
     for (const general of city.generals) {
+      if(general.fieldOrigin!==undefined)throw Error('驻将不能携带战时城略');
       if (typeof general.id !== 'string' || personIds.has(general.id) || typeof general.name !== 'string' ||
           !Number.isFinite(general.troops) || general.troops < 0 ||
           !['active', 'free', 'captive'].includes(general.status) ||
@@ -187,7 +191,7 @@ function normalizeState(snapshot) {
     }
     if (order.type !== 'move') continue;
     const general = order.traveler;
-    if (!general || (order.ai && general.owner!==order.owner) || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
+    if (!general || general.fieldOrigin!==undefined || (order.ai && general.owner!==order.owner) || typeof general.id !== 'string' || general.id !== order.personId || personIds.has(general.id) ||
         general.status !== 'active' || !general.owner || !Number.isFinite(general.troops) || general.troops < 0 ||
         !Array.isArray(general.equipment) || general.equipment.length > 2 ||
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');

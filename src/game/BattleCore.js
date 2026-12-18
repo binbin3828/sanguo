@@ -1,3 +1,5 @@
+import { localGuard } from './CityService.js';
+import { citySpecialty } from './CitySpecialties.js';
 import {attackBondFactor,spellBond} from './OfficerBonds.js';
 import {activeBranch,mysticBoost,advisorBoost,attacksAlongCharge} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
@@ -497,6 +499,8 @@ export function branchMultiplier(battle,source,target,notes){
   const apply=(value,text)=>{factor*=value;notes?.push(text);};
   const terrain=tileAt(battle,target.x,target.y);
   if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply(1.12,'破锋');
+  const guard=localGuard(target,terrain);
+  if(guard)apply(1-guard/100,citySpecialty(target.fieldOrigin).title+'减伤 '+guard+'%');
   const defense=loneDefense(target);
   if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
   if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply(.82,'背水');

@@ -129,7 +129,8 @@ test('同城授业只按月初结算前等级判断，不因武将遍历顺序�
   pupil.experience=0;
   assert.equal(studentFor(city),pupil);
   game.endMonth();
-  assert.equal(pupil.experience,14);
+  assert.equal(pupil.experience,8+6+1,'本月修习、授业与宛城步兵驻训各一次');
+  assert.equal(city.generals[0].experience,8+1,'同城非弟子只获修习与驻训');
   assert.equal(careerFor(game.state,pupil.id).companions.mentor,1);
   teacher.level=pupil.level;
   assert.equal(studentFor(city),null);
@@ -274,7 +275,7 @@ test('月末首次授业演出一次，次月仍获经验，读档可重温旧�
   const tuition=w=>monthAudienceEntries(w,next,()=>'' ).filter(group=>group[0].story);
   assert.equal(tuition(first).length,1);
   assert.equal(tuition(later).length,0);
-  assert.equal(pupil.experience,28);
+  assert.equal(pupil.experience,2*(8+6+1),'宛城驻训和授业均按月结算');
   for(const n of ['诸葛亮','姜维'])assert.equal(careerFor(next.state,n).memories.length,1);
 });
 

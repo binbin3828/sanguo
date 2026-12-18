@@ -14,8 +14,12 @@ export function convoyRoute(game,from,to,escort) {
     seen.add(city.id);
     if(city===target) {
       const skill=escort ? Math.min(100,Math.max(0,Number(escort.leadership)||0)) : 0;
-      const risk=fronts ? Math.max(5,Math.min(35,14+5*fronts)-Math.floor(skill/8)) : 0;
-      return {road,risk,loss:fronts ? 40-Math.floor(skill/5) : 0};
+      // Only the dispatching depot supplies an escort. Intermediate cities
+      // cannot compound its benefits, even when a delivery changes course.
+      const exposed=fronts ? Math.max(5,Math.min(35,14+5*fronts)-Math.floor(skill/8)) : 0;
+      const risk=Math.max(0,exposed-game.localBenefit(source,'risk'));
+      const loss=risk ? Math.max(0,40-Math.floor(skill/5)-game.localBenefit(source,'loss')) : 0;
+      return {road,risk,loss};
     }
     for(const next of game.adjacent(city)) if(next.owner===game.player && !seen.has(next.id))
       queue.push({city:next,road:[...road,next.id],fronts:fronts+danger(next)});

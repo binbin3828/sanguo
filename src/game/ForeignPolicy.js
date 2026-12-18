@@ -1,3 +1,4 @@
+import {specialtyEffect} from './CitySpecialties.js';
 import {commonEnemies, isProtected, relation, standings} from './Treaties.js';
 import {rulerStyle} from './RivalStrategy.js';
 
@@ -30,7 +31,9 @@ export function willingness(game,proposal,map=politicalMap(game)) {
   if(!own || !other || from===to) return refuse('使者未找到可议事的君主。');
   const bond=relation(game,from,to);
   const style=rulerStyle(to);
-  const credit=friendly(bond)+style.envoy;
+  const prestige=game.state.ruleset==='baye2' && ['truce','alliance','campaign'].includes(kind) ?
+    specialtyEffect(game.cities.find(c=>c.owner===from && c.name==='洛阳'),'prestige'):0;
+  const credit=friendly(bond)+style.envoy+prestige;
   if(kind==='gift') return accept('礼尚往来，愿重开往来之路。');
   if(kind==='give') return accept('愿领援助，记下这份情谊。');
   if(bond.trust<=-25) return refuse('旧约被毁，须先修复信义。');

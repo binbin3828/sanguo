@@ -1531,3 +1531,54 @@
 #app .joint-columns small{color:#7d5625;font-size:15px}
 #app .joint-columns p{margin:4px 0}
 #app .joint-columns b{color:#8d3519}
+
+/* The seal names the prize. March advice describes this road, not a city-wide
+   terrain bonus. Keep both in the scrolling leaf above the pinned supplies. */
+#app .march-choice .march-prize {
+  display:block; color:#195545; font:700 14px/1.5 var(--jade-body);
+}
+#app .march-conquest {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+  gap:9px; width:100%; min-height:48px; padding:4px 7px 7px 3px; margin:0;
+  text-align:left; color:#51361f; font:500 clamp(14px,3.8cqw,17px)/1.4 var(--jade-body);
+  background:linear-gradient(90deg,#bb8c3414,transparent); box-shadow:none; border:0;
+  border-radius:0; cursor:pointer; touch-action:manipulation;
+}
+#app .march-conquest:is(:focus-visible,:active) { background-color:#a37c3726 }
+#app .march-conquest .ca-seal { font-size:21px; transform:rotate(-4deg) }
+#app .march-conquest > span:last-child { color:#195545; font:bold 24px/1 var(--jade-body) }
+#app .march-conquest b { color:#184f41; font:400 clamp(19px,5cqw,24px)/1.35 var(--leaf-title) }
+#app .march-conquest small { margin-left:9px; color:#8b3725; font-size:14px }
+#app .march-conquest em { display:block; font-style:normal; text-wrap:pretty }
+#app .march-route-advice {
+  padding:4px 4px 6px 0; color:#43321d; font:500 15px/1.4 var(--jade-body);
+}
+#app .march-route-advice b { color:#185143; padding-right:5px }
+#app .march-route-advice small { display:block; font-size:14px; color:#715130 }
+
+/* Compact landscape uses a side dock. The general bottom-sheet limit of
+   47dvh would cut through both buttons while leaving half this column empty. */
+@media (orientation:landscape) and (min-width:550px) and (max-height:460px) {
+  #app .expedition-sheet:has(.march-briefing) {
+    width:min(100%,760px);
+    grid-template-columns:minmax(0,1fr) minmax(240px,42%);
+    grid-template-rows:auto minmax(0,1fr);
+  }
+  #app .expedition-sheet:has(.march-briefing) .strategy-order-head { grid-column:1/-1 }
+  #app .expedition-sheet:has(.march-briefing) .strategy-order-head::before {
+    background-position:right -43.8cqw; background-size:50% 87.5cqw;
+    mask-image:linear-gradient(to right,transparent 50%,black 70%),linear-gradient(black 70%,transparent);
+  }
+  #app .expedition-sheet:has(.march-briefing) .strategy-order-scroll { container-type:inline-size }
+  #app .expedition-sheet:has(.march-briefing) .expedition-dock {
+    container-type:inline-size;
+    max-height:none; min-height:0; padding-inline:8px;
+    align-content:safe center; border-top:0; border-inline-start:1px solid #95652a85;
+    overflow:auto;
+  }
+  #app .expedition-sheet:has(.march-briefing) .strategy-sheet-actions > button {
+    font-size:clamp(17px,7cqw,21px); white-space:nowrap; padding-inline:2px;
+  }
+  #app .expedition-sheet:has(.march-briefing) .battle-cargo-item label { font-size:12px }
+  #app .expedition-sheet:has(.march-briefing) .battle-cargo-fields { gap:6px }
+}

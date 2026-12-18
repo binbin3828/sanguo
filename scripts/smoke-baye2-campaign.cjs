@@ -259,11 +259,11 @@ const assert=require('node:assert/strict');
               if(buyRelief)for(const f of fronts.filter(f=>f.isolated && f.urgent)){
                 const city=game.city(f.id);
                 const clerk=game.availableGenerals(f.id,'exchange').find(p=>city.tracking?.paused || city.tracking?.actor!==p.id);
-                const amount=Math.min(f.gap,Math.floor(city.money/5));
+                const amount=Math.min(f.gap,Math.floor(city.money/game.grainPrice(city,'buy')));
                 if(clerk && amount>0){
                   game.action(f.id,'exchange',clerk.id,{direction:'buy',amount});
                   record.purchases=(record.purchases||0)+1;
-                  record.paid=(record.paid||0)+amount*5;
+                  record.paid=(record.paid||0)+amount*game.grainPrice(city,'buy');
                 }
               }
               if(selected.length){
@@ -295,7 +295,7 @@ const assert=require('node:assert/strict');
                 if(o.type==='move'){totals.troops-=o.traveler.troops;record.moved++}
                 if(o.type==='battle'){totals.food-=o.cargo.food;totals.money-=o.cargo.money;record.rivalMarches++}
                 if(o.type==='recruit'){totals.money-=o.amount/10;totals.troops+=o.amount}
-                if(o.type==='exchange'){totals.money-=o.quantity*5;totals.food+=o.quantity}
+                if(o.type==='exchange'){totals.money-=o.quantity*game.grainPrice(game.city(cityId),'buy');totals.food+=o.quantity}
                 if(o.type==='surrender'&&o.resultDetail?.status==='success')
                   totals.troops+=game.generals(cityId).find(p=>p.id===o.targetId).troops;
               }

@@ -1,7 +1,7 @@
 import {monthIndex} from './Recovery.js';
 import {incomingSupplies} from './Convoy.js';
-import {campaignFronts} from './BattleFronts.js';
-import {ARMY_ORDER, MATCHUPS} from './Balance16BattleData.js';
+import {marchColumn, marchTerrain} from './MarchTerrain.js';
+import {strategicCityValue} from './CityStrategy.js';
 import {canCombine,relation} from './Treaties.js';
 
 // Public geography and a short memory of the faction's own campaigns.
@@ -87,31 +87,6 @@ const statesmen={
 };
 export const rulerStyle=ruler=>Object.hasOwn(statesmen,ruler)?statesmen[ruler]:steady;
 
-// Read the public exterior of this particular approach. Two roads into the
-// same city can favour different armies. Never examine a hidden garrison.
-const routes=new WeakMap();
-function approach(source,target) {
-  const road=campaignFronts[target.name]?.roads[source.name];
-  if(!road) return '';
-  if(!routes.has(road)) {
-    const tiles=road.rows.join('').replace(/[ #]/g,'');
-    const share=pattern=>(tiles.match(pattern)||[]).length/tiles.length;
-    routes.set(road,share(/[~fb]/g)>=.09?'river':share(/[FM]/g)>=.21?'hills':'plain');
-  }
-  return routes.get(road);
-}
-
-function armPriority(p,ground,known) {
-  const arm=p.armsType==='水兵'?'水军':p.armsType;
-  const army=ARMY_ORDER.indexOf(arm);
-  const observed=Array.isArray(known?.arms) && known.arms.map(type=>ARMY_ORDER.indexOf(type==='水兵'?'水军':type)).filter(i=>i>=0);
-  const match=army>=0 && observed?.length ? observed.reduce((n,i)=>n+MATCHUPS[army][i],0)/observed.length : 1;
-  const terrain=ground==='river' && arm==='水军' ? 1.32 :
-    ground==='plain' && arm==='骑兵' ? 1.15 :
-    ground==='hills' && ['骑兵','水军'].includes(arm) ? .78 : 1;
-  return p.troops*terrain*match;
-}
-
 export function jointFronts(view,ruler,now=monthIndex(view.state)) {
   return (view.state.diplomacy?.treaties||[]).filter(t=>t.kind==='alliance' && t.target &&
     now<t.campaignUntil && now<t.until && (t.a===ruler || t.b===ruler))
@@ -167,7 +142,8 @@ export function rivalTargets(view,city) {
     const known=report?.ruler===city.owner && report.target===target.id && report.enemy===target.owner &&
       now-report.month<=2 ? report : null;
     const superior=known && known.troops>view.totalTroops(city)*0.8;
-    const ground=approach(city,target);
+    const ground=marchTerrain(city,target)?.ground || '';
+    const value=strategicCityValue(view,city,target,style);
     const favored=style.terrain===ground;
     // The other ruler's orders stay secret. Prefer a meeting point both
     // armies can reach, even when the ally is human and has issued no order.
@@ -175,13 +151,13 @@ export function rivalTargets(view,city) {
     const pincer=flanks.length>0;
     const campaign=joint.length>0;
     const attitude=target.owner && view.state.diplomacy ? relation(view,city.owner,target.owner).relation : 0;
-    const score=(superior ? style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
+    const score=value+(superior ? style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
       (hub?style.hub??14:style.frontier?12:0)+(lost?style.counter?55:24:0)-(age<=3?26:0)+
       (favored?25:style.terrain?-6:0)+(campaign?110:0)+(pincer?42:0)-attitude*.35+(support?500:0);
     const reason=support?'应邀合围':pincer?'盟军夹击':campaign?'响应讨伐':!target.owner?'进驻空城':lost?'收复失地':
       favored?({plain:'轻骑奔袭',river:'沿江争渡',hills:'争夺险道'})[ground]:
       allies>1?'邻城策应':hub?'争夺要地':'稳固边界';
-    result.push({target,score,reason,ground,known,campaign,pincer,flanks,support,lost});
+    result.push({target,score,value,reason,ground,known,campaign,pincer,flanks,support,lost});
   }
   return result.sort((a,b)=>b.score-a.score||a.target.id-b.target.id);
 }
@@ -205,16 +181,8 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
   const ratio=Math.max(pincer ? .74 : .82,style.ratio-(campaign ? .1 : 0)-
     (pincer ? .15 : 0)-(thrust ? .14 : 0));
   const reserve=Math.ceil(sum(all)*Math.min(0.45,style.guard+Math.max(0,fronts(view,city)-1)*0.05));
-  let remaining=sum(all);
-  const party=[];
-  const candidates=target.owner?troops.sort((a,b)=>armPriority(b,ground,known)-armPriority(a,ground,known)):
-    [...troops].reverse();
-  for(const p of candidates) {
-    if(party.length>=maxOfficers || (!target.owner && party.length)) break;
-    if(remaining-p.troops<reserve || (!target.owner && p.troops<150)) continue;
-    party.push(p);
-    remaining-=p.troops;
-  }
+  const budget=sum(all)-reserve;
+  const party=marchColumn(city,target,troops,{budget,limit:maxOfficers,arms:known?.arms,minimum:150});
   const scouts=target.owner ? view.availableGenerals(city.id,'scout')
     .sort((a,b)=>view.intelligence(b)-view.intelligence(a)) : [];
   let scout=scouts.find(p=>!party.includes(p));
@@ -224,20 +192,38 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
     scout=scouts.filter(p=>party.includes(p)).sort((a,b)=>a.troops-b.troops)[0];
     if(scout) {
       party.splice(party.indexOf(scout),1);
-      remaining+=scout.troops;
     }
   }
   const strength=sum(party);
   if(!party.length || (target.owner && strength<450)) return {blocked:'集结兵力'};
-  // Take up to twenty turns of supplies. Time a shorter march only when
-  // the remaining garrison can still reach the next harvest.
+  const food=rations(view,city,target,strength,foodCost);
+  if(!food) return {blocked:'留足收粮前军粮'};
+  if(known && strength+support<known.troops*ratio) return {blocked:'增兵再议'};
+  if(target.owner && (!scout || city.money<view.rules.scout.money)) return {blocked:'缺少侦察人手或经费'};
+  return {...choice,party,strength,food,remaining:sum(all)-strength,budget,scout,ratio,pace:support?100:target.owner?pace:40};
+}
+
+// Take up to twenty turns of supplies without compromising the next harvest.
+function rations(view,city,target,strength,foodCost) {
   const daily=foodCost(strength);
   const spare=Math.min(city.food,view.foodOutlook(city,city.food,-strength).minimum-1);
   const food=Math.min(spare,daily*(target.owner?20:3)+1);
-  if(food<daily*(target.owner?14:3)+1) return {blocked:'留足收粮前军粮'};
-  if(known && strength+support<known.troops*ratio) return {blocked:'增兵再议'};
-  if(target.owner && (!scout || city.money<view.rules.scout.money)) return {blocked:'缺少侦察人手或经费'};
-  return {...choice,party,strength,food,remaining,scout,ratio,pace:support?100:target.owner?pace:40};
+  return food>=daily*(target.owner?14:3)+1 ? food : 0;
+}
+
+// Paid reconnaissance can change the column on the same turn. Lock both the
+// declared road and the scout's order. A weaker or undersupplied replacement
+// must not displace an already viable plan.
+export function reviseColumn(view,city,plan,intel,foodCost,limit) {
+  const {target,budget,ratio,support}=plan;
+  const arms=intel.defenders.filter(p=>p.troops>0).map(p=>p.armsType);
+  const ready=view.availableGenerals(city.id,'battle').filter(p=>p.id!==plan.scout.id);
+  const party=marchColumn(city,target,ready,{budget,limit,arms});
+  const strength=sum(party);
+  if(strength<450 || strength+support<intel.totalTroops*ratio)return plan;
+  const food=rations(view,city,target,strength,foodCost);
+  if(!food)return plan;
+  return {...plan,party,strength,food,remaining:plan.remaining+plan.strength-strength};
 }
 
 // Use actual roads and only surplus assets. Planned transports are already paid,
@@ -266,7 +252,7 @@ export function rearSupport(view,source) {
     const arrivals=inbound.filter(o=>o.type==='move').length;
     const present=view.totalTroops(city)+incoming.troops;
     const joint=objectives.length && view.expeditionTargets(city).some(c=>objectives.some(o=>o.target===c.owner));
-    const priority=pressure*20-distance*4+(hubs.has(city.name)?style.hub??10:0)+(joint?45:0);
+    const priority=pressure*20-distance*4+strategicCityValue(view,source,city,style)/2+(hubs.has(city.name)?style.hub??10:0)+(joint?45:0);
     const intel=city.recon;
     const known=intel?.ruler===view.player && monthIndex(view.state)-intel.month<=4 &&
       view.expeditionTargets(city).some(c=>c.id===intel.target && c.owner===intel.enemy);

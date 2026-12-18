@@ -1,3 +1,4 @@
+import {marchColumn} from './MarchTerrain.js';
 import {isProtected} from './Treaties.js';
 import {battleFoodConsumption,MAX_BATTLE_GENERALS} from './BattleCore.js';
 
@@ -57,23 +58,15 @@ export function recommendMarch(game,city,target){
   const {guards,keep,intel,age,support}=situation(game,city,target);
   if(guards.length<2)return {reason:'仅一将带兵，建议先分兵留守'};
   const candidates=game.availableGenerals(city.id,'battle')
-    .filter(p=>city.tracking?.paused || city.tracking?.actor!==p.id)
-    .sort((a,b)=>b.troops-a.troops);
-  if(!target.owner)candidates.reverse();
-  const ids=[];
-  let left=sum(guards);
-  const known=age===0 && !support.length;
-  const defenders=known?intel.defenders.filter(p=>p.troops>0).length:0;
-  let sent=0;
-  for(const g of candidates){
-    if(left-g.troops<keep)continue;
-    ids.push(g.id);
-    left-=g.troops;
-    sent+=g.troops;
-    // Avoid stripping the home front to take a lightly held outpost.
-    if(known && ids.length>=Math.max(2,defenders+1) && sent>=Math.max(2200,intel.totalTroops*1.5))break;
-    if(!target.owner || ids.length===MAX_BATTLE_GENERALS)break;
-  }
+    .filter(p=>city.tracking?.paused || city.tracking?.actor!==p.id);
+  const defenders=age===0 ? intel.defenders.filter(p=>p.troops>0) : [];
+  // A stale report still appears in the briefing, but is not a counter-pick.
+  const party=marchColumn(city,target,candidates,{
+    budget:sum(guards)-keep,limit:MAX_BATTLE_GENERALS,arms:defenders.map(p=>p.armsType),
+    enough:(count,sent)=>age===0 && !support.length && count>=Math.max(2,defenders.length+1) &&
+      sent>=Math.max(2200,intel.totalTroops*1.5)
+  });
+  const ids=party.map(p=>p.id);
   if(!ids.length)return {reason:'暂无合适阵容，建议先整军'};
   const review=marchReview(game,city,target,ids);
   if(!review.suggested)return {reason:'本城缺粮，建议先补粮'};

@@ -39,6 +39,7 @@ function resources(game, city, group) {
 }
 
 function actions(game, city, group, { rules, executorReason, exchangeLimit, knownDiplomacyTargets, disposalActions }) {
+  const benefit = key => game.localBenefit(city,key);
   const funds = amount => city.money < amount ? '金币不足' : '';
   const executor = type => executorReason(game, city, type);
   const ownReason = city.owner !== game.player && '非己方城池';
@@ -66,14 +67,14 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
       (!game.cities.some(target => target.id !== city.id && target.owner !== game.player) && '无侦察目标')
   });
   if (group === 'domestic') return [
-    order('farm', '提升农业', city.farming >= city.farmingLimit ? '农业已满' : ''),
-    order('trade', '提升商业', city.commerce >= city.commerceLimit ? '商业已满' : ''),
-    order('govern', '提升防灾，平息灾情', city.disaster >= 100 && !city.calamity && !city.famine && '防灾已满'),
-    order('patrol', '提升民忠，增加人口', city.loyalty >= 100 && city.population >= city.populationLimit && '民忠人口已满'),
+    order('farm', benefit('food') ? `提升农业，夏秋收粮 +${benefit('food')}%` : '提升农业', city.farming >= city.farmingLimit ? '农业已满' : ''),
+    order('trade', benefit('money') ? `提升商业，季度商税 +${benefit('money')}%` : '提升商业', city.commerce >= city.commerceLimit ? '商业已满' : ''),
+    order('govern', benefit('disaster') ? `平息灾情，防灾额外 +${benefit('disaster')}` : '提升防灾，平息灾情', city.disaster >= 100 && !city.calamity && !city.famine && '防灾已满'),
+    order('patrol', benefit('population') ? `安民增户，月增人口另 +${benefit('population')}` : '提升民忠，增加人口', city.loyalty >= 100 && city.population >= city.populationLimit && '民忠人口已满'),
     order('search', '月末寻访人才、宝物或物资'),
-    entry('exchange', '每粮买 5 金，卖 2 金', {
+    entry('exchange', `每粮买 ${game.grainPrice(city,'buy')} 金，卖 ${game.grainPrice(city,'sell')} 金`, {
       action: 'open-economy', showCost: false,
-      blocked: executor('exchange') || (city.money < 5 && exchangeLimit(city, 'sell') < 1 && '无可交易资源')
+      blocked: executor('exchange') || (exchangeLimit(city,'buy') < 1 && exchangeLimit(city, 'sell') < 1 && '无可交易资源')
     }),
     entry('transport', '运送物资至己方城池', {
       action: 'open-economy', showCost: false,
@@ -104,7 +105,7 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
     const target = !neighbors.length ? '无相邻敌城或无主城' : ready ? `可攻打 ${neighbors.length} 座相邻城池` : executor('battle');
     return [
       scout(),
-      order('recruit', '新兵编入本城后备兵', funds(1) || (city.loyalty < 1 && '民忠不足'), { cost: '10 兵 1 金' }),
+      order('recruit', benefit('levy') ? `本城月兵额 +${benefit('levy')}%` : '新兵编入本城后备兵', funds(1) || (city.loyalty < 1 && '民忠不足'), { cost: '10 兵 1 金' }),
       entry('distribution', '手动调整或智能分配', {
         label: '分配兵力', action: 'open-command', cost: `后备 ${fmt(city.troops)}`,
         blocked: !city.generals.some(g => g.owner === game.player && g.status === 'active') && '无可用武将'
@@ -127,7 +128,7 @@ function actions(game, city, group, { rules, executorReason, exchangeLimit, know
     game.state?.ruleset==='baye2' && entry('rescue','交换俘虏或支付赎金，接回旧部',{action:'open-command',label:'换俘赎将',cost:rules.surrender.stamina+' 体力'}),
     !hasIntel && `<p class="edict-callout">${lock}${needIntel}</p>`,
     diplomacy('alienate', '成功后，敌将忠诚降低 4 点'),
-    diplomacy('canvass', '说服敌方武将归顺我方'),
+    diplomacy('canvass', benefit('canvass') ? `招揽首道智谋判定 +${benefit('canvass')}` : '说服敌方武将归顺我方'),
     diplomacy('counterespionage', '游说敌方太守在该城自立'),
     diplomacy('induce', '劝降整个势力，需我方城池数至少为对方的两倍')
   ];
@@ -163,7 +164,7 @@ export function edictDevelopment(game, city, pending, reason) {
     if (reason) return 0;
     const value = byIntelligence
       ? people.reduce((sum, person) => sum + game.developmentGain(person, high ? 5 : 2), 0)
-      : people.length * (high ? 4 : 1);
+      : people.length * ((high ? 4 : 1)+(type==='govern' ? game.localBenefit(city,'disaster') : 0));
     return Math.max(0, Math.min(value, limit - current));
   };
   const min = gain(false), max = gain(true);

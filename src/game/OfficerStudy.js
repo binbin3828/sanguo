@@ -13,7 +13,7 @@ export const potentials={
   bulwark:['孤垒','上下左右没有存活友军时，所受直接普攻伤害减少 20%。不影响计谋、反击或附伤。'],
   frugal:['巧算','普通计谋少耗 3 点，最低 3 点，原耗不超过 3 点的计谋不变。战法仍耗 100 战意。'],
   benevolent:['惠民','开垦或招商实际提升时，本城民忠同时增加 2 点，最多 100。'],
-  detect:['明察','主办追查人物或宝物时，每月额外推进 10 点，最高 55。仍须满足引荐条件。']
+  detect:['明察','主办追查人物或宝物时，每月额外推进 10 点，城略加成另计。仍须满足引荐条件。']
 };
 const breakthroughs={drive:'initiative',bastion:'bulwark',insight:'frugal',harvest:'benevolent',eloquence:'detect'};
 const affinity={vanguard:'drive',command:'bastion',strategy:'insight',civil:'harvest',envoy:'eloquence'};

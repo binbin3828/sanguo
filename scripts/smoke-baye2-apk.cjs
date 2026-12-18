@@ -13,8 +13,10 @@ function archive(path){
   const zip=spawn(process.env.PYTHON||(process.platform==='win32'?'python':'python3'),['-u','-X','utf8','-c',`
 import zipfile,sys,base64,json
 with zipfile.ZipFile(sys.argv[1]) as z:
+ # aapt2 writes UTF-8 names, sometimes without the ZIP language flag.
+ paths={(f.filename if f.flag_bits&0x800 else f.filename.encode("cp437").decode("utf-8")):f for f in z.infolist()}
  for line in sys.stdin:
-  try: print(base64.b64encode(z.read("assets/www/"+json.loads(line))).decode("ascii"))
+  try: print(base64.b64encode(z.read(paths["assets/www/"+json.loads(line)])).decode("ascii"))
   except KeyError: print("!")
 `,path],{stdio:['pipe','pipe','inherit'],windowsHide:true});
   const pending=[];
@@ -56,7 +58,15 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await page.goto(root+'index.html');
    await tap('new');await tap('scenario',2);await tap('rulers');
    await page.locator('[data-ruler="刘备"]').first().tap();
-   await tap('start');await tap('open-command','city');
+   await tap('start');
+   await tap('open-atlas');
+   assert.equal(await page.locator('.ca-node').count(),38);
+   assert.match(await page.locator('.ca-detail').innerText(),/双江练舟/);
+   await page.locator('[data-ca-group=produce]').tap();
+   await page.locator('[data-ca-city="16"]').tap();
+   assert.match(await page.locator('.ca-detail').innerText(),/屯田枢纽/);
+   await page.locator('[data-ca-close]').tap();
+   await tap('open-command','city');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
    await tap('officer-career');
    assert.match(await page.locator('.career-scroll[open]').innerText(),/加入刘备麾下/);
@@ -106,16 +116,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    const panel=page.locator('.world-map-dialog');
    assert.match(await panel.innerText(),/选城参谋/);
    await panel.locator('.march-choice').first().tap();
+   assert.match(await page.locator('.march-conquest').innerText(),/占领后/);
    await tap('march-adopt');
    assert.match(await page.locator('[data-battle-cargo-preview]').innerText(),/留守/);
    assert.ok(await page.locator('[data-action=submit-order]').isEnabled());
-   for(const file of ['game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
+   for(const file of ['game/CitySpecialties','game/CityStrategy','game/CityService','game/MarchTerrain','jade/cityAtlas','jade/marchIntel','game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
    assert.ok(assets.has('src/game/BattleArts.js'));
    assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
    assert.deepEqual(errors,[]);
-   console.log('包内开局、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内开局、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,4 +1,6 @@
 import {artOutcome} from './ArtTactics.js';
+import { citySpecialty, specialtyEffect, garrisonBenefits } from './CitySpecialties.js';
+import { borderWatch, fireSaving, musterLocalUnits, validateLocalUnits } from './CityService.js';
 import { activeBranch, promoteRivals, chargeDirection, advisorBoost, mysticBoost } from './ArmyBranches.js';
 import { isArcherWeapon, equipmentRestriction, sealError, switchArmy, trainRival } from './ArmyTraining.js';
 import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
@@ -340,6 +342,8 @@ export class GameModel {
       if (order.traveler && !order.resolved) returnRestrictedEquipment(order.traveler, game.city(order.cityId));
     }
     if(!validMemories(game.state.lastBattleReport?.newStories))throw Error('同袍故事记录损坏');
+    validateLocalUnits(game,game.state.battle);
+    validateLocalUnits(game,game.state.rivalBattle);
     validateService(game.state.battle);
     validateService(game.state.rivalBattle);
     validateAlliedBattle(game,game.state.battle,canCombine);
@@ -603,6 +607,17 @@ export class GameModel {
     }
   }
   city(id) { return this.cities.find(city => city.id === Number(id)); }
+  localBenefit(city,key) {
+    return this.state.ruleset==='baye2' && city?.owner ? specialtyEffect(city,key) : 0;
+  }
+  grainPrice(city,direction) {
+    return direction==='buy' ? 5-this.localBenefit(city,'buy') : 2+this.localBenefit(city,'sell');
+  }
+  exchangeLimit(city,direction) {
+    const price=this.grainPrice(city,direction);
+    return direction==='buy' ? Math.floor(city.money/price) :
+      Math.max(0,Math.min(city.food,Math.floor((30000-city.money)/price)));
+  }
   adjacent(city) {
     return (EXPEDITION_NEIGHBORS[city.name] || []).map(name => this.cities.find(neighbor => neighbor.name === name)).filter(Boolean);
   }
@@ -634,7 +649,9 @@ export class GameModel {
   }
   diplomacyThreshold(officer,target,type) {
     const diff=this.persuasion(officer)-this.intelligence(target);
-    return clamp(diff+(type==='canvass'?25:50),0,99);
+    const city=type==='canvass' && this.city(officer.cityId);
+    const bonus=city && city.owner===officer.owner ? this.localBenefit(city,'canvass') : 0;
+    return clamp(diff+(type==='canvass'?25+bonus:50),0,99);
   }
   surrenderChance(officer, captive) {
     if(this.state.ruleset==='baye2') return parleyChance(this,officer,captive);
@@ -1085,10 +1102,13 @@ export class GameModel {
     }
     const exchangeAmount = type === 'exchange' ? Number(options.amount) : 0;
     const exchangeDirection = options.direction;
+    let exchangeGold;
     if (type === 'exchange') {
       if (!['buy', 'sell'].includes(exchangeDirection) || !Number.isSafeInteger(exchangeAmount) || exchangeAmount < 1) throw new Error('请选择买粮或卖粮，并输入有效粮食数量');
-      if (exchangeDirection === 'buy' && exchangeAmount > Math.floor(city.money / 5)) throw new Error('金钱不足，每买 1 粮需要 5 金');
-      if (exchangeDirection === 'sell' && (exchangeAmount > city.food || exchangeAmount > Math.floor((30000 - city.money) / 2))) throw new Error('粮食不足，或卖出后金钱将超过 30000 上限');
+      const price=this.grainPrice(city,exchangeDirection);
+      if (exchangeAmount > this.exchangeLimit(city,exchangeDirection))
+        throw new Error(exchangeDirection==='buy' ? `金钱不足，每买 1 粮需要 ${price} 金` : '粮食不足，或卖出后金钱将超过 30000 上限');
+      exchangeGold=exchangeAmount*price;
     }
     const cargo = type === 'transport' ? { food: Number(options.food), money: Number(options.money), troops: Number(options.troops) } : null;
     const transportTarget = type === 'transport' ? this.transportTargets(city.id).find(item => item.city.id === Number(options.targetId)) : null;
@@ -1209,15 +1229,15 @@ export class GameModel {
           order.quantity=exchangeAmount;
           order.direction=exchangeDirection;
           if (exchangeDirection === 'buy') {
-            city.money -= exchangeAmount * 5;
+            city.money -= exchangeGold;
             city.food += exchangeAmount;
-            this.report(order, `买入 ${exchangeAmount} 粮，支出 ${exchangeAmount * 5} 金；现有 ${city.food} 粮、${city.money} 金。`,
-              { status: 'success', metrics: [metric('买入粮草', exchangeAmount), metric('支出', exchangeAmount * 5, '金'), metric('现有粮草', city.food), metric('现有金钱', city.money)] });
+            this.report(order, `买入 ${exchangeAmount} 粮，支出 ${exchangeGold} 金；现有 ${city.food} 粮、${city.money} 金。`,
+              { status: 'success', metrics: [metric('买入粮草', exchangeAmount), metric('支出', exchangeGold, '金'), metric('现有粮草', city.food), metric('现有金钱', city.money)] });
           } else {
             city.food -= exchangeAmount;
-            city.money += exchangeAmount * 2;
-            this.report(order, `卖出 ${exchangeAmount} 粮，获得 ${exchangeAmount * 2} 金；现有 ${city.food} 粮、${city.money} 金。`,
-              { status: 'success', metrics: [metric('卖出粮草', exchangeAmount), metric('所得', exchangeAmount * 2, '金'), metric('现有粮草', city.food), metric('现有金钱', city.money)] });
+            city.money += exchangeGold;
+            this.report(order, `卖出 ${exchangeAmount} 粮，获得 ${exchangeGold} 金；现有 ${city.food} 粮、${city.money} 金。`,
+              { status: 'success', metrics: [metric('卖出粮草', exchangeAmount), metric('所得', exchangeGold, '金'), metric('现有粮草', city.food), metric('现有金钱', city.money)] });
           }
           this.log(`${general.name}在${city.name}${exchangeDirection === 'buy' ? '买入' : '卖出'} ${exchangeAmount} 粮。`);
           break;
@@ -1259,7 +1279,7 @@ export class GameModel {
           const event = CALAMITY_NAMES[city.calamity] || (city.famine ? '饥荒' : '');
           delete city.calamity;
           delete city.famine;
-          city.disaster = clamp(city.disaster + 1 + Math.floor(this.random() * 4), 0, 100);
+          city.disaster = clamp(city.disaster + 1 + Math.floor(this.random() * 4) + this.localBenefit(city,'disaster'), 0, 100);
           if(event || city.disaster>before)civicDeed(this.state,general,event?'解除'+event:'','administration');
           this.report(order, `防灾 ${before} → ${city.disaster}，实际增加 ${city.disaster - before}；支出 ${rule.money} 金。${event ? `已解除${event}。` : ''}`,
             { status: 'success', dialogue: event ? `${event}已解，城中防灾已增 ${city.disaster - before}。` : `城中防灾已增 ${city.disaster - before}。`,
@@ -1647,8 +1667,16 @@ export class GameModel {
   }
 
   seasonalHarvest(city, enteringMonth = this.state.month % 12 + 1, stock = city.food) {
-    return (enteringMonth === 6 || enteringMonth === 10) && stock < 30000
-      ? Math.min(Math.floor(city.farming / 4), 65535 - stock) : 0;
+    if ((enteringMonth!==6 && enteringMonth!==10) || stock>=30000) return 0;
+    const base=Math.floor(city.farming/4);
+    return Math.min(base+Math.floor(base*this.localBenefit(city,'food')/100),65535-stock);
+  }
+
+  quarterlyTax(city, enteringMonth = this.state.month % 12 + 1) {
+    if (enteringMonth%3 || city.money>=30000) return 0;
+    const base=Math.floor(city.commerce/2);
+    const income=base+Math.floor(base*this.localBenefit(city,'money')/100);
+    return city.owner ? Math.min(income,30000-city.money) : income;
   }
 
   // Outgoing cargo is already paid. Only inland food is counted before arrival.
@@ -1681,7 +1709,9 @@ export class GameModel {
   }
 
   garrisonFoodConsumption(city, troops = this.totalTroops(city)) {
-    return city.owner ? Math.floor(troops / 100) : 0;
+    if (!city.owner) return 0;
+    const base=Math.floor(troops/100);
+    return base-Math.floor(base*this.localBenefit(city,'upkeep')/100);
   }
 
   monthlyFoodBalance(city) {
@@ -1764,11 +1794,11 @@ export class GameModel {
         if(city.inquiries?.length) reviewLeads(this,city);
         localLegend(this,city);
       }
-      if (enteringMonth % 3 === 0 && city.money < 30000) city.money += Math.floor(city.commerce / 2);
+      city.money += this.quarterlyTax(city,enteringMonth);
       if (city.owner) city.money = Math.min(30000, city.money);
       city.food += this.monthlyFoodBalance(city);
       if (city.owner) {
-        city.population = Math.min(city.populationLimit, city.population + 50);
+        city.population = Math.min(city.populationLimit, city.population + 50 + this.localBenefit(city,'population'));
         if (enteringMonth % 3 === 0) {
           const loss = 1 + this.roll(4);
           if (city.disaster > loss) city.disaster -= loss;
@@ -1805,14 +1835,16 @@ export class GameModel {
       if (city.domesticDelegation?.paused) city.domesticDelegation.paused = false;
       const student=this.state.ruleset==='baye2' && studentFor(city);
       for (const general of city.generals) {
-        const rested = this.state.ruleset==='baye2' && !this.orderFor(general.id) && !general.foughtThisMonth;
-        const staminaRecovery = (this.state.ruleset==='baye2' ? (rested ? 20 : 8) : 4) +
+        const order=this.orderFor(general.id);
+        const local=this.state.ruleset==='baye2'?garrisonBenefits(city,general,order):{stamina:0,experience:0};
+        const rested = this.state.ruleset==='baye2' && !order && !general.foughtThisMonth;
+        const staminaRecovery = local.stamina + (this.state.ruleset==='baye2' ? (rested ? 20 : 8) : 4) +
           (general.equipment.some(item => item.name === '青囊书') ? 4 : 0);
         delete general.foughtThisMonth;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
-        const monthlyExperience = (general===student?6:0) + (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        const monthlyExperience = local.experience + (general===student?6:0) + (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
@@ -1828,6 +1860,7 @@ export class GameModel {
     if (this.state.month > 12) { this.state.month = 1; this.state.year++; }
     advanceDiplomacy(this,events);
     this.updateGovernors();
+    if(this.state.ruleset==='baye2')borderWatch(this,events);
     this.log(`进入 ${this.state.year} 年 ${this.state.month} 月，各城完成收支结算。`);
     this.checkWinner();
     const after = this.worldSnapshot();
@@ -2246,7 +2279,8 @@ export class GameModel {
       events.push({ type: previousOwner ? 'expedition' : 'capture', ruler: order.owner, cityId: target.id,
         text: `${order.owner}${previousOwner ? '增援' : '进驻'}${target.name}。` });
       if (playerAttacks) {
-        const summary = previousOwner ? `已增援${target.name}。` : `已进驻无主城池${target.name}。`;
+        const specialty=this.state.ruleset==='baye2' && citySpecialty(target);
+        const summary = previousOwner ? `已增援${target.name}。` : `已进驻无主城池${target.name}。`+(specialty?specialty.title+'已启用。':'');
         return this.report(order, summary, { status: 'success', label: previousOwner ? '已增援' : '已进驻', summary,
           metrics: [metric('进驻兵力', attackers.reduce((total, general) => total + general.troops, 0), '兵')] });
       }
@@ -2283,7 +2317,7 @@ export class GameModel {
     const enemySupply = target.food;
     target.food = 0;
     this.state.battle = {
-      version: 2, mode: 'attack', cityDefense:this.state.ruleset==='baye2', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
+      version: 2, mode: 'attack', ...(this.state.ruleset==='baye2'?{cityRules:1}:{}), cityDefense:this.state.ruleset==='baye2', tactic:columns[0].tactic || 'steady', rangeRule: 'balance16', fromId, toId, targetOwner: target.owner,
       ...(rival?{rival:{ruler:columns[0].attackers[0].owner,selectedId:null,steps:0}}:{}),
       ...(jointAttack ? { attackSourceIds: columns.map(({ source }) => source.id), attackCommanderIds } : {}),
       ...battleContingents(columns),
@@ -2295,6 +2329,7 @@ export class GameModel {
       message: `进攻${target.name}·${map.name}。夺取城池核心，或击溃守军。`
     };
     faceStartingFormations(this.battle);
+    musterLocalUnits(this,this.battle);
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
     this.battleLog(`出征携带 ${playerSupply} 粮、${playerMoney} 金；当前兵力每回合耗粮 ${playerNeed}。`);
@@ -2345,7 +2380,7 @@ export class GameModel {
     }
     if (reservedFood == null) source.food = 0;
     target.food = 0;
-    this.state.battle = { version: 2, mode: 'defend', cityDefense:this.state.ruleset==='baye2', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
+    this.state.battle = { version: 2, mode: 'defend', ...(this.state.ruleset==='baye2'?{cityRules:1}:{}), cityDefense:this.state.ruleset==='baye2', rangeRule: 'balance16', fromId: source.id, toId: target.id, attackerOwner, targetOwner: target.owner,
       map, turn: 1, turnLimit: 30,
       rngState: (this.roll(0x100000000,'war') ^ source.id * 101 ^ target.id * 65537) >>> 0,
       supplies: { player: playerSupply, enemy: enemySupply },
@@ -2354,6 +2389,7 @@ export class GameModel {
       ...(columns ? {attackSourceIds:columns.map(c=>c.source.id), attackCommanderIds, ...battleContingents(columns)} : {}),
       deployment: { selectedIds: [] },
       message: `${attackerOwner}来犯${target.name}！守住城池核心三十回合，或击溃敌军。` };
+    musterLocalUnits(this,this.battle);
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
     if (!this.battleDefenders(target).length) this.finishBattle('enemy', '城内无可出战守军');
@@ -2377,6 +2413,7 @@ export class GameModel {
     }
     const defenders=this.battleUnits(selected,'player',battle.map.defenderSpawns,this.player);
     assignDefenseGroups(defenders,battle.map);
+    musterLocalUnits(this,battle,defenders);
     battle.units.unshift(...defenders);
     faceStartingFormations(battle);
     battle.tactic = battle.deployment.tactic || 'steady';
@@ -2674,6 +2711,8 @@ export class GameModel {
     const cost=tacticCost(unit,skill);
     unit.mp -= cost;
     unit.acted = true;
+    const drill=fireSaving(unit,skill);
+    if(drill)this.battleLog(unit.name+'以浔阳火营之法施计，节省 '+drill+' 点计谋点。');
     const saving = tacticCost(unit, skill, false) - cost;
     if (saving) this.battleLog(`${unit.name}的孙子兵法节省 ${saving} 点计谋点。`);
     // A legal hostile cast can intentionally draw out the watch. The cost is

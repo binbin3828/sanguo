@@ -1,3 +1,4 @@
+import { localGuard } from '../../game/CityService.js';
 import { frontRect, paintedFront } from './frontArt.js';
 import { canAct, occupantAt, rangeCells, terrainCombatModifiers, TERRAIN } from '../../game/BattleCore.js?v=20261212-joint-defense';
 
@@ -196,7 +197,9 @@ export function terrainHold(view,state) {
       for(const [label,delta] of [['攻击',attackPercent],['防御',defensePercent]]){
         if(delta)lines.push(label+(delta>0?'+':'')+delta+'%');
       }
-      if(!attackPercent&&!defensePercent)lines.push('攻防不变');
+      const guard=localGuard(unit,kind);
+      if(guard)lines.push('守军普攻减伤 '+guard+'%');
+      if(!attackPercent&&!defensePercent&&!guard)lines.push('攻防不变');
       if(kind==='city')lines.push('攻方占领即胜');
       const threats=state.coverage().get(y*battle.map.width+x);
       if(threats)lines.push('受 '+threats+' 名敌军原地普攻威胁');

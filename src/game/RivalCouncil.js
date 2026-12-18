@@ -1,4 +1,5 @@
-import { fieldPlan, jointFronts, rearSupport, rulerStyle } from './RivalStrategy.js';
+import {localPolicy} from './CityStrategy.js';
+import { fieldPlan, reviseColumn, jointFronts, rearSupport, rulerStyle } from './RivalStrategy.js';
 import { incomingSupplies } from './Convoy.js';
 import { monthIndex } from './Recovery.js';
 import { leads, checkLead } from './Discovery.js';
@@ -26,19 +27,21 @@ function resupply(view,city) {
     view.garrisonFoodConsumption(city)+1-city.food,0);
   if(deficit<=0) return;
   const merchant=view.availableGenerals(city.id,'exchange').at(-1);
-  const amount=Math.min(deficit+view.garrisonFoodConsumption(city),Math.floor(city.money/5));
+  const amount=Math.min(deficit+view.garrisonFoodConsumption(city),view.exchangeLimit(city,'buy'));
   if(merchant && amount) issue(view,city,'exchange',merchant,{direction:'buy',amount});
 }
 
 function march(game,view,city,foodCost,maxOfficers) {
   const plan=fieldPlan(view,city,foodCost,maxOfficers);
   if(plan.blocked) return plan.blocked;
-  const {target,party,strength,food,scout}=plan;
+  const {target,scout}=plan;
+  let {party,strength,food}=plan;
   if(!plan.support && view.roll(100)>=plan.pace) return '整军待机';
   if(target.owner) {
     const {scoutIntel:intel}=issue(view,city,'scout',scout,{targetId:target.id});
     city.recon={ruler:city.owner,target:target.id,enemy:intel.owner,month:monthIndex(game.state),
       troops:intel.totalTroops,arms:[...new Set(intel.defenders.map(p=>p.armsType))]};
+    ({party,strength,food}=reviseColumn(view,city,plan,intel,foodCost,maxOfficers));
     if(strength+plan.support<intel.totalTroops*plan.ratio) {
       const officer=party.at(-1);
       const subject=intel.defenders.filter(p=>p.name!==intel.owner).sort((a,b)=>a.loyalty-b.loyalty)[0];
@@ -63,7 +66,7 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
     const front=isFront(view,city);
     const small=view.generals(city.id).length<=3;
     const style=rulerStyle(city.owner);
-    const settings={enabled:true,policy:front?'frontier':style.policy,
+    const settings={enabled:true,...localPolicy(city,front,style),
       recruit:front || (small && border.has(city)) || (style.levy && city.troops<800),
       replenish:small?'fair':'strength'};
     const before=game.orders.length;

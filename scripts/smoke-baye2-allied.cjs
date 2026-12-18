@@ -96,7 +96,13 @@ const assert=require('node:assert/strict');
       assert.ok(names.slice(0,2).every(name=>content.includes(name)));
       assert.match(content,/携粮/);
       assert.match(content,/折兵/);
-      if (!defend && width===390)assert.match(content,/刘备得城，孙权军携.*归江夏/);
+      if (!defend && width===390) {
+        assert.match(content,/刘备得城，孙权军携.*归江夏/);
+        assert.match(content,/取得城略 · 汉水要津/);
+        assert.match(content,/驻军每月耗粮降低 8%/);
+      } else if (defend && content.includes('合围未克')) {
+        assert.doesNotMatch(content,/失去城略/);
+      }
       await shot(defend?'defended':'attacked');
       assert.deepEqual(errors,[]);
       console.log(width,defend?'双路守城':'同盟攻城','名册、快算和战报通过');

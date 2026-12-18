@@ -110,7 +110,8 @@ export function inquiryGain(game,person,lead,assist=false,route) {
   const city=game.city(person.cityId), target=leadTarget(city,lead);
   const bonus=city && legendRoute(city,lead,route)==='swift' ? 10 : 0;
   const gain=(alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
-  return Math.min(45,gain+bonus)+inquiryBonus(person);
+  const local=target ? game.localBenefit(city,talent?'talent':'treasure') : 0;
+  return Math.min(45,gain+bonus)+inquiryBonus(person)+local;
 }
 export function disclosure(game,city,lead) {
   const target=leadTarget(city,lead);
@@ -221,13 +222,31 @@ export function treasureAlternatives(game, name) {
   return [...byName.values()].slice(0,3);
 }
 
-export function investigateArea(game,city,actor,direction='balanced') {
+// A city changes the odds of finding a lead, never the underlying pool.
+// The preview uses the same restricted pool and pity rule, without a draw.
+function searchDraw(game,city,actor,direction) {
   const lists=candidates(city,actor);
-  const weights=directions[direction].slice(1).map((w,i)=>i<4&&!lists[i].length?0:w);
-  if(!weights.slice(0,4).some((w,i)=>w && matched(direction,i))) return null;
+  const weights=directions[direction].slice(1);
+  weights[1]+=game.localBenefit(city,'talentLead');
+  weights[3]+=game.localBenefit(city,'treasureLead');
+  const pity=(city.searchMisses?.[direction]||0)>=2;
+  return {lists,weights:weights.map((w,i)=>{
+    if(i<4 && !lists[i].length) return 0;
+    if(pity && (!matched(direction,i) || i%2===0)) return 0;
+    return w;
+  })};
+}
+export function searchChances(game,city,actor,direction='balanced') {
+  const {weights}=searchDraw(game,city,actor,direction);
+  const total=weights.reduce((sum,n)=>sum+n,0);
+  if(!weights.some((w,i)=>w && matched(direction,i))) return null;
+  return weights.map(w=>Math.round(w*1000/total)/10);
+}
+export function investigateArea(game,city,actor,direction='balanced') {
+  const {lists,weights}=searchDraw(game,city,actor,direction);
+  if(!weights.some((w,i)=>w && matched(direction,i))) return null;
   const misses=city.searchMisses??={};
-  const pity=(misses[direction]||0)>=2;
-  const index=weighted(game,pity?weights.map((w,i)=>matched(direction,i)&&i%2?w:0):weights);
+  const index=weighted(game,weights);
   misses[direction]=matched(direction,index)?0:(misses[direction]||0)+1;
   if(index===4) {
     const before=city.loyalty;

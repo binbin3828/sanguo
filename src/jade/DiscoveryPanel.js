@@ -1,4 +1,4 @@
-import {introduction, directions, leads, checkLead, disclosure, inquiryGain, searchReason, itemTier, namedTreasureRumours, treasureAlternatives} from '../game/Discovery.js';
+import {introduction, directions, leads, checkLead, disclosure, inquiryGain, searchReason, searchChances, itemTier, namedTreasureRumours, treasureAlternatives} from '../game/Discovery.js';
 
 import {legendOf,legendRoute,rewardFor} from '../game/RelicStories.js';
 import {knownHoldings,missingTreasureStores} from '../game/TreasureLedger.js';
@@ -48,20 +48,27 @@ export function discoveryPanel(game,city,pending) {
     if(!lead) return '<p>线索已失效</p>';
     const period=pending.continueInquiry;
     const skill=lead.kind==='talent'?'魅力 · 游说':'智力 · 谋略';
+    const bonus=game.localBenefit(city,lead.kind);
     return '<div class="inquiry">'+entry(game,city,lead,0,false)+legendChoice(city,lead,pending)+
       '<div class="realm-options pair">'+button('inquiry-period',0,'仅本月',toggle(!period))+
       button('inquiry-period',1,'逐月追查',toggle(period))+'</div><p>'+
       (period?'逐月占用主办 1 令、8 体力。手动下令优先，协办仅限本月。':'先选主办，可再选一名协办。')+
-      '</p><small>主办 +25，'+skill+'。属性达 80、修习相符各 +5，协办 +10。主办有明察再加 10。</small></div>';
+      '</p><small>主办 +25，'+skill+'。属性达 80、修习相符各 +5，协办 +10。主办有明察再加 10。'+
+      (bonus?safe(city.name)+'追查每月另加 '+bonus+'。':'')+'</small></div>';
   }
   const direction=pending.direction||'balanced';
   const reason=searchReason(game,city,direction);
-  const [,meet,person,get,item,event,other]=directions[direction];
+  const actor=city.generals.find(p=>p.id===pending.selectedIds?.[0]);
+  const chances=searchChances(game,city,actor,direction);
+  const [meet,person,get,item,event,other]=chances || [];
+  const bonus=person && game.localBenefit(city,'talentLead') || item && game.localBenefit(city,'treasureLead');
+  const note=bonus?safe(city.name)+(game.localBenefit(city,'talentLead')?'的人物':'的宝物')+'线索权重已加 '+bonus+'。':'';
   return '<div class="inquiry"><div class="realm-options">'+Object.entries(directions).map(([id,[label]])=>
     button('search-direction',id,label,toggle(id===direction))).join('')+'</div>'+
     (reason?'<p class="blocked">'+safe(reason)+'</p>':'<p>每城每月一次。连续两次未得本方向新发现，下次必得线索。</p>')+
-    '<details><summary>寻访机缘</summary><p>遇贤 '+meet+'% · 人物线索 '+person+'%<br>得宝 '+get+'% · 宝物线索 '+item+'%<br>奇遇 '+event+'% · 零星收获或无消息 '+other+'%</p>'+
-    '<small>以上为候选齐全时的机会。剔除不适用的结果，其余按比例分配。相遇后能否延请，还看智力、魅力或伯乐。</small></details>'+
+    (chances && !reason?'<details><summary>寻访机缘</summary><p>遇贤 '+meet+'% · 人物线索 '+person+'%<br>得宝 '+get+'% · 宝物线索 '+item+'%<br>奇遇 '+event+'% · 零星收获或无消息 '+other+'%</p>'+
+    '<small>'+note+(actor?'按'+safe(actor.name)+'出访估算。':'选将前不计须伯乐亲访的相遇与得宝。')+
+    '月末以本城可访对象为准，遇贤后还须说服对方。</small></details>':'')+
     list.map((l,i)=>entry(game,city,l,i)).join('')+'</div>';
 }
 

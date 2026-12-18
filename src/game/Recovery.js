@@ -4,6 +4,8 @@ export const monthIndex = state => state.year * 12 + state.month;
 
 export function admitWounded(game,armies,winner,retreated) {
   const admitted = [];
+  // The recovery schedule belongs to the same ruleset as the losses.
+  const localCare = game.state.ruleset==='baye2' && (!game.battle || game.battle.cityRules===1);
   for (const side of ['player','enemy']) {
     const won = winner === side, withdrew = side === 'player' && !won && retreated;
     const rate = won ? 40 : withdrew ? 30 : 15;
@@ -17,7 +19,8 @@ export function admitWounded(game,armies,winner,retreated) {
       if (net) losses.set(city,(losses.get(city) || 0)+net);
     }
     for (const [city,net] of losses) {
-      const count = Math.floor(net*rate/100);
+      const bonus=localCare ? game.localBenefit(city,'recovery') : 0;
+      const count = Math.floor(net*(rate+bonus)/100);
       if (!count) continue;
       const start = monthIndex(game.state)+1;
       const schedule = city.recovery ??= {};
@@ -26,7 +29,8 @@ export function admitWounded(game,armies,winner,retreated) {
         const part = i===duration-1 ? count-portion*i : portion;
         if (part) schedule[start+i] = (schedule[start+i] || 0)+part;
       }
-      if (side==='player') admitted.push({cityId:city.id,count,duration});
+      const extra=count-Math.floor(net*rate/100);
+      if (side==='player') admitted.push({cityId:city.id,count,duration,...(extra ? {extra} : {})});
     }
   }
   return admitted;

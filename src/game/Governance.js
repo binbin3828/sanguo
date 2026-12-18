@@ -1,4 +1,5 @@
 import { companies } from './Companies.js';
+import { specialtyEffect } from './CitySpecialties.js';
 import { incomingSupplies } from './Convoy.js';
 import { commandOf, politicsOf } from './Cultivation.js';
 import { recoverySummary } from './Recovery.js';
@@ -99,7 +100,10 @@ export function levyQuota(city) {
   const bonus=policy?.enabled && !policy.paused && policy.policy==='military' ? 1.25 : 1;
   const population=Math.floor(city.population*0.02);
   const mobilized=Math.floor(city.loyalty*20*(0.75+leadership/200)*bonus);
-  const limit=Math.floor(Math.min(population,mobilized)/10)*10;
+  // Small towns are usually population-bound. Apply the same multiplier to
+  // either bottleneck, then round down once to legal ten-person batches.
+  const levy=city.owner ? specialtyEffect(city,'levy') : 0;
+  const limit=Math.floor(Math.min(population,mobilized)*(100+levy)/1000)*10;
   return {limit,remaining:Math.max(0,limit-(city.drafted||0)),reason:population<mobilized?'人口':'民忠与太守统率'};
 }
 
