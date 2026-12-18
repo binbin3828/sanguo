@@ -77,5 +77,8 @@
 }
 
 #app .envoy-contacts .officer-roster-row { grid-template-rows: auto minmax(22px,auto) }
-#app .envoy-contacts .order-roster-metric { white-space: normal; line-height: 1.45 }
+#app .envoy-contacts .officer-roster-row .officer-roster-stats { gap: 2px; grid-column: 2 / 3 }
+#app .envoy-contacts .envoy-source { flex-basis: 100%; color: #705237; font-size: .89em }
+#app .envoy-contacts .order-roster-metric { white-space: normal; line-height: 1.4; font-variant-numeric: tabular-nums }
+#app .strategy-order-sheet:is([data-order-type=alienate],[data-order-type=canvass],[data-order-type=induce]) .order-roster .officer-roster-row { grid-template-rows: auto minmax(20px,auto) }
 #app .envoy-contacts button:disabled .order-roster-metric { color: #805634 }

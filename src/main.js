@@ -689,10 +689,10 @@ function setRecruitTotal(amount) {
 function orderInstructions(type) {
   const modern=ui.game.state.ruleset==='baye2';
   const note=modern && type==='induce'?'每月对同一势力只派一名使者，月末按当时实力复核。':
-    modern && type==='canvass'?'每月对同一人可招揽一次。先派人离间，再由另一人招揽，按前令生效估算。':
-    modern && type==='alienate'?'每将每月可被离间一次。招揽率按同等使者估算。':STRATEGY_ORDER_NOTES[type];
+    modern && type==='canvass'?'每人每月可招揽一次，可先派另一将离间。':
+    modern && type==='alienate'?'每将每月一次，招揽率按同等使者估算。':STRATEGY_ORDER_NOTES[type];
   const conflict=modern && ['alienate','canvass','counterespionage','induce'].includes(type)?
-    '<p>游说无论成败，关系 −8、信任 −5，同月对同一势力只扣一次。</p>':'';
+    '<p>成败均扣关系 8、信任 5，同一势力每月扣一次。</p>':'';
   const { money, stamina } = ui.game.rules[type];
   const cost = money ? `每将 ${money} 金 · ` : '';
   const effort = type === 'surrender' ? `尝试时消耗 ${stamina} 体力` : stamina ? `${stamina} 体力` : '不消耗体力';
@@ -1434,10 +1434,12 @@ function diplomacyOfficerRoster(game, cityId, type, targets) {
     }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || a.priority-b.priority || compareOfficerNames(a.person,b.person))
       .map(({person,city,owner,year,month,fresh,reason,chance})=>{
         const date=fresh?'本月侦察':`${year}年${month}月旧报`;
-        const detail=`${city.name} · ${date} · ${person.projected?'前令后 ':''}${reason || `忠${fresh?'':'约'}${person.loyalty}　招揽约${chance}%`}`;
+        const record=`${owner} · ${city.name} · ${date}`;
+        const forecast=reason || `${person.projected?'前令后 ':''}忠诚 ${person.loyalty}　招揽率 ${chance}%`;
+        const detail=record+' · '+forecast;
         const row=officerRow(game,person,{action:'diplomacy-target',scouted:true,detail,reason,
           data:{'target-city':city.id,'target-owner':owner,'target-name':person.name}});
-        return orderRow(row,detail,person,0,safe);
+        return orderRow(row,forecast,person,0,safe,record);
       }).join('');
     return officerRoster(`<div class="order-roster-tools">${buttons}</div>`+rows,'已知敌将',
       {classes:'order-roster envoy-contacts',hint:'按本城最佳使者估算'});

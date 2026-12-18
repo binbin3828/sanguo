@@ -115,9 +115,10 @@ export function orderMetric(game, draft, row, hint) {
 }
 
 // Keep the shared portrait, gear fallback, level, arm and selection mark.
-export function orderRow(html, metric, general, position, safe) {
+export function orderRow(html, metric, general, position, safe, source='') {
   const stats = '<span class="officer-roster-stats">';
   const number = position > 0 ? `<b class="order-roster-index">${position}</b>` : '';
   const focus = general.focus ? '<span class="order-roster-focus">重点</span>' : '';
-  return html.replace(stats, () => `${stats}<span class="order-roster-metric">${safe(metric)}</span>${number}${focus}`);
+  const record=source?`<span class="envoy-source">${safe(source)}</span>`:'';
+  return html.replace(stats, () => `${stats}${record}<span class="order-roster-metric">${safe(metric)}</span>${number}${focus}`);
 }
