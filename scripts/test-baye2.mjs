@@ -20,26 +20,26 @@ function fixture() {
   return {game,city,generals};
 }
 
-test('2.0 · 339 人有五维与品质，普通属性在有效范围',()=>{
+test('2.0 · 339 人有三维与品质，普通属性在有效范围',()=>{
   assert.equal(Object.keys(officers).length,339);
   for(const [name,[tier,...stats]] of Object.entries(officers)){
     assert.ok(tier>=0 && tier<=4);
-    assert.equal(stats.length,5);
+    assert.equal(stats.length,3);
     assert.ok(stats.every(v=>Number.isInteger(v)&& v>0 && v<=(['郭大侠','Bobby哥'].includes(name)?150:100)),name);
   }
 });
-test('2.0 · 修习每月一次，统军切换时超额归库，城战一致',()=>{
+test('2.0 · 战术流派每月一次，切换不挪兵，城战一致',()=>{
   const {game,city,generals:[g]}=fixture();
   train(game,0,g.id,'command');
-  assert.equal(game.maxTroops(g),1762);
+  assert.equal(game.maxTroops(g),1738);
   assert.throws(()=>train(game,0,g.id,'civil'));
   const [unit]=game.battleUnits([g],'player',[{x:0,y:0}],'刘备');
-  assert.equal(battleTroopCapacity(unit),1762);
-  g.troops=1762;
+  assert.equal(battleTroopCapacity(unit),1738);
+  g.troops=1738;
   game.state.month++;
   train(game,0,g.id,'envoy');
   assert.equal(g.troops,1738);
-  assert.equal(city.troops,325);
+  assert.equal(city.troops,301);
 });
 test('2.0 · 重点三人，主力模式避开出征者且不挪兵',()=>{
   const {game,city,generals:gs}=fixture();
@@ -458,16 +458,16 @@ test('在途武将保留重点名额，解除重点后可以轮换',()=>{
   assert.ok(generals[2].focus);
 });
 
-test('战斗升至五级立即应用修习加成，预览不会提前升级',()=>{
+test('战斗升至五级不会凭空获得研修点，预览不会提前升级',()=>{
   const {game,generals}=fixture();
   const g=Object.assign(generals[0],{level:4,experience:99,path:'command'});
-  const unit={personId:g.id,side:'player',level:4,leadership:g.leadership+2};
+  const unit={personId:g.id,side:'player',level:4,leadership:g.leadership};
   game.state.battle={mode:'attack',fromId:0,log:[]};
   const preview=game.promotionStats(g,5);
   assert.equal(g.level,4);
   game.battleExperience(unit,2);
   assert.equal(unit.level,5);
-  assert.equal(unit.leadership,g.leadership+4);
+  assert.equal(unit.leadership,g.leadership);
   assert.equal(unit.leadership,preview.leadership);
 });
 

@@ -1,3 +1,4 @@
+import {administrationBonus} from '../game/Cultivation.js';
 import { levyQuota } from '../game/Governance.js';
 import { searchReason } from '../game/Discovery.js';
 import { audience, displaced } from '../game/Captivity.js';
@@ -212,7 +213,7 @@ export function edictDevelopment(game, city, pending, reason) {
     if (reason) return 0;
     const value = byOfficer
       ? people.reduce((sum, person) => sum + game.developmentGain(person, high ? 5 : 2), 0)
-      : people.length * ((high ? 4 : 1)+(type==='govern' ? game.localBenefit(city,'disaster') : 0));
+      : people.reduce((total,p)=>total+(high?4:1)+(type==='govern'?game.localBenefit(city,'disaster'):0)+(game.state.ruleset==='baye2'?administrationBonus(p):0),0);
     return Math.max(0, Math.min(value, limit - current));
   };
   const min = gain(false), max = gain(true);

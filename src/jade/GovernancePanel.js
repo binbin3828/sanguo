@@ -1,7 +1,7 @@
 import {campaignRounds,defenseRounds} from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
 import { companies } from '../game/Companies.js';
-import { commandOf, politicsOf } from '../game/Cultivation.js';
+import { commandOf, developmentAbility } from '../game/Cultivation.js';
 import { policies, governorFor, isFront, governanceSettings, troopVacancy, levyQuota } from '../game/Governance.js';
 import { allocationModes } from '../game/Reinforcement.js';
 
@@ -62,8 +62,8 @@ export function governanceEditor(game,d) {
       <p>只改民政方针。各城的军务授权和本月暂停状态保持原样。</p>`;
   const leading=single && governorFor(game,city,d.governor);
   const candidates=single ? game.generals(city.id).filter(p=>!game.onExpedition(p.id)) : [];
-  const modes=[['default','君主优先，智者代理'],['command','自动任命 · 统率最高'],['civil','自动任命 · 政治最高'],
-    ...candidates.map(p=>['person:'+p.id,`${p.name}　统 ${commandOf(p)}　政 ${politicsOf(p)}`])];
+  const modes=[['default','君主优先，智者代理'],['command','自动任命 · 统率最高'],['civil','自动任命 · 开发能力最高'],
+    ...candidates.map(p=>['person:'+p.id,`${p.name}　统 ${commandOf(p)}　开发 ${developmentAbility(game,p)}`])];
   if(single && !modes.some(([id])=>id===d.governor)) modes.push([d.governor,'原太守离城 · 暂由他人代理']);
   const governor=single?`<label class="realm-caption">太守任命<span>${leading ? '拟任 '+safe(leading.name) : '暂缺'}</span></label>
     <select aria-label="太守任命" data-realm-governor>${modes.map(([value,text],i)=>`<option value="${i}" ${value===d.governor?'selected':''}>${safe(text)}</option>`).join('')}</select>`:'';

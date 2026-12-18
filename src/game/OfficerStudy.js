@@ -1,6 +1,6 @@
 import { careerEvent } from './OfficerCareer.js';
 import { preferredStudy } from './OfficerPaths.js';
-import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, politicsOf, charismaOf, masteryOf, battleMaxMp} from './Cultivation.js';
+import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, researchFields, researchUsed, researchLimit, RESEARCH_STEP, civilTalent, masteryOf, battleMaxMp} from './Cultivation.js';
 
 export const talents={
   drive:['破锋','行军后与起点相距至少 2 格，普攻伤害增加 12%。'],
@@ -19,7 +19,7 @@ export const potentials={
 const breakthroughs={drive:'initiative',bastion:'bulwark',insight:'frugal',harvest:'benevolent',eloquence:'detect'};
 const affinity={vanguard:'drive',command:'bastion',strategy:'insight',civil:'harvest',envoy:'eloquence'};
 export const nodes={
-  foundation:{level:5,name:'立志',choices:disciplines},
+  foundation:{level:5,name:'立志',choices:researchFields},
   mastery:{level:15,name:'精修',choices:talents},
   potential:{level:POTENTIAL_LEVEL,name:'突破',choices:potentials}
 };
@@ -28,8 +28,7 @@ const own=(o,key)=>typeof key==='string' && Object.hasOwn(o,key);
 export const missingStudies=g=>Object.keys(nodes).filter(k=>g.level>=nodes[k].level && !g.studies?.[k]);
 export const studyLabel=(key,id)=>key==='foundation'?disciplines[id][1]+' +3':nodes[key].choices[id][0];
 
-// Role hints for officers whose original politics and charisma are derived
-// from intelligence. Pure max-stat sorting otherwise never suggests civil.
+// Field preferences and civil roles are not additional attributes.
 const roleHints=new Map();
 for(const [role,names] of Object.entries({
   civil:'荀彧 张昭 陈群 蒋琬 费祎 糜竺 钟繇 董允 董和 向朗 毛玠 王修 崔琰 顾雍 顾谭 陆凯 高柔 蒋济 韩浩 王朗 严畯 张弘 诸葛均 郭攸之 甄姬',
@@ -40,10 +39,14 @@ for(const [role,names] of Object.entries({
 // Base aptitude, role and a deliberately trained path determine the recommendation.
 // Gear, transient modifiers, existing bonuses and RNG never change it.
 export function recommend(g){
-  const aptitude={vanguard:g.force,command:g.leadership,strategy:g.intelligence,civil:g.politics,envoy:g.charisma};
+  const aptitude={vanguard:g.force,command:g.leadership,strategy:g.intelligence};
   const best=Object.keys(aptitude).reduce((a,b)=>aptitude[b]>aptitude[a]?b:a);
-  const foundation=g.trainedMonth && own(disciplines,g.path)?g.path:(roleHints.get(g.name)||best);
-  const mastery=affinity[g.studies?.foundation?.id||foundation];
+  const hint=roleHints.get(g.name);
+  const chosen=g.trainedMonth && own(disciplines,g.path)?g.path:null;
+  const foundation=g.researchPath || (own(researchFields,chosen)?chosen:own(researchFields,hint)?hint:best);
+  const talent=civilTalent(g);
+  const preferred=talent?.administration?'harvest':talent?.speech?'eloquence':affinity[foundation];
+  const mastery=affinity[g.studies?.foundation?.id]||affinity[chosen]||preferred;
   return {foundation,mastery,...(g.level>=POTENTIAL_LEVEL?{potential:breakthroughs[masteryOf(g)||mastery]}:{})};
 }
 
@@ -78,7 +81,7 @@ function changeSet(game,g,choices){
 
 export function studyStats(game,g){
   const force=game.force(g),intelligence=game.intelligence(g);
-  return {统率:commandOf(g),武力:force,智力:intelligence,政治:politicsOf(g),魅力:charismaOf(g),
+  return {统率:commandOf(g),武力:force,智力:intelligence,
     带兵上限:game.maxTroops(g),计谋点:battleMaxMp({force,intelligence,level:g.level,mastery:masteryOf(g)}),
     交涉:game.persuasion(g),单次开发最高:game.developmentGain(g,5),
     开战战意:openingResolve(g),孤立减伤:loneDefense(g)+'%',计谋最多节省:tacticSaving(g),
@@ -176,6 +179,10 @@ export function validateStudies(state,g){
   const validDate=n=>Number.isInteger(n)&&n>0&&n<=now(state);
   if(g.potential!==undefined||g.mastery!==undefined||g.path!==undefined&&!own(disciplines,g.path)||
      g.trainedMonth!==undefined&&!validDate(g.trainedMonth))throw Error('修习方向损坏');
+  if(g.researchPath!==undefined&&!own(researchFields,g.researchPath) ||
+    g.research!==undefined && (!g.research || typeof g.research!=='object' || Array.isArray(g.research) ||
+      Object.entries(g.research).some(([id,n])=>!own(researchFields,id)||!Number.isSafeInteger(n)||n<0||n>=(researchLimit(g)+1)*RESEARCH_STEP) ||
+      researchUsed(g)>researchLimit(g)))throw Error('研修进度损坏');
   if(g.studies===undefined)return;
   if(!g.studies||typeof g.studies!=='object'||Array.isArray(g.studies)||!Object.keys(g.studies).length ||
       Object.entries(g.studies).some(([key,slot])=>!own(nodes,key)||!Number.isInteger(g.level)||

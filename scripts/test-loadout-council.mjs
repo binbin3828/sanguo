@@ -312,7 +312,7 @@ test('诸侯按现有装备和职责补选，长弩避开重复射程，护卫�
     assert.equal(activeBranch(g),branch,name);
     assert.equal(g.path,study,name);
     assert.equal(g.trainedMonth,monthIndex(game.state));
-    assert.equal(g.studies.foundation.id,study,name);
+    assert.equal(g.studies.foundation.id,study==='civil'?'strategy':study,name);
     const saved=structuredClone(g);
     game.state.month++;
     studyRivals(game,city);
@@ -326,7 +326,7 @@ test('诸侯择向遵守五级、城令和个人命令，尊重内政、外交�
     const {game,city,g}=fixture({name,rival:true,gear:['护心镜']});
     studyRivals(game,city);
     assert.equal(g.path,path);
-    assert.equal(g.studies.foundation.id,path);
+    assert.equal(g.studies.foundation.id,'strategy');
   }
   const {game,city,g}=fixture({rival:true,level:4,gear:['赤兔']});
   g.path='command';
@@ -350,16 +350,16 @@ test('诸侯择向遵守五级、城令和个人命令，尊重内政、外交�
   assert.equal(g.studies.foundation.id,'vanguard');
   assert.equal(g.trainedMonth,monthIndex(game.state));
   assert.equal(g.troops,game.maxTroops(g));
-  assert.equal(city.troops,648);
+  assert.equal(city.troops,600);
   assert.equal(g.troops+city.troops,total);
   g.equipment[0].name='青囊书';
   unchanged();
   game.state.month++;
   unchanged();
   delete g.trainedMonth;
-  g.studies.foundation.id='envoy';
+  g.studies.foundation.id='command';
   studyRivals(game,city);
-  assert.equal(g.path,'envoy');
+  assert.equal(g.path,'command');
   assert.equal(g.studies.foundation.month,monthIndex(game.state)-1);
   delete g.studies;
   g.path='strategy';

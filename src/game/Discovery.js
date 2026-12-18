@@ -1,6 +1,6 @@
 import { legends, legendRoute, validateRoute, concludeLegend } from './RelicStories.js';
 import { relicRank } from './Relics.js';
-import { charismaOf, inquiryBonus } from './Cultivation.js';
+import { inquiryBonus } from './Cultivation.js';
 import { treasureRumour } from './TreasureClues.js';
 
 export const directions = {
@@ -100,13 +100,13 @@ export function introduction(game,target) {
   if(!status) return '';
   const name=target.patron;
   if(status==='lost'||status==='cycle')
-    return (status==='lost'?name+'已无从寻访':'旧识相互推托')+'，改请本城太守或魅力达 80 的武将走访乡老，每月进度减 10。';
+    return (status==='lost'?name+'已无从寻访':'旧识相互推托')+'，改请本城太守或交涉达 80 的武将走访乡老，每月进度减 10。';
   const reason={future:'尚未登场',travel:'正在途中',captive:'目前被俘',free:'尚在民间'}[status];
   return '须请'+name+'亲自前来'+(reason?'，此人'+reason:'');
 }
 export function inquiryGain(game,person,lead,assist=false,route) {
   const talent=lead.kind==='talent';
-  const stat=talent?charismaOf(person):game.intelligence(person);
+  const stat=talent?game.persuasion(person):game.intelligence(person);
   const city=game.city(person.cityId), target=leadTarget(city,lead);
   const bonus=city && legendRoute(city,lead,route)==='swift' ? 10 : 0;
   const gain=(alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
@@ -125,7 +125,7 @@ export function checkLead(game,city,lead,actor) {
   const target=leadTarget(city,lead);
   if(!target) return '线索已失效';
   if(target.patron && target.patron!==actor?.name) {
-    if(actor && alternate(game,target) && (actor.name===city.governor || charismaOf(actor)>=80)) return '';
+    if(actor && alternate(game,target) && (actor.name===city.governor || game.persuasion(actor)>=80)) return '';
     return disclosure(game,city,lead);
   }
   return '';

@@ -65,7 +65,7 @@ export function showDraft(app,ui,safe,render){
   const refresh=()=>{
     for(const k of ['king','vassal']){
       const stats=disciplines59[get(k+'-build').value].slice(1);
-      dlg.querySelector('[data-build='+k+']').textContent=stats.map((v,i)=>'统武智政魅'[i]+' '+v).join(' · ');
+      dlg.querySelector('[data-build='+k+']').textContent=stats.map((v,i)=>'统武智'[i]+' '+v).join(' · ');
     }
   };
   form.onchange=refresh;refresh();
@@ -142,7 +142,7 @@ export function showGallery(app,catalog,game,safe){
     const list=rows.filter(g=>[g.name,g.armsType,g.type].some(t=>t?.includes(input.value.trim())));
     grid.innerHTML=list.map(g=>people?
       `<details><summary><i style="${portraitStyle(g.name)}"></i>${safe(g.name)}</summary>
-        <span>${safe(g.armsType)}<br>武 ${g.force} · 智 ${g.intelligence}<br>统 ${g.leadership} · 政 ${g.politics}<br>魅 ${g.charisma}</span></details>`:
+        <span>${safe(g.armsType)}<br>武 ${g.force} · 智 ${g.intelligence}<br>统 ${g.leadership}</span></details>`:
       `<details><summary>${itemPicture(g.name)}${safe(g.name)}</summary><span>${relicRank[g.name]||g.type}<br>${safe(g.description||'可在城中查看用途')}</span></details>`).join('')||
       '<p>'+(input.value?'未查到已收录条目。':'尚未收录，开局招贤或寻宝即可点亮。')+'</p>';
   };

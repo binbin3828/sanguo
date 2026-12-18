@@ -1,7 +1,7 @@
 import { companies } from './Companies.js';
 import { specialtyEffect } from './CitySpecialties.js';
 import { incomingSupplies } from './Convoy.js';
-import { commandOf, politicsOf } from './Cultivation.js';
+import { commandOf, developmentAbility } from './Cultivation.js';
 import { recoverySummary } from './Recovery.js';
 import { allocationModes } from './Reinforcement.js';
 
@@ -10,7 +10,7 @@ export const policies = {
   farming: ['农业重镇','优先开垦保粮，粮足后兼顾招商与寻访。'],
   commerce: ['商业重镇','优先招商筹款，商贸兴旺后转寻访和开垦。'],
   military: ['军事重镇','增加可募兵额，重视军费与粮草。募兵须另授权。'],
-  talent: ['寻访人才','按智力与魅力访贤，可优先派高智者寻宝。'],
+  talent: ['寻访人才','按交涉能力访贤，可优先派高智者寻宝。'],
   frontier: ['前线要塞','提前治理隐患，屯粮备战。主力补兵须另授权。']
 };
 
@@ -19,7 +19,7 @@ export function governorFor(game,city,mode=city.domesticDelegation?.governor || 
   const named=officers.find(p=>'person:'+p.id===mode);
   if(named) return named;
   if(['command','civil'].includes(mode)) {
-    const score=mode==='civil'?politicsOf:commandOf;
+    const score=mode==='civil'?g=>developmentAbility(game,g):commandOf;
     return officers.sort((a,b)=>score(b)-score(a) || game.intelligence(b)-game.intelligence(a))[0];
   }
   return officers.find(p=>p.name===city.owner) || officers.sort((a,b)=>game.intelligence(b)-game.intelligence(a))[0];

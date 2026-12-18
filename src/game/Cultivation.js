@@ -5,25 +5,56 @@ import { officers } from './OfficerDefinitions.js';
 import { hasRelic, openingResolveBonus } from './Relics.js';
 
 export const grades = ['绝世','传奇','名将','良将','骁将'];
-export const disciplines = {
-  vanguard: ['先锋','武力','普攻与突击'],
-  command: ['统军','统率','部队防御与带兵'],
-  strategy: ['谋略','智力','计谋与寻访'],
-  civil: ['经略','政治','开垦与招商'],
-  envoy: ['游说','魅力','交涉与招降']
+export const researchFields = {
+  command: ['统军','统率','带兵与防御'],
+  vanguard: ['先锋','武力','普通攻击与突击'],
+  strategy: ['谋略','智力','计谋与寻访']
 };
-
+// Field schools are independent of permanent attribute training.
+export const disciplines = {
+  ...researchFields, civil:['经略','救护'], envoy:['游说','激励']
+};
+export function defaultPath(g){
+  if(g.leadership>Math.max(g.force,g.intelligence))return 'command';
+  return g.force>=g.intelligence?'vanguard':'strategy';
+}
 export function prepareOfficer(person) {
   const stats = officers[person.name];
   if (!stats) throw new Error('缺少人物配置 ' + person.name);
-  const [tier, leadership, force, intelligence, politics, charisma] = stats;
-  const path = force >= intelligence ? 'vanguard' : 'strategy';
-  return Object.assign(person, {tier, leadership, force, intelligence, politics, charisma, path, focus:false});
+  const [tier, leadership, force, intelligence] = stats;
+  Object.assign(person,{tier,leadership,force,intelligence,research:{},focus:false});
+  person.path=defaultPath(person);
+  return person;
 }
 
-export const pathBonus = g => 2 + Math.floor((g.level || 1) / 5) * 2;
-export const trainingBonus = (g,path) => (g.path===path ? pathBonus(g) : 0) +
+export const RESEARCH_STEP=12;
+export const researchPath=g=>g.researchPath??defaultPath(g);
+export const researchRate=g=>g.focus?3:2;
+export const researchLimit=g=>[20,18,16,14,12][g.tier]??0;
+export const researchPoints=(g,id)=>Math.floor((g.research?.[id]??0)/RESEARCH_STEP);
+export const researchProgress=(g,id)=> (g.research?.[id]??0)%RESEARCH_STEP;
+export const researchUsed=g=>Object.keys(researchFields).reduce((n,id)=>n+researchPoints(g,id),0);
+export const trainingBonus=(g,path)=>researchPoints(g,path)+
   (g.level>=5 && g.studies?.foundation?.id===path ? 3 : 0);
+export function advanceResearch(g){
+  if(!g.owner || g.status!=='active' || researchUsed(g)>=researchLimit(g))return;
+  const id=researchPath(g);
+  const ledger=g.research??={};
+  const before=researchPoints(g,id);
+  ledger[id]=(ledger[id]??0)+researchRate(g);
+  if(researchPoints(g,id)>before)return researchFields[id][1];
+}
+
+const administrators=new Set('诸葛亮 荀彧 张昭 陈群 蒋琬 费祎 钟繇 董允 董和 向朗 毛玠 王修 崔琰 顾雍 顾谭 陆凯 高柔 蒋济 王朗 严畯 张弘 诸葛均 郭攸之 甄姬 糜竺 韩浩 陈登 卢植'.split(' '));
+const speakers=new Set('孙乾 简雍 伊籍 邓芝 诸葛谨 鲁肃 张松 阚泽 辛毗 马良 陈震 孔融 王允 张温 蒯越 张角'.split(' '));
+export function civilTalent(g){
+  if(g.name==='刘备')return {name:'仁德',speech:15};
+  if(speakers.has(g.name))return {name:'辩才',speech:8};
+  if(g.steward||administrators.has(g.name))return {name:'能吏',administration:10};
+}
+export const developmentAbility=(game,g)=>game.intelligence(g)+(civilTalent(g)?.administration||0);
+export const administrationBonus=g=>commandOf(g)>=80?1:0;
+
 export const masteryOf = g => g?.level>=15 ? g.studies?.mastery?.id : undefined;
 export const POTENTIAL_LEVEL = 25;
 // Officers own the selection. Combatants carry only its deployed id.
@@ -44,9 +75,7 @@ export const civicBonus = g => potentialOf(g)==='benevolent' ? 2 : 0;
 export const battleMaxMp = ({ force=0, intelligence=0, level=1, mastery }) =>
   Math.floor(intelligence*80/100) + Math.floor(Math.sqrt(force)/2) + level + (mastery==='insight'?8:0);
 
-export const commandOf = g => g.leadership + trainingBonus(g,'command');
-export const politicsOf = g => (g.politics ?? g.intelligence) + trainingBonus(g,'civil');
-export const charismaOf = g => (g.charisma ?? g.intelligence) + trainingBonus(g,'envoy');
+export const commandOf = g => (g.leadership??g.force??0) + trainingBonus(g,'command');
 export const capacity = (level,leadership) => 500 + 110 * (level || 1) + 12 * leadership;
 
 export const FOCUS_LIMIT = 3;
@@ -82,6 +111,18 @@ export function train(game,cityId,id,path,replaceId) {
   g.trainedMonth=game.state.year*12+game.state.month;
   g.path=path;
   careerEvent(game.state,g,'改修'+disciplines[path][0]);
-  const extra=Math.max(0,g.troops-game.maxTroops(g));
-  if(extra){g.troops-=extra;city.troops+=extra;}
+
+}
+
+export function setResearch(game,cityId,id,path){
+  const city=game.city(cityId), g=city?.generals.find(p=>p.id===id);
+  const state=game.state;
+  if(!g || state.ruleset!=='baye2' || state.winner || state.succession || state.rivalBattle ||
+    state.pendingMonth || game.battle || city.owner!==game.player || g.owner!==game.player ||
+    g.status!=='active' || game.onExpedition(id))throw Error('此时无法调整研修');
+  if(!Object.hasOwn(researchFields,path))throw Error('研修方向无效');
+  if(researchUsed(g)>=researchLimit(g))throw Error('研修已满');
+  if(researchPath(g)===path)return;
+  g.researchPath=path;
+  careerEvent(state,g,'研修'+researchFields[path][1]);
 }

@@ -334,14 +334,14 @@ test('敌军优先高智追查，三个月达标后按适配度赏赐，玩家�
   assert.equal(g.reports.length,0);
 });
 
-test('伯乐已失联才可请乡老引见，低魅力非太守不能主办，出仕仍需完成追查',()=>{
+test('伯乐已失联才可请乡老引见，低交涉非太守不能主办，出仕仍需完成追查',()=>{
   const g=fixture(),city=g.city(0);
   guest(city,'亡者');
   g.roll=()=>0;
   investigateArea(g,city,city.generals[0],'talent');
   assert.match(askInformant(g,'访客'),/乡老/);
   const lead=leads(city)[0];
-  city.generals[1].charisma=55;
+  city.generals[1].intelligence=55;
   assert.throws(()=>g.action(0,'investigate','乙',{targetId:lead.id}),/乡老/);
   g.action(0,'investigate','甲',{targetId:lead.id});
   g.resolveOrders();

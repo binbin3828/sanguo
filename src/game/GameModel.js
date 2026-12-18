@@ -32,7 +32,7 @@ import { validateFields, validateResolve, cleansingArt, ART_LEVEL, AWAKEN_LEVEL,
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
 import { studyRivals } from './OfficerStudy.js';
-import { FOCUS_XP, openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
+import { FOCUS_XP, openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, developmentAbility, civilTalent, administrationBonus, advanceResearch } from './Cultivation.js';
 import { openingResolveBonus, tacticRefund, troopDamage } from './Relics.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
@@ -404,7 +404,7 @@ export class GameModel {
   intelligence(general) { return general.intelligence + trainingBonus(general,'strategy') + this.itemBonus(general, 'intelligence'); }
   maxTroops(general) { return general.leadership != null ? capacity(general.level,commandOf(general)) : general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
   developmentGain(general, multiplier = 2 + this.roll(4)) {
-    const iq = general.politics == null ? this.intelligence(general) : politicsOf(general);
+    const iq = this.state.ruleset==='baye2'?developmentAbility(this,general):this.intelligence(general);
     const gain=Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
     return masteryOf(general)==='harvest' ? Math.floor(gain*1.2) : gain;
   }
@@ -685,7 +685,7 @@ export class GameModel {
     return targets.sort((a, b) => a.distance - b.distance || a.city.id - b.city.id);
   }
   persuasion(officer) {
-    const base=officer.charisma == null ? this.intelligence(officer) : Math.round((this.intelligence(officer) + 2*charismaOf(officer))/3);
+    const base=this.intelligence(officer)+(this.state.ruleset==='baye2'?civilTalent(officer)?.speech||0:0);
     return base+(masteryOf(officer)==='eloquence'?8:0);
   }
   diplomacyThreshold(officer,target,type) {
@@ -875,7 +875,7 @@ export class GameModel {
       }
       return { status: 'success', label: '太守自立', text: `策反成功：${target.name}反叛${targetOwner}，在${targetCity.name}自立。该城守将转而效忠新主。` };
     }
-    return { status: 'failure', text: `${ORDER_RULES[type].label}${target.name}未能成功（魅力、智力、忠诚及性格影响成功率；目标性格：${CHARACTER_NAMES[target.character] || '未知'}）。` };
+    return { status: 'failure', text: `${ORDER_RULES[type].label}${target.name}未能成功（交涉、忠诚及性格影响成功率；目标性格：${CHARACTER_NAMES[target.character] || '未知'}）。` };
   }
   treatTargetReason(city, general) {
     if (!city || city.owner !== this.player || this.battle || this.state.winner) return '当前无法宴请';
@@ -990,13 +990,13 @@ export class GameModel {
       const available = availableIds.has(general.id);
       let score, reason;
       if (type === 'farm' || type === 'trade') {
-        const politics=general.politics == null ? this.intelligence(general) : politicsOf(general);
+        const ability=this.state.ruleset==='baye2'?developmentAbility(this,general):this.intelligence(general);
         const gains=[2,3,4,5].map(roll=>this.developmentGain(general,roll));
         score=gains.reduce((sum,n)=>sum+n,0)/4;
         const field=type==='farm'?'farming':'commerce';
         const room=Math.max(0,city[field+'Limit']-city[field]);
         const low=Math.min(room,gains[0]), high=Math.min(room,gains[3]);
-        reason='政治 '+politics+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+low+(high>low?'～'+high:'')+
+        reason='开发能力 '+ability+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+low+(high>low?'～'+high:'')+
           (high>0 && civicBonus(general) && city.loyalty<100?' · 惠民 +'+Math.min(100-city.loyalty,civicBonus(general)):'');
       } else if (type === 'search' || type === 'investigate') {
         score = this.intelligence(general);
@@ -1393,7 +1393,7 @@ export class GameModel {
           const event = CALAMITY_NAMES[city.calamity] || (city.famine ? '饥荒' : '');
           delete city.calamity;
           delete city.famine;
-          city.disaster = clamp(city.disaster + 1 + Math.floor(this.random() * 4) + this.localBenefit(city,'disaster'), 0, 100);
+          city.disaster = clamp(city.disaster + 1 + (modern?administrationBonus(general):0) + Math.floor(this.random() * 4) + this.localBenefit(city,'disaster'), 0, 100);
           if(event || city.disaster>before)civicDeed(this.state,general,event?'解除'+event:'','administration');
           this.report(order, `防灾 ${before} → ${city.disaster}，实际增加 ${city.disaster - before}；支出 ${rule.money} 金。${event ? `已解除${event}。` : ''}`,
             { status: 'success', dialogue: event ? `${event}已解，城中防灾已增 ${city.disaster - before}。` : `城中防灾已增 ${city.disaster - before}。`,
@@ -1403,7 +1403,7 @@ export class GameModel {
         }
         case 'patrol': {
           const loyaltyBefore = city.loyalty, populationBefore = city.population;
-          city.loyalty = clamp(city.loyalty + 1 + Math.floor(this.random() * 4), 0, 100);
+          city.loyalty = clamp(city.loyalty + 1 + (modern?administrationBonus(general):0) + Math.floor(this.random() * 4), 0, 100);
           city.population = Math.min(city.populationLimit, city.population + 100);
           if(city.population>populationBefore || city.loyalty>loyaltyBefore)civicDeed(this.state,general,'','administration');
           this.report(order, `民忠 ${loyaltyBefore} → ${city.loyalty}（+${city.loyalty - loyaltyBefore}），人口 ${populationBefore} → ${city.population}（+${city.population - populationBefore}）；支出 ${rule.money} 金。`,
@@ -1730,7 +1730,7 @@ export class GameModel {
 
   meetOfficer(city,general,found,guaranteed=false) {
     const intelligence=this.intelligence(general);
-    const appeal = this.state.ruleset === 'baye2' ? Math.round((intelligence + charismaOf(general))/2) : intelligence;
+    const appeal = this.state.ruleset === 'baye2' ? this.persuasion(general) : intelligence;
     // Only followLead can supply a guaranteed introduction, after checking the patron.
     if (!guaranteed && (found.patron ? found.patron !== general.name : this.roll(110) >= appeal)) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
@@ -1965,6 +1965,10 @@ export class GameModel {
           (general.equipment.some(item => item.name === '青囊书') ? 4 : 0);
         delete general.foughtThisMonth;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
+        if(this.state.ruleset==='baye2'){
+          const gain=advanceResearch(general);
+          if(gain && general.owner===this.player)this.log(general.name+'研修有成，'+gain+' +1。');
+        }
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
         const monthlyExperience = drill + local.experience + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +

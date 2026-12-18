@@ -13,14 +13,12 @@ export function officerGrade(person,scouted=false){
   return `<span class="roster-grade t${tier}" title="${letters[tier]} · ${grades[tier]}"><span class="officer-roster-a11y">品级</span>${letters[tier]}</span>`;
 }
 
-// These descriptions follow the current five-attribute campaign and battle rules.
+// These descriptions follow the current three-attribute campaign and battle rules.
 export function attributeGuide(){
   return `<details class="officer-attribute-guide"><summary>属性作用</summary>
-    <dl><dt>统率</dt><dd>每点增加 12 带兵上限，影响普攻与防御。太守统率还影响募兵额度。</dd>
+    <dl><dt>统率</dt><dd>每点增加 12 带兵上限，影响普攻与防御。太守统率影响募兵额度，统率达到 80 时治理、出巡额外 +1。</dd>
     <dt>武力</dt><dd>普攻属性中占 75%，普通防御属性中占 30%。其余由统率决定。</dd>
-    <dt>智力</dt><dd>影响计谋点、部分计谋的成功与抵抗，也有助于寻访和交涉。</dd>
-    <dt>政治</dt><dd>影响开垦、招商的收益。</dd>
-    <dt>魅力</dt><dd>影响招揽人才与劝降俘虏。</dd></dl>
+    <dt>智力</dt><dd>影响计谋点、开垦、招商、交涉和寻访。能吏、辩才等特长另有加成。</dd></dl>
   </details>`;
 }
 

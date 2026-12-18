@@ -46,7 +46,7 @@ test('均衡发展在单人城也跨月轮换，关开不重置，预览不改�
   }
 });
 
-test('追查锁定本城真实目标，手动已派则不重复，魅力与智力影响访贤人选',()=>{
+test('追查锁定本城真实目标，手动已派则不重复，交涉能力影响访贤人选',()=>{
   const game=fixture();
   const city=game.city(0);
   city.items.push({name:'赤兔',id:'horse',found:false,treasureLeads:{刘备:'heard'}});
@@ -55,7 +55,7 @@ test('追查锁定本城真实目标，手动已派则不重复，魅力与智�
   assert.equal(investigate.type,'investigate');
   assert.equal(investigate.personId,'甲');
   assert.equal(investigate.targetId,'horse');
-  assert.equal(search.personId,'丙');
+  assert.equal(search.personId,'乙');
   game.action(0,'investigate','乙',{targetId:'horse'});
   assignPolicy(game,0,{treasures:true});
   const remaining=game.domesticDelegationPlans()[0].orders;

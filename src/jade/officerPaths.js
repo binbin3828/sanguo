@@ -1,7 +1,7 @@
 import { officerPlan } from '../game/OfficerPaths.js';
 import { liveTraitText } from '../game/OfficerTraits.js';
 import { loadoutOptions, loadoutReason, loadoutWishlist, recommendLoadout } from '../game/LoadoutCouncil.js';
-import { disciplines, grades, pathBonus } from '../game/Cultivation.js';
+import { disciplines, grades } from '../game/Cultivation.js';
 import { nodes, studyStats, studyLabel, recommend } from '../game/OfficerStudy.js';
 import { activeBranch, armyTitle, branches, branchOptions, BRANCH_LEVEL } from '../game/ArmyBranches.js';
 import { artId, arts, awakenings, ART_LEVEL, AWAKEN_LEVEL } from '../game/BattleArts.js';
@@ -11,8 +11,8 @@ import { bondsFor } from '../game/OfficerBonds.js';
 
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
-const stats = ['统率','武力','智力','政治','魅力'];
-const tabs = { talent:'将略', path:'修行', gear:'配装', team:'同阵' };
+const stats = ['统率','武力','智力'];
+const tabs = { talent:'将略', path:'流派', gear:'配装', team:'同阵' };
 const drawings = {
   talent: 'M6 21V3M6 4c5-5 8 5 15 0v10c-7 5-10-5-15 0M3 21h6',
   path: 'M4 5h13v14H4a2 2 0 0 1 0-4h13M4 5a2 2 0 0 0-2 2v10M7 8v4m4-4v4m9-9v18',
@@ -63,7 +63,7 @@ function talent(g,plan) {
 
 function trainLock(game,g) {
   const s=game.state;
-  if(s.pendingMonth||s.winner||s.succession||s.battle||s.rivalBattle)return '当前无法调整培养方向';
+  if(s.pendingMonth||s.winner||s.succession||s.battle||s.rivalBattle)return '当前无法调整战术流派';
   if(game.onExpedition(g.id))return '已出征，归建后再调整';
   if(game.orderFor(g.id))return '本月已接令，下月可调整';
   if(g.trainedMonth===s.year*12+s.month)return '本月已改修，下月可调整';
@@ -71,17 +71,12 @@ function trainLock(game,g) {
 }
 
 function comparePath(game,city,g,p) {
-  const before=studyStats(game,g),after=studyStats(game,{...g,path:p.id});
-  const returned=Math.max(0,g.troops-after.带兵上限);
-  const changes=Object.keys(before).filter(k=>before[k]!==after[k]);
-  return `<div class="op-changes">${changes.map(k=>`<span>${safe(k)} ${before[k]} → <b class="${after[k]<before[k]?'op-down':''}">${after[k]}</b></span>`).join('')}</div>
-    ${returned?`<p class="op-warning">超出带兵上限的 ${returned} 兵将退回${safe(city.name)}后备。</p>`:''}
-    <p class="op-note">${safe(trainLock(game,g)||'改修会替换当前方向，本月不可再改。已选修习和进阶保留。')}</p>`;
+  return `<p class="op-note">${safe(trainLock(game,g)||'切换只改变战场特效，长期研修进度保留。')}</p>`;
 }
 
 function pathDetail(game,city,g,plan,selected) {
   const choices=plan.paths.map(p=>`<button type="button" data-op-path="${p.id}" aria-pressed="${p.id===selected.id}">
-    ${safe(pathName(p.id))}<small>${p.active?'现修':p.preferred?'推荐':disciplines[p.id][1]}</small></button>`).join('');
+    ${safe(pathName(p.id))}<small>${p.active?'当前':p.preferred?'推荐':disciplines[p.id][1]}</small></button>`).join('');
   const suggested=recommend(g);
   const steps=Object.entries(nodes).map(([key,node])=>{
     const chosen=g.studies?.[key]?.id;
@@ -89,12 +84,12 @@ function pathDetail(game,city,g,plan,selected) {
     return `<li data-ready="${!!chosen}"><small>${node.level} 级 · ${node.name}</small><b>${safe(label)}</b>
       <small>${chosen?'已习得':g.level<node.level?'待解锁':'推荐'}</small></li>`;
   });
-  return `${title('培养方向','现修 · '+pathName(g.path))}
-    <div class="op-directions" role="group" aria-label="预览培养方向">${choices}</div>
+  return `${title('战术流派','当前 · '+pathName(g.path))}
+    <div class="op-directions" role="group" aria-label="预览战术流派">${choices}</div>
     <div class="op-path-detail" aria-live="polite">
-      <h5>${safe(selected.title)}<small>${disciplines[selected.id][1]} +${pathBonus(g)}</small></h5>
+      <h5>${safe(selected.title)}<small>5 级生效</small></h5>
       <p>${safe(selected.text)}</p>
-      ${selected.active?`<p class="op-note">${safe(trainLock(game,g)||'选择其他方向，可预览属性和兵力变化。')}</p>`:comparePath(game,city,g,selected)}
+      ${selected.active?`<p class="op-note">${safe(trainLock(game,g)||'可切换流派查看战场效果。')}</p>`:comparePath(game,city,g,selected)}
     </div>
     ${title('武将培养')}<ol class="op-nodes">${steps.join('')}</ol>
     ${title(armyTitle(g)+' · 兵种进阶',activeBranch(g)?'已进阶':g.level<BRANCH_LEVEL?BRANCH_LEVEL+' 级解锁':'可进阶')}

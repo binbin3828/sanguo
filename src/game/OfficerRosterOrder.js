@@ -1,3 +1,4 @@
+import {commandOf} from './Cultivation.js';
 import {induceBalance} from './Envoy.js';
 import {projectedContact,alienationPreview,knownDefender} from './Envoy.js';
 import { leads, inquiryGain, checkLead } from './Discovery.js';
@@ -79,6 +80,9 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
   } else if (type==='transport' && game.state?.ruleset==='baye2') {
     hint='按统率从高到低';
     compare=(a,b)=>(b.general.leadership || 0)-(a.general.leadership || 0) || compareOfficerNames(a.general,b.general);
+  } else if(game.state.ruleset==='baye2' && (type==='govern'||type==='patrol')){
+    hint='统率 80 起额外 +1';
+    compare=(a,b)=>commandOf(b.general)-commandOf(a.general);
   } else if (routineOrders.has(type)) {
     hint = '综合分低者优先';
     compare = (a, b) => generalCombatScore(game, a.general) - generalCombatScore(game, b.general) ||

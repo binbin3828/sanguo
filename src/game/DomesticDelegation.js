@@ -1,6 +1,6 @@
 import { inquiryGain, leads, checkLead, searchReason } from './Discovery.js';
 import { planRelief } from './Convoy.js';
-import { charismaOf, politicsOf, civicBonus } from './Cultivation.js';
+import { commandOf, civicBonus } from './Cultivation.js';
 import { governanceSettings, planLevy } from './Governance.js';
 import { compareOfficerNames } from './OfficerRosterOrder.js';
 
@@ -34,6 +34,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
   let untreated = hadDisaster;
   if (untreated && remaining >= rules.govern.money) {
     const inReverseRank = [...standby].reverse();
+    if(game.state.ruleset==='baye2')inReverseRank.sort((a,b)=>commandOf(b.person)-commandOf(a.person));
     let steward = inReverseRank.find(member => member.stamina >= rules.govern.stamina);
     if (!steward && remaining >= BANQUET_COST + rules.govern.money) {
       steward = inReverseRank.find(member => !game.treatTargetReason(city, member.person));
@@ -68,7 +69,9 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
   const assignPriority = type => {
     const { money, stamina } = rules[type];
     if (remaining < money) return;
-    const candidates = type === 'farm' ? standby : [...standby].reverse();
+    const candidates = type === 'farm' ? [...standby] : [...standby].reverse();
+    if(modern)candidates.sort((a,b)=>type==='farm'?game.developmentGain(b.person,5)-game.developmentGain(a.person,5):
+      commandOf(b.person)-commandOf(a.person));
     const member = candidates.find(candidate => candidate.stamina >= stamina) || restOne(money);
     if (!member) return;
     assign(type, member);
@@ -156,8 +159,8 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
       const type = (preferred==='search' ? canSearch : canDevelop(preferred)) ? preferred :
         canDevelop('farm') ? 'farm' : canDevelop('trade') ? 'trade' : canSearch ? 'search' : null;
       if(!type) { idle+=ready.length; break; }
-      const score = p => type !== 'search' ? politicsOf(p)+Math.min(civicBonus(p),100-city.loyalty)*3 :
-        policy === 'talent' && !settings.treasures ? game.intelligence(p)+charismaOf(p) : game.intelligence(p);
+      const score = p => type !== 'search' ? game.developmentGain(p,5)+Math.min(civicBonus(p),100-city.loyalty)*3 :
+        policy === 'talent' && !settings.treasures ? game.persuasion(p) : game.intelligence(p);
       ready.sort((a,b)=>score(b.person)-score(a.person) || compareOfficerNames(a.person,b.person));
       const member = ready.shift();
       reserve(type,member,rules[type].money);

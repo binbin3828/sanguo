@@ -47,7 +47,7 @@ export function discoveryPanel(game,city,pending) {
     const lead=list.find(l=>l.id===pending.targetId);
     if(!lead) return '<p>线索已失效</p>';
     const period=pending.continueInquiry;
-    const skill=lead.kind==='talent'?'魅力 · 游说':'智力 · 谋略';
+    const skill=lead.kind==='talent'?'交涉 · 游说':'智力 · 谋略';
     const bonus=game.localBenefit(city,lead.kind);
     return '<div class="inquiry">'+entry(game,city,lead,0,false)+legendChoice(city,lead,pending)+
       '<div class="realm-options pair">'+button('inquiry-period',0,'仅本月',toggle(!period))+

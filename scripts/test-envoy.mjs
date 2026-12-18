@@ -126,7 +126,7 @@ test('张辽招揽曲线、满忠限制与先离间后招揽的预估一致',()=
   const envoy=actors.find(p=>p.name==='诸葛亮');
   const other=actors.find(p=>p!==envoy);
   assert.deepEqual([91,84,77,70,63,56,100].map(loyalty=>
-    game.diplomacyChance(envoy,{...target,loyalty},'canvass')),[2,5,9,14,20,28,0]);
+    game.diplomacyChance(envoy,{...target,loyalty},'canvass')),[3,6,9,14,20,29,0]);
   target.loyalty=100;
   const report=game.recordCityIntel(city);
   assert.throws(()=>game.action(home.id,'canvass',other.id,opts),/先离间/);

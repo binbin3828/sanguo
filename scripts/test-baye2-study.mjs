@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
-import {commandOf,prepareOfficer,train,trainingBonus,masteryOf,politicsOf} from '../src/game/Cultivation.js';
+import {commandOf,prepareOfficer,train,trainingBonus,masteryOf} from '../src/game/Cultivation.js';
 import {officers} from '../src/game/OfficerDefinitions.js';
 import {recommend,studyRoster,studyBatch,studyPreview,studyOfficer,studyRivals,studyLock,validateStudies,bulkEligible,missingStudies} from '../src/game/OfficerStudy.js';
 import {branchMultiplier,normalAttackDamage,battleTroopCapacity} from '../src/game/BattleCore.js';
@@ -54,18 +54,18 @@ test('全部人物的立志和精修推荐确定，与装备和临时加成无�
 test('等级、接令、异城、战斗和月末结算不能被手选绕开',()=>{
   const {game,g,choose}=fixture();
   g.level=4;
-  assert.throws(()=>choose({foundation:'civil'}),/5 级/);
+  assert.throws(()=>choose({foundation:'strategy'}),/5 级/);
   g.level=5;
   assert.throws(()=>choose({foundation:'command',mastery:'drive'}),/15 级/);
   assert.equal(g.studies,undefined);
   assert.throws(()=>choose({foundation:'toString'}),/项目/);
   assert.throws(()=>studyOfficer(game,2,'曹操',{foundation:'command'}),/本城/);
   game.state.orders=[{personIds:[g.id],type:'battle'}];
-  assert.throws(()=>choose({foundation:'civil'}),/接令/);
+  assert.throws(()=>choose({foundation:'strategy'}),/接令/);
   game.state.orders=[];
   for(const field of ['pendingMonth','winner','battle','rivalBattle','succession']){
     game.state[field]={};
-    assert.throws(()=>choose({foundation:'civil'}),/当前/);
+    assert.throws(()=>choose({foundation:'strategy'}),/当前/);
     delete game.state[field];
   }
   choose({foundation:'command'});
@@ -77,7 +77,7 @@ test('等级、接令、异城、战斗和月末结算不能被手选绕开',()=
   assert.throws(()=>choose({mastery:'insight'}),/新的/);
 });
 
-test('日常修习、立志、精修分别结算，换向退兵且不刷新任何资源',()=>{
+test('战术流派不改属性，改立志退兵且不刷新任何资源',()=>{
   const {game,city,g,choose,deploy}=fixture();
   const max=game.maxTroops(g),base=commandOf(g),mp=deploy().maxMp;
   const state=JSON.stringify(game.state);
@@ -88,9 +88,9 @@ test('日常修习、立志、精修分别结算，换向退兵且不刷新任�
   choose({foundation:'command',mastery:'insight'});
   assert.equal(deploy().mp,mp+8);
   train(game,0,g.id,'command');
-  assert.equal(commandOf(g),base+11);
-  assert.equal(game.maxTroops(g),max+132);
-  g.troops=max+132;
+  assert.equal(commandOf(g),base+3);
+  assert.equal(game.maxTroops(g),max+36);
+  g.troops=max+36;
   game.state.month++;
   assert.equal(studyPreview(game,g,{foundation:'strategy'}).returned,36);
   choose({foundation:'strategy',mastery:'harvest'});
@@ -98,7 +98,7 @@ test('日常修习、立志、精修分别结算，换向退兵且不刷新任�
   assert.equal(city.troops,366);
   train(game,0,g.id,'vanguard');
   assert.equal(g.troops,max);
-  assert.equal(city.troops,462);
+  assert.equal(city.troops,366);
   assert.equal(battleTroopCapacity(deploy()),max);
   assert.deepEqual([g.experience,g.stamina,g.loyalty,city.money,city.food],[36,85,86,2000,4000]);
   assert.equal(game.orders.length,0);
@@ -142,11 +142,11 @@ test('过期、重复或中途转为重点的整批申请不做部分写入',()=
 
 test('兴业进入开发排序与实际开发，雄辩影响外交和招降',()=>{
   const {game,city,g,s,z,choose}=fixture();
-  g.politics=79;s.politics=80;z.politics=50;
+  g.intelligence=79;s.intelligence=80;z.intelligence=50;
   assert.equal(rankOfficerOrder(game,{cityId:0,type:'farm'}).ranked[0].general,s);
   const gain=game.developmentGain(g,5);
   choose({mastery:'harvest'});
-  assert.equal(politicsOf(g),79);
+  assert.equal(game.intelligence(g),79);
   assert.equal(game.developmentGain(g,5),Math.floor(gain*1.2));
   for(const type of ['farm','trade'])assert.equal(rankOfficerOrder(game,{cityId:0,type}).ranked[0].general,g);
   const captive={...z,status:'captive',owner:null,loyalty:80,intelligence:85,formerOwner:'曹操',character:1};
@@ -414,7 +414,7 @@ test('明察主办人物与宝物追查增加十点，协办和路线叠加封�
     const lead={kind,id:target.id,name:target.name,owner:city.owner,progress:0};
     city.inquiries=[lead];
     g.path=kind==='talent'?'envoy':'strategy';
-    g.charisma=g.intelligence=90;
+    g.intelligence=90;
     const before=inquiryGain(game,g,lead,true);
     choose({potential:'detect'});
     assert.equal(inquiryGain(game,g,lead,true),before+10);

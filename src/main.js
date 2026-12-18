@@ -46,7 +46,7 @@ import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/of
 import {showSaga,sagaEnding,sagaButton} from './jade/saga.js';
 import {careerEntry,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
-import { openingResolve, tacticCost, tacticSaving, grades, pathBonus, focusRoster, FOCUS_LIMIT, FOCUS_XP, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
+import { openingResolve, tacticCost, tacticSaving, grades, researchFields, researchPath, researchPoints, researchProgress, researchUsed, researchRate, researchLimit, RESEARCH_STEP, setResearch, civilTalent, focusRoster, FOCUS_LIMIT, FOCUS_XP, commandOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
 import { matchupPercent } from './game/BattleCore.js';
@@ -1469,8 +1469,9 @@ function scoutingSource(game, target) {
 
 function trainingPanel(game, general) {
   const disabled = game.onExpedition(general.id);
-  const locked = disabled || game.orderFor(general.id) || general.trainedMonth === game.state.year*12+game.state.month;
-  const bonus = pathBonus(general);
+  const path=researchPath(general),used=researchUsed(general),limit=researchLimit(general);
+  const full=used>=limit, talent=civilTalent(general);
+  const eta=id=>Math.ceil((RESEARCH_STEP-researchProgress(general,id))/researchRate(general));
   const roster = focusRoster(game);
   const replace = !disabled && !general.focus && roster.length >= FOCUS_LIMIT;
   const options = replace ? roster.map(g=>{
@@ -1479,15 +1480,19 @@ function trainingPanel(game, general) {
     return `<button data-action="replace-focus" data-id="${safe(g.id)}" ${unavailable?'disabled':''}><span>${safe(g.name)} · ${safe(home?.name || '在途')}</span><b>${unavailable || '换为'+safe(general.name)}</b></button>`;
   }).join('') : '';
   return `<section class="study">
-    <header><strong>日常修习 · ${disciplines[general.path][0]}</strong>
+    <header><strong>长期研修 · ${used}/${limit}</strong>
       ${replace ? `<button data-action="choose-focus" aria-expanded="false" aria-controls="focus-options">☆ 更换培养 ${roster.length}/${FOCUS_LIMIT}</button>`
         : `<button data-action="train" data-path="focus" aria-pressed="${!!general.focus}" ${disabled?'disabled':''}>${general.focus?'★ 已重点培养':'☆ 重点培养'} ${roster.length}/${FOCUS_LIMIT}</button>`}</header>
     ${replace?`<div class="focus-options" id="focus-options" hidden><strong>选择撤下的武将</strong>${options}</div>`:''}
-    <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general),politicsOf(general),charismaOf(general)].map((value,i)=>`<span>${['统率','武力','智力','政治','魅力'][i]}<b>${value}</b></span>`).join('')}</div>
+    <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general)].map((value,i)=>`<span>${['统率','武力','智力'][i]}<b>${value}</b></span>`).join('')}</div>
+    ${talent?`<p>特长 · ${talent.name}　${talent.speech?'交涉 +'+talent.speech:'开垦、招商能力 +'+talent.administration}</p>`:''}
     ${attributeGuide()}
-    <div class="study-paths">${Object.entries(disciplines).map(([id,[name,stat,effect]])=>`<button data-action="train" data-path="${id}" aria-pressed="${general.path===id}" ${locked || id===general.path?'disabled':''}>${name}<small>${stat} +${bonus}</small></button>`).join('')}</div>
-    <p>${disciplines[general.path][2]} · 每五级加成再增 2 点</p>
-    <p>${locked?'接令或修习后，本月不能再改方向。':'每月可改一次，改换后原加成移除，超额兵归城。'}重点培养每月另获 ${FOCUS_XP} 经验，限 ${FOCUS_LIMIT} 人。</p>
+    <div class="study-paths">${Object.entries(researchFields).map(([id,[,stat]])=>`<button data-action="train" data-path="${id}" aria-pressed="${path===id}" ${disabled||full||id===path?'disabled':''}>
+      ${stat} +${researchPoints(general,id)}<small>${full?'已结业':id===path?'研修中':'转修'}</small>
+      <progress max="${RESEARCH_STEP}" value="${full?RESEARCH_STEP:researchProgress(general,id)}"></progress>
+    </button>`).join('')}</div>
+    <p>${full?'已达品级上限，研修成果永久保留。':`再研修 ${eta(path)} 个月，${researchFields[path][1]} +1。转修保留原进度。`}</p>
+    <p>普通 6 个月得 1 点，重点培养 4 个月得 1 点，每月另获 ${FOCUS_XP} 经验。</p>
   </section>`;
 }
 
@@ -4858,7 +4863,8 @@ app.addEventListener('click', event => {
       saveProgress();
     }
     else if (a === 'train'){
-      train(ui.game,ui.cityId,ui.generalId,t.dataset.path);
+      if(t.dataset.path==='focus')train(ui.game,ui.cityId,ui.generalId,'focus');
+      else setResearch(ui.game,ui.cityId,ui.generalId,t.dataset.path);
       saveProgress();
     }
     else if (a === 'view-general'){

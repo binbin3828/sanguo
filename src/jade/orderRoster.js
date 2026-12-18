@@ -1,5 +1,5 @@
 import { generalCombatScore } from '../game/OfficerRosterOrder.js';
-import { politicsOf } from '../game/Cultivation.js';
+import { commandOf, administrationBonus } from '../game/Cultivation.js';
 import { convoyRoute } from '../game/Convoy.js';
 
 // Only estimate actual charges. issueOrders still requires funds for every selection.
@@ -77,13 +77,18 @@ export function orderMetric(game, draft, row, hint) {
   const combat = `综合 ${generalCombatScore(game, g)}`;
   const iq = `智 ${game.intelligence(g)}`;
   switch (type) {
+    case 'govern': case 'patrol': {
+      if(game.state.ruleset!=='baye2')break;
+      const bonus=administrationBonus(g)+(type==='govern'?game.localBenefit(city,'disaster'):0);
+      return `统 ${commandOf(g)}　${stamina}　${type==='govern'?'防灾':'民忠'} +${1+bonus}～${4+bonus}`;
+    }
     case 'farm':
     case 'trade': {
       const field = type === 'farm' ? 'farming' : 'commerce';
       const room = Math.max(0, city[field+'Limit'] - city[field]);
       const gain = n => Math.min(room, game.developmentGain(g,n));
       const low = gain(2), high = gain(5);
-      const ability = g.politics == null ? iq : `政 ${politicsOf(g)}`;
+      const ability = iq;
       return `${ability}　${stamina}　预计 +${low}${high > low ? '～'+high : ''}`;
     }
     case 'battle': return `兵 ${g.troops}　${combat}　${stamina}`;
