@@ -98,10 +98,12 @@ function deploy(map,attackColumns,defenseColumns,offshore,limit) {
     return result;
   }
   const sea=offshore ? tiles.flatMap((row,y)=>row.flatMap((t,x)=>t==='river'?[{x,y}]:[])) : null;
-  const deployments=attackColumns.map(({sourceId,count,side})=>{
+  const deployments=attackColumns.map(({sourceId,count,side,advance,rallyX})=>{
     const f=fronts.find(front=>front.sourceId===sourceId);
     const pool=(sea||land.filter(level)).filter(p=>inside(f,p)&&p.y>=f.y+f.height-7);
-    const anchor={x:f.x+Math.floor(f.width/2),y:f.y+f.height-4};
+    // Long crossings can stage closer to the first bridge. Keep the same
+    // deployment area, legal terrain, spacing and distance from defenders.
+    const anchor={x:f.x+(rallyX ?? Math.floor(f.width/2)),y:f.y+f.height-4-advance};
     return {sourceId,side,spawns:select(pool,count,anchor)};
   });
   const attackerSpawns=deployments.flatMap(d=>d.spawns);
@@ -138,7 +140,8 @@ export function buildFrontMap(toId, attackColumns, defenseColumns, template, lim
   const cityName=cities[toId],city=campaignFronts[cityName];
   if(!city)return null;
   const columns=attackColumns.map(({sourceId,count})=>({
-    sourceId,count,sourceName:cities[sourceId],side:expeditionApproach(cities[sourceId],cityName)
+    sourceId,count,sourceName:cities[sourceId],side:expeditionApproach(cities[sourceId],cityName),
+    advance:city.roads[cities[sourceId]]?.advance ?? 0, rallyX:city.roads[cities[sourceId]]?.rallyX
   }));
   // Historic scenarios and scripted encounters can start off the road graph.
   if(columns.some(c=>!city.roads[c.sourceName]))return null;
@@ -148,6 +151,7 @@ export function buildFrontMap(toId, attackColumns, defenseColumns, template, lim
   const tactic=joint ? map.fronts.map(f=>f.sourceName+'军走'+f.name).join('，')+'。两路在城下会合，夺取同一座内城核心。' : road.tactic;
   return {
     cityName,scene:FRONTS,name:cityName+'·'+(joint?city.name+'合围':road.name),template,showcase:true,
+    ...(!joint && road.watchTurns ? {watchTurns:road.watchTurns} : {}),
     hasWalls:true,sourceMapId:null,approach:columns[0].side,tactic,...map,
     ...deploy(map,columns,defenseColumns,cityName==='北海',limit)
   };

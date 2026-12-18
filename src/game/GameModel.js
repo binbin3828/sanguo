@@ -4,6 +4,8 @@ import { isArcherWeapon, equipmentRestriction, sealError, switchArmy, trainRival
 import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
 import { resolveRivalBattle } from './RivalBattle.js';
 import { defenseLine, lineScore } from './DefenseLine.js';
+import { siegeMarchField } from './SiegeMarch.js';
+import { campaignSiege, commanderScreen, holdOutpost, incomingDamage } from './SiegeTactics.js';
 import { validateCompanies, tactics } from './Companies.js';
 import { rememberMarch } from './RivalStrategy.js';
 import { runRivalCouncil, perspective } from './RivalCouncil.js';
@@ -2775,7 +2777,7 @@ export class GameModel {
 
   enemyAttackTarget(battle, enemy, players) {
     const attackable = players.filter(player => canAttack(battle, enemy, player));
-    if (battle.cityDefense && battle.mode==='attack') {
+    if ((battle.cityDefense && battle.mode==='attack') || campaignSiege(battle)) {
       return attackable.reduce((best,unit)=>{
         const score=attackScore(battle,enemy,unit);
         return !best || score>best.score ? {unit,score} : best;
@@ -2803,27 +2805,37 @@ export class GameModel {
       commanders.sort((a, b) => distance(enemy, a) - distance(enemy, b))[0] || players[0];
     // The second detachment in a joint siege continues to screen its own road.
     const line=enemy.defenseGroup===1?null:defenseLine(battle,'enemy');
+    if (holdOutpost(battle,enemy,line,players)) return;
     const returning=line && distance(enemy,objective)>line.radius;
     if(line?.guard && !returning && line.nearest>line.radius+8) return;
     const aim = battle.mode === 'defend' || returning || (guardsCore && !line?.urgent) ? objective : priority;
     // Share the terrain field only when step costs and destination match.
     const fieldKey = `${movementCostKey(enemy)}:${aim.x},${aim.y}`;
     if (!movementFields.has(fieldKey)) movementFields.set(fieldKey, distanceField(battle, enemy, aim));
-    const field = movementFields.get(fieldKey);
+    const baseField = movementFields.get(fieldKey);
+    const field = aim === objective && battle.mode === 'defend'
+      ? siegeMarchField(battle, enemy, baseField) : baseField;
     const reachable = reachableTiles(battle, enemy);
     const choices = guardsCore && !line ? reachable.filter(point => distance(point, objective) <= 4) : reachable;
     const march = (battle.mode === 'defend' || line && !line.guard) &&
       choices.find(point => point.x === objective.x && point.y === objective.y);
     const readyArt = resolveValue(enemy)===100;
+    const siege = campaignSiege(battle);
+    const assault = siege && battle.mode === 'defend';
+    const screen = !march && commanderScreen(battle,enemy,players,choices);
     const best = march || [enemy, ...choices].map(point => {
+      if (screen && !screen(point)) return null;
       const d=distance(point,objective);
       if(line && !returning && d>line.radius+1) return null;
       const moved=point===enemy?enemy:{...enemy,x:point.x,y:point.y,moved:true,moveDistance:distance(enemy,point),chargeDir:chargeDirection(enemy,point.path)};
-      let target=this.enemyAttackTarget(battle,moved,players);
-      if(readyArt){
-        // Score from the proposed square, including who now blocks a landing.
-        const board=moved===enemy ? battle : {...battle,units:battle.units.map(u=>u===enemy?moved:u)};
-        const art=bestSkill(board,moved,{signatureOnly:true});
+      // Vacating the old square can open a line of fire, including a spear thrust.
+      const board = moved === enemy || !(siege || readyArt) ? battle
+        : {...battle, units:battle.units.map(u=>u===enemy?moved:u)};
+      let target=this.enemyAttackTarget(siege ? board : battle,moved,players);
+      const risk = siege ? incomingDamage(board,moved,players) : 0;
+      if (point!==enemy && risk>=enemy.troops*.8 && !screen) return null;
+      if(readyArt || assault){
+        const art=bestSkill(board,moved,{signatureOnly:!assault});
         const recipient=art && board.units.find(p=>p.id===art.targetId);
         if(recipient && (!target || art.score>target.score*ENEMY_SKILL_ATTACK_THRESHOLD)){
           target={unit:recipient,score:art.score};
@@ -2833,15 +2845,15 @@ export class GameModel {
         if(d>line.radius && !(target && target.unit.side!==enemy.side && line.allies.some(a=>canAttack(battle,target.unit,a)))) return null;
         if(!target && line.nearest>line.radius+1) return null;
       }
-      return {point, damage:target?.score || 0,
+      return {point, damage:target && siege ? Math.max(1,target.score-risk*.35) : target?.score || 0,
         position:line && target?lineScore(battle,line,enemy,point):0,
-        pathLength: field.get(`${point.x},${point.y}`) ?? Infinity};
+        pathLength: (field.get(`${point.x},${point.y}`) ?? Infinity) + risk*.03};
     }).filter(Boolean).sort((a, b) => {
       if (line && a.damage>0 && b.damage>0 && b.damage+b.position!==a.damage+a.position)
         return b.damage+b.position-a.damage-a.position;
       if (b.damage !== a.damage) return b.damage - a.damage;
       if (a.damage) {
-        const covered = point => Number(terrainCombatModifiers(enemy, tileAt(battle, point.x, point.y)).defensePercent > 0);
+        const covered = point => Number(terrainCombatModifiers(enemy, tileAt(battle, point.x, point.y),battle).defensePercent > 0);
         return covered(b.point) - covered(a.point) || distance(enemy, b.point) - distance(enemy, a.point);
       }
       return a.pathLength - b.pathLength;
@@ -2948,7 +2960,11 @@ export class GameModel {
     this.beginCombatSide('enemy');
     if (!this.battle) return;
     const objective = battle.map.objective;
-    for (const enemy of battle.units.filter(unit => unit.side === 'enemy' && alive(unit))) {
+    const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
+    if (battle.mode === 'defend' && campaignSiege(battle)) {
+      enemies.sort((a,b) => Number(a.id==='enemy-0') - Number(b.id==='enemy-0'));
+    }
+    for (const enemy of enemies) {
       if (!canAct(enemy)) continue;
       const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
       if (!players.length) break;

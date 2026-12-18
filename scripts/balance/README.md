@@ -1,0 +1,64 @@
+# 38 城战斗平衡复测
+
+[逐路结果和压缩样本](../../docs/战场平衡/README.md)保留第 52 轮的固定样本，可从仓库根目录用 Node.js 22 或更新版本复核。真实武将演练另需 Python 3 标准库读取剧本 XML。
+
+```sh
+node scripts/balance/report.mjs --check
+node --test scripts/test-siege-*.mjs scripts/test-front-practice.mjs scripts/test-battle-march.mjs
+```
+
+第一条命令解压逐场记录，核对场数、唯一性、每一编成和种子的 108 条来路、双方兵力和编成配对、合围主副顺序、结算范围以及重新生成的报告。第二条用当前游戏代码实际执行定向战斗、真实剧本演练与行军测试。
+
+## 重新跑全量
+
+从第 51 轮提取战斗模块，用相同脚本测量旧版与当前版本。所有输出先保存在独立临时目录，无需切换工作区。模拟耗时与 CPU 核数有关，末尾可加并行工作线程数，如 `node scripts/balance/run.mjs "$results/quick.json" quick 4`。
+
+```sh
+results=$(mktemp -d)
+mkdir -p "$results/previous/scripts/balance"
+git archive 1614305148ddc0c43d03e838f0b930cbc6cd3859 src/game | tar -xf - -C "$results/previous"
+cp scripts/balance/run.mjs scripts/balance/siege.mjs "$results/previous/scripts/balance/"
+node "$results/previous/scripts/balance/run.mjs" "$results/base.json" full
+node scripts/balance/run.mjs "$results/final-full.json" full
+node scripts/balance/run.mjs "$results/verify.json" verify
+node scripts/balance/run.mjs "$results/final-levels.json" levels
+node scripts/balance/run.mjs "$results/blind.json" blind
+PRACTICE_JSON="$results/practice-final.json" node scripts/test-front-practice.mjs
+node scripts/scrolls/gate-audit.mjs --json > "$results/gates-final.json"
+node scripts/balance/report.mjs "$results" "$results/report"
+node scripts/balance/report.mjs --check "$results/report"
+echo "$results/report"
+```
+
+输出目录是报告命令的第二个参数。省略时会更新仓库中的 `docs/战场平衡`。原始数据文件是 gzip 压缩的 UTF-8 JSON，键名为 `base`、`full`、`verify`、`levels`、`blind`、`practice`、`gates`。模拟进程按固定任务编号排序，报告只接受完整结果。
+
+## 对照口径
+
+| 运行方式 | 场数 | 用途 |
+| --- | ---: | --- |
+| quick | 216 | 每路两种视角各一场，排查错误 |
+| control | 864 | 只跑同阵容的四个种子 |
+| full | 7,162 | 同阵 864、单方偏重六类兵种 5,184、攻方增兵 432、双方满编 432、双路合围 250 |
+| verify | 7,162 | 更换全部种子，同时交换合围主副军，用于独立复核 |
+| blind | 864 | 定版后用 101701、110319、120311、130201 四个新种子复核同阵，未用于选取参数 |
+| levels | 5,184 | 1、7、12 级同阵和 7 级多玄兵 2,160 场，7 级单将替换及其对照 3,024 场 |
+
+- `full` 用 1709、3989、6011、8231，`verify` 用 51257、51971、53683、55991。同阵取全部四个，其余组取各自前两个。合围两次复测同时改变顺序和种子，不能把结果差异单独归因于顺序。等级测试用 51257、51971，单将测试用 80651、81233。
+- `attack` 表示玩家委派进攻，`defend` 表示玩家委派防守。电脑执行对侧行动。两种视角的 `win=1` 都代表攻方获胜。单路从出征邻接表逐路核对，按出发城和目标城区分方向。
+- `fixture` 从真实的出征、守城布阵入口创建战斗，首日天气和预报为晴。之后执行 `createBattleRun` 的每条命令，包含移动、技能、反击、城池恢复、粮草和时限判定。模拟仅在结算大地图前截取胜负。默认演练另从四个真实剧本选将，完整结算并检查存档隔离。
+- `reach` 和 `enter` 为回合末首次靠近外围门或进入城内的回合，0 表示未观测到。进城指越过外墙，胜利仍须按游戏规则判定。`firstHit` 为回合末首次观测到兵力低于开场的回合。
+- `stall` 为同一外门最长连续后排待机回合，`blocked` 为各外门等待回合数之和。只有同一武将没有合法前进格，而且移除友军后可以前进，才计入 `jam`、`innerJam` 或 `fieldJam`，分别记录外门、内门和城外关口最长连续受阻回合。移动与伤害观察不写入战斗状态。
+- `wadingLoss` 与 `aboardLoss` 记录攻军在水格受到的直接伤害，按涉水与行舟分开。数值为累计伤兵，未减去后来治疗的兵力。空场审计以实际可移动的地格为准，逐个验证六个出兵位。
+- 同一条路只有 24 场同阵复测，建议同时看 112 场混编表现、具体编成和关口状况。不同路线共享随机种子，不能把重复样本当作独立玩家对局。
+
+## 定位一场战斗
+
+```sh
+node --input-type=module -e "
+  import {simulate} from './scripts/balance/siege.mjs';
+  console.log(simulate({from:'许昌', to:'洛阳', mode:'defend', seed:3989},
+    (day,battle)=>console.log(day,battle.units.map(u=>[u.id,u.x,u.y,u.troops]))));
+"
+```
+
+在开发服务与 Chrome 可用时，可再跑 `CROWN=1 FULL=1 VERIFY=1 MONTHS=24 node scripts/smoke-baye2-campaign.cjs`，逐场比较正式剧本的自动指令与快算。指定 `SCENARIO=2 MONTHS=180` 可单独跟踪赤壁剧本至统一或上限。

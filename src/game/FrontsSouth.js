@@ -356,6 +356,7 @@ export const southFronts = {
     roads:{
       成都: {
         name:'盘蛇七折',
+        advance: 2,
         tactic:'上下两关错开，骑兵沿梯田找平路，步弓可借山脊直切村后关口。',
         rows:[
           '   FF...gg   ',
@@ -719,6 +720,7 @@ export const southFronts = {
       },
       庐江: {
         name:'湓浦江津',
+        advance: 2, rallyX: 10, watchTurns: 5,
         tactic:'上下两道浮桥错开，先头步兵护住南埠营，后队沿林滩绕向上桥。',
         rows:[
           'gggg...ggg..g..gg',

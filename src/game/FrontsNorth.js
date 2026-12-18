@@ -497,6 +497,7 @@ export const northFronts = {
       },
       北平: {
         name: '内湾抢港',
+        advance: 2,
         tactic: '水军可深入内湾直抵盐港，东岸山脚另有狭道，可从望海营侧击守港兵。',
         rows: [
           ' gg...g....ggg ',

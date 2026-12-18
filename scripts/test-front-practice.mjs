@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { alive, movementCost } from '../src/game/BattleCore.js';
 import { campaignFronts } from '../src/game/BattleFronts.js';
@@ -55,7 +56,7 @@ function checkPositions(battle, label) {
   const seen = new Set();
   for (const unit of battle.units.filter(alive)) {
     const { x, y } = unit;
-    assert.ok(Number.isFinite(movementCost(unit, battle.map.tiles[y]?.[x])), label + ' 站位不可通行');
+    assert.ok(Number.isFinite(movementCost(unit, battle.map.tiles[y]?.[x], battle)), label + ' 站位不可通行');
     const key = x + ',' + y;
     assert.ok(!seen.has(key), label + ' 站位重叠 ' + key);
     seen.add(key);
@@ -102,7 +103,8 @@ function checkOpening(name, origins) {
     }
   }
   for (const unit of battle.units) {
-    assert.equal(unit.troops, unit.side === 'player' ? 1050 : 780, label);
+    assert.equal(unit.troops, 1000, label);
+    assert.equal(unit.initialTroops, 1000, label);
     const city = game.battleUnitCity(battle, unit);
     const general = game.generals(city.id).find(g => g.id === unit.personId);
     assert.equal(general?.cityId, city.id, label);
@@ -134,7 +136,7 @@ function settle({ game, label }) {
   assert.ok(['player', 'enemy'].includes(report.winner) && !report.retreated, label);
   assert.ok(report.round >= 1 && report.round <= battle.turnLimit, label);
   isolated(game, label);
-  return { winner: report.winner, orders: run.actions };
+  return { winner: report.winner, orders: run.actions, days: report.round, reason: report.reason };
 }
 
 const samples = new Set(['北海', '濮阳', '徐州', '建业', '襄阳', '柴桑']);
@@ -161,13 +163,21 @@ for (const other of ['南皮', '非邻城', '']) {
 console.log(`${pairs} 组合围双向选路开局通过，抽查 ${jointRuns} 场快算结算。`);
 
 let count = 0, victories = 0, orders = 0;
+const results = [];
 for (const [name, origins] of Object.entries(EXPEDITION_NEIGHBORS)) {
   const sample = frontPractice(catalog, name);
   assert.ok(origins.includes(sample.city(sample.battle.fromId).name), name + ' 默认来路');
   if (name === '濮阳') assert.equal(sample.city(sample.battle.fromId).name, '南皮');
   for (const origin of origins) {
-    const result = settle(checkOpening(name, [origin]));
-    victories += Number(result.winner === 'player');
+    const drill = checkOpening(name, [origin]);
+    const { battle, state } = drill.game;
+    const roster = side => battle.units.filter(u => u.side === side).map(({ name, armsType }) => ({ name, armsType }));
+    const opening = { from: origin, to: name, road: battle.map.fronts[0].name, scenario: state.scenarioStartYear,
+      attack: roster('player'), defense: roster('enemy') };
+    const result = settle(drill);
+    const win = Number(result.winner === 'player');
+    results.push({ ...opening, ...result, win });
+    victories += win;
     orders += result.orders;
     count++;
   }
@@ -175,4 +185,5 @@ for (const [name, origins] of Object.entries(EXPEDITION_NEIGHBORS)) {
 assert.equal(count, 108);
 assert.deepEqual(catalog, original, '演练改写了正式剧本');
 assert.deepEqual(storage, saved, '演练覆盖了存档或自动存档');
+if (process.env.PRACTICE_JSON) writeFileSync(process.env.PRACTICE_JSON, JSON.stringify(results, null, 2) + '\n');
 console.log(`${count} 条来路实战结算通过，${orders} 次指令，攻方获胜 ${victories} 场。站位、剧本及存档隔离检查通过。`);

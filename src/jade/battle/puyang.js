@@ -93,7 +93,7 @@ export function stronghold(PIXI,atlas,layers,battle,living,plane) {
   const badge=root.addChild(new PIXI.Container());
   const ally=occupant?.side==='player';
   const name=badge.addChild(atlas.tag(occupant?.name??'空城',occupant?(ally?'#7f2118':'#112f56'):'#523523','#fff1b7',15));
-  const bonus=occupant?terrainCombatModifiers(occupant,'city').defensePercent:Math.round((TERRAIN.city.defense-1)*100);
+  const bonus=occupant?terrainCombatModifiers(occupant,'city',battle).defensePercent:Math.round((TERRAIN.city.defense-1)*100);
   const gold=badge.addChild(atlas.tag('内城核心  防御+'+bonus+'%','#ffe7a1','#502811',13));
   name.x=-gold.width/2;
   gold.x=name.width/2;
@@ -192,7 +192,7 @@ export function terrainHold(view,state) {
     if(kind==='wall')lines.push('不可通行');
     else {
       if(cost)lines.push('行军耗 '+cost+' 步');
-      const {attackPercent,defensePercent}=terrainCombatModifiers(unit,kind);
+      const {attackPercent,defensePercent}=terrainCombatModifiers(unit,kind,battle);
       for(const [label,delta] of [['攻击',attackPercent],['防御',defensePercent]]){
         if(delta)lines.push(label+(delta>0?'+':'')+delta+'%');
       }

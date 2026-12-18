@@ -15,7 +15,7 @@ function transfer(general, from, to) {
   to.generals.push(general);
 }
 
-function muster(game, city, participants, size, troops) {
+function muster(game, city, participants, size) {
   const ranks = game.generals(city.id).slice(0, size);
   if (ranks.length < size) {
     // Call up friendly officers first. Small independent factions can also
@@ -36,7 +36,8 @@ function muster(game, city, participants, size, troops) {
     }
   }
   if (ranks.length < size) throw new Error(city.name + '演练武将不足');
-  for (const general of ranks) general.troops = troops;
+  // Use equal starting strength for both sides of the drill.
+  for (const general of ranks) general.troops = 1000;
   return ranks;
 }
 
@@ -91,12 +92,12 @@ export function frontPractice(catalog, name, origin, otherOrigin) {
   }
   const participants = [...sources, target];
   const columns = sources.map(city => {
-    const attackers = muster(game, city, participants, columnSize, 1050);
-    if (name === '北海') attackers[0].armsType = attackers[1].armsType = '水军';
-    if (name === '襄阳') attackers[1].armsType = '水军';
+    const attackers = muster(game, city, participants, columnSize);
+    // A landing needs a naval escort. Keep the commander's own training.
+    if (name === '北海' || name === '襄阳') attackers[1].armsType = '水军';
     return { source: city, attackers };
   });
-  const defenders = muster(game, target, participants, guardSize, 780);
+  const defenders = muster(game, target, participants, guardSize);
   // The campaign fields every armed defender up to its larger deployment limit.
   for (const general of game.generals(toId)) {
     if (defenders.includes(general)) continue;

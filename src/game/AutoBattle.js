@@ -1,7 +1,8 @@
 import {chargeDirection} from './ArmyBranches.js';
-import {troopDamage} from './Relics.js';
+import {siegeMarchField} from './SiegeMarch.js';
+import {assaultLeader,campaignSiege,commanderScreen,holdOutpost,incomingDamage,takeOpenCore} from './SiegeTactics.js';
 import { coverCore, defenseLine, lineScore } from './DefenseLine.js';
-import { terrainCombatModifiers, alive, canAct, normalAttackDamage, attackError, distance, distanceField, movementCostKey, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
+import { battleRangeRule, terrainCombatModifiers, alive, canAct, attackError, distance, distanceField, movementCostKey, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
 import { attackScore, bestSkill } from './BattleActionScores.js?v=20261212-auto-skill-benefit';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 
@@ -12,7 +13,7 @@ function marchField(battle,unit,goal) {
   if(!battle.cityDefense || goal!==battle.map.objective) return distanceField(battle,unit,goal);
   let fields=coreFields.get(battle.map);
   if(!fields) coreFields.set(battle.map,fields=new Map());
-  const key = movementCostKey(unit);
+  const key = battleRangeRule(battle) + ':' + movementCostKey(unit);
   if(!fields.has(key)) fields.set(key,distanceField(battle,unit,goal));
   return fields.get(key);
 }
@@ -21,16 +22,6 @@ const COMMANDER_RESERVE = .25;
 // The largest attack and skill masks fit inside a 9×9 square.
 const MAX_STRIKE_DISTANCE = 8;
 const fieldDistance = (field, point) => field.get(`${point.x},${point.y}`) ?? Infinity;
-
-function exposure(battle, unit, enemies) {
-  let loss = 0;
-  for (const enemy of enemies) {
-    if (attackError(battle, enemy, unit, { ignoreAction: true }) === null) {
-      loss += troopDamage(unit, normalAttackDamage(battle, enemy, unit)).losses;
-    }
-  }
-  return loss;
-}
 
 function bestAttack(battle, unit, enemies) {
   return enemies.reduce((best, enemy) => {
@@ -64,9 +55,11 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
   const core = battle.map.objective;
   const guardingCore = battle.mode === 'defend' && unit.x === core.x && unit.y === core.y;
   if (guardingCore) return wait;
+  if (holdOutpost(battle,unit,line,enemies)) return wait;
   const returning = line && distance(unit,core)>line.radius;
   if(line && !returning && line.nearest>line.radius+MAX_STRIKE_DISTANCE) return wait;
   const moves = reachableTiles(battle, unit);
+  const screen = commanderScreen(battle,unit,enemies,moves);
   let strikeMove = null;
   let advanceMove = null;
   const focus = battle.mode === 'defend'
@@ -75,16 +68,18 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
   const goal = battle.mode === 'attack' || returning ? core : focus;
   const hold = line && !returning && line.nearest>line.radius+1;
   let field = goal && !hold ? marchField(battle, unit, goal) : null;
+  if (field && goal === core && battle.mode === 'attack') field = siegeMarchField(battle, unit, field);
   if (field && !Number.isFinite(fieldDistance(field, unit)) && focus && focus !== goal) field = distanceField(battle, unit, focus);
   const startDistance = field ? fieldDistance(field, unit) : Infinity;
 
   for (const move of moves) {
+    if (screen && !screen(move)) continue;
     const sortie=line && distance(move,core)>line.radius && !returning;
     if(sortie && distance(move,core)>line.radius+1) continue;
     const plan = { type: 'move', unitId: unit.id, x: move.x, y: move.y, path: move.path };
     const movedUnit = { ...unit, x: move.x, y: move.y, moved: true, moveDistance: distance(unit, move), chargeDir:chargeDirection(unit,move.path) };
     const movedBattle = { ...battle, units: battle.units.map(other => other.id === unit.id ? movedUnit : other) };
-    const risk = exposure(movedBattle, movedUnit, enemies);
+    const risk = incomingDamage(movedBattle, movedUnit, enemies);
     if (!alternatives && risk >= unit.troops * .8) continue;
     const attack = bestAction(movedBattle, movedUnit, enemies);
     // A short sortie is allowed against archers firing from outside the perimeter.
@@ -101,8 +96,8 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
     if (hold) continue;
     const remaining = fieldDistance(field, move);
     const progress = Number.isFinite(startDistance) && Number.isFinite(remaining) ? startDistance - remaining : 0;
-    if (!alternatives && progress <= 0) continue;
-    const terrain = terrainCombatModifiers(unit, tileAt(battle, move.x, move.y));
+    if (!alternatives && progress <= 0 && (!screen || screen(unit))) continue;
+    const terrain = terrainCombatModifiers(unit, tileAt(battle, move.x, move.y),battle);
     const coreGain = battle.mode === 'attack' ? Math.max(0, distance(unit, core) - distance(move, core)) * 3 : 0;
     const advanceWeight = battle.tactic==='charge' ? 14 : battle.tactic==='guard' ? 6 : 9;
     const score = progress * advanceWeight + coreGain + terrain.defensePercent * .15 -
@@ -156,12 +151,17 @@ export function planAutoBattleAction(battle, preferredId = null) {
   const players = battle.units.filter(unit => unit.side === 'player' && canAct(unit));
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   if (!players.length || !enemies.length) return null;
+  const capture=takeOpenCore(battle,players);
+  if(capture)return capture;
   const preferred = players.find(unit => unit.id === preferredId && unit.moved);
   if(preferred && battle.mode==='defend') return planUnit(battle,preferred,enemies);
   const line=defenseLine(battle,'player');
   const cover=coverCore(battle,line,players);
   if(cover) return cover;
+  const assault = battle.mode === 'attack' && campaignSiege(battle);
+  const escorts = assault ? players.filter(u => !assaultLeader(battle,u)) : [];
+  const ready = escorts.length ? escorts : players;
   const ordinary = preferred ? planUnit(battle, preferred, enemies)
-    : players.map(unit => planUnit(battle, unit, enemies, null, line)).sort((a, b) => b.priority - a.priority)[0];
-  return battle.mode === 'attack' ? protectCommander(battle, players, enemies, ordinary) : ordinary;
+    : ready.map(unit => planUnit(battle, unit, enemies, null, line)).sort((a, b) => b.priority - a.priority)[0];
+  return battle.mode === 'attack' && !assault ? protectCommander(battle, players, enemies, ordinary) : ordinary;
 }

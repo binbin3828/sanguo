@@ -25,7 +25,7 @@ function deploy(group, to) {
   const attackers = group.map(name => city(name, 'player', 1));
   const target = city(to, 'enemy', group.length);
   const game = Object.create(GameModel.prototype);
-  game.state = { cities: [...attackers, target], player: 'player', orders: [] };
+  game.state = { ruleset:'baye2', cities: [...attackers, target], player: 'player', orders: [] };
   game.openJointAttackBattle(target, attackers.map(source => ({ source, attackers: source.generals })), 1, 0);
   return game.battle;
 }
@@ -34,11 +34,12 @@ function deploy(group, to) {
 // backwards packs the same minimum number of whole-day legs as walking forwards:
 // the longest suffix fitting a day can always replace the last leg of an optimum.
 // Charge the cell entered in forward play. The last point must remain unused.
-function marchField(map, armsType) {
+function marchField(battle, armsType) {
+  const { map } = battle;
   const unit = { armsType };
-  const budget = battleMovementBudget({ map }, unit) - 1;
+  const budget = battleMovementBudget(battle, unit) - 1;
   const { width, height, objective } = map;
-  const costs = map.tiles.flat().map(tile => movementCost(unit, tile));
+  const costs = map.tiles.flat().map(tile => movementCost(unit, tile, battle));
   const index = ({ x, y }) => y * width + x;
   const spent = new Float64Array(width * height).fill(Infinity);
   spent[index(objective)] = 0;
@@ -66,7 +67,8 @@ for (const [to, sources] of entries) {
   const layouts = new Map();
   function check(group) {
     const label = group.join('+') + '→' + to;
-    const { map, turnLimit, units } = deploy(group, to);
+    const battle = deploy(group, to);
+    const { map, turnLimit, units } = battle;
     const all = [...map.attackerSpawns, ...map.defenderSpawns];
     const groups = [...map.deployments, ...map.defenderDeployments];
     assert.equal(groups.length, group.length * 2, label);
@@ -83,7 +85,7 @@ for (const [to, sources] of entries) {
       assert.ok(map.attackerSpawns.every(enemy => distance(guard, enemy) >= 3), label + ' flank too close');
     }
     const key = JSON.stringify(map.tiles);
-    if (!layouts.has(key)) layouts.set(key, ARMY_ORDER.map(arm => marchField(map, arm)));
+    if (!layouts.has(key)) layouts.set(key, ARMY_ORDER.map(arm => marchField(battle, arm)));
     const times = layouts.get(key).map((march, i) => {
       const armsType = ARMY_ORDER[i], context = label + ' ' + armsType;
       const late = all.find(p => march(p) > turnLimit);
@@ -91,14 +93,14 @@ for (const [to, sources] of entries) {
       const start = map.attackerSpawns[0], turns = march(start);
       if (group.length === 1) {
         // Validate the optimum against actual clickable moves on an empty board.
-        const moves = reachableTiles({ map, units: [] }, { ...start, armsType, troops: 1 });
+        const moves = reachableTiles({ ...battle, units: [] }, { ...start, armsType, troops: 1 });
         assert.equal(1 + Math.min(...moves.map(march)), turns, context);
         assert.ok(turns > 1, context + ' can reach the core immediately');
       } else {
         // A dry spawn can still be trapped by the three other full formations.
         for (let offset = 0; offset < units.length; offset += MAX_BATTLE_GENERALS) {
           const column = units.slice(offset, offset + MAX_BATTLE_GENERALS);
-          assert.ok(column.some(unit => reachableTiles({ map, units }, { ...unit, armsType }).length),
+          assert.ok(column.some(unit => reachableTiles(battle, { ...unit, armsType }).length),
             context + ' boxed in at ' + column[0].id);
         }
       }

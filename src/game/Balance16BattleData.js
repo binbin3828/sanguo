@@ -49,6 +49,24 @@ export const TERRAIN_COMBAT = terrainCombatShifts.map((shifts, army) => shifts.m
   };
 }));
 
+// Campaign sieges only. Keep the original 1.6 tables intact for old maps.
+// A landing party fights on foot between crossings. These scales are relative
+// to *its own* dry ground, not to the old naval half-stat on dry land.
+function landing(attackPercent, defensePercent) {
+  return {shift: 0, attackScale: 1 + attackPercent / 100, defenseScale: 1 + defensePercent / 100,
+    attackPercent, defensePercent};
+}
+export const FRONT_NAVY = {
+  plain: landing(0, 0), grass: landing(0, 0), gate: landing(0, 0),
+  forest: landing(-25, -15), mountain: landing(-45, -35),
+  village: landing(0, 10), camp: landing(0, 20), city: landing(0, 50),
+  bridge: landing(10, 10), river: landing(30, 20)
+};
+// Preserve the original matchups. Mystics still deal 80% to ordinary troops
+// and take 120–130% in return. Elites retain the strongest close attack.
+export const FRONT_ATTACK = [...ATTACK_COEFFICIENTS.slice(0, 3), 1.05, 1.07, 1.05].map(Math.fround);
+export const FRONT_DEFENSE = [...DEFENSE_COEFFICIENTS.slice(0, 3), 1.2, 1.02, 1.15].map(Math.fround);
+
 // The web map uses a single tile for each terrain. Use the reference's main tile for each type.
 export const MOVEMENT_COSTS = [
   [1, 1, 2, 2, 2, 3, 2, 3],

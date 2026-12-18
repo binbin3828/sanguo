@@ -6,9 +6,10 @@ import { capacity, tacticCost, loneDefense } from './Cultivation.js';
 import { hasRelic, troopDamage } from './Relics.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
+import { isSiege } from './SiegeScene.js';
 import {
   ARMY_ORDER, ARMY_SKILL_IDS, TERRAIN_ORDER, ARMY_MOVES, MOVEMENT_COSTS, TERRAIN_DEFENSE, TERRAIN_COMBAT,
-  ATTACK_COEFFICIENTS, DEFENSE_COEFFICIENTS, MATCHUPS, ATTACK_MASKS,
+  ATTACK_COEFFICIENTS, DEFENSE_COEFFICIENTS, MATCHUPS, ATTACK_MASKS, FRONT_NAVY, FRONT_ATTACK, FRONT_DEFENSE,
   TERRAIN_ATTACK_MASKS, EQUIPMENT_ATTACK_MASKS, SKILL_VALUES, SKILL_MASKS
 } from './Balance16BattleData.js?v=20261202-rules16';
 import { makeLargeBattleMap, MAX_BATTLE_GENERALS } from './BattleMaps.js?v=20261212-joint-defense';
@@ -98,18 +99,22 @@ export function riverStance(unit, terrain) {
   return unit.armsType === '水军' || unit.armsType === '水兵' ? 'aboard' : 'wading';
 }
 
-function baseMovementCost(unit, tile) {
+const isCampaignFront = battle => battle?.cityDefense && isSiege(battle.map) && battleRangeRule(battle) === 'balance16';
+
+function baseMovementCost(unit, tile, battle) {
   if (!tile || tile === 'wall') return Infinity;
-  if (tile === 'bridge' || tile === 'ford') return armyIndex(unit) === WATER_ARMY ? 1 : 2;
-  return MOVEMENT_COSTS[armyIndex(unit)][terrainIndex(tile)];
+  const army = armyIndex(unit);
+  if (tile === 'bridge' || tile === 'ford') return army === WATER_ARMY ? 1 : 2;
+  if (army === WATER_ARMY && (tile === 'plain' || tile === 'gate') && isCampaignFront(battle)) return 1;
+  return MOVEMENT_COSTS[army][terrainIndex(tile)];
 }
 
 function mountStepSaving(unit, tile, baseCost) {
   return (tile === 'mountain' || tile === 'forest') && baseCost > 1 && Number.isFinite(baseCost) && hasRelic(unit, '的卢') ? 1 : 0;
 }
 
-export function movementCost(unit, tile) {
-  const cost = baseMovementCost(unit, tile);
+export function movementCost(unit, tile, battle) {
+  const cost = baseMovementCost(unit, tile, battle);
   return cost - mountStepSaving(unit, tile, cost);
 }
 
@@ -119,7 +124,7 @@ export function marchMountSaving(battle, unit, path) {
   if (!hasRelic(unit, '的卢')) return 0;
   return path.slice(1).reduce((saving, {x,y}) => {
     const tile = tileAt(battle, x, y);
-    return saving + mountStepSaving(unit, tile, baseMovementCost(unit, tile));
+    return saving + mountStepSaving(unit, tile, baseMovementCost(unit, tile, battle));
   }, 0);
 }
 
@@ -132,7 +137,7 @@ export function distanceField(battle, unit, target) {
     pending.sort((a, b) => a.cost - b.cost);
     const point = pending.shift();
     if (point.cost !== costs.get(keyOf(point.x, point.y))) continue;
-    const cost = point.cost + movementCost(unit, tileAt(battle, point.x, point.y));
+    const cost = point.cost + movementCost(unit, tileAt(battle, point.x, point.y), battle);
     for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
       const x = point.x + dx, y = point.y + dy;
       if (x < 0 || y < 0 || x >= battle.map.width || y >= battle.map.height) continue;
@@ -188,7 +193,7 @@ export function reachableTiles(battle, unit) {
       const x = current.x + dx, y = current.y + dy;
       const next = key(x, y);
       if (enemies.has(next)) continue;
-      const cost = current.cost + movementCost(unit, tileAt(battle, x, y));
+      const cost = current.cost + movementCost(unit, tileAt(battle, x, y), battle);
       if (cost > budget || cost >= (costs.get(next) ?? Infinity)) continue;
       costs.set(next, cost); previous.set(next, position); pending.push({ x, y, cost });
     }
@@ -422,8 +427,13 @@ export function battleTroopCapacity(unit) {
   return (unit.level || 1) * 130 + ((unit.force || 0) + (unit.intelligence || 0)) * 10;
 }
 
-export function terrainCombatModifiers(unit, tile) {
-  return TERRAIN_COMBAT[armyIndex(unit)][terrainIndex(tile)];
+function combatOn(army, tile, front) {
+  if (front && army === WATER_ARMY) return FRONT_NAVY[combatTile(tile)] ?? FRONT_NAVY.plain;
+  return TERRAIN_COMBAT[army][terrainIndex(tile)];
+}
+
+export function terrainCombatModifiers(unit, tile, battle) {
+  return combatOn(armyIndex(unit), tile, isCampaignFront(battle));
 }
 
 function attackMaskArea(masks) {
@@ -439,7 +449,7 @@ function attackMaskArea(masks) {
 
 export function battleTerrainEffects(battle, unit) {
   const tile = tileAt(battle, unit.x, unit.y);
-  const combat = terrainCombatModifiers(unit, tile);
+  const combat = terrainCombatModifiers(unit, tile, battle);
   const rangeRule = battleRangeRule(battle);
   let rangeChange = 0;
   if (rangeRule === 'balance16' && TERRAIN_ATTACK_MASKS[combatTile(tile)]?.[ARMY_ORDER[armyIndex(unit)]]) {
@@ -447,11 +457,11 @@ export function battleTerrainEffects(battle, unit) {
   } else if (rangeRule === 'modern' && armyIndex(unit) === WATER_ARMY && isWaterway(tile)) {
     rangeChange = 1;
   }
-  const baseCost = baseMovementCost(unit, tile);
+  const baseCost = baseMovementCost(unit, tile, battle);
   const mountSaving = mountStepSaving(unit, tile, baseCost);
   return {
     tile, attack: combat.attackPercent, defense: combat.defensePercent,
-    stepCost: baseCost - mountSaving, plainStepCost: movementCost(unit, 'plain'), mountSaving, rangeChange
+    stepCost: baseCost - mountSaving, plainStepCost: movementCost(unit, 'plain', battle), mountSaving, rangeChange
   };
 }
 
@@ -462,13 +472,14 @@ function battleAttribute(value, unit, coefficient, shift, scale) {
 
 export function attackDamage(battle, source, target, multiplier = 1, ignoreCover = false, defenseFactor = 1) {
   const a = armyIndex(source), b = armyIndex(target);
-  const from = TERRAIN_COMBAT[a][terrainOf(battle, source)];
-  const to = TERRAIN_COMBAT[b][terrainOf(battle, target)];
+  const front = isCampaignFront(battle);
+  const from = combatOn(a, tileAt(battle, source.x, source.y), front);
+  const to = combatOn(b, tileAt(battle, target.x, target.y), front);
   const strength = source.leadership == null ? source.force : .75*source.force+.25*source.leadership;
-  const attack = battleAttribute(strength || 0, source, ATTACK_COEFFICIENTS[a], from.shift, from.attackScale);
+  const attack = battleAttribute(strength || 0, source, (front ? FRONT_ATTACK : ATTACK_COEFFICIENTS)[a], from.shift, from.attackScale);
   const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.leadership ?? target.intelligence ?? 0) * 7 / 10);
-  const defenseAt = terrain => battleAttribute(weightedDefense,target,DEFENSE_COEFFICIENTS[b],terrain.shift,terrain.defenseScale);
-  const terrainDefense = ignoreCover ? Math.min(defenseAt(to), defenseAt(TERRAIN_COMBAT[b][PLAIN])) : defenseAt(to);
+  const defenseAt = terrain => battleAttribute(weightedDefense,target,(front ? FRONT_DEFENSE : DEFENSE_COEFFICIENTS)[b],terrain.shift,terrain.defenseScale);
+  const terrainDefense = ignoreCover ? Math.min(defenseAt(to), defenseAt(combatOn(b, 'plain', front))) : defenseAt(to);
   const defense = Math.max(1, terrainDefense * defenseFactor);
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;

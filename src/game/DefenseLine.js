@@ -33,7 +33,7 @@ export function coverCore(battle,line,players) {
 
 export function lineScore(battle,line,unit,point) {
   const radius=distance(point,line.core);
-  const terrain=terrainCombatModifiers(unit,tileAt(battle,point.x,point.y));
+  const terrain=terrainCombatModifiers(unit,tileAt(battle,point.x,point.y),battle);
   const support=line.allies.filter(a=>a.id!==unit.id && distance(a,point)<=2).length;
   return terrain.defensePercent*.8+Math.min(3,support)*12-radius*8;
 }

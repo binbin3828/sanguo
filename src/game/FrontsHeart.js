@@ -654,6 +654,7 @@ export const heartFronts = {
       },
       建业: {
         name: '淮浦双洲',
+        advance: 2, rallyX: 9, watchTurns: 5,
         tactic: '两桥错位，抢下江心洲再折向北桥。水军可越过东侧水面威胁城门。',
         rows: [
           'gggg..g...g..',
@@ -834,6 +835,7 @@ export const heartFronts = {
       },
       许昌: {
         name: '江北沙汀',
+        advance: 2,
         tactic: '沙洲把江流分成数汊，西桥可走旱路。东滩虽近，涉水交战易吃亏。',
         rows: [
           'ggg...g......g..g',
