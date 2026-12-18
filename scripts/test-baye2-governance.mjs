@@ -5,7 +5,7 @@ import {tellOrders} from '../src/jade/orderStories.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
-import { assignPolicy, levyQuota, troopVacancy, resetAdministration } from '../src/game/Governance.js';
+import { assignPolicy, levyQuota, maxRecruitAmount, troopVacancy, resetAdministration } from '../src/game/Governance.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from '../src/game/Convoy.js';
 import { companyRoll, saveCompany } from '../src/game/Companies.js';
 import { reinforcementPlan } from '../src/game/Reinforcement.js';
@@ -675,4 +675,40 @@ test('孤城口粮未断仍提示守城粮，十四回合边界留一粮，空�
   city.food=1;
   assert.equal(watch().urgent,true);
   assert.equal(watch().firstShortage,2);
+});
+
+test('650 兵只用首将，额外武将保留体力和政令',()=>{
+  for(const ids of [['甲'],['甲','乙'],['甲','乙','丙']]){
+    const g=fixture(),c=g.city(0);
+    c.population=32500;
+    const orders=g.issueOrders(0,'recruit',ids,{recruitTotal:maxRecruitAmount(c,ids.length)});
+    assert.deepEqual(orders.map(o=>[o.amount,o.cost]),[[650,65]]);
+    assert.deepEqual([c.troops,c.money,levyQuota(c).remaining],[1050,1935,0]);
+    assert.deepEqual(c.generals.filter(p=>p.status==='active').map(p=>p.stamina),[88,100,100]);
+    assert.deepEqual(new Set(g.availableGenerals(0,'farm').map(p=>p.id)),new Set(['乙','丙']));
+  }
+});
+
+test('单将上限 1600，超过才占用第二道政令',()=>{
+  for(const [total,shares] of [[1600,[1600]],[1610,[810,800]],[1840,[920,920]]]){
+    const g=fixture();
+    const orders=g.issueOrders(0,'recruit',['甲','乙','丙'],{recruitTotal:total});
+    assert.deepEqual(orders.map(o=>o.amount),shares);
+    assert.equal(g.city(0).money,2000-total/10);
+  }
+});
+
+test('总数征兵遵守金币、单将民忠和最低份额，拒绝时不扣钱兵',()=>{
+  const g=fixture(),c=g.city(0),ids=['甲','乙'];
+  c.money=65;
+  assert.equal(maxRecruitAmount(c,2),650);
+  for(const recruitTotal of [0,655,660]){
+    assert.throws(()=>g.issueOrders(0,'recruit',ids,{recruitTotal}));
+  }
+  assert.deepEqual([c.money,c.troops,g.orders.length],[65,400,0]);
+  c.money=2000;
+  assert.equal(maxRecruitAmount(c,1),1600);
+  assert.equal(maxRecruitAmount(c,2),1840);
+  assert.throws(()=>g.issueOrders(0,'recruit',['甲'],{recruitTotal:1610}));
+  assert.deepEqual(g.issueOrders(0,'recruit',ids,{recruitTotal:10}).map(o=>o.amount),[10]);
 });

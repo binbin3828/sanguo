@@ -23,7 +23,7 @@ import { counterField, spendField, fieldsAt, fieldCells, fieldStatuses, formatio
 import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
 import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
-import { assignPolicy, levyQuota, policies } from './game/Governance.js';
+import { assignPolicy, levyQuota, levyOfficers, maxRecruitAmount, splitLevy, policies } from './game/Governance.js';
 import {conquestLabel,conquestPreview,routeAdvice} from './jade/marchIntel.js';
 import {marchReview,marchScout,recommendMarch,marchTargets,supportingMarch} from './game/MarchCouncil.js';
 import {dispatchFrontSupply,frontSupplyPlan,defenseRounds} from './game/FrontSupply.js';
@@ -110,7 +110,6 @@ let autoBattleEnabled = false;
 let autoBattleTimer = null;
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = value => Number(value || 0).toLocaleString('zh-CN');
-const maxRecruitAmount = (city, count = 1) => Math.min(city.loyalty * 20, Math.floor(city.money / Math.max(1, count)) * 10, Math.floor(levyQuota(city).remaining / (10*Math.max(1,count))) * 10);
 const exchangeLimit = (city, direction) => ui.game.exchangeLimit(city,direction);
 const exchangeDefault = (city, direction) => Math.max(0, Math.floor(exchangeLimit(city, direction) / 2) || Math.min(1, exchangeLimit(city, direction)));
 function battleCargoPlan(game, pending) {
@@ -236,12 +235,13 @@ function orderSubmitReason(game, pending) {
     if (city.money < pending.selectedIds.length) return '金币不足';
     if (city.loyalty * 20 < 10) return '民忠不足';
     const quota = levyQuota(city);
-    if (quota.remaining < 10*pending.selectedIds.length || pending.recruitAmount*pending.selectedIds.length > quota.remaining)
+    if (quota.remaining < 10*pending.selectedIds.length || pending.recruitTotal > quota.remaining)
       return '本月兵额不足 · 尚可募 '+fmt(quota.remaining)+' 兵';
-    if (!Number.isSafeInteger(pending.recruitAmount) || pending.recruitAmount < 10 || pending.recruitAmount % 10) return '征兵数量无效';
-    if (pending.recruitAmount > city.loyalty * 20) return '征兵超限';
+    if (!Number.isSafeInteger(pending.recruitTotal) || pending.recruitTotal < 10*pending.selectedIds.length || pending.recruitTotal % 10) return '征兵数量无效';
+    const missing = levyOfficers(city,pending.recruitTotal) - pending.selectedIds.length;
+    if (missing > 0) return `还需选择 ${missing} 名武将`;
   }
-  const cost = pending.type === 'recruit' ? pending.recruitAmount / 10 * pending.selectedIds.length : ORDER_RULES[pending.type].money * pending.selectedIds.length;
+  const cost = pending.type === 'recruit' ? pending.recruitTotal / 10 : ORDER_RULES[pending.type].money * pending.selectedIds.length;
   return city.money < cost ? '金币不足' : '';
 }
 function executorReason(game, city, type) {
@@ -559,7 +559,7 @@ function orderPeople(game, ranked, pending, hint, group = '可接令', action = 
   if (picking) {
     const type = pending.type;
     const modern = game.state.ruleset === 'baye2';
-    const limit = SINGLE_GENERAL_ORDERS.has(type) ? 1 : type === 'battle' ? MAX_BATTLE_GENERALS
+    const limit = type==='recruit' ? levyOfficers(game.city(pending.cityId),pending.recruitTotal) : SINGLE_GENERAL_ORDERS.has(type) ? 1 : type === 'battle' ? MAX_BATTLE_GENERALS
       : type === 'investigate' ? modern ? 2 : 1 : type === 'surrender' && modern ? 2 : Infinity;
     controls = rosterControls(pending, nextOfficer(game, pending, ranked, limit, maxRecruitAmount, orderSubmitReason), safe);
     if (pending.readyOnly) ranked = ranked.filter(row => row.available);
@@ -666,11 +666,22 @@ const STRATEGY_ORDER_NOTES = {
   induce: '可选多名武将，月末依次劝降。我方城池至少为对方两倍时，对方才可能全境归顺。'
 };
 
+function recruitInstruction(pending) {
+  const needed = levyOfficers(ui.game.city(pending.cityId),pending.recruitTotal);
+  return needed ? `选 ${needed} 将` : '暂不可征';
+}
+
+function setRecruitTotal(amount) {
+  const pending = ui.pendingOrder;
+  pending.recruitTotal = amount;
+  pending.selectedIds.splice(levyOfficers(ui.game.city(pending.cityId),amount));
+}
+
 function orderInstructions(type) {
   const { money, stamina } = ORDER_RULES[type];
   const cost = money ? `每将 ${money} 金 · ` : '';
   const effort = type === 'surrender' ? `尝试时消耗 ${stamina} 体力` : stamina ? `${stamina} 体力` : '不消耗体力';
-  return `<div class="strategy-order-instructions"><strong>${SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : type==='investigate'||type==='surrender'&&ui.game.state.ruleset==='baye2'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
+  return `<div class="strategy-order-instructions"><strong>${type==='recruit' ? recruitInstruction(ui.pendingOrder) : SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : type==='investigate'||type==='surrender'&&ui.game.state.ruleset==='baye2'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
     ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>`;
 }
 
@@ -694,9 +705,12 @@ function strategyOrderSummary(game, pending) {
     if(names.length>1) names[1]='协办 '+names[1];
   }
   if (pending.type === 'recruit') {
-    const amount = pending.recruitAmount;
+    const amount = pending.recruitTotal;
     const validAmount = Number.isSafeInteger(amount) && amount >= 10 && amount % 10 === 0;
-    const people = validAmount ? amount * count : 0;
+    const people = validAmount ? amount : 0;
+    const needed = levyOfficers(city,amount);
+    const shares = splitLevy(amount,needed);
+    if (count===needed && count>1) names.forEach((name,i)=>{names[i]=name+' +'+fmt(shares[i]);});
     cost = people ? `共征 ${fmt(people)} 兵 · 花费 ${fmt(people / 10)} 金` : '每 10 兵花费 1 金';
     const { carried, capacity } = game.generals(city.id).filter(g=>!game.onExpedition(g.id)).reduce((total, general) => {
       total.carried += general.troops;
@@ -760,9 +774,12 @@ function syncStrategyOrderSummary() {
   dock.querySelector('[data-action="submit-order"]').disabled = !!summary.reason;
   if (pending.type==='transport') dock.querySelector('.convoy-brief').textContent=convoyBrief(ui.game,pending);
   if (summary.recruit) {
+    const instruction=app.querySelector('.strategy-order-instructions strong');
+    if(instruction) instruction.textContent=recruitInstruction(pending);
+    dock.querySelector('.strategy-order-summary strong').textContent='已选 '+summary.count+' 将';
     dock.querySelector('.recruit-capacity').innerHTML = recruitCapacityContent(summary.recruit);
     app.querySelectorAll('[data-action="recruit-amount"]').forEach(button => {
-      const selected = Number(button.dataset.amount) === pending.recruitAmount;
+      const selected = Number(button.dataset.amount) === pending.recruitTotal;
       button.classList.toggle('selected', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
@@ -781,11 +798,10 @@ function orderPicker(game) {
     : type === 'surrender' ? city.generals.find(person => person.id === targetId)?.name : targetName || '';
   const summary = strategyOrderSummary(game, pending);
   const shortage=type==='induce' && induceBalance(game,pending.targetOwner).reason;
-  const maxRecruit = type === 'recruit' ? maxRecruitAmount(city, summary.count) : 0;
-  const minRecruitGold = Math.max(1, summary.count);
-  const recruitFundsShort = city.money < minRecruitGold;
-  const amount = pending.recruitAmount || 0;
-  const presets = type === 'recruit' ? [...new Set([100, 500, 1000, maxRecruit].filter(value => value >= 10 && value <= maxRecruit))] : [];
+  const singleMax = type === 'recruit' ? maxRecruitAmount(city) : 0;
+  const maxRecruit = type === 'recruit' ? maxRecruitAmount(city, ranked.filter(item=>item.available).length) : 0;
+  const amount = pending.recruitTotal || 0;
+  const presets = type === 'recruit' ? [...new Set([100, 500, 1000, singleMax, maxRecruit].filter(value => value >= 10 && value <= maxRecruit))].sort((a,b)=>a-b) : [];
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet" data-order-type="${safe(type)}" role="dialog" aria-modal="true" aria-labelledby="order-title">
     <header class="order-dialog-head strategy-order-head">
       <div><h2 id="order-title">${safe(reportTypeLabel(type))}</h2><small>${safe(city.name)}${destination ? ` → ${safe(destination)}` : ''}</small></div>
@@ -795,9 +811,9 @@ function orderPicker(game) {
       ${type==='surrender' && game.state.ruleset==='baye2'?parleyText(game,city.generals.find(p=>p.id===targetId)):''}
       ${edictDevelopment(game, city, pending, summary.reason)}
       ${['search','investigate'].includes(type)?discoveryPanel(game,city,pending):''}
-      ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>每将征兵 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="每将征兵人数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
-        ${recruitFundsShort ? `<small class="recruit-funds-warning">金币不足 · 本城 ${fmt(city.money)} 金，${summary.count ? `已选 ${fmt(summary.count)} 将` : '征兵'}至少需要 ${fmt(minRecruitGold)} 金。</small>`
-          : `<small>本月可募 ${fmt(levyQuota(city).remaining)} 兵（受${levyQuota(city).reason}限制）· 每 10 兵 1 金</small>`}
+      ${type === 'recruit' ? `<div class="recruit-amount strategy-recruit"><label><span>征兵总数 <strong data-recruit-value>${fmt(amount)} 人</strong></span><input data-recruit-input type="range" min="${maxRecruit >= 10 ? 10 : 0}" max="${maxRecruit}" step="10" value="${amount}" aria-label="本次征兵总数" ${maxRecruit < 10 ? 'disabled' : ''}></label>
+        ${city.money < 1 ? '<small class="recruit-funds-warning">金币不足，征兵至少需要 1 金。</small>'
+          : `<small>本月可募 ${fmt(levyQuota(city).remaining)} 兵（受${levyQuota(city).reason}限制）· 每 10 兵 1 金${singleMax ? maxRecruit > singleMax ? ' · 单将最多 ' + fmt(singleMax) + ' 兵' : ' · 1 将即可征满，点其他武将换人' : ''}</small>`}
         ${presets.length ? `<div>${presets.map(value => `<button data-action="recruit-amount" data-amount="${value}" aria-pressed="${amount === value}" class="${amount === value ? 'selected' : ''}">${value === maxRecruit ? `最多 ${fmt(value)}` : fmt(value)}</button>`).join('')}</div>` : ''}</div>` : ''}
       ${orderPeople(game, ranked, pending, hint === '按实际智力' ? '按智力从高到低' : hint)}
     </div>
@@ -3694,7 +3710,7 @@ function orderReceipt(game,pending,orders) {
   });
   if(pending.type==='govern' && orders.some(o=>o.result?.includes('已解除')))changes.push('灾情已解除');
   if(pending.type==='exchange')return `${city.name} · ${pending.direction==='buy'?'买入':'卖出'} ${fmt(pending.amount)} 粮，余 ${fmt(city.money)} 金`;
-  if(pending.type==='recruit')changes.push('后备 +'+fmt(pending.recruitAmount*orders.length));
+  if(pending.type==='recruit')changes.push('后备 +'+fmt(orders.reduce((n,o)=>n+o.amount,0)));
   const cost=orders.reduce((sum,o)=>sum+(o.cost??rule.money),0);
   return `${label}完成　${changes.join(' · ')}${cost?' · 支出 '+fmt(cost)+' 金':''}`;
 }
@@ -4881,7 +4897,7 @@ app.addEventListener('click', event => {
     }
     else if (a === 'menu-order') {
       const city = ui.game.city(ui.cityId), type = t.dataset.id;
-      pages.open(t,{pendingOrder:{type,cityId:city.id,selectedIds:[],recruitAmount:type==='recruit'?maxRecruitAmount(city):0,recruitManual:false}});
+      pages.open(t,{pendingOrder:{type,cityId:city.id,selectedIds:[],recruitTotal:type==='recruit'?maxRecruitAmount(city):0}});
     }
     else if (a==='search-direction' && ui.pendingOrder?.type==='search') ui.pendingOrder.direction=t.dataset.id;
     else if(a==='legend-route' && ui.pendingOrder?.type==='investigate') ui.pendingOrder.legendRoute=t.dataset.id;
@@ -5026,14 +5042,12 @@ app.addEventListener('click', event => {
       else if (ui.pendingOrder.type === 'battle' && selected.length >= MAX_BATTLE_GENERALS) throw new Error(`最多选择 ${MAX_BATTLE_GENERALS} 名出征武将`);
       else if(ui.pendingOrder.type==='surrender' && ui.game.state.ruleset==='baye2' && selected.length===2) throw Error('一次最多派两人劝降');
       else if(ui.pendingOrder.type==='investigate' && selected.length===2) throw Error('仅可加派一名协办');
+      else if (ui.pendingOrder.type === 'recruit') {
+        const needed=levyOfficers(ui.game.city(ui.pendingOrder.cityId),ui.pendingOrder.recruitTotal);
+        if(needed) selected.splice(needed-1,1,id);
+      }
       else if (SINGLE_GENERAL_ORDERS.has(ui.pendingOrder.type)) selected.splice(0, selected.length, id);
       else selected.push(id);
-      if (ui.pendingOrder.type === 'recruit') {
-        const city = ui.game.city(ui.pendingOrder.cityId);
-        const maxAmount = maxRecruitAmount(city, selected.length);
-        const preferred = ui.pendingOrder.recruitManual ? ui.pendingOrder.recruitAmount : maxAmount;
-        ui.pendingOrder.recruitAmount = maxAmount >= 10 ? Math.max(10, Math.min(preferred, maxAmount)) : 0;
-      }
       if (ui.pendingOrder.type === 'battle') updateMarchFood(ui.game,ui.pendingOrder);
     }
     else if (a === 'choose-commander' && ui.pendingOrder?.type === 'battle') { ui.pendingOrder.overwrite=false; const ids = ui.pendingOrder.selectedIds; const index = ids.indexOf(t.dataset.id); if (index >= 0) ids.unshift(...ids.splice(index, 1)); }
@@ -5041,7 +5055,7 @@ app.addEventListener('click', event => {
       ui.pendingOrder[t.dataset.id] = Number(t.dataset.amount);
       if (t.dataset.id === 'food') ui.pendingOrder.foodManual = true;
     }
-    else if (a === 'recruit-amount') { ui.pendingOrder.recruitAmount = Number(t.dataset.amount); ui.pendingOrder.recruitManual = true; }
+    else if (a === 'recruit-amount') setRecruitTotal(Number(t.dataset.amount));
     else if (a === 'submit-order' || a==='confirm-raid') {
       const pending = ui.pendingOrder;
       if (!pending?.selectedIds.length) throw new Error('请选择执行武将');
@@ -5052,7 +5066,7 @@ app.addEventListener('click', event => {
         return render();
       }
       if((a==='confirm-raid')!==(pending.type==='raid'))return;
-      const selectedIds = ['battle', 'surrender','investigate'].includes(pending.type) ? pending.selectedIds :
+      const selectedIds = ['battle', 'surrender','investigate','recruit'].includes(pending.type) ? pending.selectedIds :
         ui.game.rankedGenerals(pending.cityId, pending.type, { targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner })
           .filter(item => pending.selectedIds.includes(item.general.id)).map(item => item.general.id);
       if (pending.type === 'battle') {
@@ -5063,7 +5077,7 @@ app.addEventListener('click', event => {
         pages.reset();
       }
       else {
-        const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { legendRoute:pending.legendRoute, continueInquiry:pending.continueInquiry, recruitAmount: pending.recruitAmount, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
+        const orders = ui.game.issueOrders(pending.cityId, pending.type, selectedIds, { legendRoute:pending.legendRoute, continueInquiry:pending.continueInquiry, recruitTotal: pending.recruitTotal, targetId: pending.targetId, targetCityId: pending.targetCityId, targetOwner: pending.targetOwner, direction: pending.direction, amount: pending.amount, food: pending.food, money: pending.money, troops: pending.troops });
         finishOrders();
         const important=['scout','surrender'].includes(pending.type) ||
           orders.some(o=>['failure','skipped','warning'].includes(o.resultDetail?.status));
@@ -5530,9 +5544,8 @@ app.addEventListener('input', event => {
     return;
   }
   if (event.target.matches('[data-recruit-input]') && ui.pendingOrder?.type === 'recruit') {
-    ui.pendingOrder.recruitAmount = Number(event.target.value) || 0;
-    ui.pendingOrder.recruitManual = true;
-    app.querySelector('[data-recruit-value]').textContent = `${fmt(ui.pendingOrder.recruitAmount)} 人`;
+    setRecruitTotal(Number(event.target.value) || 0);
+    app.querySelector('[data-recruit-value]').textContent = `${fmt(ui.pendingOrder.recruitTotal)} 人`;
     syncStrategyOrderSummary();
     return;
   }
@@ -5605,14 +5618,8 @@ app.addEventListener('change', event => {
     return;
   }
   if (!event.target.matches('[data-recruit-input]') || !ui.pendingOrder || ui.pendingOrder.type !== 'recruit') return;
-  const city = ui.game.city(ui.pendingOrder.cityId);
-  const count = Math.max(1, ui.pendingOrder.selectedIds.length);
-  const maxAmount = maxRecruitAmount(city, count);
-  const requested = Math.round(Number(event.target.value) / 10) * 10;
-  ui.pendingOrder.recruitAmount = maxAmount >= 10 ? Math.min(maxAmount, Math.max(10, Number.isFinite(requested) ? requested : 10)) : 0;
-  ui.pendingOrder.recruitManual = true;
-  event.target.value = String(ui.pendingOrder.recruitAmount);
-  syncStrategyOrderSummary();
+  setRecruitTotal(Number(event.target.value) || 0);
+  render();
 });
 
 // The title-screen drill and local review links share a disposable model.

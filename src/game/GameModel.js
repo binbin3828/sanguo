@@ -21,7 +21,7 @@ import { conductDiplomacy } from './DiplomacyAI.js';
 import { rememberMarch } from './RivalStrategy.js';
 import { runRivalCouncil, perspective, awardRivalEquipment } from './RivalCouncil.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from './Convoy.js';
-import { assignPolicy, governorFor, levyQuota, resetAdministration, validateGovernance } from './Governance.js';
+import { assignPolicy, governorFor, levyQuota, levyOfficers, splitLevy, resetAdministration, validateGovernance } from './Governance.js';
 import { audience, parleyChance, clearParley, decline } from './Captivity.js';
 import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
@@ -1170,13 +1170,21 @@ export class GameModel {
       !Object.values(cargo).some(Boolean) || cargo.food > city.food || cargo.money > city.money || cargo.troops > city.troops)) {
       throw new Error('请选择道路可达的己方城池，并输入不超过本城库存的粮、金或后备兵');
     }
-    const recruitAmount = type === 'recruit' ? Number(options.recruitAmount) : 0;
-    if (type === 'recruit' && (!Number.isSafeInteger(recruitAmount) || recruitAmount < 10 || recruitAmount % 10 !== 0 || recruitAmount > city.loyalty * 20)) {
+    // AI and delegated orders still pass the per-officer amount.
+    const perOfficer = Number(options.recruitAmount);
+    const recruitTotal = type === 'recruit' ? options.recruitTotal ?? perOfficer * selected.length : 0;
+    if (type === 'recruit' && options.recruitTotal != null) {
+      const needed = levyOfficers(city,recruitTotal);
+      if (needed) selected.splice(needed);
+    }
+    const shares = type === 'recruit' ? splitLevy(recruitTotal,selected.length) : [];
+    if (type === 'recruit' && (!shares.length || shares[0] > city.loyalty * 20 ||
+        (options.recruitTotal == null && perOfficer % 10 !== 0))) {
       throw new Error(`每名武将征兵须为 10 的倍数，且不超过民忠上限 ${city.loyalty * 20} 兵`);
     }
-    if (this.state.ruleset === 'baye2' && type === 'recruit' && recruitAmount*selected.length > levyQuota(city).remaining)
+    if (this.state.ruleset === 'baye2' && type === 'recruit' && recruitTotal > levyQuota(city).remaining)
       throw Error('超过本城本月可募兵额');
-    const totalCost = type === 'recruit' ? recruitAmount / 10 * selected.length : rule.money * selected.length;
+    const totalCost = type === 'recruit' ? recruitTotal / 10 : rule.money * selected.length;
     if (city.money < totalCost) throw new Error(`${selected.length} 名武将执行${rule.label}需要 ${totalCost} 金`);
     if (type === 'farm' && city.farming >= city.farmingLimit) throw new Error('农业已达上限');
     if (type === 'trade' && city.commerce >= city.commerceLimit) throw new Error('商业已达上限');
@@ -1185,7 +1193,8 @@ export class GameModel {
     if(modern && type==='investigate' && options.continueInquiry)
       city.tracking={id:options.targetId,actor:selected[0].id,paused:false};
     const issued = [];
-    for (const general of selected) {
+    for (const [index,general] of selected.entries()) {
+      const recruitAmount = shares[index];
       const atLimit = type === 'farm' && city.farming >= city.farmingLimit ||
         type === 'trade' && city.commerce >= city.commerceLimit ||
         type === 'govern' && city.disaster >= 100 && !city.calamity && !city.famine ||

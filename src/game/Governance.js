@@ -91,6 +91,24 @@ export function troopVacancy(game,city) {
   return Math.max(0,capacity-game.totalTroops(city)-incomingSupplies(game,city).reserve-recoverySummary(city,game.state).due);
 }
 
+// Divide whole ten-soldier lots, keeping any remainder with the first officers.
+export function splitLevy(total,count) {
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(count) || count<1 || total<10*count || total%10) return [];
+  const lots=total/10;
+  return Array.from({length:count},(_,i)=>10*(Math.floor(lots/count)+(i<lots%count?1:0)));
+}
+
+export function levyOfficers(city,total) {
+  const capacity = Math.floor(city.loyalty * 2) * 10;
+  return capacity > 0 && Number.isSafeInteger(total) && total > 0 ? Math.ceil(total / capacity) : 0;
+}
+
+export function maxRecruitAmount(city,count=1) {
+  const officers=Math.max(0,count);
+  const total=Math.min(Math.floor(city.loyalty*2)*10*officers,Math.floor(city.money)*10,levyQuota(city).remaining);
+  return total;
+}
+
 // Population represents a monthly pool, not a permanent loss. An occupation
 // changes policy but does not refill the pool before the month closes.
 export function levyQuota(city) {
@@ -99,7 +117,7 @@ export function levyQuota(city) {
   const policy=city.domesticDelegation;
   const bonus=policy?.enabled && !policy.paused && policy.policy==='military' ? 1.25 : 1;
   const population=Math.floor(city.population*0.02);
-  const mobilized=Math.floor(city.loyalty*20*(0.75+leadership/200)*bonus);
+  const mobilized=Math.floor(city.loyalty*(150+leadership)*bonus/10);
   // Small towns are usually population-bound. Apply the same multiplier to
   // either bottleneck, then round down once to legal ten-person batches.
   const levy=city.owner ? specialtyEffect(city,'levy') : 0;

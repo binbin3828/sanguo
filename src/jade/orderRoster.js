@@ -46,7 +46,10 @@ export function nextOfficer(game, draft, ranked, limit, maxRecruitAmount, submit
     return { reason: candidate.reason || '暂无合适使者' };
   const preview = { ...draft, selectedIds: [...selectedIds, candidate.general.id] };
   if (maxExecutingCount(game, preview) < count) return { reason: '预计已达上限' };
-  if (type === 'recruit') {
+  if(type==='recruit' && draft.recruitTotal!=null) {
+    if(draft.recruitTotal>maxRecruitAmount(city,limit)) return {reason:'征兵超限'};
+    if(count<limit) return {person:candidate.general};
+  } else if (type === 'recruit') {
     const max = maxRecruitAmount(city, count);
     preview.recruitAmount = draft.recruitManual ? Math.min(draft.recruitAmount, max) : max;
   }

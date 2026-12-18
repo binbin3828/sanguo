@@ -45,6 +45,17 @@ test('征兵按新人数试算并重验费用，不覆盖原手调数额', () =>
   assert.equal(draft.recruitAmount,100);
 });
 
+test('总额征兵按所需人数推荐，选满一将即停，超单将上限可补第二将',()=>{
+  const draft={type:'recruit',selectedIds:[],recruitTotal:650};
+  const next=limit=>nextOfficer(game,draft,ranked,limit,(_,n)=>n*1600,()=> '');
+  assert.equal(next(1).person.id,'乙');
+  draft.selectedIds.push('乙');
+  assert.equal(next(1).reason,'已选满');
+  draft.recruitTotal=1610;
+  assert.equal(next(2).person.id,'丙');
+  assert.equal(draft.recruitTotal,1610);
+});
+
 const catalog = await realCatalog();
 function setup(type) {
   const model = new GameModel(catalog,2,'孙权',5454);
