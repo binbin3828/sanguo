@@ -3,7 +3,7 @@ import test from 'node:test';
 import {monthAudienceEntries} from '../src/game/MonthAudience.js';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
-import {knownContacts,knownDefender} from '../src/game/Envoy.js';
+import {strengthBalance,diplomaticForces,induceBalance,knownContacts,knownDefender} from '../src/game/Envoy.js';
 import {isProtected} from '../src/game/Treaties.js';
 import {perspective} from '../src/game/RivalCouncil.js';
 import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
@@ -166,4 +166,62 @@ test('招揽太守只带走本人，移除旧名单且保留原侦报',()=>{
   assert.equal(target.loyalty,40);
   assert.equal(game.state.officerIntel[target.id],undefined);
   assert.ok(report.defenders.find(p=>p.id===target.id));
+});
+
+test('实力门槛按精确分数判定，双方均无金粮时各半',()=>{
+  const a={cities:1,troops:7000,money:0,food:0};
+  const b={cities:1,troops:3000,money:0,food:0};
+  assert.deepEqual(strengthBalance(a,b),{comparison:'60 ∶ 40',qualified:true});
+  assert.deepEqual(strengthBalance({...a,troops:6999},b),{comparison:'59.99 ∶ 40.01',qualified:false});
+  assert.equal(strengthBalance(b,a).qualified,false);
+});
+
+test('调动、运输和出征中的资产恰好统计一次',()=>{
+  const {game,home}=setup();
+  const original=game.worldSnapshot().get(game.player);
+  home.troops-=10;
+  home.money-=50;
+  home.food-=50;
+  game.orders.push({type:'transport',cargo:{money:20,food:30,troops:6}},
+    {type:'move',traveler:{troops:4,owner:game.player}},
+    {type:'battle',owner:game.player,prepaid:true,cargo:{food:20,money:30}},
+    {type:'transport',resolved:true,cargo:{money:200,food:300,troops:60}});
+  assert.deepEqual(diplomaticForces(game).get(game.player),original);
+});
+
+test('赤壁五城孙权可劝三城马腾，一方一月仅一使，拒绝不暴露君主性格或位置',()=>{
+  const g=new GameModel(catalog,2,'孙权',5901);
+  const c=g.ownedCities().find(c=>g.availableGenerals(c.id,'induce').length>=2);
+  const [a,b]=g.availableGenerals(c.id,'induce');
+  const opts={targetOwner:'马腾'};
+  const plan=induceBalance(g,'马腾');
+  assert.equal(plan.ours,5);
+  assert.equal(plan.theirs,3);
+  assert.equal(plan.reason,'');
+  assert.throws(()=>g.issueOrders(c.id,'induce',[a.id,b.id],opts),/一名使者/);
+  const order=g.action(c.id,'induce',a.id,opts);
+  assert.throws(()=>g.action(c.id,'induce',b.id,opts),/本月已/);
+  g.rollDiplomacy=()=>false;
+  const [report]=g.resolveOrders();
+  assert.equal(report.resultDetail.status,'failure');
+  assert.ok(!report.result.includes('性格') && !report.result.includes(g.city(order.targetCityId).name));
+  assert.throws(()=>g.action(c.id,'induce',b.id,opts),/本月已/);
+});
+
+test('劝降多城，原势力条约清除，预付出征资源归城且不重复出战',()=>{
+  const g=new GameModel(catalog,2,'孙权',5901);
+  const c=g.ownedCities().find(c=>g.availableGenerals(c.id,'induce').length);
+  const seats=g.cities.filter(t=>t.owner==='马腾');
+  const origin=seats[0],food=origin.food;
+  origin.food-=10;
+  const battle={type:'battle',cityId:origin.id,targetId:c.id,personIds:[],owner:'马腾',ai:true,prepaid:true,cargo:{food:10,money:0}};
+  g.orders.push(battle);
+  g.state.diplomacy.treaties.push({kind:'truce',a:'马腾',b:'曹操',until:99999});
+  g.action(c.id,'induce',g.availableGenerals(c.id,'induce')[0].id,{targetOwner:'马腾'});
+  g.rollDiplomacy=()=>true;
+  assert.equal(g.resolveOrders()[0].resultDetail.status,'success');
+  assert.ok(seats.every(t=>t.owner===g.player && t.generals.every(p=>p.status!=='active'||p.owner!== '马腾')));
+  assert.equal(origin.food,food);
+  assert.ok(battle.resolved);
+  assert.ok(!g.state.diplomacy.treaties.some(t=>t.a==='马腾'||t.b==='马腾'));
 });

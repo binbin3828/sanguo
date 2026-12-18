@@ -1,4 +1,4 @@
-import {canvassReason,projectedContact,alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
+import {diplomaticForces,canvassReason,projectedContact,alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
 import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
@@ -225,6 +225,7 @@ function setDisabledReason(button, reason) {
 function orderSubmitReason(game, pending) {
   if (!pending.selectedIds.length) return '未选武将';
   const city = game.city(pending.cityId);
+  if(pending.type==='induce' && game.state.ruleset==='baye2')return induceBalance(game,pending.targetOwner).reason;
   if(pending.type==='search') return searchReason(game,city,pending.direction);
   if(pending.type==='investigate' && pending.continueInquiry && city.tracking && city.tracking.id!==pending.targetId)
     return '已有逐月委派，请先撤回或选仅本月';
@@ -658,7 +659,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   </section></div>`;
 }
 
-const singleActor=(game,type)=>SINGLE_GENERAL_ORDERS.has(type) || usesContacts(game,type);
+const singleActor=(game,type)=>SINGLE_GENERAL_ORDERS.has(type) || usesContacts(game,type) || game.state.ruleset==='baye2' && type==='induce';
 const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout', 'search']);
 const STRATEGY_ORDER_NOTES = {
   search: '寻访结果在月末呈报。',
@@ -687,7 +688,8 @@ function setRecruitTotal(amount) {
 
 function orderInstructions(type) {
   const modern=ui.game.state.ruleset==='baye2';
-  const note=modern && type==='canvass'?'每月对同一人可招揽一次。先派人离间，再由另一人招揽，按前令生效估算。':
+  const note=modern && type==='induce'?'每月对同一势力只派一名使者，月末按当时实力复核。':
+    modern && type==='canvass'?'每月对同一人可招揽一次。先派人离间，再由另一人招揽，按前令生效估算。':
     modern && type==='alienate'?'每将每月可被离间一次。招揽率按同等使者估算。':STRATEGY_ORDER_NOTES[type];
   const conflict=modern && ['alienate','canvass','counterespionage','induce'].includes(type)?
     '<p>游说无论成败，关系 −8、信任 −5，同月对同一势力只扣一次。</p>':'';
@@ -836,7 +838,7 @@ function orderPicker(game) {
           ? `<span class="edict-balance is-blocked">金币不足，须备 ${fmt(summary.reserve)} 金，还差 ${fmt(summary.reserve-city.money)} 金</span>`
           : `<span class="edict-balance">${summary.executing<summary.count?'到上限即停 · ':''}${summary.capped ? '至少余' : '剩余'} ${fmt(summary.balance)} 金</span>`}
         <p class="strategy-order-people${summary.count && summary.reason && summary.balance == null ? ' is-blocked' : ''}">${safe(strategyOrderPeople(summary))}</p>
-        ${shortage?`<p class="is-blocked">${safe(shortage)}。月末仍未达标将失败。</p>`:''}
+        ${shortage?`<p class="is-blocked">${safe(shortage)}${game.state.ruleset==='baye2'?'':'。月末仍未达标将失败。'}</p>`:''}
         ${type==='transport'?`<div class="convoy-brief">${convoyBrief(game,pending)}</div>`:''}
         ${summary.recruit ? `<section class="recruit-capacity" aria-label="本城补兵预估">${recruitCapacityContent(summary.recruit)}</section>` : ''}
       </div>
@@ -1450,7 +1452,7 @@ function diplomacyOfficerRoster(game, cityId, type, targets) {
     const { city } = targetsInCity[0];
     const targetRows = targetsInCity.sort((a, b) => b.chance - a.chance || compareOfficerNames(a.person, b.person))
       .map(({ person, owner, chance }) => officerRow(game, person, {
-        action: 'diplomacy-target', scouted: true, detail: `${city.name} · 最高预计成功率 ${chance}%`,
+        action: 'diplomacy-target', scouted: true, detail: `${city.name} · 最高预计成功率 ${chance>0 && chance<1?'低于 1':chance}%`,
         data: { 'target-city': city.id, 'target-owner': owner, 'target-name': person.name }
       })).join('');
     return `<div class="order-rank-heading" role="heading" aria-level="3">${safe(city.name)} · ${safe(city.owner)}</div>${targetRows}`;
@@ -1713,8 +1715,11 @@ function commandDialog(game,agenda) {
   else if (group === 'diplomacy-targets') {
     const type = ui.diplomacyAction;
     const targets = knownDiplomacyTargets(game, type);
-    body = (type === 'induce' ? targets.map(({ owner }) => {
-      const {theirs,reason}=induceBalance(game,owner);
+    const forces=type==='induce' && game.state.ruleset==='baye2'?diplomaticForces(game):null;
+    const guide=forces?'<div class="strategy-order-instructions"><p>综合实力对比达到 <strong>60 ∶ 40</strong> 即可派使。若劝降成功，对方全境及在城武将归顺。</p><p>我方 ∶ 对方 · 兵力 50%　城池 30%　金、粮各 10%</p></div>':'';
+    body = guide+(type === 'induce' ? targets.map(({ owner }) => {
+      const {theirs,reason,comparison}=induceBalance(game,owner,null,forces);
+      if(forces)return `<button class="command-entry" data-action="diplomacy-target" data-id="${safe(owner)}" data-target-owner="${safe(owner)}" data-target-name="${safe(owner)}" ${reason?'disabled':''}><span><strong>${safe(owner)} · ${theirs} 城</strong><small>${safe(comparison)} · ${safe(reason || '可派使')}</small></span><b aria-hidden="true">›</b></button>`;
       return `<button class="command-entry" data-action="diplomacy-target" data-id="${safe(owner)}" data-target-owner="${safe(owner)}" data-target-name="${safe(owner)}"><span><strong>${safe(owner)}</strong><small>辖城 ${theirs} 座 · ${safe(reason || '已达城数条件')}</small></span><b aria-hidden="true">›</b></button>`;
     }).join('')
       : diplomacyOfficerRoster(game, city.id, type, targets)) || '<p class="command-empty">暂无本月目标情报，可先侦察敌城。</p>';

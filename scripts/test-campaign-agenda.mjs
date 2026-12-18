@@ -133,15 +133,15 @@ test('正式合讨邀军后占用另一路名额，读档仍保留阻因',()=>{
   assert.ok(!attackRoutes(loaded,loaded.city(home.id)).has(target.name));
 });
 
-test('未侦察也按公开城数判断劝降，保留月末局势改变时手选使者的能力',()=>{
+test('未达到综合实力门槛时，侦察前后均不能推荐或手选劝降使者',()=>{
   const game=start('刘备'), home=city(game,'江夏'),target=city(game,'襄阳');
   const draft={type:'induce',cityId:home.id,targetOwner:'曹操',selectedIds:[]};
   const check=()=>{
     const {ranked,hint}=rankOfficerOrder(game,draft);
-    assert.ok(ranked[0].available);
-    assert.match(orderMetric(game,draft,ranked[0],hint),/成功率 0%/);
+    assert.ok(ranked.every(r=>!r.available));
+    assert.match(orderMetric(game,draft,ranked[0],hint),/未达 60 ∶ 40/);
     const advice=nextOfficer(game,draft,ranked,Infinity,null,()=>{throw Error('城数不足不可推荐');});
-    assert.match(advice.reason,/我方 1 城.*须有 30 城/);
+    assert.match(advice.reason,/未达 60 ∶ 40/);
     assert.equal(advice.person,undefined);
   };
   check();

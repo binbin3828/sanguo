@@ -121,3 +121,55 @@ export function forgetContact(game,id){
   const book=game.state.officerIntel??=fromCityReports(game.state);
   delete book[id];
 }
+
+// worldSnapshot already counts troops on campaign. Add only assets which
+// were removed from a treasury or garrison and have not arrived yet.
+export function diplomaticForces(game){
+  const forces=game.worldSnapshot();
+  for(const order of game.orders){
+    if(order.resolved)continue;
+    const moving=order.type==='move';
+    const cargo=moving?order.traveler:order.type==='transport' ||
+      order.type==='battle' && (order.prepaid || !order.ai)?order.cargo:null;
+    if(!cargo)continue;
+    const force=forces.get(order.traveler?.owner??order.owner??game.player);
+    if(!force)continue;
+    if(order.type!=='battle')force.troops+=cargo.troops||0;
+    if(!moving){
+      force.money+=cargo.money||0;
+      force.food+=cargo.food||0;
+    }
+  }
+  return forces;
+}
+
+// Sum rational shares before taking hundredths of a percentage point.
+// In particular 59.999... must never appear as a passing 60.
+export function strengthBalance(a,b){
+  let numerator=0n,denominator=1n;
+  for(const [key,weight] of Object.entries({troops:50n,cities:30n,money:10n,food:10n})){
+    const left=BigInt(a[key]),total=left+BigInt(b[key]);
+    const divisor=total||2n;
+    numerator=numerator*divisor+weight*(total?left:1n)*denominator;
+    denominator*=divisor;
+  }
+  const points=Number(numerator*100n/denominator);
+  return {qualified:points>=6000,comparison:`${points/100} ∶ ${(10000-points)/100}`};
+}
+
+export function induceBalance(game,owner,order,forces){
+  if(game.state?.ruleset!=='baye2'){
+    const ours=game.ownedCities().length;
+    const theirs=game.cities.filter(city=>city.owner===owner).length;
+    const required=theirs*2;
+    return {ours,theirs,required,reason:ours<required?`我方 ${ours} 城，劝降须有 ${required} 城`:''};
+  }
+  forces??=diplomaticForces(game);
+  const issuer=order?.owner??game.player;
+  const a=forces.get(issuer),b=forces.get(owner);
+  if(!a || !b || issuer===owner)return {reason:'势力已变动'};
+  const {qualified,comparison}=strengthBalance(a,b);
+  const first=game.orders.find(o=>o.type==='induce' && o.targetOwner===owner && (o.owner??game.player)===issuer);
+  const reason=first && first!==order?'本月已派使':!qualified?'综合实力对比未达 60 ∶ 40':'';
+  return {ours:a.cities,theirs:b.cities,comparison,reason};
+}

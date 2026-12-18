@@ -169,7 +169,7 @@ function actions(game, city, group, options) {
     embassy('外交来书', `${letters} 封国书待复`, 'inbox'),
     embassy('盟约管理', '查看条约与期限', 'pacts'),
     embassy('军事合作', '盟友互援与合讨', 'military'),
-    diplomacy('induce', '我方城数须至少为对方两倍'),
+    diplomacy('induce', modern?'综合实力对比达到 60 ∶ 40 即可派使':'我方城数须至少为对方两倍'),
     section('对敌谋略'),
     diplomacy('alienate', modern?'降低忠诚 4～10 点，每将每月一次':'敌将忠诚 −4'),
     diplomacy('canvass', `招揽敌将归顺${bonus('canvass', modern?'招揽系数':'首关智谋')}`),

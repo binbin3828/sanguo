@@ -37,7 +37,7 @@ export function nextOfficer(game, draft, ranked, limit, maxRecruitAmount, submit
   const count = selectedIds.length + 1;
   if (count > limit) return { reason: '已选满' };
   const free = ranked.filter(row => row.available && !selectedIds.includes(row.general.id));
-  if (!free.length) return { reason: '没有其他可用武将' };
+  if (!free.length) return { reason: ranked[0]?.blocked || '没有其他可用武将' };
   const eligible = free.filter(row => draft.includeFocus || !row.general.focus);
   if (!eligible.length) return { reason: '余下皆为重点将' };
   const candidate = eligible.find(row => type !== 'investigate' || selectedIds.length || row.score > 0);
@@ -108,7 +108,7 @@ export function orderMetric(game, draft, row, hint) {
       if(game.state.ruleset==='baye2')return `交涉 ${game.persuasion(g)}　${stamina}　${row.projected?'前令后':''}成功率 ${score}%`;
       return `${iq}　${stamina}　成功率 ${score}%`;
     case 'counterespionage': case 'induce':
-      return `${iq}　${stamina}　${hint === '按预计成功率' ? `成功率 ${score}%` : '情报不足'}`;
+      return `${hint==='按交涉能力（情报不足）'?'交涉 '+score:iq}　${stamina}　${hint === '按预计成功率' ? score>0 && score<1?'成功率低于 1%':`成功率 ${score}%` : '情报不足'}`;
     case 'raid': return `武智 ${score}　金 +${score*2}　粮 +${score*5}`;
   }
   return `${stamina}　${combat}`;

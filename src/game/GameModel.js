@@ -1,3 +1,5 @@
+import {induceBalance} from './Envoy.js';
+import {reconcileDiplomacy} from './Treaties.js';
 import {canvassChance, canvassReason, projectedContact, forgetContact, alienationLoss, alienationReason, noteLoss, knownDefender, rememberScout, usesContacts, contactReason} from './Envoy.js';
 import { difficultyOf } from './Difficulty.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
@@ -759,7 +761,8 @@ export class GameModel {
     const iqChance = Math.min(100, iqThreshold + 1);
     const loyaltyChance = type === 'induce' ? 100 : 100 - clamp(target.loyalty || 0, 0, 100);
     const characterChance = Math.min(100, (DIPLOMACY_CHARACTER_ODDS[type]?.[target.character] ?? 0) + 1);
-    return Math.round(iqChance * loyaltyChance * characterChance / 10000);
+    const percent=iqChance * loyaltyChance * characterChance / 10000;
+    return !legacy && this.state.ruleset==='baye2' && percent>0 && percent<1?percent:Math.round(percent);
   }
   rollDiplomacy(officer, target, type, legacy=false) {
     if(!legacy && this.state.ruleset==='baye2' && type==='alienate')return target.loyalty>0;
@@ -778,9 +781,22 @@ export class GameModel {
       if (target.name === this.player) return { status: 'failure', text: '玩家君主不能被劝降。' };
       const ourCities = this.cities.filter(city => city.owner === officer.owner);
       const enemyCities = this.cities.filter(city => city.owner === targetOwner);
-      const enoughPower = ourCities.length >= enemyCities.length * 2;
+      const plan=this.state.ruleset==='baye2' && order.envoyRules!==0 ? induceBalance(this,targetOwner,order) : null;
+      if(plan?.reason)return {status:'cancelled',text:plan.reason};
+      const enoughPower = !!plan || ourCities.length >= enemyCities.length * 2;
       const succeeded = enoughPower && this.rollDiplomacy(officer, target, type);
       const metrics = [metric('我方城池', ourCities.length), metric('对方城池', enemyCities.length)];
+      if(plan && !succeeded)return {status:'failure',metrics,text:`劝降${targetOwner}失败，${targetOwner}拒绝归顺。`,
+        summary:`${targetOwner}拒绝归顺，综合实力对比 ${plan.comparison}。`};
+      if(plan){
+        // Cancel prepaid rival columns while their source still belongs to
+        // the old ruler. Return supplies once, then transfer the garrisons.
+        for(const pending of this.orders){
+          if(pending.resolved || pending.owner!==targetOwner || pending.type!=='battle')continue;
+          this.cancelExpedition(this.city(pending.cityId),this.city(pending.targetId),pending,'君主归顺');
+          pending.resolved=true;
+        }
+      }
       if (!succeeded) return { status: 'failure', metrics, text: enoughPower
         ? `劝降${targetOwner}失败（我方 ${ourCities.length} 城，对方 ${enemyCities.length} 城；${target.name}性格：${CHARACTER_NAMES[target.character] || '未知'}）。`
         : `劝降失败：需我方城池数至少为${targetOwner}的两倍（我方 ${ourCities.length} 城，对方 ${enemyCities.length} 城）。`,
@@ -790,7 +806,10 @@ export class GameModel {
         resetAdministration(this,city);
         this.changeCustody(city);
         for (const general of city.generals) {
-          if (general.owner === targetOwner && general.status === 'active') general.owner = officer.owner;
+          if (general.owner === targetOwner && general.status === 'active'){
+            general.owner = officer.owner;
+            if(plan && officer.owner===this.player)forgetContact(this,general.id);
+          }
         }
       }
       for (const city of this.cities) for (const general of city.generals) {
@@ -799,6 +818,7 @@ export class GameModel {
           general.formerOwner = null;
         }
       }
+      if(plan)reconcileDiplomacy(this);
       if (officer.owner === this.player) {
         recordCampaignHoldings(this.state);
         civicDeed(this.state, officer, '说服' + targetOwner + '率' + enemyCities.length + '城归顺');
@@ -1046,6 +1066,7 @@ export class GameModel {
     order.result = result;
     if (order.type === 'transport' || order.type === 'move') report.destinationId = order.targetId;
     if (DIPLOMACY_TYPES.has(order.type)) report.destinationId = order.targetCityId;
+    if (order.type==='induce' && order.targetOwner)report.targetOwner=order.targetOwner;
     if (resultDetail) order.resultDetail = report.resultDetail = resultDetail;
     this.reports.unshift(report);
     this.reports.length = Math.min(80, this.reports.length);
@@ -1191,6 +1212,11 @@ export class GameModel {
       : null;
     if (DIPLOMACY_TYPES.has(type)) {
       if (isProtected(this,this.player,diplomacyTargetOwner)) throw Error('尚有条约，请先到「外交 → 盟约管理」查看毁约条件');
+      if(modern && type==='induce'){
+        if(selected.length!==1)throw Error('劝降只需一名使者');
+        const {reason}=induceBalance(this,diplomacyTargetOwner);
+        if(reason)throw Error(reason);
+      }
       if(usesContacts(this,type)){
         const known=knownDefender(this,diplomacyTargetCity,options.targetId,type);
         if(!known)throw Error('请先侦察目标城池，确认武将去向');
@@ -1490,15 +1516,18 @@ export class GameModel {
         const target = targetCity?.generals.find(person => person.id === order.targetId);
         const protectedTarget=isProtected(this,city.owner,order.targetOwner);
         const modern=this.state.ruleset==='baye2' && order.envoyRules!==0;
-        const blocked=modern && target && (order.type==='alienate'
+        const plan=modern && order.type==='induce' && induceBalance(this,order.targetOwner,order);
+        const blocked=plan?.reason || modern && target && (order.type==='alienate'
           ? alienationReason(this,target,order.targetOwner,order)
           : order.type==='canvass' && canvassReason(this,target,order.targetOwner,order));
-        const valid = !protectedTarget && !blocked && target?.status === 'active' && target.owner === order.targetOwner &&
+        const valid = !protectedTarget && !blocked && (!plan || target?.name===order.targetOwner && order.targetOwner!==this.player) &&
+          target?.status === 'active' && target.owner === order.targetOwner &&
           targetCity.owner === order.targetOwner &&
           (!(modern && order.type==='alienate' || order.type === 'canvass' || order.type === 'counterespionage') || !this.onExpedition(target.id));
         if(valid)recordConflict(this,city.owner,order.targetOwner,true);
         const result = valid ? this.resolveDiplomacy(order, general, target, targetCity, order.targetOwner)
-          : { text: protectedTarget?'双方已订约，本次游说中止。':blocked || '外交目标已变动，行动未能生效。', status: 'cancelled' };
+          : { text: protectedTarget?'双方已订约，本次游说中止。':plan?.reason && plan.comparison?
+              `劝降中止，当前实力对比 ${plan.comparison}，${plan.reason}。`:blocked || '外交目标已变动，行动未能生效。', status: 'cancelled' };
         if (!order.ai) {
           const { text, summary = text, ...detail } = result;
           reports.push(this.report(order, text, { ...detail, summary }));

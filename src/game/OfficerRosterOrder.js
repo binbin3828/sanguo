@@ -1,3 +1,4 @@
+import {induceBalance} from './Envoy.js';
 import {projectedContact,alienationPreview,knownDefender} from './Envoy.js';
 import { leads, inquiryGain, checkLead } from './Discovery.js';
 const intelligenceOrders = new Set(['search', 'investigate', 'farm', 'trade']);
@@ -13,14 +14,7 @@ export const compareOfficerCombat = (game, a, b) =>
 export const compareOfficerTroops = (game, a, b) =>
   b.troops - a.troops || compareOfficerCombat(game, a, b);
 
-// Ownership is public even when the ruler has never been scouted. Orders
-// resolve at month end, so a shortfall affects advice, not manual selection.
-export function induceBalance(game, owner) {
-  const ours=game.ownedCities().length;
-  const theirs=game.cities.filter(city=>city.owner===owner).length;
-  const required=theirs*2;
-  return {ours,theirs,required,reason:ours<required?`我方 ${ours} 城，劝降须有 ${required} 城`:''};
-}
+export {induceBalance};
 
 export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, targetOwner, legendRoute }) {
   const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner });
@@ -62,7 +56,8 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
       : knownDefender(game,targetCity,targetId,type);
     const target=type==='canvass'?projectedContact(game,known,targetCityId):known;
     const shortage = type==='induce' && induceBalance(game,targetOwner).reason;
-    hint = target || shortage ? '按预计成功率' : '按实际智力（目标情报不足）';
+    const modern=game.state.ruleset==='baye2';
+    hint = target || shortage ? '按预计成功率' : modern?'按交涉能力（情报不足）':'按实际智力（目标情报不足）';
     for (const item of ranked) {
       if(target && type==='alienate' && game.state.ruleset==='baye2'){
         const preview=alienationPreview(game,item.general,target);
@@ -71,8 +66,13 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
         hint='按预计降忠幅度';
         continue;
       }
+      if(shortage && modern){
+        item.available=false;
+        item.blocked=shortage;
+        item.reason=shortage;
+      }
       item.projected=!!target?.projected;
-      item.score = shortage ? 0 : target ? game.diplomacyChance(item.general, target, type) : game.intelligence(item.general);
+      item.score = shortage ? 0 : target ? game.diplomacyChance(item.general, target, type) : modern?game.persuasion(item.general):game.intelligence(item.general);
       if (item.available && (target || shortage)) item.reason = shortage || `预计成功率 ${item.score}%`;
     }
     compare = byScore;

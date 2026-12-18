@@ -76,8 +76,33 @@ function demand(g, targetOwner) {
   return g.action(source.id, 'induce', envoy.id, {targetOwner});
 }
 
-test('未侦察劝降：领命、城数不足、拒绝、取消与旧档回放都不暴露君主位置', () => {
-  const g = start(), order = demand(g, '曹操');
+function orderBeforeSetback(g) {
+  const home=city(g,'江夏');
+  const {money,food,troops}=home;
+  Object.assign(home,{money:1000000,food:1000000,troops:1000000});
+  const order=demand(g,'曹操');
+  Object.assign(home,{money,food,troops});
+  return order;
+}
+
+test('未侦察劝降：未达标不扣令，月末失去资格不暴露君主位置',()=>{
+  const g=start();
+  const before=structuredClone(g.state);
+  assert.throws(()=>demand(g,'曹操'),/60 ∶ 40/);
+  assert.deepEqual(g.state,before);
+  const order=orderBeforeSetback(g);
+  const [report]=g.resolveOrders();
+  assert.equal(report.resultDetail.status,'cancelled');
+  assert.match(report.result,/实力对比/);
+  assert.doesNotMatch(JSON.stringify(replay(g,report)),/襄阳/);
+  assert.doesNotMatch(JSON.stringify(tellOrders([order],g,t=>t)),/襄阳/);
+  assert.deepEqual(g.state.diplomacy.history,before.diplomacy.history);
+});
+
+test('旧档已付费劝降：领命、城数不足、拒绝、取消与旧档回放都不暴露君主位置', () => {
+  const original=start();
+  delete orderBeforeSetback(original).envoyRules;
+  const g=GameModel.restore(structuredClone(original.state),catalog), order=g.orders[0];
   assert.equal(g.city(order.targetCityId).name, '襄阳');
   assert.equal(g.cityIntel(g.city(order.targetCityId)), null);
   assert.doesNotMatch(JSON.stringify(tellOrders([order],g,t=>t)), /襄阳/);
@@ -100,7 +125,7 @@ test('未侦察劝降：领命、城数不足、拒绝、取消与旧档回放�
 test('劝降回报仅采用与政令同年月、同势力且确实见到君主的侦报', () => {
   const g = start(), target = city(g,'襄阳');
   const intel = g.recordCityIntel(target);
-  demand(g, '曹操');
+  orderBeforeSetback(g);
   const [report] = g.resolveOrders();
   g.state.month++;
   const place = () => replay(g, report)[0].place;
