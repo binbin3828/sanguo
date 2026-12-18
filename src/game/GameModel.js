@@ -29,7 +29,7 @@ import { validateFields, validateResolve, cleansingArt, ART_LEVEL, AWAKEN_LEVEL,
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
 import { studyRivals } from './OfficerStudy.js';
-import { openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
+import { FOCUS_XP, openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, politicsOf, charismaOf } from './Cultivation.js';
 import { openingResolveBonus, tacticRefund, troopDamage } from './Relics.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
@@ -1886,7 +1886,7 @@ export class GameModel {
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
-        const monthlyExperience = drill + local.experience + (general===student?6:0) + (general.focus ? 4 : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        const monthlyExperience = drill + local.experience + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;

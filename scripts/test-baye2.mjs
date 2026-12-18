@@ -470,3 +470,14 @@ test('战斗升至五级立即应用修习加成，预览不会提前升级',()=
   assert.equal(unit.leadership,g.leadership+4);
   assert.equal(unit.leadership,preview.leadership);
 });
+
+test('重点培养满员时直接替换，出征者和失效名单不会被撤下',()=>{
+  const {game,generals}=fixture();
+  const active=()=>generals.filter(g=>g.focus).map(g=>g.id);
+  for(const id of ['0','1','2']) train(game,0,id,'focus');
+  game.orders.push({type:'battle',personIds:['0'],resolved:false});
+  for(const id of ['0','4']) assert.throws(()=>train(game,0,'3','focus',id));
+  assert.deepEqual(active(),['0','1','2']);
+  train(game,0,'3','focus','1');
+  assert.deepEqual(active(),['0','2','3']);
+});

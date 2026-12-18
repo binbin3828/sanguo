@@ -1645,3 +1645,15 @@
 #app .officer-attribute-guide dl {display:grid;grid-template-columns:max-content 1fr;gap:7px 12px;margin:0 4px 12px}
 #app .officer-attribute-guide dt {color:#19574c;font-weight:bold}
 #app .officer-attribute-guide dd {margin:0}
+
+#app .roster-focus {
+  grid-area:1/1/3/2;place-self:start end;z-index:3;pointer-events:none;
+  margin:-3px -2px 0 0;background:#643617;color:#ffe091;border:1px solid #ffdb8d;
+  border-radius:50%;width:18px;height:18px;text-align:center;font:700 13px/16px serif;
+}
+#app .can-promote .roster-focus {place-self:center end}
+
+#app .study header {flex-wrap:wrap}
+#app .study .focus-options:not([hidden]) {display:grid;gap:5px;padding:10px 0}
+#app .study .focus-options button {display:flex;align-items:center;justify-content:space-between;padding:6px 10px}
+#app .study .focus-options button:disabled {opacity:.6}

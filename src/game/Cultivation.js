@@ -49,19 +49,29 @@ export const politicsOf = g => (g.politics ?? g.intelligence) + trainingBonus(g,
 export const charismaOf = g => (g.charisma ?? g.intelligence) + trainingBonus(g,'envoy');
 export const capacity = (level,leadership) => 500 + 110 * (level || 1) + 12 * leadership;
 
-export function train(game,cityId,id,path) {
+export const FOCUS_LIMIT = 3;
+export const FOCUS_XP = 4;
+export function focusRoster(game) {
+  const active = game.ownedCities().flatMap(c=>game.generals(c.id));
+  for (const order of game.orders) {
+    const person = order.traveler;
+    if (!order.resolved && person?.owner === game.player && person.status === 'active') active.push(person);
+  }
+  return [...new Map(active.filter(p=>p.focus).map(p=>[p.id,p])).values()];
+}
+
+export function train(game,cityId,id,path,replaceId) {
   const city = game.city(cityId);
   const g = city?.generals.find(p => p.id===id);
   if (!g || !game.player || game.state.winner || game.state.succession || game.state.rivalBattle || g.owner!==game.player || city.owner!==game.player || g.status!=='active' ||
       game.battle || game.state.pendingMonth || game.onExpedition(id)) throw new Error('此时无法调整培养');
   if (path==='focus') {
-    const active = game.ownedCities().flatMap(c=>game.generals(c.id));
-    for (const order of game.orders) {
-      const person = order.traveler;
-      if (!order.resolved && person?.owner === game.player && person.status === 'active') active.push(person);
-    }
-    const count = new Set(active.filter(p => p.focus).map(p => p.id)).size;
-    if (!g.focus && count>=3) throw new Error('重点培养最多三人，请先撤下一人');
+    if (replaceId != null) {
+      const previous = game.ownedCities().flatMap(c=>game.generals(c.id)).find(p=>p.id===replaceId);
+      if (g.focus || !previous?.focus || game.onExpedition(previous.id) || focusRoster(game).length!==FOCUS_LIMIT)
+        throw new Error('培养名单已变化，请重新选择');
+      previous.focus=false;
+    } else if (!g.focus && focusRoster(game).length>=FOCUS_LIMIT) throw new Error('重点培养最多三人，请先撤下一人');
     g.focus=!g.focus;
     if(g.focus)careerEvent(game.state,g,'列为重点培养');
     return;

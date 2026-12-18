@@ -45,7 +45,7 @@ import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/of
 import {showSaga,sagaEnding,sagaButton} from './jade/saga.js';
 import {careerEntry,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
-import { openingResolve, tacticCost, tacticSaving, grades, pathBonus, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
+import { openingResolve, tacticCost, tacticSaving, grades, pathBonus, focusRoster, FOCUS_LIMIT, FOCUS_XP, disciplines, commandOf, politicsOf, charismaOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
 import { matchupPercent } from './game/BattleCore.js';
@@ -526,6 +526,7 @@ function officerRow(game, person, {
   return `<${tag} class="officer-roster-row${threeStats?' three-stats':''}${promotionReady?' can-promote':''}${scouted ? ' is-scouted' : ''}${canReplace ? ' can-replace' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name,promotionReady?'可进阶':'', hint].filter(Boolean).join(' · '))}">
     ${generalPortrait(person, side)}
     ${officerGrade(person,scouted && game.state.ruleset==='baye2')}
+    ${person.focus && side==='player'?'<span class="roster-focus" aria-label="重点培养" title="重点培养">★</span>':''}
     ${promotionReady?'<span class="officer-roster-a11y">兵种可进阶</span>':''}
     <span class="officer-roster-identity">
       <span class="officer-roster-person">
@@ -1435,14 +1436,23 @@ function trainingPanel(game, general) {
   const disabled = game.onExpedition(general.id);
   const locked = disabled || game.orderFor(general.id) || general.trainedMonth === game.state.year*12+game.state.month;
   const bonus = pathBonus(general);
+  const roster = focusRoster(game);
+  const replace = !disabled && !general.focus && roster.length >= FOCUS_LIMIT;
+  const options = replace ? roster.map(g=>{
+    const home = game.ownedCities().find(c=>c.generals.includes(g));
+    const unavailable = !home ? '调动中' : game.onExpedition(g.id) ? '出征中' : '';
+    return `<button data-action="replace-focus" data-id="${safe(g.id)}" ${unavailable?'disabled':''}><span>${safe(g.name)} · ${safe(home?.name || '在途')}</span><b>${unavailable || '换为'+safe(general.name)}</b></button>`;
+  }).join('') : '';
   return `<section class="study">
     <header><strong>日常修习 · ${disciplines[general.path][0]}</strong>
-      <button data-action="train" data-path="focus" aria-pressed="${general.focus}" ${disabled?'disabled':''}>${general.focus?'★ 重点培养':'☆ 重点培养'}</button></header>
+      ${replace ? `<button data-action="choose-focus" aria-expanded="false" aria-controls="focus-options">☆ 更换培养 ${roster.length}/${FOCUS_LIMIT}</button>`
+        : `<button data-action="train" data-path="focus" aria-pressed="${!!general.focus}" ${disabled?'disabled':''}>${general.focus?'★ 已重点培养':'☆ 重点培养'} ${roster.length}/${FOCUS_LIMIT}</button>`}</header>
+    ${replace?`<div class="focus-options" id="focus-options" hidden><strong>选择撤下的武将</strong>${options}</div>`:''}
     <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general),politicsOf(general),charismaOf(general)].map((value,i)=>`<span>${['统率','武力','智力','政治','魅力'][i]}<b>${value}</b></span>`).join('')}</div>
     ${attributeGuide()}
     <div class="study-paths">${Object.entries(disciplines).map(([id,[name,stat,effect]])=>`<button data-action="train" data-path="${id}" aria-pressed="${general.path===id}" ${locked || id===general.path?'disabled':''}>${name}<small>${stat} +${bonus}</small></button>`).join('')}</div>
     <p>${disciplines[general.path][2]} · 每五级加成再增 2 点</p>
-    <p>${locked?'接令或修习后，本月不能再改方向。':'每月可改一次，改换后原加成移除，超额兵归城。'}重点培养每月另获 4 经验，限三人。</p>
+    <p>${locked?'接令或修习后，本月不能再改方向。':'每月可改一次，改换后原加成移除，超额兵归城。'}重点培养每月另获 ${FOCUS_XP} 经验，限 ${FOCUS_LIMIT} 人。</p>
   </section>`;
 }
 
@@ -4791,6 +4801,17 @@ app.addEventListener('click', event => {
     else if(a==='study-apply' && ui.commandMenu==='academy'){
       ui.toast=studyBatch(ui.game,ui.studySelection);
       ui.studySelection=[];
+      saveProgress();
+    }
+    else if (a === 'choose-focus') {
+      const options = app.querySelector('.focus-options');
+      options.hidden = !options.hidden;
+      t.setAttribute('aria-expanded',String(!options.hidden));
+      if (!options.hidden) options.scrollIntoView({block:'nearest'});
+      return;
+    }
+    else if (a === 'replace-focus') {
+      train(ui.game,ui.cityId,ui.generalId,'focus',t.dataset.id);
       saveProgress();
     }
     else if (a === 'train'){
