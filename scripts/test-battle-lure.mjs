@@ -1,9 +1,11 @@
+// Keep the fixed coordinates of saved campaign and AI fixtures on their original survey.
+import { makeLegacyBattleMap } from '../src/game/BattleMaps.js';
 // Run with node --experimental-default-type=module scripts/test-battle-lure.mjs
 import { battleRegion } from '../src/game/BattleRegions.js';
 import { createAdvancedBattlePlanner } from '../src/game/BattleLure.js';
 import assert from 'node:assert/strict';
 import { advancedCommanderAtRisk, planAdvancedAutoBattleAction } from '../src/game/AdvancedAutoBattle.js';
-import { alive, attackDamage, attackError, canAct, distance, makeBattleMap, movementBudget, reachableTiles, tileAt } from '../src/game/BattleCore.js';
+import { alive, attackDamage, attackError, canAct, distance, movementBudget, reachableTiles, tileAt } from '../src/game/BattleCore.js';
 import { GameModel } from '../src/game/GameModel.js';
 import { CITY_POSITIONS } from '../src/game/MapData.js';
 
@@ -57,7 +59,7 @@ const fixtures = [
 ];
 
 function makeBattle(fixture, seed, opening) {
-  const map = makeBattleMap(...fixture.route.map(city => names.indexOf(city)));
+  const map = makeLegacyBattleMap(...fixture.route.map(city => names.indexOf(city)));
   const mode = fixture.mode || 'attack';
   const playerSpawns = mode === 'attack' ? map.attackerSpawns : map.defenderSpawns;
   const enemySpawns = mode === 'attack' ? map.defenderSpawns : map.attackerSpawns;

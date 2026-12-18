@@ -1,3 +1,4 @@
+import { groundMaterials, groundSampler } from './groundMaterials.js'
 import { visualRoadCells, terrainVisual } from '../../game/TerrainVisuals.js'
 import { isWaterway as wet } from '../../game/TerrainKinds.js'
 import { battleTerrainStyle, battleSeason, terrainClimates } from '../../game/BattleTerrainStyles.js'
@@ -35,7 +36,7 @@ function brushes(map) {
 
 // Register loose washes with the four nearest tile centres. Corners soften,
 // but even a one-cell channel keeps its centre water, including the north ford.
-function underpaint(map, wash, ink) {
+function underpaint(map, wash, ink, sample) {
   const width = map.width*S, height = map.height*S
   const edge = new Float32Array(width*height)
   const base = new Uint8ClampedArray(width*height*4)
@@ -69,6 +70,7 @@ function underpaint(map, wash, ink) {
       base[t+k] = mix(mix(an[k],bn[k],px),mix(cn[k],dn[k],px),py) +
         tone + glaze + (k===0 ? 11*broad + 8*mid - 14*dapple : k===2 ? -6*light + 10*dapple : 0)
     }
+    if(sample)sample(i,j,px,py,a,b,c,d,base,t)
   }
   // Recover bank distances beyond the narrow transition above. Two chamfer
   // passes preserve the subpixel crossing, including on diagonal curves.
@@ -564,13 +566,13 @@ function regionalInk(map,month){
   return {ink, profile, water: delta[profile.climate] || [0,0,0]}
 }
 
-export function paintGround(map,month,cell=64,canvas=document.createElement('canvas')) {
+export function paintGround(map,month,cell=64,canvas=document.createElement('canvas'),materials=null) {
   canvas.width=map.width*cell
   canvas.height=map.height*cell
   const c=canvas.getContext('2d',{alpha:false})
   const {rand,wash}=brushes(map)
   const {ink,water,profile}=regionalInk(map,month)
-  const field=underpaint(map,wash,ink)
+  const field=underpaint(map,wash,ink,groundSampler(map,profile,materials))
   paper(c,field,rand,wash,water)
   c.scale(cell/64,cell/64)
   meadow(c,map,field.bank,rand,wash,profile,battleSeason(month))
@@ -589,8 +591,9 @@ export function paintGround(map,month,cell=64,canvas=document.createElement('can
 // Let the browser paint the entrance and decode uniform sheets while the
 // large, deterministic terrain wash runs on a single disposable worker.
 export async function prepareGround(map, month) {
+  const materials=await groundMaterials(map)
   if (typeof Worker === 'undefined' || !globalThis.OffscreenCanvas?.prototype.transferToImageBitmap) {
-    return paintGround(map,month)
+    return paintGround(map,month,64,undefined,materials)
   }
   let worker, timeout, result
   try {
@@ -600,7 +603,7 @@ export async function prepareGround(map, month) {
       worker.onerror=event=>{ event.preventDefault(); reject(new Error(event.message)) }
       worker.onmessageerror=reject
       timeout=setTimeout(()=>reject(new Error('战场画卷生成超时')),10000)
-      worker.postMessage({map,month})
+      worker.postMessage({map,month,materials})
     })
     const canvas=document.createElement('canvas')
     canvas.width=result.width
@@ -616,5 +619,5 @@ export async function prepareGround(map, month) {
     worker?.terminate()
     result?.close()
   }
-  return paintGround(map,month)
+  return paintGround(map,month,64,undefined,materials)
 }

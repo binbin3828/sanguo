@@ -79,8 +79,9 @@ test('战斗中途读档保留当时的地图，方形旧图和新图均不重�
   const game = fixture(3, 2, 1);
   game.endMonth();
   const { map, units } = game.battle;
-  assert.equal(map.width, 39);
-  assert.ok(map.tiles.flat().includes('ford'));
+  assert.equal(map.fronts[0].sourceName, '宛城');
+  assert.equal(map.width, 15);
+  assert.equal(map.tiles.flat().filter(t=>t==='bridge').length, 6);
   const load = () => GameModel.restore(JSON.parse(JSON.stringify(game.state))).battle;
   assert.deepEqual(load().map, map);
   // Simulate a pre-region save with neither local landmarks nor a tactic.
@@ -89,6 +90,9 @@ test('战斗中途读档保留当时的地图，方形旧图和新图均不重�
   map.objective = { x:16, y:15 };
   map.tiles[15][16] = 'city';
   map.tiles[15].fill('bridge', 23, 26);
+  delete map.scene;
+  delete map.fronts;
+  delete map.court;
   delete map.routes;
   delete map.tactic;
   const restored = load();

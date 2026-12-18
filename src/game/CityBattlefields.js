@@ -1,3 +1,4 @@
+import { puyangBattlefield } from './Puyang.js';
 // Source grid for the hand-drawn features, prior to setting the playable
 // boundary and entry formations for each destination. Layer order matters:
 // waterways cut through terrain, and bridges cross only at the listed banks.
@@ -127,16 +128,6 @@ const layouts = {
     meadow([23, 0], [32, 0], [32, 22], [26, 24], [22, 15]),
     stream('y', 3, [[0, 22], [8, 19], [17, 18], [25, 23], [31, 25]], [7, 16, 27]),
     camps([16, 16]), villages([5, 18], [26, 16])
-  ]],
-  濮阳: ['泽地三堤', [15, 16], [
-    water([0, 7], [9, 7], [13, 13], [10, 22], [0, 22]),
-    water([21, 10], [27, 8], [32, 9], [32, 24], [24, 24], [19, 19]),
-    meadow([0, 2], [13, 1], [22, 5], [27, 4], [32, 7], [27, 8], [14, 7], [8, 9], [0, 7]),
-    meadow([3, 24], [13, 23], [20, 22], [25, 28], [21, 32], [0, 31]),
-    field([0, 14], [12, 14], [12, 15], [0, 15]),
-    field([19, 19], [32, 19], [32, 20], [19, 20]),
-    forest([13, 5], [18, 5], [19, 10], [13, 11]),
-    villages([16, 22], [16, 9])
   ]],
   徐州: ['泗水回环', [16, 14], [
     forest([1, 4], [10, 1], [13, 8], [10, 12], [2, 12]),
@@ -357,6 +348,7 @@ function xiangyang() {
 }
 
 export function buildCityBattlefield(cityName) {
+  if (cityName==='濮阳') return puyangBattlefield();
   if (cityName==='襄阳') return xiangyang();
   const layout = layouts[cityName];
   if (!layout) return null;

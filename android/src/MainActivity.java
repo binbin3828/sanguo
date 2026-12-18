@@ -3,6 +3,7 @@ package com.sanguo.baye2;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -59,6 +60,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new LocalGameClient());
         web.setWebChromeClient(new SaveFileChooser());
         web.addJavascriptInterface(new SaveFiles(), "AndroidSaveFiles");
+        web.addJavascriptInterface(new BattleView(), "AndroidBattleView");
 
         screen.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screen);
@@ -173,6 +175,18 @@ public final class MainActivity extends Activity {
                 notifyUser("手机上没有可用的文件选择器。");
             }
             return true;
+        }
+    }
+
+    public final class BattleView {
+        @JavascriptInterface
+        public void setLandscape(boolean wide) {
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                int orientation = wide ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                if (getRequestedOrientation() != orientation) setRequestedOrientation(orientation);
+            });
         }
     }
 

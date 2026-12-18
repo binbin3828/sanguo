@@ -1,3 +1,6 @@
+import { isSiege } from '../../game/SiegeScene.js';
+import { puyangRect } from './puyang.js';
+import { paintInnerCourt } from './fortress.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
 
 function drawSprite(context,texture,x,y,size) {
@@ -62,12 +65,27 @@ function paintTerrain(background,map,ground,atlas,plane,board) {
   const across=plane.world(1,0),down=plane.world(0,1);
   c.save();
   c.transform(across.x,across.y,down.x,down.y,0,0);
-  if (atlas.panorama && plane.degrees===0) {
-    c.drawImage(atlas.panorama,0,0,map.width,map.height);
+  const drawCourt=()=>{
+    const {x,y}=plane.at(map.objective);
+    c.save();
+    c.translate(x,y);
+    paintInnerCourt(c,plane);
     c.restore();
+  };
+  if (atlas.panorama && plane.degrees===0) {
+    if(isSiege(map))c.drawImage(atlas.panorama,...puyangRect(map),0,0,map.width,map.height);
+    else c.drawImage(atlas.panorama,0,0,map.width,map.height);
+    if(atlas.verge)c.drawImage(atlas.verge,0,0,map.width,map.height);
+    c.restore();
+    if(isSiege(map))drawCourt();
     return;
   }
   c.drawImage(ground,0,0,map.width,map.height);
+  if(atlas.verge)c.drawImage(atlas.verge,0,0,map.width,map.height);
+  else if(isSiege(map)){
+    c.fillStyle='#162f28db';
+    map.tiles.forEach((row,y)=>row.forEach((t,x)=>{if(!t)c.fillRect(x,y,1,1);}));
+  }
   c.beginPath();
   c.rect(0,0,map.width,map.height);
   c.restore();
@@ -80,6 +98,7 @@ function paintTerrain(background,map,ground,atlas,plane,board) {
   const scenery=[];
   for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
     const tile=map.tiles[y][x];
+    if(tile==='city'&&isSiege(map)){drawCourt();continue;}
     let id=kinds[tile];
     if(id===undefined)continue;
     let k=tile==='city'?2.05:1.35, shift=0;

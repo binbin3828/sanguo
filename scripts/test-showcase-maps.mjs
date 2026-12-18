@@ -1,7 +1,9 @@
+// Keep the fixed coordinates of saved campaign and AI fixtures on their original survey.
+import { makeLegacyBattleMap } from '../src/game/BattleMaps.js';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
 import {
-  alive, attackError, attackRangeContains, canAct, distance, distanceField, makeBattleMap,
+  alive, attackError, attackRangeContains, canAct, distance, distanceField,
   movementCost, reachableTiles, skillError, skillRangeContains
 } from '../src/game/BattleCore.js';
 import { createAdvancedBattlePlanner } from '../src/game/BattleLure.js';
@@ -9,7 +11,7 @@ import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
 import { showcaseRoutes } from '../src/game/ShowcaseMaps.js';
 
 const names = Object.keys(CITY_POSITIONS);
-const mapFor = (from, to) => makeBattleMap(names.indexOf(from), names.indexOf(to));
+const mapFor = (from, to) => makeLegacyBattleMap(names.indexOf(from), names.indexOf(to));
 const key = point => [point.x, point.y].join(',');
 const infantry = { armsType: '步兵' };
 

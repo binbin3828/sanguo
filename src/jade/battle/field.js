@@ -1,3 +1,5 @@
+import { isSiege } from '../../game/SiegeScene.js';
+import { terrainHold, enemyCoverage, drawCoverage } from './puyang.js';
 import { loadPixi } from '../pixi.js';
 import { observeSize } from '../webview.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
@@ -37,6 +39,19 @@ function cameraUI(state, view) {
   frame.append(tray,hint);
   const note=$(shell,'.battle-instruction');
   note.insertAdjacentHTML('beforeend','<button type="button" data-lens="grid" title="切换地面网格"></button><button type="button" data-lens="names" title="切换武将名牌"></button>');
+  if(isSiege(state.map)){
+    terrainHold(view,state);
+    tray.id='puyang-camera';
+    tray.hidden=true;
+    tray.insertAdjacentHTML('beforeend','<button type="button" data-lens="home" aria-label="恢复开场视角" title="恢复开场视角">复位</button>');
+    note.insertAdjacentHTML('beforeend','<button type="button" data-lens="danger" aria-label="敌军原地普攻范围" aria-pressed="'+!!state.danger+'">敌势</button>');
+    const key=document.createElement('div');
+    key.className='reed-threat-key';
+    key.textContent='斜纹 · 敌军原地普攻范围';
+    key.hidden=!state.danger;
+    frame.append(key);
+    note.insertAdjacentHTML('beforeend','<button type="button" data-lens="tools" aria-controls="puyang-camera" aria-expanded="false">视角</button>');
+  }
   const {signal}=state.binding;
   $(shell,'.battle-overview-map')?.addEventListener('keydown',event=>{
     if(event.key==='Enter'||event.key===' '){
@@ -68,14 +83,27 @@ function cameraUI(state, view) {
     const [dx,dy]=camera.plane.degrees>45?[b,-a]:[a,b];
     const x=+event.target.dataset.x+dx,y=+event.target.dataset.y+dy;
     if(x<0||x>=state.map.width||y<0||y>=state.map.height)return;
-    tiles[y*state.map.width+x].focus({preventScroll:true});
+    const next=tiles[y*state.map.width+x];
+    if(!next.disabled)next.focus({preventScroll:true});
   },{signal});
   shell.addEventListener('click',event=>{
     const key=event.target.closest('button[data-lens]')?.dataset.lens;
     if (!key||state.marching||state.casting) return;
+    if(key==='danger'){
+      state.danger=!state.danger;
+      $(note,'[data-lens=danger]').setAttribute('aria-pressed',String(state.danger));
+      $(frame,'.reed-threat-key').hidden=!state.danger;
+      state.showCoverage();
+    }
+    if(key==='tools'){
+      tray.hidden=!tray.hidden;
+      shell.querySelector('[data-lens=tools]').setAttribute('aria-expanded',String(!tray.hidden));
+      state.labelLayout=state.lastZoom=null;
+    }
     if(key==='plus'||key==='minus')camera.zoomAt(point(camera.width/2,camera.height/2),key==='plus'?1.22:1/1.22);
-    if(key==='rotate'){
-      camera.rotate();
+    if(key==='rotate'||key==='home'){
+      if(key==='rotate')camera.rotate();
+      else camera.openReedbeds(state.anchor());
       state.world.rebuild(camera.plane);
       refresh();
     }
@@ -125,10 +153,15 @@ function cameraUI(state, view) {
       event.preventDefault();event.stopPropagation();return;
     }
     const p=location(event);
-    if(camera.inOverview||camera.zoom<.47){
+    if(camera.inOverview||camera.zoom<(isSiege(state.map) ? .38 : .47)){
       event.preventDefault();event.stopPropagation();
       camera.view(camera.unproject(p),camera.scale);
       redraw();
+      return;
+    }
+    if(army.hitCore(p)){
+      event.preventDefault();event.stopPropagation();
+      $(shell,'[data-action=battle-focus-city]').click();
       return;
     }
     const tile=army.hit(p);
@@ -182,6 +215,8 @@ async function initialize(view,battle,month) {
   renderer.canvas.className='jade-war-canvas';
   renderer.canvas.setAttribute('aria-hidden','true');
   const ground=painted.value;
+  const dangerLayer=isSiege(map)?layers.shade.addChild(new PIXI.Graphics()):null;
+  let threats;
   let world,army,sky,inset;
   try {
     inset=mapInset(map,ground,atlas);
@@ -197,6 +232,12 @@ async function initialize(view,battle,month) {
 
   let animation,resize,last=-100,dirty=true;
   const state={map,camera,world,army,refresh,redraw,attach,dispose,grid:true,names:1,
+    coverage(){return threats??=enemyCoverage(state.battle);},
+    showCoverage(){
+      if(!dangerLayer)return;
+      dangerLayer.visible=!!state.danger;
+      if(state.danger)drawCoverage(dangerLayer,camera.plane,map.width,state.coverage());
+    },
     keyFocus:layers.fx.addChild(new PIXI.Graphics()),
     anchor(){return state.battle.units.find(u=>u.side==='player'&&alive(u))||map.objective;},
     cameraForCue:{
@@ -219,6 +260,8 @@ async function initialize(view,battle,month) {
 
   function refresh(){
     state.lastZoom=null;
+    threats=null;
+    state.showCoverage();
     army.refresh(state.battle,state.buttons,state.busy);
     dirty=true;
   }
@@ -231,17 +274,19 @@ async function initialize(view,battle,month) {
       army.setStyle(state.names);
       world.style(z,state.grid,state.names!==0);
       const shell=state.shell;
-      conceal($(shell,'.battle-minimap-button'),camera.inOverview);
+      conceal($(shell,'.battle-minimap-button'),camera.inOverview ||
+        (isSiege(map) && z<=camera.opening*1.05));
       // Measure stationary HUD elements only on layout or visibility changes.
       // A pan can then move the map labels without reading back DOM layout.
-      const display = (camera.inOverview ? 'overview' : z<.47 ? 'wide' : 'near')+camera.plane.degrees;
+      const wide=z<(isSiege(map) ? .38 : .47);
+      const display = (camera.inOverview ? 'overview' : wide ? 'wide' : 'near')+camera.plane.degrees+$(shell,'.battle-minimap-button').hidden;
       if (state.labelLayout!==display) {
         inset.layout(shell,camera);
         const origin=state.view.getBoundingClientRect();
         const tray=$(shell,'.jade-camera'),hint=$(shell,'.jade-overview-hint');
         tray.classList.remove('jade-camera-row');
         tray.style.left='';
-        conceal(hint,!(camera.inOverview||z<.47));
+        conceal(hint,!(camera.inOverview||wide));
         if(camera.inOverview){
           // Keep the full map scale. Move the controls only if their normal
           // position would cover a corner relief on this bearing.
@@ -273,6 +318,7 @@ async function initialize(view,battle,month) {
       state.lastZoom=z;state.lastNames=state.names;state.lastGrid=state.grid;
     }
     world.placeLabels(camera, state.obstacles);
+    army.placeCore();
     state.minimap();
     dirty=true;
   }
@@ -342,7 +388,9 @@ async function initialize(view,battle,month) {
       camera.view(camera.plane.inverse(delta(camera.plane.at(focal),shift)),camera.scale);
       camera.frame([selected]);
       if(focus&&(focus.x!==selected.x||focus.y!==selected.y))camera.focus(focus);
-      if(atlas.panorama && !busy && !battle.units.some(u=>u.moved||u.acted) && battle.turn===1){
+      if(isSiege(map) && !busy && battle.turn===1 && !battle.units.some(u=>u.moved||u.acted)){
+        camera.openReedbeds(selected);
+      } else if(atlas.panorama && !busy && !battle.units.some(u=>u.moved||u.acted) && battle.turn===1){
         // Include the first approach without letting touches shrink too far.
         const z=Math.max(.64,Math.min(.9,camera.height/(45*16)));
         const half=camera.height/(90*z);
@@ -422,7 +470,7 @@ export async function mountBattlefield({viewport,battle,month,focus,busy,drawLeg
     viewport.jadeLayer=null;
     viewport.querySelector('.battle-map-content')?.style.removeProperty('transform');
     const shell=viewport.closest('.battle-shell');
-    for(const item of shell.querySelectorAll('.jade-camera,.jade-war-canvas,.jade-overview-hint,.battle-instruction button[data-lens]'))item.remove();
+    for(const item of shell.querySelectorAll('.jade-camera,.jade-war-canvas,.jade-overview-hint,.reed-threat-key,.march-preview,.battle-instruction button[data-lens]'))item.remove();
     conceal($(shell,'.battle-minimap-button'),false);
     releaseBattlefield();
     await fallback();

@@ -1,5 +1,7 @@
+// Keep the fixed coordinates of saved campaign and AI fixtures on their original survey.
+import { makeLegacyBattleMap } from '../src/game/BattleMaps.js';
 import assert from 'node:assert/strict';
-import { distanceField, makeBattleMap } from '../src/game/BattleCore.js';
+import { distanceField } from '../src/game/BattleCore.js';
 import { buildCityBattlefield } from '../src/game/CityBattlefields.js';
 import { battleRegion } from '../src/game/BattleRegions.js';
 import { isRiverTile } from '../src/game/TerrainKinds.js';
@@ -56,7 +58,7 @@ for (const [from, destinations] of Object.entries(EXPEDITION_NEIGHBORS)) {
   for (const to of destinations) {
     routes++;
     const label = from + ' → ' + to;
-    const map = makeBattleMap(cities.indexOf(from), cities.indexOf(to));
+    const map = makeLegacyBattleMap(cities.indexOf(from), cities.indexOf(to));
     const region = battleRegion(to);
     assert.equal(map.height, region.height, label);
     assert.equal(map.width, region.width, label);
@@ -114,4 +116,4 @@ assert.equal(newLayouts.size, cities.length);
 assert.ok(cities.some(name => battleRegion(name).width > battleRegion(name).height * 1.4));
 assert.ok(cities.some(name => battleRegion(name).height > battleRegion(name).width * 1.4));
 assert.equal(new Set(newLayouts.values()).size, newLayouts.size);
-console.log('Validated ' + routes + ' routes and ' + newLayouts.size + ' new city layouts.');
+console.log('Validated ' + routes + ' routes and ' + newLayouts.size + ' legacy city layouts.');

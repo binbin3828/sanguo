@@ -1,8 +1,11 @@
+import { isSiege } from '../../game/SiegeScene.js';
+import { PUYANG } from '../../game/Puyang.js';
+import { reedbeds, drawPassages } from './puyang.js';
 import { cityScroll } from './cityScroll.js';
 import { hanRiver } from './hanRiver.js';
 import { bridgeRuns } from './ground.js';
 import { add, point, clamp } from './projection.js';
-import { fortifications } from './fortress.js';
+import { fortifications, paintInnerCourt } from './fortress.js';
 import { battleRim } from './rim.js';
 import { isRiverTile } from '../../game/TerrainKinds.js';
 import { battleTerrainStyle, battleSeason } from '../../game/BattleTerrainStyles.js';
@@ -104,8 +107,11 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const sheet = new PIXI.Sprite(atlas.from(ground));
   sheet.texture.source.autoGenerateMipmaps = true;
   const profile = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('',0);
-  const scroll = atlas.panorama && (atlas.scene ? cityScroll : hanRiver)(PIXI,atlas,layers,map);
+  const reeds=isSiege(map);
+  const scroll = atlas.panorama && (reeds ? reedbeds : atlas.scene ? cityScroll : hanRiver)(PIXI,atlas,layers,map);
   const terrain = floor.addChild(new PIXI.Container());
+  const verge=atlas.verge ? floor.addChild(new PIXI.Sprite(atlas.from(atlas.verge))) : null;
+  if(verge)verge.texture.source.autoGenerateMipmaps=true;
   const trim = layers.banners.addChild(new PIXI.Container());
   const rim = battleRim(PIXI,atlas,{floor:terrain, banners:trim},map,profile);
   terrain.addChild(sheet);
@@ -118,6 +124,9 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const structures=fortifications(PIXI,atlas,map,runs);
   const crossings=terrain.addChild(new PIXI.Container());
   const foundation=terrain.addChild(new PIXI.Graphics());
+  // One backing texture per battle, below range overlays and unit sprites.
+  // Only camera bearing changes require repainting the masonry.
+  const court=reeds?innerCourt(PIXI,atlas,floor,map.objective):null;
   const cover=cityCover(atlas);
   const streams = [], objects = [], sights = [], flags = [], dwellings = [], standards = [];
   let gust=1, precipitation=false;
@@ -135,13 +144,19 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     empty(scenery); empty(labels);
     const v=plane.world(1,0),w=plane.world(0,1),cell=ground.width/map.width;
     sheet.setFromMatrix(new PIXI.Matrix(v.x/cell,v.y/cell,w.x/cell,w.y/cell,0,0));
+    if(verge){
+      const scale=map.width/atlas.verge.width;
+      verge.setFromMatrix(new PIXI.Matrix(v.x*scale,v.y*scale,w.x*scale,w.y*scale,0,0));
+    }
     const painted=!!scroll && plane.degrees===0;
     if(scroll)scroll.visible=painted;
     terrain.visible=trim.visible=!painted;
+    court?.align(plane);
     if(painted)scroll.align(plane,standards);
     else { details.align(plane); rim(plane); }
     guides.clear();
-    for (const [slide,color,width,alpha] of [[0,0x163d33,1.05,.30],[.018,0xfff8ce,.86,.27]]) {
+    if(reeds)drawPassages(guides,plane,map);
+    else for (const [slide,color,width,alpha] of [[0,0x163d33,1.05,.30],[.018,0xfff8ce,.86,.27]]) {
       for(let i=1;i<map.width;i++) {
         const a=plane.world(i+slide,0),b=plane.world(i+slide,map.height);
         guides.moveTo(a.x,a.y).lineTo(b.x,b.y);
@@ -155,17 +170,28 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     empty(crossings);
     foundation.clear();
     if(!painted)structures(plane,crossings,objects,flags,standards);
+    // Complete the parapet between the eastern road and the garrison.
+    // Its footprint is blocked and must never look like a third entrance.
+    else if(reeds && map.cityName==='濮阳')structures(plane,crossings,objects,flags,standards,
+      (x,y,type)=>type==='wall'&&x===(map.court?.x??0)+9&&(y===4||y===5));
     const shadow=scenery.addChild(new PIXI.Graphics());
     const seed=(map.cityName||'').codePointAt(0)||17;
     const variant = new Int8Array(map.width*map.height).fill(-1);
     map.tiles.forEach((row,y)=>row.forEach((type,x)=>{
       const v=hue(x+seed,y),p=plane.at({x,y});
+      // In the rotated schematic keep the same shoreline and the same
+      // one-cell objective, even with the grid switched off.
+      if(reeds && !type){
+        if(verge)return;
+        foundation.poly(hull(plane.corner(x,y))).fill({color:0x172e27,alpha:.78});
+        return;
+      }
       if(isRiverTile(type)) {
         if (v>.32) streams.push({x:p.x+(hue(y,x)-.5)*25,y:p.y+(v-.65)*19,seed:v});
         return;
       }
       if(painted){
-        if(type==='city')landmark(map.cityName,p,112,true);
+        if(type==='city'&&!reeds)landmark(map.cityName,p,112,true);
         return;
       }
       let n,w,h;
@@ -186,6 +212,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       } else if(type==='village'){
         n=v<.5?9:10;w=68;h=61;
       } else if(type==='city'){
+        if(reeds)return;
         const texture=atlas.terrain[8];
         const name=texture.source!==atlas.terrain[0].source ? map.cityName : null;
         const layout=citadelLayout(plane,{x,y},name,profile.fort);
@@ -203,7 +230,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
         return;
       } else if(type==='camp'){
         n=11;w=78;h=74;
-        landmark('营寨',p,73);
+        if(!reeds)landmark('营寨',p,73);
       } else if(type==='grass' && v<.075){
         n=7;w=12+v*149;h=w*.67;
       } else return;
@@ -236,7 +263,12 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
           const half=map.tiles[y+dy]?.[x+dx]==='gate' ? .5 : 0;
           const postRise=plane.world(dx,dy).y*(1+half);
           landmark(text,plane.at(point(x+dx*half,y+dy*half)),Math.max(94,72+postRise));
-        } else landmark(text,plane.at({x,y}),39);
+        } else if(map.scene===PUYANG&&painted) {
+          const p=plane.at({x,y});
+          const dx=map.tiles[y][x]==='bridge'?1:-1;
+          const pin=labels.addChild(atlas.tag(text,'#fbe9bd','#442609',13));
+          sights.push({p:point(p.x+dx*85,p.y),pin,rod:labels.addChild(new PIXI.Graphics()),rise:0,route:true});
+        } else landmark(text,plane.at({x,y}),['camp','mountain','village'].includes(map.tiles[y][x])?65:39);
       }
     } else {
       for (const {x,y,dx,dy,n} of runs.filter(r=>r.n>1).sort((a,b)=>b.n-a.n).slice(0,2)) {
@@ -248,6 +280,8 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   function reveal(weather, bodies, cells) {
     sheet.tint = tint[weather] ?? 0xffffff;
     if(scroll)scroll.tint=sheet.tint;
+    if(verge)verge.tint=sheet.tint;
+    court?.reveal(sheet.tint,bodies,cells);
     gust=weather==='风'?1.67:weather==='雨'?1.25:1;
     precipitation=weather==='雨'||weather==='冰雹';
     for (const {sprite,x,y,p,w,h,type,layout} of objects) {
@@ -270,7 +304,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
 
   function style(scale, showGrid, showLabels) {
     if(terrain.visible)details.style(scale);
-    guides.alpha=scroll?.visible ? .52 : 1;
+    guides.alpha=scroll?.visible&&!reeds ? .52 : 1;
     grid.visible=showGrid&&scale>.38;
     const s=clamp(.83,5,1/scale);
     for (const sight of sights) {
@@ -279,6 +313,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       if (!sight.enabled) continue;
       const dy=p.y-Math.max(rise,city?40*s:rise);
       xy(pin,point(p.x,dy));pin.scale.set(s/atlas.textScale);
+      if(sight.route)continue;
       rod.clear().moveTo(p.x,dy+10*s).lineTo(p.x,dy+24*s).stroke({color:0xffdd9b,width:s*1.8})
         .poly([p.x-3*s,dy+24*s,p.x,dy+27*s,p.x+3*s,dy+24*s,p.x,dy+21*s]).fill(0xffecb3).stroke({color:0x553420,width:.85*s});
     }
@@ -371,4 +406,31 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     }
   }
   return { rebuild, reveal, style, placeLabels, animate };
+}
+
+function innerCourt(PIXI,atlas,floor,objective) {
+  const canvas=document.createElement('canvas');
+  const scale=4;
+  canvas.width=104*scale;
+  canvas.height=120*scale;
+  const ctx=canvas.getContext('2d');
+  const keep=floor.addChild(new PIXI.Sprite(atlas.from(canvas)));
+  keep.texture.source.autoGenerateMipmaps=true;
+  keep.anchor.set(.5,.7);
+  keep.scale.set(1/scale);
+  return {
+    align(plane){
+      xy(keep,plane.at(objective));
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.setTransform(scale,0,0,scale,canvas.width/2,canvas.height*.7);
+      paintInnerCourt(ctx,plane);
+      keep.texture.source.update();
+    },
+    reveal(tint,bodies,cells){
+      keep.tint=tint;
+      const behind=({p})=>Math.abs(keep.x-p.x)<33 && keep.y-p.y>22 && keep.y-p.y<74;
+      keep.alpha=(bodies.some(behind)||cells.some(behind)) ? .55 : 1;
+    }
+  };
 }

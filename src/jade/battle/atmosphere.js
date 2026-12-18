@@ -1,3 +1,4 @@
+import { isSiege } from '../../game/SiegeScene.js';
 import { battleTerrainStyle, battleSeason, terrainClimates } from '../../game/BattleTerrainStyles.js';
 
 // The decorative planes are excluded from hit testing and do not add cells.
@@ -70,6 +71,10 @@ export function atmosphere(PIXI, atlas, root, base, map, month) {
   root.addChildAt(under,0);
   base.addChild(atmosphere);
   const particles=root.addChild(new PIXI.Container());
+  if(isSiege(map)){
+    under.visible=false;
+    atmosphere.alpha=.35;
+  }
   const halo=diffuse(atlas), cloud=cloudTexture(atlas,seed);
   const node=(layer,texture,color,opacity)=>{
     const s=layer.addChild(new PIXI.Sprite(texture));
@@ -164,6 +169,12 @@ export function atmosphere(PIXI, atlas, root, base, map, month) {
     beams.position.set(-.29*beams.width+Math.sin(t*.063)*w*.12,-.05*h);
     morning.width=w*1.35;morning.height=h*1.3;
     morning.alpha=(.22+.04*Math.cos(t*.4))*strength;
+    if(isSiege(map)){
+      beams.alpha*=.17;
+      morning.alpha*=.2;
+      for(const s of mist)s.alpha*=.08;
+      birds.visible=false;
+    }
     morning.position.set(w*.09,h*.07);
     spots.clear();
     const fall=rain||hail;

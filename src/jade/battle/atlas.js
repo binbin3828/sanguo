@@ -1,3 +1,7 @@
+import { paintVerge } from './verge.js';
+import { FRONTS, isSiege } from '../../game/SiegeScene.js';
+import { frontArt } from './frontArt.js';
+import { PUYANG } from '../../game/Puyang.js';
 import { cityScene } from './cityScenes.js';
 import { battleArt } from '../art.js';
 import { citadels, nativeTerrain, regionFrame } from './regions.js';
@@ -8,6 +12,20 @@ export const asset = name => new URL('../../assets/jade/battle/' + name, import.
 
 function slice(PIXI, source, x, y, w, h) {
   return new PIXI.Texture({ source, frame:new PIXI.Rectangle(x, y, w, h) });
+}
+
+// A missing foliage sheet must not turn the gap between two approach roads
+// into an apparent crossing. The survey and the live field share this mask.
+function plainVerge(map) {
+  const canvas = document.createElement('canvas'), cell = 8;
+  canvas.width = map.width * cell;
+  canvas.height = map.height * cell;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#162f28db';
+  map.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    if (tile === null) c.fillRect(x * cell, y * cell, cell, cell);
+  }));
+  return canvas;
 }
 
 // Each battlefield owns its GPU textures. A long campaign must release the
@@ -126,8 +144,8 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
   }
   const han = map.scene==='han-river-v1';
   const scene = cityScene(map);
-  const painting = han ? 'xiangyang.png' : scene && 'cities/'+scene.id+'.webp';
-  let terrainPage, unitPage, regional, guardianPage, panorama, junk;
+  const painting = map.scene===PUYANG ? 'puyang.png' : han ? 'xiangyang.png' : scene && 'cities/'+scene.id+'.webp';
+  let terrainPage, unitPage, regional, guardianPage, panorama, junk, verge;
   const dispose = () => {
     for (const page of owned) page.destroy(true);
     owned.clear();
@@ -136,11 +154,12 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     const pages = await Promise.allSettled([page(asset('terrain.png')),page(asset('units.png')),
       district().catch(error => { console.warn('城楼画卷未载入，使用通用城楼',error); return []; }),
       page(asset('guardians.webp')).catch(() => null),
-      painting ? imageFor(asset(painting)).catch(error => { console.warn('战场画卷加载失败，使用地形视图',error); return null; }) : null,
+      (map.scene === FRONTS ? frontArt(map,name=>imageFor(asset(name))) : painting ? imageFor(asset(painting)) : Promise.resolve(null)).catch(error => { console.warn('战场画卷加载失败，使用地形视图',error); return null; }),
       han || scene?.sails ? imageFor(asset('han-junk.png')).catch(() => null) : null,
+      paintVerge(map,name=>imageFor(asset(name))).catch(()=>plainVerge(map)),
       castAtlas()]);
     for(const p of pages)if(p.status==='rejected')throw p.reason;
-    [terrainPage,unitPage,regional,guardianPage,panorama,junk]=pages.map(p=>p.value);
+    [terrainPage,unitPage,regional,guardianPage,panorama,junk,verge]=pages.map(p=>p.value);
   } catch (error) { dispose(); throw error; }
   const w = terrainPage.width / 4, h = terrainPage.height / 3;
   const terrain = Array.from({ length:12 }, (_,i) =>
@@ -154,17 +173,42 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     return slice(PIXI, unitPage, x[c], y[r], x[c+1]-x[c], y[r+1]-y[r]);
   });
 
-  function soldier(unit, aboard) {
+  // A thin backlight separates a mounted guard from the dark tiled roof.
+  // Cache the small cutout, just like the officer labels, across turns.
+  const guards=new Map();
+  function outlinedGuard(texture){
+    if(guards.has(texture))return guards.get(texture);
+    const {source,frame}=texture;
+    const canvas=document.createElement('canvas');
+    const ratio=Math.min(1,192/Math.max(frame.width,frame.height));
+    const w=canvas.width=Math.round(frame.width*ratio);
+    const h=canvas.height=Math.round(frame.height*ratio);
+    const ctx=canvas.getContext('2d');
+    const draw=(x,y)=>ctx.drawImage(source.resource,frame.x,frame.y,frame.width,frame.height,x,y,w,h);
+    for(let i=0;i<8;i++)draw(4*Math.cos(i*Math.PI/4),4*Math.sin(i*Math.PI/4));
+    ctx.globalCompositeOperation='source-in';
+    ctx.fillStyle='#ffe7aae0';
+    ctx.fillRect(0,0,w,h);
+    ctx.globalCompositeOperation='source-over';
+    draw(0,0);
+    const result=from(canvas);
+    result.source.autoGenerateMipmaps=true;
+    guards.set(texture,result);
+    return result;
+  }
+
+  function soldier(unit, aboard, guard=false) {
     const slot = aboard ? 4 : officerTypes[unit.armsType] ?? 1;
     const enemy = unit.side === 'enemy';
     const named = people.get(unit.name);
-    const unique = named?.texture;
+    const mismatched = named && officerTypes[named.armsType] !== undefined && officerTypes[named.armsType] !== officerTypes[unit.armsType];
+    const unique = isSiege(map) && mismatched ? null : named?.texture;
     const base = troops[(enemy ? 8 : 0) + (slot === 0 && unit.isRuler ? 7 : slot)];
     return {
-      texture:unique || base,
+      texture:guard ? outlinedGuard(unique || base) : unique || base,
       naturalRight:unique ? false : enemy,
       vessel:aboard&&!!unique,
-      changed:unique && officerTypes[named.armsType] !== undefined && officerTypes[named.armsType] !== officerTypes[unit.armsType],
+      changed:unique && mismatched,
       size:aboard&&unique?41:unit.isRuler ? 56 : (slot === 0 || aboard ? 50 : 46)
     };
   }
@@ -205,5 +249,5 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     const w = guardianPage.width / 2, h = guardianPage.height / 2;
     return slice(PIXI, guardianPage, i%2*w, (i>>1)*h, w, h);
   }) : [];
-  return { scene, panorama, junk, terrain, soldier, tag, textScale, from, guardians, dispose };
+  return { scene, panorama, junk, verge, terrain, soldier, tag, textScale, from, guardians, dispose };
 }

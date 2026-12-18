@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CITY_POSITIONS, EXPEDITION_NEIGHBORS} from '../src/game/MapData.js';
-import {makeLargeBattleMap} from '../src/game/BattleMaps.js';
+import {makeLegacyBattleMap} from '../src/game/BattleMaps.js';
 import {cityScene} from '../src/jade/battle/cityScenes.js';
 import {waterways} from '../src/jade/battle/cityScroll.js';
 import {paintSurvey} from '../src/jade/battle/survey.js';
@@ -12,8 +12,8 @@ const names=Object.keys(CITY_POSITIONS);
 const read=name=>readFileSync(new URL('../src/assets/jade/battle/'+name,import.meta.url));
 const titles=new Set();
 for(const [id,name] of names.entries()){
-  test(name+' · 独立战图、航道和入口',()=>{
-    const map=makeLargeBattleMap(names.indexOf(EXPEDITION_NEIGHBORS[name][0]),id);
+  test(name+' · 旧档独立战图、航道和入口',()=>{
+    const map=makeLegacyBattleMap(names.indexOf(EXPEDITION_NEIGHBORS[name][0]),id);
     const scene=cityScene(map);
     const preview=read('previews/'+id+'.webp');
     assert.equal(preview.toString('ascii',8,12),'WEBP');
@@ -21,6 +21,14 @@ for(const [id,name] of names.entries()){
     assert.equal(cam.plane.degrees,0);
     for(let i=0;i<4;i++)cam.rotate();
     assert.equal(cam.plane.degrees,0);
+    if(name==='濮阳'){
+      assert.equal(map.scene,'puyang-reedbeds-v1');
+      const art=read('puyang.png');
+      assert.deepEqual([art.readUInt32BE(16),art.readUInt32BE(20)],[941,1672]);
+      assert.equal(cityScene({...map,scene:'city-scroll-v1'}).id,id);
+      assert.equal(read('cities/'+id+'.webp').toString('ascii',8,12),'WEBP');
+      return;
+    }
     if(name==='襄阳'){
       assert.equal(map.scene,'han-river-v1');
       assert.ok(read('xiangyang.png').length>100000);

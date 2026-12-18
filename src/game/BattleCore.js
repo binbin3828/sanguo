@@ -136,6 +136,7 @@ export function distanceField(battle, unit, target) {
     for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
       const x = point.x + dx, y = point.y + dy;
       if (x < 0 || y < 0 || x >= battle.map.width || y >= battle.map.height) continue;
+      if (!tileAt(battle,x,y)) continue;
       const next = keyOf(x, y);
       if (cost >= (costs.get(next) ?? Infinity)) continue;
       costs.set(next, cost); pending.push({ x, y, cost });
@@ -295,6 +296,7 @@ export function rangeCells(battle, unit, skillId = null) {
   const cells = [];
   for (let y = 0; y < battle.map.height; y++) for (let x = 0; x < battle.map.width; x++) {
     const point = { x, y };
+    if (!tileAt(battle,x,y)) continue;
     const inside = skillId ? skillRangeContains(battle, unit, skillId, point) && skillAllowsTargetTerrain(skillId, tileAt(battle, x, y))
       : attackRangeContains(battle, unit, point);
     if (inside) cells.push(point);

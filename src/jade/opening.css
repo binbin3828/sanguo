@@ -11,11 +11,12 @@
 .jade-opening button,.jade-welcome button {padding:0;border:none;background:none;color:inherit;font:inherit}
 .jade-opening button:focus-visible,.jade-welcome button:focus-visible {outline:2px solid #ab4a26;outline-offset:-3px}
 .jade-cover{position:absolute;inset:0;z-index:-2;background:url(../assets/jade/cover.webp) center 48% / 100% 100% no-repeat}
-.jade-welcome .cover-music {
+.jade-welcome .cover-music,.jade-welcome .cover-drill {
   position:absolute; z-index:3; top:max(12px,env(safe-area-inset-top)); right:12px;
   padding:8px 12px; border:1px solid #be975f; border-radius:4px; color:#254738;
   background:#fff8e5ed; font-size:14px; cursor:pointer;
 }
+.jade-welcome .cover-drill { left:12px; right:auto; letter-spacing:.08em; color:#81331e }
 .cover-music span {color:#9a391f}
 .jade-cover::before,.jade-cover::after{content:'';position:absolute;inset:0;pointer-events:none}
 .jade-cover::before{

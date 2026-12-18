@@ -1,3 +1,5 @@
+import { frontPractice } from './game/FrontPractice.js';
+import { isSiege } from './game/SiegeScene.js';
 import {schoolText} from './game/ArtTactics.js';
 import {armyTitle,branches,activeBranch,branchOptions,branchError,BRANCH_LEVEL,promoteArmy} from './game/ArmyBranches.js';
 import { promotionSheet,drillSheet, drillChanges, drillEntry, equipmentBattleChanges } from './jade/armyTraining.js';
@@ -37,7 +39,8 @@ import { drawPaintedTerrain, paintCityWalls } from './game/PaintedBattleTerrain.
 import { battleTerrainStyle } from './game/BattleTerrainStyles.js';
 import { drawBattleWeatherEdges, drawBattleWeatherIcons } from './game/BattleWeather.js';
 import { showcaseRoutes } from './game/ShowcaseMaps.js';
-import { battleRegion } from './game/BattleRegions.js';
+import { campaignFronts } from './game/BattleFronts.js';
+import { battleGallery } from './jade/battle/gallery.js';
 import { EXPEDITION_NEIGHBORS } from './game/MapData.js';
 import { insetTile } from './jade/battle/overview.js';
 import { playBattleCue } from './game/BattleEffects.js?v=jade2';
@@ -271,6 +274,7 @@ function menu() {
   const extra = latest || slots.some(item => item.error);
   return `<main class="jade-welcome"${ui.saveMenu ? ' inert' : ''}>
     <div class="jade-cover" aria-hidden="true"></div>
+    <button type="button" class="cover-drill" data-action="front-gallery" title="独立演练，不影响正式存档">战场演练</button>
     ${musicButton('cover-music')}
     <header class="jade-wordmark">
       <h1><img src="./src/assets/images/campaign-title-wordmark.webp" width="1280" height="359" alt="三国霸业"></h1>
@@ -536,7 +540,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
       <div class="strategy-order-instructions"><strong>最多 ${MAX_BATTLE_GENERALS} 将</strong><span>每将 20 体力 · 月底开战</span></div>
       ${cargo.review?marchBriefing(game,city,pending,cargo):''}
       ${companyPicker(game,city,pending)}
-      ${battleTactic(battleRegion(destination)?.tactic)}
+      ${battleTactic(campaignFronts[destination]?.roads[city.name]?.tactic)}
       ${joint ? '<p class="command-log">已有其他城池出兵攻打此城，月底将一同入场。</p>' : ''}
       ${orderPeople(game, ranked, pending, hint, '可出征')}
       ${selectedCount ? `<div class="commander-choice"><strong>选择主帅</strong><small>${joint ? '各路主帅均失能才判出征失败' : '主帅失能则出征失败'}</small><div>${pending.selectedIds.map(id => { const person = city.generals.find(g => g.id === id); return `<button data-action="choose-commander" data-id="${safe(id)}" aria-pressed="${id === pending.selectedIds[0]}">${safe(person?.name || '')}${id === pending.selectedIds[0] ? ' · 主帅' : ''}</button>`; }).join('')}</div></div>` : ''}
@@ -809,7 +813,7 @@ function battleReportDialog(game, { title, cityId, battle, retreated, won }) {
         <dl>${escaped.map(({ name, cityId }) => `<div><dt>${safe(name)}</dt><dd>${safe(game.city(cityId)?.name || '去向不明')}</dd></div>`).join('')}</dl>
       </details>` : ''}
     </div>
-    ${game.state.artPractice ? orderDispatchFooter('menu','演练结束 · 返回首页') : orderDispatchFooter('close-report', '返回地图')}
+    ${game.state.practice ? orderDispatchFooter('menu','演练结束 · 返回首页') : orderDispatchFooter('close-report', '返回地图')}
   </dialog>`;
 }
 
@@ -851,7 +855,7 @@ function siegeReportDialog(game, { battle, title, won }) {
       </dl>
       <div class="siege-report-details">${siegeOfficerDetails(battle, won)}${siegeSupplyDetails(game, battle)}</div>
     </div>
-    ${orderDispatchFooter('close-report', '继续')}
+    ${game.state.practice ? orderDispatchFooter('menu','演练结束 · 返回首页') : orderDispatchFooter('close-report', '继续')}
   </dialog>`;
 }
 
@@ -2114,6 +2118,7 @@ function selectBattleUnit(unitId, focus = false) {
   ui.battleInspectId = null;
   ui.battleInspectTile = null;
   const selected = battle?.units.find(unit => unit.id === unitId);
+  if(selected?.originCityId!=null)ui.battleFocusSourceId=selected.originCityId;
   ui.battleMode = selected?.moved ? battleMarchMode(selected, battleCombatOptions(battle, selected)) : 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
@@ -2132,10 +2137,11 @@ function advanceBattleSelection(completedId = null) {
 }
 
 function battleObjective(battle) {
-  if (battle.mode === 'defend') return '守住核心至最后一回合，或击败敌军主将';
+  const route=battle.map.fronts?.length===1 ? battle.map.fronts[0].name+' · ' : '';
+  if (battle.mode === 'defend') return route+'守住核心至最后一回合，或击败敌军主将';
   const joint = battle.attackSourceIds?.length > 1 ? `${battle.attackSourceIds.length} 路合攻 · ` : '';
   const defense = battle.map.defenderDeployments?.length > 1 ? '守军分两队 · ' : '';
-  return `${joint}${defense}夺取城池核心，或击溃守军`;
+  return `${route}${joint}${defense}夺取城池核心，或击溃守军`;
 }
 
 function battleHeader(battle, city, dialogOpen) {
@@ -2148,25 +2154,32 @@ function battleHeader(battle, city, dialogOpen) {
   const busy = ui.battleAnimating || autoBattleEnabled;
   return `<header class="battle-header battle-briefing" ${dialogOpen ? 'inert' : ''}>
     <div class="battle-briefing-title"><h1>${defending ? '守卫' : '攻取'}${safe(city.name)}</h1>
+      ${isSiege(battle.map)?`<div class="puyang-stats">
+        <span aria-label="剩余回合 ${remaining} / ${limit}"><svg viewBox="0 0 20 20"><path d="M3 2H17M3 18H17M5 2Q5 8 10 10Q15 12 15 18H5Q5 12 10 10Q15 8 15 2"/></svg>${remaining}/${limit}</span>
+        <span class="${battle.supplies.player<=upkeep?'is-low':''}" aria-label="我军粮草 ${battle.supplies.player}"><svg viewBox="0 0 20 20"><path d="M7 6 5 2 10 3 15 2 13 6Q23 18 12 18H8Q-3 18 7 6ZM5 6H15M10 9V15M7 10L10 13 13 10"/></svg><b class="battle-player-supplies">${fmt(battle.supplies.player)}</b></span>
+      </div>`:''}
       ${battleWeatherControl(battle.weather)}
       ${ui.battleMoreOpen ? '<div class="battle-more-backdrop" data-action="battle-more-close" aria-hidden="true"></div>' : ''}
       <div class="battle-more">
         <button class="button quiet" type="button" data-action="battle-more" aria-expanded="${ui.battleMoreOpen}" aria-controls="battle-more-menu" ${busy ? 'disabled' : ''}>更多<i aria-hidden="true"></i></button>
         <div class="battle-more-menu" id="battle-more-menu" role="group" aria-label="战场操作" ${ui.battleMoreOpen ? '' : 'hidden'}>
+          ${isSiege(battle.map)?`<small class="puyang-upkeep">每回合耗粮 ${fmt(upkeep)}</small>`:''}
+          ${isSiege(battle.map) && window.AndroidBattleView?.setLandscape
+            ? btn(wideBattle?'切换竖屏':'切换横屏','battle-orientation','quiet'):''}
           ${btn('快算本战', 'quick-open', 'quiet')}
           ${btn('战场纪事', 'battle-log', 'quiet')}
           ${musicButton('button quiet')}
-          ${btn('保存战局', 'save', 'quiet')}
+          ${ui.game.state.practice ? btn('更换战场','front-gallery','quiet')+btn('退出演练','menu','quiet') : btn('保存战局', 'save', 'quiet')}
           ${btn('全军撤退', 'retreat', 'quiet')}
         </div>
       </div>
     </div>
     <p class="battle-objective">${battleObjective(battle)}</p>
-    <dl class="battle-briefing-stats">
+    ${isSiege(battle.map)?'':`<dl class="battle-briefing-stats">
       <div><dt>剩余回合</dt><dd>${remaining}<small> / ${limit}</small></dd></div>
       <div class="${battle.supplies.player <= upkeep ? 'is-low' : ''}"><dt>我军粮草</dt><dd class="battle-player-supplies">${fmt(battle.supplies.player)}</dd></div>
       <div><dt>每回合耗粮</dt><dd>${fmt(upkeep)}</dd></div>
-    </dl>
+    </dl>`}
   </header>`;
 }
 
@@ -2246,14 +2259,16 @@ function battleTerrainNotice(battle, unit, stance) {
     const change = battleTerrainChange(delta, combat);
     effects.push({ label, value: value ?? change.value, detail: detail ?? `${label}${change.detail}`, direction: change.direction });
   };
-  add(attack, '攻击', { combat: true });
-  add(defense, '防御', { combat: true });
+  const combatValue = delta => isSiege(battle.map) ? `${delta>0?'+':''}${delta}%` : undefined;
+  add(attack, '攻击', { combat: true, value:combatValue(attack) });
+  add(defense, '防御', { combat: true, value:combatValue(defense) });
   add(rangeChange, '射程', { detail: `普攻范围${rangeChange > 0 ? '扩大' : '缩小'}` });
   add(stepCost - plainStepCost || -mountSaving, '步耗', { value: stepCost,
     detail: mountSaving ? `的卢节省 ${mountSaving} 点，进入该地形每格消耗 ${stepCost} 点移动力`
       : `进入该地形每格消耗 ${stepCost} 点移动力，平原为 ${plainStepCost} 点` });
   if (!effects.length) return null;
-  const name = tile === 'ford' ? TERRAIN.ford.name
+  const name = tile === 'city' && isSiege(battle.map) ? '内城核心'
+    : tile === 'ford' ? TERRAIN.ford.name
     : stance === 'wading' ? '涉水' : stance === 'aboard' ? '水战' : tile === 'bridge' ? '过桥' : TERRAIN[tile].name;
   return { name, effects, summary: [name, ...effects.map(effect => effect.detail)].join(' · ') };
 }
@@ -2290,7 +2305,8 @@ function battleTerrainDialog(battle, { x, y }) {
   const kind = tileAt(battle, x, y);
   const effect = (delta, combat = false) => {
     const { value, detail, direction } = battleTerrainChange(delta, combat);
-    return `<td class="battle-terrain-modifier" data-change="${direction}" aria-label="${detail}" title="${detail}">${value}</td>`;
+    const shown=isSiege(battle.map)&&combat&&delta?`${delta>0?'+':''}${delta}%`:value;
+    return `<td class="battle-terrain-modifier" data-change="${direction}" aria-label="${detail}" title="${detail}">${shown}</td>`;
   };
   const rows = ARMY_ORDER.map(armsType => {
     const { attack, defense, rangeChange, stepCost, plainStepCost } = battleTerrainEffects(battle, { x, y, armsType });
@@ -2683,6 +2699,26 @@ function enemySupplyDisplay(intel) {
   return `<b>敌粮 ${fmt(intel.amount)}</b> <small>第 ${fmt(intel.round)} 回合查明</small>`;
 }
 
+function puyangRoster(battle, side) {
+  const units=battle.units.filter(u=>u.side===side&&alive(u));
+  const locked=autoBattleEnabled||ui.battleAnimating||ui.battlePreview||ui.battleMode==='skills';
+  const heading=side==='player'?'我军':'敌军';
+  const inspect=battleDetailUnit(battle);
+  return `<aside class="reed-army" data-side="${side}" aria-label="${heading}名册">
+    <header><strong>${heading}</strong><span>${units.length} 将</span><b>${fmt(units.reduce((n,u)=>n+u.troops,0))} 兵</b></header>
+    <div class="reed-roll">${units.map(u=>{
+      const core=tileAt(battle,u.x,u.y)==='city';
+      const state=core?'守核心':u.acted?'已行动':TERRAIN[tileAt(battle,u.x,u.y)].name;
+      return `<button data-action="puyang-locate" data-x="${u.x}" data-y="${u.y}" aria-pressed="${u===inspect}" ${locked?'disabled':''}>
+        ${generalPortrait(u,side)}
+        <strong>${safe(u.name)}</strong><span class="${core?'is-core':''}">${state}</span>
+        <span>${safe(armyName(u.armsType))}</span><b>${fmt(u.troops)}</b>
+        <i style="--remaining:${battleTroopFill(u)}"></i>
+      </button>`;
+    }).join('')}</div>
+  </aside>`;
+}
+
 function battleScreen() {
   const g = ui.game, b = ui.battleReplay || g.battle;
   if (!b) { ui.screen = 'game'; return gameScreen(); }
@@ -2702,7 +2738,7 @@ function battleScreen() {
   const { attackReady, targetedSkills } = options;
   const moveTiles = canShowRanges && ui.battleMode === 'move' ? reachableTiles(b, chosen) : [];
   const rangePoints = cells => new Set(cells.map(({ x, y }) => `${x},${y}`));
-  const moves = rangePoints(moveTiles);
+  const moves = new Map(moveTiles.map(tile=>[`${tile.x},${tile.y}`,tile]));
   const targetingSkill = canShowRanges ? battleTargetingSkill(b, chosen, options) : null;
   const skill = SKILLS[targetingSkill];
   const showAttackRange = canShowRanges && attackReady && !targetingSkill && (afterMove || ui.battleMode === 'attack');
@@ -2717,6 +2753,7 @@ function battleScreen() {
   const tiles = Array.from({ length: b.map.width * b.map.height }, (_, i) => {
     const x = i % b.map.width, y = Math.floor(i / b.map.width), unit = occupantAt(b, x, y);
     const terrain = b.map.tiles[y][x], info = TERRAIN[terrain];
+    if(!terrain)return '<button class="tile outside-survey" disabled aria-hidden="true" tabindex="-1"></button>';
     const stance = unit ? riverStance(unit, terrain) : '';
     const point = `${x},${y}`;
     const inAttackRange = attackCoverage.has(point), inSkillRange = !fieldPreview && skillCoverage.has(point);
@@ -2747,6 +2784,7 @@ function battleScreen() {
     const details = unit ? [friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, armyTitle(unit), `${fmt(unit.troops)}兵`, state,
       battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status), ...fieldStatuses(b,unit).map(s=>s.name)].filter(Boolean) : [];
     const moveHere = moves.has(point);
+    const moveData = isSiege(b.map) ? moves.get(point) : null;
     const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
       : blocked || (moveHere ? '可移动到此格' : '');
     const classes = [
@@ -2762,8 +2800,9 @@ function battleScreen() {
     ].filter(Boolean).join(' ');
     const figure = unit ? `${commander ? '<span class="battle-commander-mark" aria-hidden="true">帅</span>' : ''}<span class="battle-unit-logo" data-facing="${unit.facing === 'left' ? 'left' : 'right'}" aria-hidden="true">${battleTileFigure(unit, stance)}<span class="battle-state-layer">${battleStatusMarkup(unit.status)}</span></span>
       ${stance === 'wading' && (chosen?.id === unit.id || previewTarget?.id === unit.id) ? '<i class="battle-wading-marker" aria-hidden="true"></i>' : ''}` : '';
-    const label = [info.name, ...details, actionHint].filter(Boolean).join('，');
-    return `<button class="${classes}"${unit ? ` style="--battle-row:${y}"` : ''} data-action="tile" data-x="${x}" data-y="${y}" title="${safe([info.name, ...details, actionHint].filter(Boolean).join(' · '))}" aria-label="${safe(label)}">${figure}</button>`;
+    const groundName = terrain==='city'&&isSiege(b.map) ? '内城核心，攻方占领即胜' : info.name;
+    const label = [groundName, ...details, actionHint].filter(Boolean).join('，');
+    return `<button class="${classes}"${moveData?` data-march-cost="${moveData.cost}"`:''}${unit ? ` style="--battle-row:${y}"` : ''} data-action="tile" data-x="${x}" data-y="${y}" title="${safe([groundName, ...details, actionHint].filter(Boolean).join(' · '))}" aria-label="${safe(label)}">${figure}</button>`;
   }).join('');
   const assaultTerrains = targetingSkill === 'assault' ? Object.entries(TERRAIN).filter(([kind]) => skillAllowsTargetTerrain('assault', kind))
     .map(([, terrain]) => terrain.name).join('、') : '';
@@ -2776,10 +2815,14 @@ function battleScreen() {
     showAttackRange ? '点选高亮敌军，查看攻击预览' :
     afterMove ? '暂无可攻击或施计的目标' :
     ui.battleMode === 'skills' ? '从下方选取计谋' :
-    chosen.moved ? '可继续攻击、施计，或待机' : '点亮格行军，拖动地图查看战场';
+    chosen.moved ? '可继续攻击、施计，或待机' :
+    isSiege(b.map)?'点亮格行军，长按预览地形':'点亮格行军，拖动地图查看战场';
+  const commanding = isSiege(b.map) && chosen && !ui.battleAnimating && !autoBattleEnabled &&
+    (ui.battleInspectTile || (ui.battleInspectId && ui.battleInspectId!==chosen.id));
+  const hint=commanding?`当前指挥 · ${chosen.name}`:modeHint;
   const rangeKey = !ui.battlePreview && (attackCoverage.size || skillCoverage.size)
     ? `<span class="battle-range-key">${attackCoverage.size ? '<b class="battle-range-attack">普攻</b>' : ''}${skillCoverage.size ? '<b class="battle-range-skill">计谋</b>' : ''}</span>` : '';
-  return `<div class="battle-shell" style="--map-ratio:${b.map.width / b.map.height}"${battleLoading ? ' inert' : ''}>
+  return `<div class="battle-shell${isSiege(b.map)?' puyang':''}" style="--map-ratio:${b.map.width / b.map.height}"${battleLoading ? ' inert' : ''}>
     ${battleHeader(b, to, dialogOpen)}
     <main class="battle-layout" ${dialogOpen || ui.battleMoreOpen ? 'inert' : ''}>
       <div class="battle-main">
@@ -2790,6 +2833,7 @@ function battleScreen() {
           <button data-action="battle-focus-player" aria-label="${b.attackSourceIds?.length > 1 ? '切换我军路线' : '定位我军'}" ${ui.battleAnimating ? 'disabled' : ''}>${b.attackSourceIds?.length > 1 ? '换路' : '我军'}</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
         </div>
+        ${isSiege(b.map)?`<div class="reed-stage">${puyangRoster(b,'player')}`:''}
         <div class="battle-map-frame ${showAttackRange || skillCoverage.size ? 'is-targeting' : ''}"><div class="battle-viewport" aria-label="战场地图，可上下左右拖动"><div class="battle-map-content">
           <canvas class="battle-terrain-canvas" width="${b.map.width * 32}" height="${b.map.height * 32}" aria-hidden="true"></canvas>
           <div class="battle-grid"${fieldPreview?` data-field-preview="${safe(JSON.stringify(fieldPreview))}"`:''} style="grid-template-columns:repeat(${b.map.width},var(--battle-cell));grid-template-rows:repeat(${b.map.height},var(--battle-cell));width:max-content;height:max-content">${tiles}
@@ -2799,7 +2843,8 @@ function battleScreen() {
           </div>
         </div></div><canvas class="battle-weather-effects" data-weather="${safe(b.weather)}" aria-hidden="true"></canvas>
           <button class="battle-minimap-button" data-action="battle-minimap-pick" aria-label="战场缩略图，点击定位地图"><canvas class="battle-minimap" width="${b.map.width * 10}" height="${b.map.height * 10}" aria-hidden="true"></canvas></button></div>
-        <p class="battle-instruction" role="status"><span class="battle-instruction-text" title="${safe(modeHint)}">${safe(modeHint)}</span>${rangeKey}</p>
+        ${isSiege(b.map)?`${puyangRoster(b,'enemy')}</div>`:''}
+        <p class="battle-instruction" role="status"><span class="battle-instruction-text" title="${safe(hint)}">${safe(hint)}</span>${rangeKey}</p>
       </div>
       ${battleDock(g, b, chosen, { attackReady, showAttackRange, targetingSkill })}
     </main>
@@ -2860,7 +2905,7 @@ function battlePanels(game, battle) {
     const landmarks = routes?.length ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
       `<button data-action="battle-route-focus" data-x="${Number(x)}" data-y="${Number(y)}">${safe(name)} ›</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
-      <h2>${safe(map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2>
+      <h2>${safe(map.fronts?.length===1 ? map.name : map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2>
       <div class="jade-map-survey">
         <div class="jade-map-key"><span>我军</span><span>敌军</span><span>核心</span><span>当前视野</span></div>
         <canvas class="battle-overview-map" width="${map.width * 20}" height="${map.height * 20}" data-action="battle-overview-pick" role="button" tabindex="0" aria-label="全图态势，点选区域移动镜头"></canvas>
@@ -3031,7 +3076,7 @@ function playableSnapshot() {
 }
 function saveProgress() {
   clearTimeout(saveTimer);
-  if (!ui.game || !['game','battle'].includes(ui.screen)) return;
+  if (!ui.game || ui.game.state.practice || !['game','battle'].includes(ui.screen)) return;
   try {
     checkpoint(playableSnapshot());
     saveWarning = false;
@@ -3062,7 +3107,13 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 
+// Keep orientation local to the current battle, outside the save game.
+let wideBattle=false;
 function render() {
+  if(wideBattle && (ui.screen!=='battle'||!isSiege((ui.battleReplay||ui.game?.battle)?.map))){
+    wideBattle=false;
+    window.AndroidBattleView?.setLandscape(false);
+  }
   if(ui.game) ui.game.deferRivalBattles=true;
   if(ui.game?.state.rivalBattle && ui.screen==='game'){
     releaseMonthAudience?.();
@@ -3103,7 +3154,7 @@ function render() {
   const orderScrollY = app.querySelector('.strategy-order-scroll, .order-person-list')?.scrollTop ?? 0;
   const previousCommand = app.querySelector('[data-command-menu]');
   if (previousCommand) commandScroll.set(previousCommand.dataset.commandMenu, previousCommand.scrollTop);
-  const view = { menu, scenarios, rulers, game: gameScreen, battle: battleScreen, chronicle: chronicleArchiveScreen }[ui.screen] || menu;
+  const view = { menu, gallery:()=>battleGallery(ui.frontCity,ui.pincer), scenarios, rulers, game: gameScreen, battle: battleScreen, chronicle: chronicleArchiveScreen }[ui.screen] || menu;
   app.innerHTML = view() + (ui.toast ? `<div class="toast" role="status">${safe(ui.toast)}</div>` : '');
   if (ui.screen !== 'battle') {
     const ending = ui.screen === 'game' && app.querySelector('.campaign-ending') ? ui.game.state.winner : null;
@@ -3902,6 +3953,28 @@ app.addEventListener('click', event => {
       }
       return;
     }
+    if (a==='front-gallery' || (a==='front-city' && ui.screen==='gallery')) {
+      ui.screen='gallery';
+      ui.pincer=null;
+      ui.frontCity=t.dataset.city || ui.frontCity || '徐州';
+      ui.battleMoreOpen=false;
+      render();
+      window.scrollTo(0,0);
+      return;
+    }
+    if (a==='front-mode' && ui.screen==='gallery') {
+      ui.pincer=t.dataset.mode==='pair' ? {first:null} : null;
+      return render();
+    }
+    if (a==='front-practice' && ui.screen==='gallery') {
+      const from=t.dataset.from;
+      if(!ui.pincer)return openMapSample(ui.catalog,ui.frontCity,from);
+      if(!ui.pincer.first || ui.pincer.first===from){
+        ui.pincer.first=ui.pincer.first ? null : from;
+        return render();
+      }
+      return openMapSample(ui.catalog,ui.frontCity,ui.pincer.first,from);
+    }
     if (a === 'open-chronicle-archive') { ui.screen = 'chronicle'; ui.chronicleRecord = null; }
     else if (a === 'view-chronicle') { ui.chronicleRecord = campaignArchive().find(record => record.id === t.dataset.id); }
     else if (a === 'menu') { saveProgress(); ui.screen = 'menu'; ui.chronicleRecord = null; ui.commandMenu = null; ui.generalId = null; ui.economyDraft = null; ui.pendingItem = null; endMapOrder(); ui.confirmMonth = false; ui.pendingOrder = null; ui.pendingDistribution = null; ui.report = null; ui.worldReport = null; ui.pendingSiegeWorldReport = null; ui.worldReportFromHistory = false; ui.saveMenu = false; }
@@ -4594,6 +4667,10 @@ app.addEventListener('click', event => {
     }
     else if (a === 'battle-focus-player') {
       const battle = ui.game.battle;
+      if(isSiege(battle.map)){
+        ui.battleInspectId=null;
+        ui.battleInspectTile=null;
+      }
       const allies = battle.units.filter(unit => unit.side === 'player' && alive(unit));
       const sources = battle.attackSourceIds?.filter(id => allies.some(unit => unit.originCityId === id));
       if (sources?.length > 1) {
@@ -4601,15 +4678,46 @@ app.addEventListener('click', event => {
         const next = sources[(current + 1) % sources.length];
         ui.battleFocusSourceId = next;
         ui.battleFocus = allies.find(unit => unit.originCityId === next && canAct(unit)) || allies.find(unit => unit.originCityId === next);
+        // A camera shortcut must never end a move or dismiss an attack preview.
+        const active=allies.find(u=>u.id===ui.unitId);
+        if(!active?.moved && !ui.battlePreview && !autoBattleEnabled && !ui.battleReplay && canAct(ui.battleFocus)){
+          selectBattleUnit(ui.battleFocus.id,true);
+        }
       } else {
-        ui.battleFocus = allies.find(canAct) || allies[0];
+        ui.battleFocus = (isSiege(battle.map)&&allies.find(u=>u.id===ui.unitId)) || allies.find(canAct) || allies[0];
       }
     }
-    else if (a === 'battle-focus-city') ui.battleFocus = ui.game.battle?.map.objective;
+    else if (a === 'puyang-locate') {
+      const unit=occupantAt(ui.game.battle,Number(t.dataset.x),Number(t.dataset.y));
+      if(!unit)return;
+      if(unit.side==='player'){
+        if(selectBattleUnit(unit.id,true))return;
+      } else {
+        ui.battleInspectTile=null;
+        ui.battleInspectId=unit.id;
+        ui.battleFocus=unit;
+      }
+    }
+    else if (a === 'battle-focus-city') {
+      const battle=ui.game.battle;
+      ui.battleFocus=battle?.map.objective;
+      if(isSiege(battle?.map)&&!autoBattleEnabled&&!ui.battlePreview){
+        const {x,y}=battle.map.objective;
+        ui.battleInspectId=occupantAt(battle,x,y)?.id??null;
+        ui.battleInspectTile=ui.battleInspectId===null?{x,y,hint:'攻方进入此格即获胜'}:null;
+      }
+    }
     else if (a === 'battle-overview') ui.battleOverviewOpen = true;
     else if (a === 'battle-overview-close') ui.battleOverviewOpen = false;
     else if (a === 'battle-route-focus') {
-      ui.battleFocus = { x: Number(t.dataset.x), y: Number(t.dataset.y) };
+      const x=Number(t.dataset.x), y=Number(t.dataset.y);
+      const battle=ui.game.battle;
+      ui.battleFocus = {x,y};
+      if(isSiege(battle.map)&&!ui.battlePreview){
+        const label=battle.map.routes.find(([,a,b])=>a===x&&b===y)?.[0];
+        ui.battleInspectId=occupantAt(battle,x,y)?.id??null;
+        ui.battleInspectTile=ui.battleInspectId===null?{x,y,hint:label}:null;
+      }
       ui.battleOverviewOpen = false;
     }
     else if (a === 'battle-overview-pick' || a === 'battle-minimap-pick') {
@@ -4711,6 +4819,12 @@ app.addEventListener('click', event => {
       ui.battleTerrainOpen = false;
       nextFocus = '[data-action="battle-terrain-open"]';
     }
+    else if (a === 'battle-orientation' && window.AndroidBattleView?.setLandscape) {
+      wideBattle=!wideBattle;
+      window.AndroidBattleView.setLandscape(wideBattle);
+      ui.battleMoreOpen=false;
+      nextFocus='[data-action="battle-more"]';
+    }
     else if (a === 'battle-more' || a === 'battle-more-close') {
       ui.battleMoreOpen = a === 'battle-more' && !ui.battleMoreOpen;
       nextFocus = ui.battleMoreOpen ? '[data-action="battle-log"]' : '[data-action="battle-more"]';
@@ -4788,7 +4902,7 @@ window.addEventListener('keydown', event => {
   if (ui.screen==='game' && ui.commandMenu==='front-supply' && back('supply-back'))return;
   if (ui.screen==='game' && ui.commandMenu && (back('command-back') || back('close-command'))) return;
   if (ui.screen==='rulers' && back('scenarios')) return;
-  if (ui.screen==='scenarios' && back('menu')) return;
+  if (['scenarios','gallery'].includes(ui.screen) && back('menu')) return;
   if (ui.screen !== 'battle') return;
   if (quickOpen) { event.preventDefault(); leaveQuickBattle(); return; }
   if (autoBattleEnabled) { stopAutoBattle(); event.preventDefault(); if(!ui.battleAnimating) render(); return; }
@@ -4813,6 +4927,10 @@ window.addEventListener('keydown', event => {
 window.bayeBack = () => {
   if(ui.game?.state.rivalBattle && suspendRivalBattle(true)){saveProgress();return true;}
   const modal = app.querySelector('.memory-replay[open]') || app.querySelector('dialog[open]');
+  if(ui.game?.state.practice && modal?.matches('.dispatch-report')){
+    modal.querySelector('.dispatch-report-footer button')?.click();
+    return true;
+  }
   if (modal) { modal.close(); return true; }
   const handled = !window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));
   if (!handled) saveProgress();
@@ -4946,53 +5064,23 @@ app.addEventListener('change', event => {
   syncStrategyOrderSummary();
 });
 
-// Direct local review links start an independent practice battle in memory.
-function openMapSample(catalog, name) {
-  const from = showcaseRoutes[name]?.from ?? EXPEDITION_NEIGHBORS[name][0];
-  const fromId = catalog.names.indexOf(from), toId = catalog.names.indexOf(name);
-  const origins = catalog.scenarios.filter(s => s.cities[fromId].owner && s.cities[fromId].generals.length);
-  const scenario = name === '襄阳' ? catalog.scenarios[2] : origins.find(s => s.cities[toId].owner) ?? origins[0];
-  const game = new GameModel(catalog, scenario.id, scenario.cities[fromId].owner);
-  const source = game.city(fromId);
-  const target = game.city(toId);
-  // 柴桑与豫章在各个剧本中从不同期驻军。只在本机演练中临时调守军。
-  if (!target.owner) {
-    const ally = game.cities.find(c => c.owner && c.owner !== source.owner && game.battleDefenders(c).length);
-    target.owner = ally.owner;
-    for (const general of game.battleDefenders(ally).slice(0, 6)) {
-      ally.generals.splice(ally.generals.indexOf(general), 1);
-      general.cityId = target.id;
-      target.generals.push(general);
-    }
-  }
-  const defenders = game.battleDefenders(target);
-  if (target.owner === source.owner) {
-    target.owner = scenario.rulers.find(ruler => ruler !== source.owner);
-    defenders.forEach(general => { general.owner = target.owner; });
-  }
-  defenders.forEach(general => { general.troops = 780; });
-  const attackers = game.battleDefenders(source).slice(0, 6);
-  attackers.forEach((general, i) => {
-    general.troops = 1050;
-    if (name === '北海' && i < 2) general.armsType = '水军';
-    if (name === '襄阳' && i===1) general.armsType = '水军';
-  });
-  target.food = 2500;
-  game.openAttackBattle(source, target, attackers, 2500, 0);
-  game.state.practice=true;
-  ui.game = game;
-  ui.cityId = source.id;
+// The title-screen drill and local review links share a disposable model.
+function openMapSample(catalog, name, origin, second) {
+  const game=frontPractice(catalog,name,origin,second);
+  ui.frontCity=name;
+  ui.game=game;
+  ui.cityId=game.battle.fromId;
   enterQueuedBattle();
-  ui.battleOverviewOpen = false;
-  game.battle.weather = '晴';
+  ui.battleOverviewOpen=false;
   return revealBattle(render());
 }
 
 loadCatalog().then(catalog => {
   ui.catalog = catalog;
-  const name = new URLSearchParams(location.search).get('battleMap');
+  const params = new URLSearchParams(location.search);
+  const name = params.get('battleMap');
   if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-    const arts = new URLSearchParams(location.search).get('arts');
+    const arts = params.get('arts');
     if (arts && ['襄阳','长安','梓潼'].includes(name)) {
       return import('./game/ArtPractice.js').then(({artPractice})=>{
         ui.game=artPractice(catalog,name,arts==='ready');
@@ -5002,8 +5090,8 @@ loadCatalog().then(catalog => {
         return revealBattle(render());
       });
     }
-    if (name==='all') return import('./jade/battle/gallery.js').then(({battleGallery})=>battleGallery(app,catalog.names));
-    if (Object.hasOwn(EXPEDITION_NEIGHBORS, name)) return openMapSample(catalog, name);
+    if (name==='all') { ui.screen='gallery'; ui.frontCity='徐州'; return render(); }
+    if (Object.hasOwn(EXPEDITION_NEIGHBORS, name)) return openMapSample(catalog,name,params.get('from'),params.get('flank'));
   }
   render();
 }).catch(error => {

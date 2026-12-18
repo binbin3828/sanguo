@@ -1,3 +1,4 @@
+import { buildFrontMap } from './BattleFronts.js';
 import { CITY_POSITIONS, expeditionApproach } from './MapData.js';
 import { buildCityBattlefield } from './CityBattlefields.js';
 import { CLASSIC_TERRAIN_ROWS } from './ClassicBattleMaps.js';
@@ -199,6 +200,19 @@ function placeAttackers(tiles, side, objective, used, offshore, entry) {
 }
 
 export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fromId, count: MAX_BATTLE_GENERALS }], defenseColumns = null) {
+  const name=Object.keys(CITY_POSITIONS)[toId];
+  const template=Math.max(0,CITY_GROUPS.findIndex(group=>group.has(name)));
+  const map=buildFrontMap(toId,attackColumns,defenseColumns,template,MAX_BATTLE_GENERALS);
+  if(!map)return makeLegacyBattleMap(fromId,toId,attackColumns,defenseColumns);
+  if(name==='濮阳'&&map.fronts.length===1&&map.fronts[0].sourceName==='南皮'){
+    // Keep the original painted opening and its exact preset ranks.
+    const original=makeLegacyBattleMap(fromId,toId,attackColumns,defenseColumns);
+    return {...original,fronts:map.fronts,court:map.court};
+  }
+  return map;
+}
+
+export function makeLegacyBattleMap(fromId, toId, attackColumns = [{ sourceId: fromId, count: MAX_BATTLE_GENERALS }], defenseColumns = null) {
   const names = Object.keys(CITY_POSITIONS);
   const toName = names[toId];
   const template = Math.max(0, CITY_GROUPS.findIndex(group => group.has(toName)));
@@ -220,7 +234,7 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
   if (showcaseRoutes[toName]) shapeShowcase(toName, tiles, objective);
   const region = shapeRegion(toName, tiles, objective);
   ({ tiles, objective } = region);
-  const guards = placeDefenders(tiles, objective);
+  const guards = layout?.guards ?? placeDefenders(tiles, objective);
   // In a joint siege the flank column already screens the approaches.
   if (!defenseColumns && layout?.outposts) {
     const posts = layout.outposts.map(([x,y])=>({x,y}));
@@ -228,10 +242,17 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
   }
   const mainSpawns = guards.slice(0, defenseColumns?.[0].count ?? MAX_BATTLE_GENERALS);
   const used = new Set(mainSpawns.map(point => key(point.x, point.y)));
-  const deployments = attackColumns.map(({ sourceId, count }) => {
+  const deployments = attackColumns.map(({ sourceId, count }, column) => {
     const fromName = names[sourceId];
     const side = expeditionApproach(fromName, toName)
       ?? approachSide(CITY_POSITIONS[fromName] || [0, 0], CITY_POSITIONS[toName] || [1, 0]);
+    if (layout?.ranks) {
+      const [single,west,east] = layout.ranks;
+      const line = attackColumns.length > 1 ? (column === 0 ? west : east)
+        : count > single.length ? [...west,...east] : single;
+      if (count > line.length || column > 1) throw new Error('出征人数超过战场容量');
+      return {sourceId, side, spawns:line.slice(0,count)};
+    }
     const spawns = [];
     while (spawns.length < count) {
       const next = placeAttackers(tiles, side, objective, used, isBeihai, layout?.entries?.[side]).slice(0, count - spawns.length);
@@ -245,7 +266,7 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
   if (defenseColumns) {
     const [main, flank] = defenseColumns;
     const approach = deployments.find(({ sourceId }) => sourceId === flank.againstSourceId);
-    const flankSpawns = placeFlankDefenders(tiles, objective, approach.spawns[0], flank.count, used, attackerSpawns);
+    const flankSpawns = layout?.reserve?.slice(0,flank.count) ?? placeFlankDefenders(tiles, objective, approach.spawns[0], flank.count, used, attackerSpawns);
     defenderDeployments = [{ ...main, spawns: mainSpawns }, { ...flank, spawns: flankSpawns }];
   }
   const defenderSpawns = defenderDeployments.flatMap(({ spawns }) => spawns);

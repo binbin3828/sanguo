@@ -113,16 +113,18 @@ function wall(ink,plane,mask,seed) {
   if(corner)tower(ink,plane,false,true);
 }
 
+const keepDeck=17;
+
 // The gate gallery sits towards the back of the tile. Its near side stays
 // open so the road, passable centre and unit marker all remain visible.
-function tower(ink,plane,alongY,corner=false) {
+function tower(ink,plane,alongY,corner=false,keep=false) {
   const {line,fill,dot,wash}=ink;
   const at=(u,v,h=0)=>{
     v+=corner?0:-.206;
     return lift(alongY?plane.world(v,u):plane.world(u,v),h);
   };
   const span=corner?.274:.39, depth=corner?.245:.122;
-  const deck=corner?20:24;
+  const deck=keep ? keepDeck : corner ? 20 : 24;
   const beam=(a,b,w)=>{
     line([a,b],'#3e2418',w+1.3);
     line([a,b],'#9b3c20',w);
@@ -177,8 +179,9 @@ function tower(ink,plane,alongY,corner=false) {
   }
   // Bellied hip roof. Equally spaced tile courses converge at the ridge.
   const roof=(h,w,d,rise)=>{
-    const E=(x,y)=>at(w*x,d*y,h+Math.pow(Math.abs(x*y),3)*4);
-    const R=t=>at(w*t*.54,0,h+rise+Math.pow(Math.abs(t),4)*2.8);
+    // The recessed rear corners show the two swept hips from due south.
+    const E=(x,y)=>at(w*x*(keep ? .8+.2*y : 1),d*y,h+Math.pow(Math.abs(x*y),3)*(keep?2.6:4));
+    const R=t=>at(w*t*.54,0,h+rise+Math.pow(Math.abs(t),4)*(keep?1.5:2.8));
     const eave=[E(-1,-1),E(1,-1),E(1,1),E(-1,1)];
     for(const side of [3,0,1,2]){
       const end=side%2===1;
@@ -189,12 +192,13 @@ function tower(ink,plane,alongY,corner=false) {
       const top=t=>R(end?s:t);
       const roofPoints=[top(-1),top(1)],edge=[];
       for(let j=0;j<=18;j++)edge.push(lip(1-2*j/18));
-      const gradient=wash(lip(0),top(0),pine,shade?'#3e5b52':'#589081',shade?'#274340':'#314942');
+      const gradient=keep ? wash(lip(0),top(0),'#1b2426',shade?'#41484a':'#758183','#2b363d')
+        : wash(lip(0),top(0),pine,shade?'#3e5b52':'#589081',shade?'#274340':'#314942');
       fill([...roofPoints,...edge],gradient,pine);
       for(let j=1;j<18;j++) {
         const t=j/9-1;
         const a=top(t),b=lip(t);
-        line([a, lift(mix(a,b,.52),-1), b],j%2?'#a3c1a591':'#112d2dad',.7);
+        line([a, lift(mix(a,b,.52),-1), b],j%2?(keep?'#e4d8b995':'#a3c1a591'):'#112d2dad',.7);
       }
       if(front){
         line(edge.map(p=>lift(p,-1.3)), '#472719', 2.6);
@@ -212,15 +216,90 @@ function tower(ink,plane,alongY,corner=false) {
     const crest=Array.from({length:13},(_,i)=>R(i/6-1));
     line(crest,pine,3.4);line(crest,gold,1.23);
     for(const s of [-1,1]){
-      const finial=R(s),tip=lift(finial,3.4);
+      const finial=R(s),tip=lift(finial,keep?2:3.4);
       line([finial,tip],border,1.8);dot(tip,1.22,gold);
     }
   };
-  if(corner)roof(deck+2,.39,.37,5);
-  roof(deck+10,span+.114,depth+.146,corner?10:11);
+  if(keep)roof(deck+10,.404,.31,6);
+  else {
+    if(corner)roof(deck+2,.39,.37,5);
+    roof(deck+10,span+.114,depth+.146,corner?10:11);
+  }
   for(const side of [-1,1]){
     const l=at(side*span,depth,deck-3);
     line([lift(l,4),l],border,1.3);dot(l,2.84,'#6d2818');dot(l,2.18,'#eb632c');dot(lift(l,.85),1,'#ffcc66');
+  }
+}
+
+// A single courtyard. Ground coordinates stay inside the objective, while
+// the height of the hall projects above it like the other city gates.
+export function paintInnerCourt(ctx,plane) {
+  const ink=inks(ctx);
+  const {line,fill,wash,dot}=ink;
+  const at=(x,y,h=0)=>lift(plane.world(x,y),h);
+  const slab=(x,y,w,d,h)=>[at(x-w,y-d,h),at(x+w,y-d,h),at(x+w,y+d,h),at(x-w,y+d,h)];
+  const stone=(x,y,w,d,h)=>{
+    const foot=slab(x,y,w,d,0),top=slab(x,y,w,d,h);
+    for(const i of [1,2]){
+      const a=foot[i],b=foot[i+1];
+      fill([a,b,top[i+1],top[i]],wash(a,top[i],'#423529',i===1?'#766249':'#a69479'),border);
+      for(let j=3;j<h;j+=3){
+        line([lift(a,j),lift(b,j)],'#42393299',.75);
+        const m=mix(a,b,j%2?.32:.7);
+        line([lift(m,j),lift(m,j-3)],'#39362999',.65);
+      }
+    }
+    fill(top,'#ceba90',border);
+    line([top[3],top[2],top[1]],'#ffe4a3',1.2);
+  };
+  // Paving and steps lead to the open south gate between the two bastions.
+  fill(slab(0,0,.47,.47,0),wash(at(0,-.42),at(0,.42),'#61442e','#e2ba78','#9c7750'),border,1.5);
+  for(let j=0;j<4;j++){
+    const y=.24+.06*j;
+    fill(slab(0,y,.15+j*.014,.03,3-j),j%2?'#b89b71':'#e2c495','#60482f',.86);
+  }
+  stone(0,-.37,.46,.1,14);
+  for(const s of [-1,1]){
+    stone(s*.407,0,.06,.39,9);
+    parapet(ink,at(s*.407,-.37,9),at(s*.407,.3,9),at(0,0,9));
+  }
+  // A low single roof keeps the garrison visible above the gallery.
+  const hall={world:(u,v)=>plane.world(u*1.16,v*.4-.283)};
+  const front=(x,h)=>lift(hall.world(x,.245),h);
+  const right=(v,h)=>lift(hall.world(.274,v),h);
+  fill([right(-.245,0),front(.274,0),front(.274,keepDeck),right(-.245,keepDeck)],'#4f291d',border);
+  fill([front(-.274,0),front(.274,0),front(.274,keepDeck),front(-.274,keepDeck)],
+    wash(front(0,0),front(0,keepDeck),'#512515','#a9441e','#3f221b'),border);
+  fill([front(-.125,0),front(.125,0),front(.125,10),front(.085,13),front(-.085,13),front(-.125,10)],'#2a201c','#e39342',1.4);
+  for(const x of [-.27,-.15,.15,.27]){
+    line([front(x,0),front(x,keepDeck)],'#441f12',3.6);
+    line([front(x,1),front(x,keepDeck)],'#da5930',2.1);
+    line([front(x,2),front(x,5)],'#ffcf76',2.2);
+  }
+  tower(ink,hall,false,true,true);
+  // The low front wall leaves the guard's feet and the gate visible.
+  for(const s of [-1,1]){
+    const lantern=at(s*.375,-.18,20);
+    line([lift(lantern,6),lift(lantern,-6)],'#78290e',1.5);
+    dot(lantern,3.3,'#60200f');dot(lantern,2.7,'#ec4721');dot(lift(lantern,.4),1.6,'#ffbd52');
+    stone(s*.317,.373,.147,.072,9);
+    parapet(ink,at(s*.18,.385,9),at(s*.45,.385,9),at(0,.12,9));
+    const x=s*.362,y=.24;
+    stone(x,y,.102,.102,13);
+    const top=at(x,y,27);
+    const eaves=slab(x,y,.134,.135,20).map(p=>lift(p,1.5));
+    for(const dx of [-.071,.071]){
+      line([at(x+dx,y+.06,13),at(x+dx,y+.06,21)],'#6b2915',2.7);
+      line([at(x+dx,y+.06,14),at(x+dx,y+.06,20)],'#e76a2c',1.1);
+    }
+    dot(at(x,y+.06,16),1.93,'#ffd77c');
+    for(const i of [3,0,1,2]){
+      const a=eaves[i],b=eaves[(i+1)%4],m=lift(mix(a,b,.5),-2);
+      fill([a,m,b,top],i===2?'#697778':'#2c3539','#172325',1);
+      line([a,m,b],'#e9ae59',.96);
+      line([a,top],'#8faf93',.7);
+    }
+    dot(top,1.46,gold);
   }
 }
 
@@ -322,7 +401,7 @@ export function fortifications(PIXI,atlas,map,runs){
     slot.x=x;slot.y=y;
     slot.texture=new PIXI.Texture({source,frame:new PIXI.Rectangle(x*scale,y*scale,w*scale,h*scale)});
   }
-  return (plane,surface,objects,flags,standards)=>{
+  return (plane,surface,objects,flags,standards,filter)=>{
     ctx.setTransform(scale,0,0,scale,0,0);
     ctx.clearRect(0,0,canvas.width/scale,canvas.height/scale);
     for(const slot of slots.values()){
@@ -332,15 +411,16 @@ export function fortifications(PIXI,atlas,map,runs){
       ctx.restore();
     }
     source.update();
-    for(const tile of poles)standards.push(lift(plane.at(tile),18));
+    if(!filter)for(const tile of poles)standards.push(lift(plane.at(tile),18));
     for(const {x,y,type,slot} of tiles){
+      if(filter&&!filter(x,y,type))continue;
       const sprite=new PIXI.Sprite(slot.texture),p=plane.at({x,y});
       sprite.scale.set(1/scale);sprite.anchor.set(.5,90/h);
       sprite.position.set(p.x,p.y);
       if(type==='bridge')surface.addChild(sprite);
       else objects.push({sprite,p,x,y,w:62,h:type==='gate'?58:27,type});
     }
-    for(const {x,y,dx,dy,n} of runs)if(n>1){
+    if(!filter)for(const {x,y,dx,dy,n} of runs)if(n>1){
       const end=t=>plane.world(x+t*dx+.176*dy,y+t*dy+.176*dx);
       flags.push(end(-.14),end(n+.14));
     }
