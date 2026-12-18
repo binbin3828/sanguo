@@ -1,6 +1,7 @@
 import {battleFoodConsumption,MAX_BATTLE_GENERALS} from './BattleCore.js';
 import {convoyRoute,incomingSupplies} from './Convoy.js';
 import {isFront} from './Governance.js';
+import {reinforcementPlan} from './Reinforcement.js';
 
 // A one-month request for real transport orders. Unlike a standing route,
 // a supply column going to an exposed city always needs player confirmation.
@@ -11,7 +12,13 @@ export const defenseRounds=14;
 // request, but the city cannot spend their cargo until it actually arrives.
 export function grainWatch(game,city){
   const incoming=incomingSupplies(game,city);
-  const troops=game.generals(city.id).filter(p=>!game.onExpedition(p.id)).map(p=>p.troops);
+  // End-of-month reinforcement precedes combat. It transfers reserve troops,
+  // so only the field army changes; total garrison upkeep stays the same.
+  const plan=reinforcementPlan(game,city);
+  const additions=new Map(plan.map(({person,amount})=>[person.id,amount]));
+  const reinforcement=plan.reduce((sum,row)=>sum+row.amount,0);
+  const troops=game.generals(city.id).filter(p=>!game.onExpedition(p.id))
+    .map(p=>p.troops+(additions.get(p.id)||0));
   for(const o of game.orders){
     if(!o.resolved && o.type==='move' && o.targetId===city.id && o.traveler?.owner===game.player)
       troops.push(o.traveler.troops);
@@ -30,7 +37,7 @@ export function grainWatch(game,city){
   const rounds=cost?Math.min(30,Math.max(0,Math.floor((stock-1)/cost))):null;
   const shortDefense=rounds!==null && rounds<defenseRounds;
   const gap=Math.max(0,garrison+cost*defenseRounds-stock);
-  return {id:city.id,name:city.name,stock:city.food,transit,garrison,reserve,need,
+  return {id:city.id,name:city.name,stock:city.food,transit,uncertain:incoming.uncertain,reinforcement,garrison,reserve,need,
     isolated,rounds,cost,shortDefense,needed,firstShortage,harvestMonth,gap,
     relief:Math.max(0,gap-incoming.uncertain),urgent:needed>0 || shortDefense,columns:[]};
 }

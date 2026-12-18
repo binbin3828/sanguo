@@ -46,12 +46,12 @@ export function openingRisk(scenario,ruler){
 export function campaignGuidance(game){
   const own=game.ownedCities(),s=game.state;
   const threatened=s.diplomacy?.warnings?.some(w=>w.target===game.player && w.until>s.year*12+s.month);
-  if(threatened)return {title:'合讨在即',text:'先到天下外交查看预警，尝试与一路停战。给另一路留足守军和军粮。'};
+  if(threatened)return {title:'合讨在即',text:'先到「天下 → 外交总览」查看预警，尝试与一路停战。给另一路留足守军和军粮。'};
   const hungry=own.find(c=>c.famine || !c.food || game.foodOutlook(c).needed>0);
-  if(hungry)return {title:hungry.name+'缺粮',text:'先查粮账与前线互济。援粮未到前，可在当地买粮，暂缓征兵。'};
+  if(hungry)return {title:hungry.name+'缺粮',text:'先查粮账与前线补给。援粮未到前，可在当地买粮，暂缓征兵。'};
   const recent=game.cities.find(c=>c.lostBy===game.player && c.owner!==game.player && s.year*12+s.month-c.lostMonth<=3);
   if(recent)return {title:'重整防线',text:'失去'+recent.name+'后，先等伤兵归队，向盟友求援，再侦察旧城决定是否反攻。'};
-  if(own.length>=15)return {title:'分治前后方',text:'在天下治略批量托管后方，前线优先补兵和转运。调走主将前，先核对留守兵力。'};
+  if(own.length>=15)return {title:'分治前后方',text:'在「天下 → 城池管理」批量托管后方，前线优先补兵和转运。调走主将前，先核对留守兵力。'};
   if(own.length===1){
     const home=own[0],rivals=new Set(game.expeditionTargets(home).map(c=>c.owner).filter(Boolean));
     if(rivals.size>=2)return {title:home.name+'多面受敌',

@@ -90,6 +90,10 @@ async function exercise(browser,width,height) {
   });
   const tap=selector=>p.locator(selector).first().tap();
   const button=(name,id)=>tap('[data-action="'+name+'"]'+(id==null?'':'[data-id="'+id+'"]'));
+  const officers=async()=>{
+    await button('open-command','city');
+    await button('city-tab','officers');
+  };
   const tab=name=>tap('[data-op-tab="'+name+'"]');
   const go=name=>tap('[data-op-go="'+name+'"]');
   const back=async()=>assert.ok(await p.evaluate(()=>window.bayeBack()));
@@ -121,7 +125,7 @@ async function exercise(browser,width,height) {
     if(width===320 || width===390){
       await button('new');await button('scenario',2);await button('rulers');
       await tap('[data-ruler="刘备"]');await button('start');
-      await button('open-command','city');
+      await officers();
       await p.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
       await open();
       assert.match(await copy(),/12 级解锁/);
@@ -150,7 +154,7 @@ async function exercise(browser,width,height) {
     const test=await p.evaluate(prepare);
     const officer=s=>s.cities.find(c=>c.id===test.cityId).generals.find(g=>g.id===test.id);
     const house=s=>s.cities.find(c=>c.id===test.cityId);
-    const general=async()=>{await button('open-command','city');await button('view-general',test.id);};
+    const general=async()=>{await officers();await button('view-general',test.id);};
     await reload();
     const initial=await read();
     await general();

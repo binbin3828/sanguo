@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
       const errors=[];
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
       page.setDefaultTimeout(15000);
-      const tap=action=>page.locator('[data-action="'+action+'"]').first().tap();
+      const tap=action=>page.locator('[data-action="'+action+'"]').tap();
       const shot=async label=>{
         const overflow=await page.locator('.strategy-order-sheet,.defense-pick,.defense-strength,.company,.strategy-order-dock,.battle-unit-detail,.siege-report-body,.siege-party')
           .evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
@@ -60,7 +60,7 @@ const assert=require('node:assert/strict');
         return rulers;
       },{defend,width});
       await page.reload();
-      await tap('load-slot');
+      await page.locator('[data-action=load-slot][data-slot="0"]').tap();
       if (defend) {
         await page.locator('.defense-pick').waitFor();
         assert.match(await page.locator('.siege-party').innerText(),/刘备、孙权两路合围/);

@@ -33,6 +33,7 @@ const assert=require('node:assert/strict');
         await page.reload();
         await page.locator('[data-action=load-slot][data-slot="0"]').tap();
         await tap('open-command','city');
+        await tap('city-tab','officers');
         await tap('view-general',id);
         await tap('officer-career');
         const modal=page.locator('.career-scroll[open]');
@@ -60,12 +61,13 @@ const assert=require('node:assert/strict');
         await modal.locator('form button').tap();
         await modal.waitFor({state:'hidden'});
         assert.equal(await page.locator('.general-profile').count(),1);
-        await loadIntel();
-        async function loadIntel(){
+        await loadTalents();
+        async function loadTalents(){
           await page.reload();
           await page.locator('[data-action=load-slot][data-slot="0"]').tap();
-          await tap('open-command','intel');
-          await page.locator('.career-roster summary').tap();
+          await tap('open-command','world');
+          await tap('open-command','talents');
+          await page.locator('[data-command-group=talents] .career-roster summary').tap();
           assert.match(await page.locator('.career-roster button').first().innerText(),/赵云/);
           await tap('officer-career',id);
           assert.match(await modal.innerText(),/突破 · 巧算/);

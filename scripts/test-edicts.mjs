@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { realCatalog } from './real-catalog.mjs';
+import { GameModel } from '../src/game/GameModel.js';
+import { levyQuota } from '../src/game/Governance.js';
+import { edictBook } from '../src/jade/edicts.js';
+
+const catalog = await realCatalog();
+const chapterTitles = { domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交' };
+const chapterContents = {
+  domestic: [
+    '【城池发展】', '开垦', '招商', '出巡安民', '防灾救灾',
+    '【物资调度】', '粮食买卖', '物资运输',
+    '【人才与宝物】', '寻访'
+  ],
+  personnel: [
+    '【武将管理】', '武将名册', '武将调动', '武将培养', '道具管理', '宴请武将', '招降俘虏',
+    '【特殊处置】', '流放与处斩'
+  ],
+  military: [
+    '出征',
+    '【整军备战】', '侦察', '征兵', '分配兵力', '常用编队',
+    '【行军补给】', '出征部队', '前线补给',
+    '【特殊军令】', '掠夺本城'
+  ],
+  diplomacy: [
+    '【诸侯往来】', '诸侯交涉', '外交来书', '盟约管理', '军事合作', '劝降势力',
+    '【对敌谋略】', '离间敌将', '招揽敌将', '策反太守', '侦察敌城',
+    '【俘虏交涉】', '换俘赎将'
+  ]
+};
+
+function scenario(ruler = '孙权') {
+  const game = new GameModel(catalog, 2, ruler, 5454);
+  const city = game.ownedCities().find(c => c.name === '建业') || game.ownedCities()[0];
+  const page = (chapter, extra) => edictBook(game, city, chapter, {
+    safe: String,
+    executorReason: (game, city, key) => game.availableGenerals(city.id, key).length ? '' : '无可用武将',
+    exchangeLimit: (city, direction) => game.exchangeLimit(city, direction),
+    knownDiplomacyTargets: (_, type) => type === 'induce' ? [{owner: '曹操'}] : [],
+    ...extra
+  });
+  return { game, city, page };
+}
+
+test('四章入口顺序、插画、外交分栏与特殊处置，预览不改战局', () => {
+  const { game, city, page } = scenario();
+  const before = JSON.stringify(game.state);
+  for (const [chapter, ids] of Object.entries({
+    domestic: 'farm trade patrol govern exchange transport search',
+    personnel: 'officers move study items treat-people captives disposal',
+    military: 'battle scout recruit distribution company orders supply raid',
+    diplomacy: 'embassy embassy embassy embassy induce alienate canvass counterespionage scout rescue'
+  })) {
+    const html = page(chapter, { switcher: `<div>${city.name}</div>`, backLabel: '返回详情' });
+    const [body, footer] = html.split('<footer>');
+    assert.equal(body.match(/<h2 id="command-title">([^<]+)<\/h2>/)?.[1], chapterTitles[chapter]);
+    assert.deepEqual([...footer.matchAll(/data-action="open-command" data-id="(\w+)" aria-pressed="(\w+)">([^<]+)/g)]
+      .map(([, id, pressed, title]) => [id, pressed, title]),
+      Object.entries(chapterTitles).map(([id, title]) => [id, String(id === chapter), title]));
+    assert.deepEqual([...body.matchAll(/<(h3|strong)>([^<]+)<\/\1>/g)]
+      .map(([, tag, text]) => tag === 'h3' ? `【${text}】` : text), chapterContents[chapter]);
+    assert.equal([...body.matchAll(/data-id="([^"]+)"/g)].map(m => m[1]).join(' '), ids);
+    assert.equal(body.match(/data-illustration=/g).length, ids.split(' ').length);
+    assert.equal(html.split(city.name).length, 2);
+    assert.match(html, /data-action="close-command">返回详情/);
+  }
+  assert.match(page('domestic'), /data-action="close-command">返回地图/);
+  const diplomacy = page('diplomacy');
+  assert.deepEqual([...diplomacy.matchAll(/data-action="open-embassy"(?: data-tab="(\w+)")?/g)].map(m => m[1]),
+    [undefined, 'inbox', 'pacts', 'military']);
+  assert.match(diplomacy, /data-id="alienate" data-action="diplomacy-action" disabled[\s\S]*请先侦察敌城/);
+  assert.match(diplomacy, /data-id="scout" data-action="start-map-order">/);
+  assert.equal(JSON.stringify(game.state), before);
+});
+
+test('特殊处置与掠夺本城在各自的警示按钮中写明对象和后果', () => {
+  const { page } = scenario();
+  for (const [chapter, id, action, consequence] of [
+    ['personnel', 'disposal', 'open-disposal', '流放俘虏或待命臣将。处斩仅限俘虏，无法撤销'],
+    ['military', 'raid', 'menu-order', '月末得金粮，每次本城民忠、农业、商业减半']
+  ]) {
+    const warnings = [...page(chapter).matchAll(/<button[^>]*\bis-caution\b[^>]*>[\s\S]*?<\/button>/g)];
+    assert.equal(warnings.length, 1, chapter);
+    const button = warnings[0][0];
+    assert.ok(button.includes(`data-id="${id}" data-action="${action}"`), chapter);
+    assert.equal(button.match(/<span class="edict-detail">([^<]+)<\/span>/)?.[1], consequence);
+  }
+});
+
+test('发展上限、救灾、余额及月内寻访随战局刷新', () => {
+  const { game, city, page } = scenario();
+  city.farming = city.farmingLimit - 1;
+  city.commerce = city.commerceLimit;
+  city.loyalty = city.disaster = 100;
+  city.population = city.populationLimit - 10;
+  city.famine = true;
+  game.orders.push({ cityId: city.id, type: 'search' });
+  const html = page('domestic');
+  assert.match(html, /农业还可增 1</);
+  assert.match(html, /商业已满/);
+  assert.match(html, /人口还可增 10</);
+  assert.match(html, /is-priority" data-id="govern" data-action="menu-order">[\s\S]*急需解除饥荒/);
+  assert.match(html, /本月已派人寻访/);
+  city.money = 1;
+  assert.match(page('domestic'), /还差 49 金/);
+  assert.match(page('personnel'), /还差 99 金/);
+});
+
+test('兵额与金钱共同限制征兵；缺粮仍可查看出征地图', () => {
+  const { city, page } = scenario();
+  city.money = 2;
+  city.food = 0;
+  assert.match(page('military'), /单将上限 20 兵/);
+  assert.match(page('military'), /data-id="battle" data-action="start-map-order">[\s\S]*请先补粮/);
+  city.drafted = levyQuota(city).limit;
+  assert.match(page('military'), /data-id="recruit" data-action="menu-order" disabled[\s\S]*本月兵额已尽/);
+});
+
+test('刘备单城无路可调，扩张后重新计算城数和路线', () => {
+  const { game, city, page } = scenario('刘备');
+  assert.equal(game.ownedCities().length, 1);
+  assert.match(page('domestic'), /data-id="transport" data-action="open-economy" disabled/);
+  assert.match(page('personnel'), /data-id="move" data-action="start-map-order" disabled/);
+  const others = [...new Set([...game.adjacent(city), ...game.cities])].filter(c => c !== city);
+  for (const other of others.slice(0, 15)) other.owner = game.player;
+  assert.match(page('diplomacy'), /我方城池<\/dt><dd>16<small>座/);
+  assert.match(page('domestic'), /data-id="transport" data-action="open-economy">/);
+  assert.match(page('personnel'), /data-id="move" data-action="start-map-order">/);
+});

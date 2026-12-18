@@ -36,7 +36,7 @@ async function run(browser, width) {
       return {cityId:city.id,bow,navy};
     });
 
-    const action = (key, id) => page.locator(`[data-action="${key}"]${id == null ? '' : `[data-id="${id}"]`}`).first();
+    const action = (key, id) => page.locator(`[data-action="${key}"]${id == null ? '' : `[data-id="${id}"]`}:not([inert],[inert] *)`).first();
     const tap = (key, id) => action(key,id).tap();
     const report = page.locator('.month-dispatch[open]');
     const load = async () => {
@@ -44,7 +44,7 @@ async function run(browser, width) {
       await page.locator('[data-action=load-slot][data-slot="0"]').tap();
     };
     const swap = async ({person,incoming,outgoing}, rejected) => {
-      await tap('open-command','personnel');
+      assert.ok(await page.locator('.edict-book[data-chapter=personnel]').isVisible());
       await tap('open-command','items');
       await tap('open-command','give');
       await tap('select-give-item',incoming);
@@ -64,6 +64,7 @@ async function run(browser, width) {
 
     await load();
     await tap('city',fixture.cityId);
+    await tap('open-command','personnel');
     await swap(fixture.bow,fixture.navy.person);
     const review = page.locator('.give-item-review');
     const grids = review.locator('.drill-range');

@@ -12,7 +12,7 @@ const {chromium} = require('playwright');
       const errors=[];
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
       page.on('response',r=>{if(r.status()>=400)console.error(r.url(),r.status())});
-      const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id==null?'':'[data-id="'+id+'"]')).first().tap();
+      const tap=action=>page.locator('[data-action="'+action+'"]').tap();
       const layout=async label=>{
         const overflow=await page.locator('.march-briefing, .march-route-advice, .march-conquest, .march-choice, .expedition-sheet, .expedition-dock, .strategy-order-scroll').evaluateAll(nodes=>
           nodes.filter(n=>n.clientWidth && n.scrollWidth>n.clientWidth+1).map(n=>[n.className,n.innerText]));
@@ -50,11 +50,11 @@ const {chromium} = require('playwright');
       assert.ok(pick,ground);
       await page.reload();
       await page.locator('[data-action=load-slot][data-slot="0"]').tap();
-      await page.locator('.map-city[data-id="'+pick.from+'"]').first().tap();
-      await tap('open-command','military');
-      await tap('start-map-order','battle');
+      await page.locator('.map-city[data-id="'+pick.from+'"]:visible').tap();
+      await page.locator('.play-command-grid [data-action=open-command][data-id=military]').tap();
+      await page.locator('.edict-book[data-chapter=military] [data-action=start-map-order][data-id=battle]').tap();
       const inline=await page.locator('.jw-order-choices').isVisible();
-      if(!inline)await tap('open-map-panel','destinations');
+      if(!inline)await page.locator('.jw-map-orders [data-action=open-map-panel][data-id=destinations]').tap();
       const choice=page.locator((inline?'.jw-order-choices':'.world-map-dialog')+' .march-choice[data-id="'+pick.to+'"]');
       assert.ok((await choice.innerText()).includes(pick.title));
       await layout('march-options');
@@ -86,6 +86,7 @@ const {chromium} = require('playwright');
       await layout('march-restored');
       await tap('submit-order');
       await preview.waitFor({state:'detached'});
+      assert.ok((await page.locator('.toast').innerText()).includes('月末进军'+pick.city));
       await page.reload();
       await page.locator('[data-action=load-slot][data-slot="0"]').waitFor();
       const order=await page.evaluate(async()=>{

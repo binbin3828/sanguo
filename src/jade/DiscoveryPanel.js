@@ -30,7 +30,7 @@ function entry(game,city,lead,index,canIssue=true) {
   const story=legendOf(lead);
   const title=city.name+' · '+lead.name+'　'+(scholar?'访贤':itemTier(lead.name));
   const can=game.availableGenerals(city.id,'investigate').some(g=>!checkLead(game,city,lead,g));
-  const controls=canIssue && !assigned && can ? button('pursue-treasure',index,track?'另派人选':'派人追查','data-city="'+city.id+'"'):'';
+  const controls=canIssue && !assigned && can ? button('pursue-treasure',index,track?'另派人选':'去追查','data-city="'+city.id+'"'):'';
   const mode=track?.paused?'resume':'pause';
   return '<section class="inquiry-entry"><strong>'+safe(title)+'</strong><span>'+lead.progress+' / 100</span>'+
     '<progress max="100" value="'+lead.progress+'"></progress><p>'+safe(disclosure(game,city,lead))+'</p>'+
@@ -141,7 +141,7 @@ function alternativeOptions(routes, equipmentEffects) {
       const details = equipmentEffects?.(good.name).join(' · ') || equipmentLabels[stat]+' +'+good[stat];
       const source = city.name+' · '+(actor ? '已有线索' : '府库可赏赐');
       const timing = actor ? '<small>'+safe(actor.name)+'主办约 '+months+' 次有效追查</small>' : '';
-      const action = actor ? button('pursue-treasure',leadIndex,'派人追查','data-city="'+city.id+'" data-person="'+attr(actor.id)+'"')
+      const action = actor ? button('pursue-treasure',leadIndex,'去追查','data-city="'+city.id+'" data-person="'+attr(actor.id)+'"')
         : button('inquiry-award',attr(item.id),'选受赏武将','data-city="'+city.id+'"');
       return '<div class="inquiry-entry"><strong>'+safe(good.name)+'</strong><span>'+safe(source)+'</span>'+
         '<p>'+safe(details)+'</p>'+timing+'<div class="inquiry-tools">'+action+'</div></div>';

@@ -1,0 +1,168 @@
+{
+  "url": "http://127.0.0.1:18661/",
+  "chrome": "159.0.8154.108",
+  "revision": "f003753",
+  "definition": "起点为读档后已选建业的地图。一次触摸计一次，含滑条点选；滚动、读档、截图不计。中断仅计为继续操作而单独关闭阻塞回执的次数。按节点累计；回执尚未关闭时另见 ready 节点。普通选人、审阅、确认、切城与重进内政均计点击，不计中断。实测路径未穷举最短解。",
+  "results": [
+    {
+      "width": 320,
+      "task": "mail",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "answered": {
+          "taps": 5,
+          "interruptions": 0
+        },
+        "ready": {
+          "taps": 6,
+          "interruptions": 1
+        }
+      }
+    },
+    {
+      "width": 320,
+      "task": "farm",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "issued1": {
+          "taps": 4,
+          "interruptions": 0
+        },
+        "ready1": {
+          "taps": 5,
+          "interruptions": 1
+        },
+        "issued2": {
+          "taps": 9,
+          "interruptions": 1
+        },
+        "ready2": {
+          "taps": 10,
+          "interruptions": 2
+        }
+      }
+    },
+    {
+      "width": 320,
+      "task": "transport",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "issued": {
+          "taps": 9,
+          "interruptions": 0
+        },
+        "ready": {
+          "taps": 10,
+          "interruptions": 1
+        }
+      }
+    },
+    {
+      "width": 320,
+      "task": "battle",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "formation": {
+          "taps": 3,
+          "interruptions": 0
+        },
+        "issued": {
+          "taps": 5,
+          "interruptions": 0
+        }
+      }
+    },
+    {
+      "width": 390,
+      "task": "mail",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "answered": {
+          "taps": 5,
+          "interruptions": 0
+        },
+        "ready": {
+          "taps": 6,
+          "interruptions": 1
+        }
+      }
+    },
+    {
+      "width": 390,
+      "task": "farm",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "issued1": {
+          "taps": 4,
+          "interruptions": 0
+        },
+        "ready1": {
+          "taps": 5,
+          "interruptions": 1
+        },
+        "issued2": {
+          "taps": 9,
+          "interruptions": 1
+        },
+        "ready2": {
+          "taps": 10,
+          "interruptions": 2
+        }
+      }
+    },
+    {
+      "width": 390,
+      "task": "transport",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "issued": {
+          "taps": 9,
+          "interruptions": 0
+        },
+        "ready": {
+          "taps": 10,
+          "interruptions": 1
+        }
+      }
+    },
+    {
+      "width": 390,
+      "task": "battle",
+      "marks": {
+        "start": {
+          "taps": 0,
+          "interruptions": 0
+        },
+        "formation": {
+          "taps": 3,
+          "interruptions": 0
+        },
+        "issued": {
+          "taps": 5,
+          "interruptions": 0
+        }
+      }
+    }
+  ]
+}

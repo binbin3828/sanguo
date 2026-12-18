@@ -17,7 +17,7 @@ export function road(game,source,other,stop) {
   return [];
 }
 
-export function cargoPlan(game,p,fee=0) {
+export function cargoPlan(game,p,fee=0,publicOnly=false) {
   const origin=game.city(p.cityId), other=game.city(p.otherId);
   const gift=p.kind==='gift';
   const resource=gift?'money':p.resource;
@@ -25,12 +25,16 @@ export function cargoPlan(game,p,fee=0) {
   const [source,dest]=p.kind==='request'?[other,origin]:[origin,other];
   const path=gift?[]:road(game,source,dest.owner,dest);
   const feeHere=source===origin?fee:0;
-  const left=source[resource]-amount-(resource==='money'?feeHere:0);
+  // The offer sheet can check the player's balance, capacity and road. Only
+  // an actual dispatch/reply may inspect the partner's present reserves.
+  const checkSource=!publicOnly || source.owner===game.player;
+  const checkDest=!publicOnly || dest.owner===game.player;
+  const left=checkSource ? source[resource]-amount-(resource==='money'?feeHere:0) : null;
   let reason='';
   if(!gift && !path.length)reason='两境间没有连通的粮道';
-  else if(left<0)reason=source.owner===game.player?source.name+label+'不足':'对方暂无可调拨的'+label;
-  else if(dest[resource]+amount>limit)reason='接收城库存已满';
-  else if(source.owner!==game.player && !gift && (
+  else if(checkSource && left<0)reason=source.owner===game.player?source.name+label+'不足':'对方暂无可调拨的'+label;
+  else if(checkDest && dest[resource]+amount>limit)reason='接收城库存已满';
+  else if(checkSource && source.owner!==game.player && !gift && (
     resource==='food' && (source.famine || game.foodOutlook(source,left).needed>0) ||
     resource==='troops' && (game.totalTroops(source)-amount<600 || source.famine) ||
     resource==='money' && left<100))reason='对方须先保障本城守备';

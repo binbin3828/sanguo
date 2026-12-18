@@ -947,8 +947,11 @@ export class GameModel {
         const politics=general.politics == null ? this.intelligence(general) : politicsOf(general);
         const gains=[2,3,4,5].map(roll=>this.developmentGain(general,roll));
         score=gains.reduce((sum,n)=>sum+n,0)/4;
-        reason='政治 '+politics+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+gains[0]+'～'+gains[3]+
-          (civicBonus(general) && city.loyalty<100?' · 惠民 +'+Math.min(100-city.loyalty,civicBonus(general)):'');
+        const field=type==='farm'?'farming':'commerce';
+        const room=Math.max(0,city[field+'Limit']-city[field]);
+        const low=Math.min(room,gains[0]), high=Math.min(room,gains[3]);
+        reason='政治 '+politics+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+low+(high>low?'～'+high:'')+
+          (high>0 && civicBonus(general) && city.loyalty<100?' · 惠民 +'+Math.min(100-city.loyalty,civicBonus(general)):'');
       } else if (type === 'search' || type === 'investigate') {
         score = this.intelligence(general);
         reason = type === 'investigate' ? `智力 ${score}` : `智力 ${score} · 寻访人才、道具与资源更有利`;
@@ -1155,7 +1158,7 @@ export class GameModel {
         : diplomacyTargetCity?.generals.find(person => person.id === options.targetId)
       : null;
     if (DIPLOMACY_TYPES.has(type)) {
-      if (isProtected(this,this.player,diplomacyTargetOwner)) throw Error('尚有条约，请先在天下外交中确认解约');
+      if (isProtected(this,this.player,diplomacyTargetOwner)) throw Error('尚有条约，请先到「外交 → 盟约管理」查看毁约条件');
       if (type !== 'induce' && (!diplomacyTargetCity || !this.currentCityIntel(diplomacyTargetCity)?.defenders.some(person => person.id === options.targetId))) {
         throw new Error('请先侦察目标城池，取得本月情报');
       }
@@ -2009,7 +2012,7 @@ export class GameModel {
 
   orderExpedition(source, target, attackers, food, money = 0) {
     const ai = source.owner !== this.player;
-    if(isProtected(this,source.owner,target.owner))throw Error('尚有条约，请先在天下外交中确认解约');
+    if(isProtected(this,source.owner,target.owner))throw Error('尚有条约，请先到「外交 → 盟约管理」查看毁约条件');
     if (this.state.ruleset==='baye2') {
       const cost=this.rules.battle.stamina;
       if (food>source.food || money>source.money || attackers.some(p=>p.stamina<cost || this.orderFor(p.id)))
@@ -2183,7 +2186,7 @@ export class GameModel {
     const source = this.city(fromId), target = this.city(toId);
     if (!source || !target || source.owner !== this.player || target.owner === this.player) throw new Error('出征目标无效');
     if (this.battle || this.state.pendingMonth || this.state.winner) throw new Error('当前无法出征');
-    if(isProtected(this,source.owner,target.owner))throw Error('尚有条约，请先在天下外交中确认解约');
+    if(isProtected(this,source.owner,target.owner))throw Error('尚有条约，请先到「外交 → 盟约管理」查看毁约条件');
     if (!this.expeditionTargets(source).includes(target)) throw new Error('只能沿出征道路进攻相邻城池');
     if (!Array.isArray(personIds)) throw new Error('请选择出征武将');
     const uniqueIds = [...new Set(personIds)];

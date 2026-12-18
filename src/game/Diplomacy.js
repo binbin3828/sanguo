@@ -21,7 +21,7 @@ function diplomat(game,city) {
     .sort((a,b)=>game.persuasion(b)-game.persuasion(a))[0];
 }
 
-function proposal(game,city,{from,to,kind,target=null,resource=null,motive=''}) {
+function proposal(game,city,{from,to,kind,target=null,resource=null,motive=''},publicOnly=false) {
   const terms={from,to,kind,target:kind==='campaign'?target:null,resource:aid(kind)?resource:null,motive,cityId:city.id};
   const seats=game.cities.filter(c=>c.owner===to);
   // An ally may supply from a second town if its nearest storehouse is
@@ -29,12 +29,12 @@ function proposal(game,city,{from,to,kind,target=null,resource=null,motive=''}) 
   if(aid(kind) && Object.hasOwn(resources,resource)) {
     const routes=seats.map(c=>road(game,city,to,c)).filter(path=>path.length).sort((a,b)=>a.length-b.length);
     const offers=routes.map(path=>({...terms,otherId:path.at(-1).id}));
-    if(offers.length)return (to!==game.player && offers.find(p=>!cargoPlan(game,p,fee).reason)) || offers[0];
+    if(offers.length)return (!publicOnly && to!==game.player && offers.find(p=>!cargoPlan(game,p,fee).reason)) || offers[0];
   }
   return {...terms,otherId:seats[0]?.id};
 }
 
-function impediment(game,p,receiving=false) {
+function impediment(game,p,receiving=false,publicOnly=false) {
   const {from,to,kind,target}=p;
   if(suspended(game) || !from || !to || from===to || game.city(p.cityId)?.owner!==from ||
     game.city(p.otherId)?.owner!==to)return '局势已变，请重新商议';
@@ -56,11 +56,11 @@ function impediment(game,p,receiving=false) {
   if(!receiving && to===game.player && kind==='request') {
     return road(game,game.city(p.otherId),from,game.city(p.cityId)).length?'':'两境间没有连通的粮道';
   }
-  if(kind==='gift' || aid(kind))return cargoPlan(game,p,receiving?0:fee).reason;
+  if(kind==='gift' || aid(kind))return cargoPlan(game,p,receiving?0:fee,publicOnly).reason;
   return '';
 }
 
-function terms(game,p) {
+function terms(game,p,publicOnly=false) {
   const {kind,from,to,target}=p;
   const {treaty}=relation(game,from,to);
   let title,detail;
@@ -81,9 +81,12 @@ function terms(game,p) {
     title='撕毁'+(treaty?.kind==='alliance'?'同盟':'停战条约');
     detail='即刻解约并可出征。双方关系 −50、信任 −45，其余各家对我方信任 −12。六个月内不能再议。';
   } else {
-    const cargo=cargoPlan(game,p);
+    const cargo=cargoPlan(game,p,0,publicOnly);
     title=(kind==='request'?'请援':'支援')+' '+cargo.shipment;
-    detail=(cargo.route||'须有双方控制的连通道路')+'。同意即交割，三个月内不再互援。';
+    const route=publicOnly && from===game.player && cargo.route
+      ? '就近可走 '+cargo.route+'，对方可改由其他相通城池交割'
+      : cargo.route||'须有双方控制的连通道路';
+    detail=route+'。同意即交割，三个月内不再互援。';
   }
   if(peace(kind))for(const t of game.state.diplomacy.treaties) {
     if(t.target===to && [t.a,t.b].includes(from) || t.target===from && [t.a,t.b].includes(to))
@@ -106,7 +109,7 @@ function dispatchReason(city,p,envoy) {
   return '';
 }
 
-export function embassyOptions(game,city,to) {
+export function embassyOptions(game,city,to,{publicOnly=false}={}) {
   if(!city || city.owner!==game.player || !to || to===game.player || !active(game,to))return [];
   const from=game.player;
   const envoy=diplomat(game,city);
@@ -119,13 +122,13 @@ export function embassyOptions(game,city,to) {
     ...['request','give'].flatMap(kind=>['troops','food','money'].map(resource=>({kind,resource})))];
   if(treaty)items.push({kind:'break'});
   return items.map(item=>{
-    const p=proposal(game,city,{from,to,...item});
-    const reason=impediment(game,p) || dispatchReason(city,p,envoy);
+    const p=proposal(game,city,{from,to,...item},publicOnly);
+    const reason=impediment(game,p,false,publicOnly) || dispatchReason(city,p,envoy);
     const answer=!reason && evaluate(game,p,map);
     const cost=p.kind==='break'?'君主亲决，不耗使者':(envoy?.name||'使者')+' · '+game.rules.surrender.stamina+' 体力 · '+fee+' 金';
     const response=answer?(answer.accept?'':'将被拒绝，关系 −2，三个月后可再议，仍耗出使费用。')+answer.reason:'';
     const key=[p.kind,p.target||p.resource||'',p.cityId,p.otherId,now(game),p.kind==='break'?treaty.until:envoy?.id].join('/');
-    return {key,kind:p.kind,accepted:answer?.accept,...terms(game,p),reason,cost,response,p};
+    return {key,kind:p.kind,accepted:answer?.accept,...terms(game,p,publicOnly),reason,cost,response,p};
   });
 }
 
@@ -241,7 +244,7 @@ export function answerEnvoy(game,id,accept) {
   return conclude(game,p,{accept,reason:''});
 }
 
-export function foreignOffice(game) {
+export function foreignOffice(game,{publicOnly=false}={}) {
   const d=game.state.diplomacy;
   const list=standings(game), top=list[0], date=now(game);
   const treaties=d.treaties.map(t=>({...t,left:t.until-date,campaignLeft:Math.max(0,t.campaignUntil-date)}));
@@ -253,8 +256,8 @@ export function foreignOffice(game) {
       treaty:r.name===game.player?null:treaty||null};
   });
   const inbox=d.inbox.map(p=>{
-    const {title,detail}=terms(game,p);
-    return {...p,title,detail:(p.motive?p.motive+' ':'')+detail,reason:impediment(game,p,true),left:p.until-date};
+    const {title,detail}=terms(game,p,publicOnly);
+    return {...p,title,detail:(p.motive?p.motive+' ':'')+detail,reason:impediment(game,p,true,publicOnly),left:p.until-date};
   });
   return {stage:stages[d.stage],pendingStage:stages[d.pending]||'',leader:top?.name||'',size:top?.count||0,rulers,treaties,
     inbox,history:d.history,warnings:d.warnings.map(w=>({...w,left:w.until-date}))};

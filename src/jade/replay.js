@@ -128,7 +128,7 @@ export function showGallery(app,catalog,game,safe){
   const roster=catalog.scenarios[4].cities.flatMap(c=>c.generals);
   const goods=catalog.goods.filter(g=>catalog.scenarios.some(p=>p.cities.some(c=>c.items.some(i=>i.name===g.name)||c.generals.some(u=>u.equipment.some(i=>i.name===g.name)))));
   const hasOfficer=g=>data.people.includes(g.name),hasItem=g=>data.items.includes(g.name);
-  const dlg=frame(app,'群英珍藏',s?'本局军情 · 历代图鉴':'跨存档图鉴',`<section class="rv-body">${s?situation(s,safe):''}
+  const dlg=frame(app,'战役图鉴',s?'本局战况 · 历代图鉴':'跨存档图鉴',`<section class="rv-body">${s?situation(s,safe):''}
     <p class="rv-hint">本机各局曾效力的史将与收得的宝物会自动点亮。自建人物和演练不计入。${ok===false?'本次写入失败，请检查可用空间。':''}</p>
     <div class="rv-tabs"><button data-rv="heroes">武将 ${roster.filter(hasOfficer).length} / ${roster.length}</button>
     <button data-rv="items">宝物 ${goods.filter(hasItem).length} / ${goods.length}</button></div>

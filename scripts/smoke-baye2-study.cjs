@@ -19,8 +19,9 @@ const assert=require('node:assert/strict');
         await page.locator('[data-action=load-slot][data-slot="0"]').tap();
       };
       const roster=async()=>{
-        await tap('open-command','intel');
-        await tap('study-roster');
+        await tap('open-command','world');
+        await tap('open-command','talents');
+        await page.locator('[data-command-group=talents] [data-action=study-roster]').tap();
       };
       const shot=async stage=>{
         const overflow=await page.locator('.lesson,.academy-row,.lesson button,.academy button,.study-entry,.strategy-command-dock button').evaluateAll(nodes=>
@@ -70,6 +71,7 @@ const assert=require('node:assert/strict');
         await shot('partial');
         await load();
         await tap('open-command','city');
+        await tap('city-tab','officers');
         await tap('view-general',setup.id);
         await tap('study-open');
         assert.ok(await button('study-confirm').isDisabled());
@@ -97,7 +99,7 @@ const assert=require('node:assert/strict');
         await roster();
         assert.match(await button('study-apply').innerText(),/1 将/);
         await tap('study-apply');
-        assert.match(await page.locator('.academy').innerText(),/暂无待修习/);
+        assert.match(await page.locator('.academy').innerText(),/暂无待培养/);
         const evidence=await page.evaluate(async({id,others,potential})=>{
           const {GameModel}=await import('/src/game/GameModel.js');
           const {readCheckpoint,checkpoint}=await import('/src/game/SaveStore.js');

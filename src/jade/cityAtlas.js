@@ -6,6 +6,7 @@ import { MAX_GENERAL_LEVEL } from '../game/BattleCore.js';
 import { levyQuota } from '../game/Governance.js';
 import { recoverySummary } from '../game/Recovery.js';
 import { leads } from '../game/Discovery.js';
+import { stationedOfficers } from './campaignAgenda.js';
 
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -35,10 +36,10 @@ export function cityAtlasEntry(game,city,archive=false) {
   if (game.state.ruleset !== 'baye2') return '';
   const s = citySpecialty(city);
   if (!s) return '';
-  return `<button type="button" class="${archive?'ca-archive':'ca-open'}" data-action="open-atlas"
+  return `<button type="button" class="${archive?'ca-archive':'ca-open'}" data-action="${archive?'open-atlas':'city-tab'}" data-id="atlas"
     data-city="${city.id}" data-kind="${s.group}" aria-haspopup="dialog"
-    aria-label="天下城略，${safe(city.name)}，${safe(s.title)}">
-    ${seal(s)}<span>${archive?'<strong>'+safe(s.title)+'</strong><small>'+safe(s.benefits.join('，'))+'</small>':'城略'}</span>
+    aria-label="${archive?'各城特色':'城池特色'}，${safe(city.name)}，${safe(s.title)}">
+    ${seal(s)}<span>${archive?'<strong>'+safe(s.title)+'</strong><small>'+safe(s.benefits.join('，'))+'</small>':safe(s.title)}</span>
     <b aria-hidden="true">›</b></button>`;
 }
 
@@ -99,7 +100,7 @@ export function cityOutlook(game,city) {
   }
   if (e.risk || e.loss) lines.push('输送可达 '+game.transportTargets(city.id).length+' 座己城');
   if (e.experience || e.stamina) {
-    const officers = game.generals(city.id).filter(g=>!game.onExpedition(g.id));
+    const officers = stationedOfficers(game,city);
     if (e.experience) {
       const ready = officers.filter(g=>g.level<MAX_GENERAL_LEVEL && garrisonBenefits(city,g).experience);
       lines.push(ready.length ? ready.slice(0,2).map(g=>g.name).join('、')+
@@ -119,22 +120,24 @@ export function cityOutlook(game,city) {
   return lines.join(' · ');
 }
 
-function details(game,city,expanded) {
+export function cityAtlasDetail(game,city,expanded=null) {
   const s = citySpecialty(city);
+  if (!s) return '';
+  const inline=expanded===null;
   const yours = city.owner===game.player;
   const holding = yours ? '我方 · '+game.player : city.owner ? city.owner+'所领' : '无主城';
   const neighbors = game.adjacent(city);
   const outlook = cityOutlook(game,city);
-  return `<article class="ca-detail" data-kind="${s.group}" data-city="${city.id}" tabindex="0" aria-label="${safe(city.name)}城略">
+  return `<article class="ca-detail" data-kind="${s.group}" data-city="${city.id}" tabindex="0" aria-label="${safe(city.name)}特色">
     <div class="ca-folio">
       <img alt="" src="./src/assets/jade/battle/previews/${frames.indexOf(city.name)}.webp">
       ${seal(s)}<div aria-live="polite" aria-atomic="true">
         <h3>${safe(city.name)}<span>${safe(s.title)}</span></h3>
         <strong>${safe(holding)}　${specialtyGroups[s.group]}</strong>
       </div>
-      <button type="button" data-ca-expand aria-expanded="${expanded}" aria-controls="ca-copy">${expanded?'收起':'详览'}</button>
+      ${inline?'':`<button type="button" data-ca-expand aria-expanded="${expanded}" aria-controls="ca-copy">${expanded?'收起':'详览'}</button>`}
     </div>
-    <div id="ca-copy" class="ca-copy">
+    <div ${inline?'':'id="ca-copy"'} class="ca-copy">
       <section class="ca-yield"><h4>${yours?'本城收益':'占领收益'}</h4>
       <ul>${s.benefits.map(b=>`<li>${safe(b)}</li>`).join('')}</ul></section>
       ${outlook?`<p class="ca-outlook"><strong>按现况估算</strong>${safe(outlook)}</p>`:''}
@@ -148,7 +151,7 @@ function details(game,city,expanded) {
         return `<details class="ca-road"><summary><b>${safe(c.name)}</b>${safe(route?.name)}
           <small>${safe(c.owner===game.player?'我方':c.owner||'无主')}</small></summary>
           <p><strong>宜用${safe(terrain?.focus)}　</strong>${safe(route?.tactic)}</p>
-          <button type="button" data-ca-neighbor="${c.id}">查看${safe(c.name)} · ${safe(citySpecialty(c).title)} ›</button>
+          <button type="button" ${inline?'data-action="open-atlas" data-city="'+c.id+'"':'data-ca-neighbor="'+c.id+'"'}>查看${safe(c.name)} · ${safe(citySpecialty(c).title)} ›</button>
         </details>`;
       }).join('')}
     </div>
@@ -163,9 +166,9 @@ export function showCityAtlas(app,game,city,onLocate) {
   const filters = [['','全部'], ...Object.entries(specialtyGroups)];
   let group = '', current = city, list = false, expanded = false;
   const matches = () => game.cities.filter(c=>!group || citySpecialty(c).group===group);
-  dialog.innerHTML = `<header><h2 id="ca-heading">天下城略</h2>
+  dialog.innerHTML = `<header><h2 id="ca-heading">各城特色</h2>
     <span class="ca-count">我方 <span></span></span><button type="button" data-ca-mode></button>
-    <button type="button" data-ca-close aria-label="关闭天下城略" autofocus>×</button></header>
+    <button type="button" data-ca-close aria-label="关闭各城特色" autofocus>×</button></header>
     <nav aria-label="筛选城池特色">${filters.map(([key,name])=>`
     <button type="button" data-ca-group="${key}" data-kind="${key}">
       ${key?`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${emblems[key]}"/></svg>`:''}${name}
@@ -174,7 +177,7 @@ export function showCityAtlas(app,game,city,onLocate) {
     <footer><button type="button" data-ca-step="-1" aria-label="上一城">‹</button>
       <select aria-label="按城名选择特色"></select>
       <button type="button" data-ca-step="1" aria-label="下一城">›</button>
-      ${onLocate?'<button type="button" data-ca-locate></button>':''}</footer>`;
+      ${onLocate?'<button type="button" data-ca-locate>地图定位</button>':''}</footer>`;
   const find = selector => dialog.querySelector(selector);
   function draw(rebuild=false) {
     const cities = matches();
@@ -190,11 +193,11 @@ export function showCityAtlas(app,game,city,onLocate) {
       viewport.querySelectorAll('[data-ca-city]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.caCity)===current.id));
       find('[data-ca-city][aria-pressed=true]').scrollIntoView({block:'nearest'});
     }
-    find('.ca-page').innerHTML = details(game,current,expanded);
+    find('.ca-page').innerHTML = cityAtlasDetail(game,current,expanded);
     const picker = find('select');
     if (rebuild) picker.innerHTML = cities.map(c=>`<option value="${c.id}">${safe(c.name)} · ${safe(citySpecialty(c).title)}</option>`).join('');
     picker.value = String(current.id);
-    if (onLocate) find('[data-ca-locate]').textContent = '定位'+current.name;
+    if (onLocate) find('[data-ca-locate]').setAttribute('aria-label','地图定位：'+current.name);
   }
   dialog.addEventListener('change',e=>{
     if (!e.target.matches('select')) return;

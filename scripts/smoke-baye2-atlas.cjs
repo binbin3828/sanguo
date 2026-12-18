@@ -10,6 +10,7 @@ mkdirSync(output,{recursive:true});
   const errors=[];
   try {
     for (const [width,height] of [[320,568],[360,800],[390,844],[430,932],[568,320],[844,390],[1280,800]]) {
+      if(process.env.PORTRAIT && width>height)continue;
       const p=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:true,hasTouch:true});
       p.setDefaultTimeout(5500);
       p.on('pageerror',e=>errors.push(String(e)));
@@ -17,6 +18,26 @@ mkdirSync(output,{recursive:true});
       await p.goto(process.env.GAME_URL || 'http://127.0.0.1:8080/');
       const tap=selector=>p.locator(selector).first().tap();
       const action=a=>tap('[data-action="'+a+'"]');
+      const file=p.locator('[data-command-group=city]');
+      const atlas=p.locator('.ca-sheet[open]');
+      const selected=()=>p.locator('.map-city.selected').getAttribute('data-city');
+      const checkFile=async name=>{
+        assert.ok(await file.locator('[data-action=city-tab][data-id=atlas][aria-pressed=true]').isVisible());
+        assert.ok((await file.locator('.ca-folio').innerText()).includes(name));
+        assert.match(await file.locator('.ca-yield').innerText(),name==='江夏'?/本城收益/:/占领收益/);
+        assert.equal(await atlas.count(),0);
+        assert.equal(await selected(),name);
+      };
+      const openAtlas=async()=>{
+        const id=await file.locator('.ca-detail').getAttribute('data-city');
+        await file.locator('footer [data-action=open-atlas]').tap();
+        await atlas.waitFor();
+        assert.equal(await atlas.locator('.ca-detail').getAttribute('data-city'),id);
+      };
+      const closeFile=async()=>{
+        await file.locator('.command-head [data-action=close-command]').tap();
+        await p.locator('.command-overlay').waitFor({state:'hidden'});
+      };
       const screenshot=async name=>{
         await p.evaluate(()=>document.fonts.ready);
         await p.screenshot({path:output+'/'+width+'-'+name+'.png'});
@@ -35,14 +56,16 @@ mkdirSync(output,{recursive:true});
       const initial=await checkpoint();
       await screenshot('dock');
       await tap('.ca-open');
-      await p.locator('.ca-sheet[open]').waitFor();
+      await checkFile('江夏');
+      await screenshot('inline');
+      await openAtlas();
       await screenshot('map');
       const geometry=await p.evaluate(()=>{
         const viewport=e=>{
           const r=e.getBoundingClientRect();
           return r.top>=-1 && r.left>=-1 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1;
         };
-        const sheet=document.querySelector('.ca-sheet');
+        const sheet=document.querySelector('.ca-sheet[open]');
         const map=sheet.querySelector('.ca-map');
         const nodes=[...map.querySelectorAll('.ca-node')];
         const covered=nodes.filter(n=>{
@@ -50,6 +73,10 @@ mkdirSync(output,{recursive:true});
           return !n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
         });
         const clipped=[...sheet.querySelectorAll('header button,nav button,footer button,footer select,.ca-node span,.ca-node .ca-seal')].filter(e=>!viewport(e));
+        const small=[...sheet.querySelectorAll('header button,nav button,footer button,footer select,[data-ca-expand]')].filter(e=>{
+          const {width,height}=e.getBoundingClientRect();
+          return width && (width<43.9 || height<(e.matches('[data-ca-locate]')?47.9:43.9));
+        });
         const out=[...sheet.querySelectorAll('.ca-copy,.ca-page,.ca-detail,header,nav,footer')].filter(e=>e.scrollWidth>e.clientWidth+1);
         const intersects=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>.5 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.5;
         const overlaps=[];
@@ -59,12 +86,12 @@ mkdirSync(output,{recursive:true});
         }
         const title=sheet.querySelector('h2');
         if(title.offsetHeight>parseFloat(getComputedStyle(title).lineHeight)+1)out.push(title);
-        return {count:nodes.length,overlaps,covered:covered.map(e=>e.innerText),clipped:clipped.map(e=>e.innerText),out:out.map(e=>e.className)};
+        return {count:nodes.length,overlaps,covered:covered.map(e=>e.innerText),clipped:clipped.map(e=>e.innerText),out:out.map(e=>e.className),small:small.map(e=>e.innerText)};
       });
-      assert.deepEqual(geometry,{count:38,overlaps:[],covered:[],clipped:[],out:[]},width+' '+JSON.stringify(geometry));
-      assert.match(await p.locator('.ca-folio').innerText(),/江夏/);
-      assert.match(await p.locator('.ca-yield').innerText(),/本城收益/);
-      assert.match(await p.locator('.ca-outlook').innerText(),/受训|驻将/);
+      assert.deepEqual(geometry,{count:38,overlaps:[],covered:[],clipped:[],out:[],small:[]},width+' '+JSON.stringify(geometry));
+      assert.match(await atlas.locator('.ca-folio').innerText(),/江夏/);
+      assert.match(await atlas.locator('.ca-yield').innerText(),/本城收益/);
+      assert.match(await atlas.locator('.ca-outlook').innerText(),/受训|驻将/);
       const cities=await p.evaluate(async()=>{
         const {citySpecialty}=await import('/src/game/CitySpecialties.js');
         const {EXPEDITION_NEIGHBORS}=await import('/src/game/MapData.js');
@@ -81,12 +108,12 @@ mkdirSync(output,{recursive:true});
         });
       });
       const select=city=>tap('.ca-node[data-ca-city="'+city.id+'"]');
-      const check=async city=>{
-        assert.equal(await p.locator('.ca-detail').getAttribute('data-city'),city.id);
-        assert.ok((await p.locator('.ca-folio').innerText()).includes(city.title));
-        assert.deepEqual(await p.locator('.ca-yield li').allTextContents(),city.benefits);
-        assert.equal(await p.locator('.ca-outlook').count(),city.name==='江夏'?1:0,city.name);
-        const descriptions=await p.locator('.ca-road').allTextContents();
+      const check=async (city,scope=atlas)=>{
+        assert.equal(await scope.locator('.ca-detail').getAttribute('data-city'),city.id);
+        assert.ok((await scope.locator('.ca-folio').innerText()).includes(city.title));
+        assert.deepEqual(await scope.locator('.ca-yield li').allTextContents(),city.benefits);
+        assert.equal(await scope.locator('.ca-outlook').count(),city.name==='江夏'?1:0,city.name);
+        const descriptions=await scope.locator('.ca-road').allTextContents();
         assert.equal(descriptions.length,city.roads.length);
         for (const [i,parts] of city.roads.entries()) {
           assert.ok(parts.every(v=>descriptions[i].includes(v)),city.name+' '+parts.join(' '));
@@ -111,12 +138,12 @@ mkdirSync(output,{recursive:true});
         await tap('[data-ca-expand]');
         assert.equal(await p.locator('.ca-viewport').isVisible(),false);
         await screenshot('expanded');
-        if(width===390) {
-          const before=await p.locator('.ca-detail').getAttribute('data-city');
+        if(width===390 && !process.env.PORTRAIT) {
+          const before=await atlas.locator('.ca-detail').getAttribute('data-city');
           await p.setViewportSize({width:height,height:width});
           assert.equal(await p.locator('.ca-viewport').isVisible(),true);
           await p.setViewportSize({width,height});
-          assert.equal(await p.locator('.ca-detail').getAttribute('data-city'),before);
+          assert.equal(await atlas.locator('.ca-detail').getAttribute('data-city'),before);
           assert.equal(await p.locator('.ca-viewport').isVisible(),false);
         }
         await tap('[data-ca-expand]');
@@ -136,35 +163,52 @@ mkdirSync(output,{recursive:true});
       const city=cities.find(c=>c.name==='濮阳');
       await p.locator('.ca-sheet select').selectOption(city.id);
       await check(city);
-      await tap('.ca-road summary');
-      const link=p.locator('.ca-road[open] [data-ca-neighbor]');
+      assert.equal(await selected(),'江夏','下拉选择只预览');
+      await atlas.locator('.ca-road summary').first().tap();
+      const link=atlas.locator('.ca-road[open] [data-ca-neighbor]');
       const other=await link.getAttribute('data-ca-neighbor');
       await link.scrollIntoViewIfNeeded();
       await screenshot('road');
       await link.tap();
       await check(cities.find(c=>c.id===other));
       assert.equal(await p.evaluate(()=>window.bayeBack()),true);
-      await p.locator('.ca-sheet').waitFor({state:'hidden'});
+      await atlas.waitFor({state:'hidden'});
+      await checkFile('江夏');
+      await check(cities.find(c=>c.name==='江夏'),file);
+      await closeFile();
       assert.equal(await checkpoint(),initial,'查阅城略不改变战局');
       await tap('.play-city-main');
-      await tap('.ca-archive');
+      assert.ok(await file.locator('[data-action=city-tab][data-id=overview][aria-pressed=true]').isVisible());
+      await file.locator('[data-action=city-tab][data-id=atlas]').tap();
+      await checkFile('江夏');
+      await openAtlas();
       await p.keyboard.press('Escape');
-      await p.locator('.ca-sheet').waitFor({state:'hidden'});
-      assert.ok(await p.locator('.ca-archive').isVisible(),'退出后应回到城池档案');
-      await tap('.ca-archive');
+      await atlas.waitFor({state:'hidden'});
+      await checkFile('江夏');
+      await openAtlas();
       await select(city);
-      assert.match(await p.locator('.ca-yield').innerText(),/占领收益/);
-      await tap('[data-ca-locate]');
+      assert.match(await atlas.locator('.ca-yield').innerText(),/占领收益/);
+      assert.equal(await selected(),'江夏','轻触城池只预览');
+      assert.equal(await atlas.locator('[data-ca-locate]').innerText(),'地图定位');
+      assert.equal(await atlas.locator('[data-ca-locate]').getAttribute('aria-label'),'地图定位：濮阳');
+      await atlas.locator('[data-ca-locate]').tap();
       assert.equal(await p.locator('.map-city.selected').getAttribute('data-city'),'濮阳');
       assert.equal(await p.locator('.ca-sheet[open]').count(),0);
+      await p.locator('.command-overlay').waitFor({state:'hidden'});
       await tap('.ca-open');
+      await checkFile('濮阳');
+      await check(city,file);
+      await openAtlas();
       await check(city);
       await tap('[data-ca-close]');
+      await checkFile('濮阳');
+      await closeFile();
       if(width===390) {
         await p.reload();
         await action('load-slot');
         await p.locator('.ca-open').waitFor();
         await tap('.ca-open');
+        await openAtlas();
         await select(city);
         await check(city);
       }

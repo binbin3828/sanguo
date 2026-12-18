@@ -1,17 +1,20 @@
 import { foreignOffice, embassyOptions, sendEnvoy, answerEnvoy } from '../game/Diplomacy.js';
 import { EXPEDITION_ROUTES, WORLD_MAP_POSITIONS } from '../game/MapData.js';
 import { monthIndex } from '../game/Recovery.js';
-import { resources } from '../game/Treaties.js';
+import { commonEnemies, resources } from '../game/Treaties.js';
 import { portraitStyle } from './art.js';
 
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
-const tabs = {map:'舆图', relations:'关系', pacts:'盟约', inbox:'来使', history:'纪事'};
+const tabs = {map:'舆图', relations:'关系', pacts:'盟约', inbox:'来书', military:'合作', history:'纪事'};
 const tones = {own:'我方', alliance:'同盟', truce:'停战', friendly:'友好', hostile:'交恶', neutral:'中立', vacant:'无主'};
 const signed = n => n > 0 ? '+' + n : String(n);
 const date = n => Math.floor((n-1)/12) + ' 年 ' + ((n-1)%12+1) + ' 月';
 const compact = n => n > 1 ? '余 ' + n + ' 月' : '本月到期';
 const refusal = '双方关系 −2，三个月内不能再议。';
+const publicView = {publicOnly:true};
+const shipment = kind => ['gift','request','give'].includes(kind);
+const unavailable = '对方暂时无法交割。未扣除金粮、兵力或使者体力。';
 const includes = (pact,name) => pact.a === name || pact.b === name;
 const counterpart = (pact,name) => pact.a === name ? pact.b : pact.a;
 const cooperation = '同月攻打同一座城，可由两路合围，合计最多 20 将。先出兵的一方得城，盟军携余粮归建。';
@@ -77,7 +80,34 @@ const roads = EXPEDITION_ROUTES.map(([a,b])=>{
   return `M${x} ${y}L${u} ${v}`;
 }).join('');
 
-function atlas(game,office,peers,draft,selection) {
+function cityPicker(cities,target) {
+  return `<select data-embassy-field="city" aria-label="选择城池">${cities.map(c=>
+    `<option value="${c.id}" ${c===target?'selected':''}>${safe(c.name)} · ${safe(c.owner||'无主')}</option>`).join('')}</select>`;
+}
+
+function scouting(game,city,target,choices) {
+  if (!target || target.owner===game.player) return '';
+  const intel=game.cityIntel(target);
+  const report=intel ? `${game.currentCityIntel(target)?'本月侦察':'侦察旧报'} · ${intel.year} 年 ${intel.month} 月 · 守军 ${intel.totalTroops}` : '守军未知 · 暂无侦察记录';
+  const rule=game.rules.scout;
+  const reasons=[];
+  if (city.owner!==game.player) reasons.push('请从己方城池出发');
+  else if (!rule || game.battle || game.state.winner) reasons.push('当前无法执行侦察指令');
+  else {
+    if (city.money<rule.money) reasons.push(`金不足，尚缺 ${rule.money-city.money} 金`);
+    if (city.acted) reasons.push('本城本月已行动');
+    else if (!game.availableGenerals(city.id,'scout').length) reasons.push(`无可用武将，须有体力至少 ${rule.stamina} 的待命将`);
+  }
+  return `<section class="fo-scout">
+    ${choices?`<label class="fo-pick">侦察目标${cityPicker(choices,target)}</label>`:''}
+    <p>${safe(report)}</p>
+    <div><span>${safe(city.name)}出发${rule?`<small>${rule.money} 金 · ${rule.stamina} 体力 · 一将一令</small>`:''}</span>
+      <button data-action="scout-foreign" data-id="${target.id}" ${reasons.length?'disabled':''}>侦察${safe(target.name)}</button></div>
+    ${reasons.length?`<p class="fo-alert">${reasons.join('；')}</p>`:''}
+  </section>`;
+}
+
+function atlas(game,city,office,peers,draft,selection) {
   const rulers = new Map(office.rulers.map(r=>[r.name,r]));
   const selected = game.cities.find(c=>c.id===draft.cityId) ||
     game.cities.find(c=>c.owner===selection?.name);
@@ -97,15 +127,16 @@ function atlas(game,office,peers,draft,selection) {
       <svg viewBox="0 0 360 300" preserveAspectRatio="none" aria-hidden="true"><path d="${roads}"/></svg>
       ${markers}
     </div>
+    ${scouting(game,city,selected)}
     <div class="fo-key">${Object.keys(tones).map(tone=>badge(tone)).join('')}</div>
-    <label class="fo-pick">
-      <span>${safe(selected?.name)} · ${safe(selected?.owner || '无主城')}</span>
+    <div class="fo-pick">
+      ${cityPicker(game.cities,selected)}
       <select aria-label="选择交涉诸侯" data-embassy-field="ruler">
         ${!ruler || ruler.name===game.player?'<option value="">选择诸侯</option>':''}
         ${peers.map(r=>`<option value="${safe(r.name)}" ${r.name===ruler?.name?'selected':''}>${safe(r.name)} · ${r.count} 城</option>`).join('')}
       </select>
-    </label>
-    ${ruler && ruler.name!==game.player?rulerInfo(ruler):'<p class="fo-empty">点选他方城池或从名册中选择交涉对象。</p>'}`;
+    </div>
+    ${ruler && ruler.name!==game.player?rulerInfo(ruler):selected?.owner?'<p class="fo-empty">点选他方城池或从名册中选择交涉对象。</p>':''}`;
 }
 
 // Keep each target large enough for a thumb. Pagination rather than shrinking
@@ -198,26 +229,45 @@ function balance(game,p) {
   return `<p class="${receiving?'fo-note':'fo-alert'}">履约时，${safe(seat.name)}${receiving?'收取':'拨出'} ${quantity} ${unit}。本城现有 ${seat[resource]} ${unit}。</p>`;
 }
 
-function mailbox(game,office) {
-  return notices(office) + `<h3>待复国书 · ${office.inbox.length}</h3>
-    ${office.inbox.map(letter=>{
-      const id = `data-id="${safe(letter.id)}"`;
-      return `<article class="fo-letter">
-        <div class="fo-bar">${portrait(letter.from)}<b>${safe(letter.from)}来使</b><em>${compact(letter.left)}</em></div>
-        <strong>${safe(letter.title)}</strong><p>${safe(letter.detail)}</p>
-        ${balance(game,letter)}
-        ${letter.reason?`<p class="fo-alert">${safe(letter.reason)}</p>`:''}
-        <div class="fo-replies">
-          ${action('approach','查看诸侯',`data-ruler="${safe(letter.from)}"`)}
-          ${action('reply','婉拒',id+' data-accept="no"')}
-          ${action('reply','审阅答允',id+' data-accept="yes"'+(letter.reason?' disabled':''),'fo-yes')}
-        </div>
-      </article>`;
-    }).join('') || '<p class="fo-empty">暂无来使。各方提议会在这里等候答复，逾期自行失效。</p>'}`;
+function military(game,peers) {
+  const row=r=>{
+    const pact=r.treaty;
+    const targets=pact?.target?[]:commonEnemies(game,game.player,r.name);
+    const detail=pact?.target?`共讨${pact.target} · ${compact(pact.campaignLeft)}`:
+      targets.length?'共同战线：'+targets.join('、'):'暂无共同战线';
+    return action('approach',`<span><b>${safe(r.name)}</b> ${badge(mood(r))}
+      <small>${safe(detail)}</small></span><span>交涉 ›</span>`,`data-ruler="${safe(r.name)}"`,'fo-row')+
+      (pact?.target?fronts(game,r.name,pact.target):'');
+  };
+  const allies=peers.filter(r=>r.treaty?.kind==='alliance');
+  return `<h3>同盟与互援</h3><p class="fo-note">与盟友交涉，可请求或提供兵、粮、金。${cooperation}</p>
+    ${allies.map(row).join('')||'<p class="fo-empty">尚无同盟。</p>'}
+    <h3>商议合讨</h3><p class="fo-note">双方须各有道路可攻同一势力，且都未与其订约。</p>
+    ${peers.filter(r=>!allies.includes(r)).map(row).join('')}`;
 }
 
-function profile(game,city,ruler,office) {
-  const options = embassyOptions(game,city,ruler.name);
+function letterCard(game,letter,direct=false) {
+  const id = `data-id="${safe(letter.id)}"`;
+  return `<article class="fo-letter">
+    <div class="fo-bar">${portrait(letter.from)}<b>${safe(letter.from)}来使</b><em>${compact(letter.left)}</em></div>
+    <strong>${safe(letter.title)}</strong><p>${safe(letter.detail)}</p>
+    ${balance(game,letter)}
+    ${letter.reason?`<p class="fo-alert">${safe(letter.reason)}</p>`:''}
+    <div class="fo-replies${direct?' fo-direct':''}">
+      ${direct?'':action('approach','查看诸侯',`data-ruler="${safe(letter.from)}"`)}
+      ${action('reply','婉拒',id+' data-accept="no"')}
+      ${action('reply','审阅答允',id+' data-accept="yes"'+(letter.reason?' disabled':''),'fo-yes')}
+    </div>
+  </article>`;
+}
+
+function mailbox(game,office) {
+  return notices(office) + `<h3>待复国书 · ${office.inbox.length}</h3>
+    ${office.inbox.map(letter=>letterCard(game,letter)).join('') || '<p class="fo-empty">暂无来使。各方提议会在这里等候答复，逾期自行失效。</p>'}`;
+}
+
+function profile(game,city,ruler,office,draft) {
+  const options = embassyOptions(game,city,ruler.name,publicView);
   const order = (o,body,style) => action('case',body,
     `data-key="${safe(o.key)}" data-kind="${o.kind}" ${o.reason?'disabled':''}`,style);
   const group = (title,kinds) => {
@@ -239,16 +289,18 @@ function profile(game,city,ruler,office) {
         return order(o,`<b>${amount} ${unit}</b>${hint?`<small class="${o.reason||o.accepted===false?'fo-reason':'fo-forecast'}">${safe(hint)}</small>`:''}`,'');
       }).join('')}</div>`;
   };
-  const cities = game.cities.filter(c=>c.owner===ruler.name).map(c=>c.name);
+  const cities = game.cities.filter(c=>c.owner===ruler.name);
+  const target = cities.find(c=>c.id===draft.cityId) || cities[0];
   const treaty = ruler.treaty;
   const release = options.find(o=>o.kind==='break');
   return rulerInfo(ruler)+`
     <div class="fo-style"><p><b>${safe(ruler.style)}</b>　${safe(ruler.policy)}</p>
       ${ruler.weakness?`<p>弱点　${safe(ruler.weakness)}</p>`:''}
-      <div class="fo-bar"><details><summary>辖城 · ${cities.length}</summary><p>${safe(cities.join('、'))}</p></details>
+      <div class="fo-bar"><details><summary>辖城 · ${cities.length}</summary><p>${safe(cities.map(c=>c.name).join('、'))}</p></details>
         ${release?order(release,'毁约条件 ›','fo-release'):''}</div>
     </div>
     ${office.inbox.some(p=>p.from===ruler.name)?action('pending','使者正在等候答复　查看国书 ›','','fo-pending'):''}
+    ${scouting(game,city,target,cities)}
     ${treaty?.target?`<p class="fo-note">共讨${safe(treaty.target)} · ${compact(treaty.campaignLeft)}。${cooperation}</p>${fronts(game,ruler.name,treaty.target)}`:''}
     ${treaty?.kind==='alliance'?'':group('修好与缔约',['truce','alliance','gift'])}
     ${!treaty?.target?group('联合讨伐',['campaign']):''}
@@ -258,8 +310,9 @@ function profile(game,city,ruler,office) {
     <h3>近期往来</h3>${dispatches(office,game.player,ruler.name)}`;
 }
 
-function terms(game,ruler,option) {
+function terms(game,ruler,option,issue) {
   const danger = option.kind==='break';
+  const problem=option.reason || issue;
   return rulerInfo(ruler)+`<article class="fo-letter">
     <h3>拟呈国书</h3><strong>${safe(option.title)}</strong>
     <p>${safe(option.detail)}</p>
@@ -267,61 +320,71 @@ function terms(game,ruler,option) {
     ${balance(game,option.p)}
     ${option.response?`<p class="${danger||option.accepted===false?'fo-alert':'fo-note'}">${safe(option.response)}${option.accepted===false?'被拒后'+refusal:''}</p>`:''}
     <div class="fo-cost">${safe(option.cost)}</div>
-    ${option.reason?`<p class="fo-alert">${safe(option.reason)}</p>`:''}
+    ${problem?`<p class="fo-alert" role="status">${safe(problem)}</p>`:''}
   </article>
-  <p class="fo-footnote">${danger?'毁约立即生效，其他诸侯也会降低对我方的信任。':'确认后立即遣使，消耗使者本月行动。'}</p>`;
+  <p class="fo-footnote">${danger?'毁约立即生效，其他诸侯也会降低对我方的信任。':
+    shipment(option.kind)?'确认时复核交割条件。无法交割则不遣使，也不收费。':'确认后立即遣使，消耗使者本月行动。'}</p>`;
 }
 
 // All UI state is transient. Only confirmed orders and replies touch the game.
 export function diplomacySheet(game,city,draft,{commandSheet,btn}) {
-  const office = foreignOffice(game,city);
+  const office = foreignOffice(game,publicView);
   const peers = office.rulers.filter(r=>r.name!==game.player);
   const pane = draft.tab || 'map';
-  const current = peers.find(r=>r.name===draft.ruler);
+  const direct = draft.letterId!=null;
+  const owner = pane==='map' && draft.cityId!=null ? game.city(draft.cityId)?.owner : draft.ruler;
+  const current = peers.find(r=>r.name===owner);
   const selected = current || (draft.cityId==null && peers[0]);
-  let title = '天下外交', group = pane, backLabel = '返回外交', primary = '';
+  const origin=safe(draft.originLabel || '返回外交');
+  let title = '外交总览', group = pane, backLabel = origin, primary = '';
   let subtitle = date(monthIndex(game.state))+' · '+office.rulers.length+' 家诸侯';
   let body;
   if (draft.receipt) {
-    group='receipt'; title='使节回报'; backLabel='返回';
+    group='receipt'; title='使节回报'; backLabel=direct?origin:'返回';
     body=`<article class="fo-letter"><h3>国书已复</h3><p role="status">${safe(draft.receipt)}</p></article>`+
       (current?rulerInfo(current):'');
-    if (office.inbox.length) primary=btn('查看来使','embassy-pending','primary');
+    if (!direct && office.inbox.length) primary=btn('外交来书','embassy-pending','primary');
+  } else if (direct && !draft.reply) {
+    const letter=office.inbox.find(l=>String(l.id)===String(draft.letterId) && l.left>0);
+    group='letter-'+draft.letterId; title='待复国书'; subtitle=date(monthIndex(game.state));
+    body=letter?letterCard(game,letter,true):'<p class="fo-alert">这封国书已失效或已答复。</p>';
   } else if (draft.reply) {
-    const letter = office.inbox.find(l=>String(l.id)===draft.reply.id);
+    const letter = office.inbox.find(l=>String(l.id)===draft.reply.id && l.left>0);
     group='confirm'; title=draft.reply.accept?'答允来使':'婉拒来使'; backLabel='暂不答复';
-    const blocked = !letter || draft.reply.accept && !!letter.reason;
+    const problem = draft.reply.accept && (letter?.reason || draft.issue);
+    const blocked = !letter || !!problem;
     body=letter?`<article class="fo-letter"><div class="fo-bar">${portrait(letter.from)}<b>${safe(letter.from)}来使</b><em>${compact(letter.left)}</em></div>
       <strong>${safe(letter.title)}</strong><p>${safe(letter.detail)}</p>
       ${letter.kind==='campaign'?fronts(game,letter.from,letter.target):''}
       ${draft.reply.accept?balance(game,letter):''}
-      ${blocked?`<p class="fo-alert">${safe(letter.reason)}</p>`:''}
+      ${problem?`<p class="fo-alert" role="status">${safe(problem)}</p>`:''}
       <p class="fo-cost">${draft.reply.accept?'答允后立即履约。':'婉拒后'+refusal}</p></article>`:'国书已失效。';
     primary=btn(draft.reply.accept?'确认答允':'确认婉拒','embassy-answer','primary',blocked);
   } else if (current && draft.key!=null) {
-    const option = embassyOptions(game,city,current.name).find(o=>o.key===draft.key);
+    const option = embassyOptions(game,city,current.name,publicView).find(o=>o.key===draft.key);
     group='confirm'; title='核定国书'; backLabel='返回修改';
     subtitle=city.name+' · 城库 '+city.money+' 金';
-    body=option?terms(game,current,option):'条件已变，请回到诸侯详情重新商议。';
+    body=option?terms(game,current,option,draft.issue):'条件已变，请回到诸侯详情重新商议。';
     primary=btn(option?.kind==='break'?'确认毁约':option?.accepted===false?'仍要遣使':'确认遣使','embassy-dispatch',
-      'primary'+(option?.kind==='break'?' fo-break':''),!option||!!option.reason);
+      'primary'+(option?.kind==='break'?' fo-break':''),!option||!!option.reason||!!draft.issue);
   } else if (current && draft.profile) {
-    group='profile-'+current.name; title='与'+current.name+'交涉'; backLabel='返回'+tabs[pane];
+    group='profile-'+current.name; title='与'+current.name+'交涉'; backLabel=draft.directProfile?origin:'返回'+tabs[pane];
     subtitle=city.name+' · 城库 '+city.money+' 金';
-    body=profile(game,city,current,office);
+    body=profile(game,city,current,office,draft);
   } else {
     const nav = Object.entries(tabs).map(([id,text])=>action('tab',
       text+(id==='inbox' && office.inbox.length?`<i>${office.inbox.length}</i>`:''),
       `data-tab="${id}" aria-pressed="${pane===id}"`)).join('');
-    body=`<nav class="fo-tabs" aria-label="天下外交">${nav}</nav>`;
+    body=`<nav class="fo-tabs" aria-label="外交总览">${nav}</nav>`;
     if (pane==='map') {
-      body+=atlas(game,office,peers,draft,selected);
+      body+=atlas(game,city,office,peers,draft,selected);
       if (selected) primary=approach(selected.name,'与'+selected.name+'交涉');
     } else if (pane==='relations') {
       body+=relations(game,office,peers,draft);
       if (peers.some(r=>r.name===draft.focus)) primary=approach(draft.focus,'与'+draft.focus+'交涉');
     } else if (pane==='pacts') body+=pacts(game,office);
     else if (pane==='inbox') body+=mailbox(game,office);
+    else if (pane==='military') body+=military(game,peers);
     else body+='<h3>诸侯往来</h3>'+dispatches(office,game.player);
   }
   return commandSheet(city,title,`<div class="fo">${body}</div>`,{
@@ -331,12 +394,13 @@ export function diplomacySheet(game,city,draft,{commandSheet,btn}) {
 
 export function diplomacyAction(game,city,draft,element) {
   const {action,tab,ruler,page,key,id,accept,embassyField} = element.dataset;
+  delete draft.issue;
   if (embassyField==='ruler') {
     if (element.value) Object.assign(draft,{ruler:element.value,cityId:null});
   } else if (action==='embassy-tab' || action==='embassy-pending') {
-    Object.assign(draft,{tab:tab||'inbox',profile:false,key:null,reply:null,receipt:null});
-  } else if (action==='embassy-city') {
-    const target = game.city(Number(element.dataset.city));
+    Object.assign(draft,{tab:tab||'inbox',profile:false,directProfile:false,key:null,reply:null,receipt:null});
+  } else if (action==='embassy-city' || embassyField==='city') {
+    const target = game.city(Number(element.dataset.city ?? element.value));
     Object.assign(draft,{cityId:target.id,ruler:target.owner});
   } else if (action==='embassy-mode') {
     draft.byOwner=!draft.byOwner;
@@ -345,20 +409,34 @@ export function diplomacyAction(game,city,draft,element) {
   } else if (action==='embassy-page') {
     draft.page=Number(page);
   } else if (action==='embassy-approach') {
-    Object.assign(draft,{profile:true,ruler,cityId:null});
+    const keep=draft.cityId!=null && game.city(draft.cityId)?.owner===ruler;
+    Object.assign(draft,{profile:true,ruler,cityId:keep?draft.cityId:null});
   } else if (action==='embassy-case') {
     draft.key=key;
   } else if (action==='embassy-reply') {
-    draft.reply={id,accept:accept==='yes'};
+    if (draft.letterId==null || String(id)===String(draft.letterId)) draft.reply={id:String(id),accept:accept==='yes'};
   } else if (action==='embassy-dispatch' || action==='embassy-answer') {
     let message;
     if (action==='embassy-dispatch') {
-      const option=embassyOptions(game,city,draft.ruler).find(o=>o.key===draft.key);
+      const option=embassyOptions(game,city,draft.ruler,publicView).find(o=>o.key===draft.key);
       if (!option || option.reason) throw Error(option?.reason || '条件已变，请重新商议');
-      message=sendEnvoy(game,city,draft.ruler,draft.key);
+      // The preview binds the ruler, origin, resource, envoy and month.
+      // The engine may choose another reachable storehouse on their side.
+      const actual=shipment(option.kind) ? embassyOptions(game,city,draft.ruler)
+        .find(o=>o.kind===option.kind && o.p.resource===option.p.resource) : option;
+      if(!actual || actual.reason) {
+        draft.issue=unavailable;
+        return {};
+      }
+      message=sendEnvoy(game,city,draft.ruler,actual.key);
     } else {
-      const letter=foreignOffice(game,city).inbox.find(l=>String(l.id)===draft.reply?.id);
-      if (!letter) throw Error('这封国书已失效');
+      const letter=foreignOffice(game).inbox.find(l=>String(l.id)===draft.reply?.id);
+      if (!letter || letter.left<=0) throw Error('这封国书已失效');
+      if(draft.reply.accept && letter.reason) {
+        const visible=foreignOffice(game,publicView).inbox.find(l=>l.id===letter.id);
+        draft.issue=visible?.reason || unavailable;
+        return {};
+      }
       message=answerEnvoy(game,letter.id,draft.reply.accept);
       draft.ruler=letter.from;
       draft.cityId=null;
@@ -366,10 +444,11 @@ export function diplomacyAction(game,city,draft,element) {
     Object.assign(draft,{receipt:message,key:null,reply:null});
     return {message};
   } else if (action==='embassy-back') {
+    if (draft.receipt && draft.letterId!=null) return {back:true};
     if (draft.receipt) draft.receipt=null;
     else if (draft.reply) draft.reply=null;
     else if (draft.key!=null) draft.key=null;
-    else if (draft.profile) draft.profile=false;
+    else if (draft.profile && !draft.directProfile) draft.profile=false;
     else return {back:true};
   }
   return {};

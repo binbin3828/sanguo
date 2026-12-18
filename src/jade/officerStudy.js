@@ -8,7 +8,7 @@ export function studyEntry(g){
     const chosen=g.studies?.[key];
     return chosen?studyLabel(key,chosen.id):g.level>=level?'待'+name:level+' 级'+name;
   });
-  return `<button class="study-entry" data-action="study-open"><strong>成长修习</strong>
+  return `<button class="study-entry" data-action="study-open"><strong>武将培养</strong>
     <span>${summary.join(' · ')}　›</span></button>`;
 }
 
@@ -20,7 +20,7 @@ export function studyDraft(game,g,cityId,origin){
   return {id:g.id,cityId,origin,choices:current};
 }
 
-export function officerStudySheet(game,draft,{commandSheet,generalPortrait,safe}){
+export function officerStudySheet(game,draft,{commandSheet,generalPortrait,safe,backLabel}){
   const {cityId,id,choices,origin}=draft;
   const city=game.city(cityId),g=city.generals.find(p=>p.id===id);
   const suggested=recommend(g);
@@ -55,13 +55,13 @@ export function officerStudySheet(game,draft,{commandSheet,generalPortrait,safe}
       ${returned?`<p>超出上限的 ${returned} 兵将退回${safe(city.name)}后备。</p>`:''}</div>`:''}
     <p>每项每月可选一次，不占令。请在接令前改选，原效果随之替换。</p>
   </div>`;
-  const primary=`<button class="button primary" data-action="study-confirm" ${changes.length?'':'disabled'}>确认修习</button>`;
-  return commandSheet(city,'成长修习',body,{group:'lesson',subtitle:g.name+' · '+city.name,primary,
-    backAction:'command-back',backLabel:origin==='academy'?'返回名册':'返回武将'});
+  const primary=`<button class="button primary" data-action="study-confirm" ${changes.length?'':'disabled'}>确认培养</button>`;
+  return commandSheet(city,'武将培养',body,{group:'lesson',subtitle:g.name+' · '+city.name,primary,
+    backAction:'command-back',backLabel:backLabel || (origin==='academy'?'返回名册':'返回武将')});
 }
 
-export function academySheet(game,city,selected,{commandSheet,generalPortrait,safe}){
-  const rows=studyRoster(game);
+export function academySheet(game,city,selected,{commandSheet,generalPortrait,safe,studyCity,backLabel}){
+  const rows=studyRoster(game).filter(row=>studyCity==null || row.city.id===studyCity);
   const eligible=rows.filter(bulkEligible);
   const count=eligible.filter(row=>selected.includes(row.token)).length;
   const items=rows.map(({g,city,choices,locked,token})=>{
@@ -81,9 +81,9 @@ export function academySheet(game,city,selected,{commandSheet,generalPortrait,sa
     <p>仅补选空缺，保留原有选择。点武将可调整，重点将须亲选。</p>
     ${eligible.length?`<header><strong>推荐 ${eligible.length} 将</strong>
       <button data-action="study-all">${count===eligible.length?'取消全选':'全选推荐'}</button></header>`:''}
-    ${items||'<p class="command-empty">暂无待修习武将。5 级立志，15 级精修，25 级突破。</p>'}
+    ${items||'<p class="command-empty">暂无待培养武将。5 级立志，15 级精修，25 级突破。</p>'}
   </div>`;
-  const primary=eligible.length?`<button class="button primary" data-action="study-apply" ${count?'':'disabled'}>按推荐修习 ${count} 将</button>`:'';
-  return commandSheet(city,'全军修习',body,{group:'academy',subtitle:game.player+' · 待修习 '+rows.length+' 将',
-    backAction:'command-back',backLabel:'返回军情',primary});
+  const primary=eligible.length?`<button class="button primary" data-action="study-apply" ${count?'':'disabled'}>按推荐培养 ${count} 将</button>`:'';
+  return commandSheet(city,studyCity==null?'全军培养':'武将培养',body,{group:'academy',subtitle:(studyCity==null?game.player:city.name)+' · 待培养 '+rows.length+' 将',
+    backAction:'command-back',backLabel,primary});
 }

@@ -16,7 +16,7 @@ function outcome(order, intel, fmt) {
   const first = detail.metrics?.[0];
   if (order.type === 'scout') {
     const troops = intel?.totalTroops ?? first?.value;
-    return Number.isFinite(troops) ? '守军 ' + fmt(troops) : '查看军情';
+    return Number.isFinite(troops) ? '守军 ' + fmt(troops) : '查看侦报';
   }
   if (!order.resolved) return '月末结算';
   if (detail.status === 'failure') return '未成';

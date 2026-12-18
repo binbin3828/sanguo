@@ -51,7 +51,9 @@ const assert=require('node:assert/strict');
         await page.reload();
         await page.locator('[data-action=load-slot][data-slot="0"]').tap();
         await tap('open-command','city');
+        await tap('city-tab','officers');
         for(const who of id){
+          assert.ok(await page.locator('[data-command-group=city] [data-id=officers][aria-pressed=true]').isVisible());
           await tap('view-general',who);
           await tap('officer-career');
           const modal=page.locator('.career-scroll[open]');

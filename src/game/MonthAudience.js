@@ -22,8 +22,15 @@ function rememberMonthAutoplay(enabled) {
   catch { /* Keep the preference for the current session. */ }
 }
 
-export function monthDisasters(world) {
-  return (world.events || []).filter(event => event.type === 'calamity' || event.type === 'famine');
+export function monthDisasters(world, player) {
+  // Ownership at settlement survives conquest and succession. Early archives
+  // omitted world.ruler; only calamities were already player-only at source.
+  const ruler = world.ruler || player;
+  return (world.events || []).filter(event => {
+    if (event.type !== 'calamity' && event.type !== 'famine') return false;
+    if (ruler && event.ruler) return event.ruler === ruler;
+    return event.type === 'calamity';
+  });
 }
 
 export function monthWorldEvents(world) {
@@ -55,8 +62,12 @@ export function raidReportDetail(report) {
       { label: '商业', before: commerce, value: newCommerce }] };
 }
 
-function worldBulletin(event, game) {
-  const place = event.cityId == null ? '' : game.city(event.cityId)?.name || '';
+function worldBulletin(event, game, ruler) {
+  // These announcements are public, but their saved city is a ruler's
+  // private posting, not the site of a publicly reported battle.
+  const court = event.type==='diplomacy' && /接任.+继掌其余城池/.test(event.text) ||
+    event.type==='military' && /年冬辞世。诸将共议继任/.test(event.text);
+  const place = event.cityId == null || (court && event.ruler!==ruler) ? '' : game.city(event.cityId)?.name || '';
   if(event.type==='saga')return {place,category:'人物与霸业',kind:'阶段纪事',land:fort,title:event.title,result:event.text};
   const diplomatic = event.type === 'diplomacy';
   const shot = { place, category: '天下纪事', kind: diplomatic ? '外交动向' : '军事动向',
@@ -109,8 +120,8 @@ export function monthAudienceEntries(world, game, orderLabel) {
   const reports = tellOrders(world.reports || [], game, orderLabel, month);
   const tuition=(world.events||[]).filter(e=>e.type==='tuition' && validMemories([e.memory]) && !e.memory.turn)
     .map(e=>storyShots(e.memory));
-  return [...reports, ...tuition, ...monthDisasters(world).map((event, index) => [disasterShot(event, game, month + index)]),
-    ...monthWorldEvents(world).map(event => [worldBulletin(event, game)])];
+  return [...reports, ...tuition, ...monthDisasters(world, game.player).map((event, index) => [disasterShot(event, game, month + index)]),
+    ...monthWorldEvents(world).map(event => [worldBulletin(event, game, world.ruler || game.player)])];
 }
 
 /** A report is read once and rendered as a short conversation, with a single set of controls. */
@@ -246,7 +257,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     }
     paper.scrollTop = 0;
     prev.disabled = index === 0;
-    if (last) next.textContent = memory ? '返回' : immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回军情' : '进入下月';
+    if (last) next.textContent = memory ? '返回' : immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回奏报' : '进入下月';
     else next.textContent = '继续';
     next.dataset.action = last ? (immediate ? 'close-report' : 'close-world-report') : 'next-world-report';
     if (last && (immediate || history)) running = false;

@@ -22,8 +22,12 @@ const assert=require('node:assert/strict');
      await page.reload();
      await page.locator('[data-action=load-slot][data-slot="0"]').tap();
    };
-   const open=async()=>{
+   const officers=async()=>{
      await page.locator('[data-action=open-command][data-id=city]').tap();
+     await page.locator('[data-command-group=city] [data-action=city-tab][data-id=officers]').tap();
+   };
+   const open=async()=>{
+     await officers();
      await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
    };
    try{
@@ -37,7 +41,7 @@ const assert=require('node:assert/strict');
        checkpoint(game.state);
      });
      await load();
-     await page.locator('[data-action=open-command][data-id=city]').tap();
+     await officers();
      const candidate=page.locator('.can-promote[data-action=view-general]').filter({hasText:'赵云'});
      await candidate.waitFor();
      await shot('roster');
@@ -81,12 +85,15 @@ const assert=require('node:assert/strict');
          g.battleAction(u.id,x+2,y);
          const preview=g.battleStrikePreview(u,v);
          if(!preview?.note.includes('重骑冲阵'))throw Error('没有直线加成');
-         for(const change of [{branch:'scout'},{chargeDir:9}]){
+         for(const [change,expected] of [
+           [{branch:'scout'},'战场兵种进阶损坏'],
+           [{chargeDir:9},'战场冲锋记录损坏']
+         ]){
            const broken=structuredClone(g.state);
            Object.assign(broken.battle.units[0],change);
-           let refused=false;
-           try{checkpoint(broken);}catch(e){refused=/进阶损坏/.test(e.message);}
-           if(!refused)throw Error('未拒绝伪造战场进阶');
+           let reason='';
+           try{checkpoint(broken);}catch(e){reason=e.message;}
+           if(reason!==expected)throw Error(`篡改 ${JSON.stringify(change)} 应报「${expected}」，实际：${reason||'未拒绝'}`);
          }
          checkpoint(g.state);
          return {x:v.x,y:v.y,loss:preview.losses,before:v.troops,id:v.id};

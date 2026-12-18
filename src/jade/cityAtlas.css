@@ -2,13 +2,13 @@
 .ca-city-line {display:flex;align-items:stretch;gap:6px}
 #app .ca-city-line .play-city-main {width:auto;flex:1;min-width:0}
 #app .ca-city-line .world-city-detail {white-space:nowrap}
-#app :is(.ca-sheet,[data-action="open-atlas"]) {--ca-tone:#254d41}
-#app :is(.ca-sheet [data-kind],[data-action="open-atlas"])[data-kind=training] {--ca-tone:#993b20}
-#app :is(.ca-sheet [data-kind],[data-action="open-atlas"])[data-kind=defense] {--ca-tone:#3a4777}
-#app :is(.ca-sheet [data-kind],[data-action="open-atlas"])[data-kind=supply] {--ca-tone:#166368}
-#app :is(.ca-sheet [data-kind],[data-action="open-atlas"])[data-kind=produce] {--ca-tone:#49631e}
-#app :is(.ca-sheet [data-kind],[data-action="open-atlas"])[data-kind=commerce] {--ca-tone:#905812}
-#app :is(.ca-sheet [data-kind],[data-action="open-atlas"])[data-kind=talent] {--ca-tone:#743659}
+#app :is(.ca-sheet,.ca-open,.ca-detail,[data-action="open-atlas"]) {--ca-tone:#254d41}
+#app :is(.ca-sheet [data-kind],.ca-open,.ca-detail,[data-action="open-atlas"])[data-kind=training] {--ca-tone:#993b20}
+#app :is(.ca-sheet [data-kind],.ca-open,.ca-detail,[data-action="open-atlas"])[data-kind=defense] {--ca-tone:#3a4777}
+#app :is(.ca-sheet [data-kind],.ca-open,.ca-detail,[data-action="open-atlas"])[data-kind=supply] {--ca-tone:#166368}
+#app :is(.ca-sheet [data-kind],.ca-open,.ca-detail,[data-action="open-atlas"])[data-kind=produce] {--ca-tone:#49631e}
+#app :is(.ca-sheet [data-kind],.ca-open,.ca-detail,[data-action="open-atlas"])[data-kind=commerce] {--ca-tone:#905812}
+#app :is(.ca-sheet [data-kind],.ca-open,.ca-detail,[data-action="open-atlas"])[data-kind=talent] {--ca-tone:#743659}
 #app .ca-seal {
   display:grid;place-items:center;flex:none;border-radius:16% 9% 14% 7%;
   background:var(--ca-tone);color:#fff6d8;width:1.45em;height:1.45em;
@@ -38,11 +38,13 @@
   #app .ca-open .ca-seal {font-size:14px}
 }
 
-/* A native modal keeps both the current order and the archive underneath intact. */
-#app .ca-sheet {
+#app :is(.ca-sheet,.ca-detail) {
   --ca-line:#90683163;
   --ca-ink:#322418;
   --ca-wood:#704c28;
+}
+/* A native modal keeps both the current order and the archive underneath intact. */
+#app .ca-sheet {
   position:fixed;inset:0;margin:auto;
   padding:0;width:min(100vw,540px);max-width:none;
   height:min(100dvh,1020px);max-height:none;overflow:hidden;
@@ -51,8 +53,8 @@
   font:16px/1.45 var(--jade-body);font-synthesis:weight;
   overscroll-behavior:contain;scrollbar-color:#a98858b3 transparent;
 }
-#app .ca-sheet[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
-.ca-sheet :is(h2,h3,h4,p,ul) {margin:0;padding:0}
+#app .ca-sheet[open] {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+.ca-sheet h2,.ca-detail :is(h3,h4,p,ul) {margin:0;padding:0}
 #app .ca-sheet button {
   padding:0;border:0;border-radius:0;box-shadow:none;min-width:0;
   background:none;color:inherit;touch-action:manipulation;
@@ -69,8 +71,8 @@
 }
 .ca-sheet h2 {white-space:nowrap;font:normal clamp(26px,8vw,34px)/1.15 var(--jade-font)}
 .ca-count {flex:1;color:#684420;font:700 clamp(12px,3.5vw,16px)/1.2 var(--jade-body);white-space:nowrap}
-#app .ca-sheet [data-ca-close] {font:30px/1 Georgia;width:38px;height:44px;color:var(--ca-wood)}
-#app .ca-sheet [data-ca-mode] {white-space:nowrap;font-weight:bold;font-size:15px;color:var(--jade-ink);min-height:42px;padding:0 3px}
+#app .ca-sheet [data-ca-close] {font:30px/1 Georgia;min-width:44px;height:44px;color:var(--ca-wood)}
+#app .ca-sheet [data-ca-mode] {white-space:nowrap;font-weight:bold;font-size:15px;color:var(--jade-ink);min-width:44px;min-height:44px;padding:0 3px}
 .ca-sheet nav {border-bottom:1px solid var(--ca-line);padding-inline:max(3px,env(safe-area-inset-left)) max(3px,env(safe-area-inset-right))}
 #app .ca-sheet nav button {
   display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;position:relative;
@@ -121,6 +123,10 @@
 .ca-list,.ca-detail {
   height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;overscroll-behavior:contain;
 }
+/* In the city file the roads and their actions share one scroll container. */
+.command-body .ca-detail {
+  height:auto;overflow:visible;color:var(--ca-ink);font:16px/1.45 var(--jade-body);
+}
 .ca-list {background:var(--jade-sheet)}
 #app .ca-list button {
   width:100%;display:flex;align-items:center;padding:8px 15px;gap:10px;
@@ -148,7 +154,7 @@
 #app .ca-sheet [data-ca-expand] {
   margin-left:auto;min-width:44px;font-size:14px;font-weight:bold;
   color:#fff7db;background:#153a2ecc;border:1px solid #ffeaaf;border-radius:3px;
-  max-height:40px;align-self:center;height:38px;
+  align-self:center;height:44px;
 }
 .ca-copy {padding:12px clamp(13px,4vw,22px) 22px;line-height:1.55;overflow-wrap:anywhere}
 .ca-copy h4 {font-size:17px;color:var(--jade-ink);display:flex;align-items:center;gap:8px;margin:12px 0 3px}
@@ -156,7 +162,7 @@
 .ca-copy h4 small {font-size:14px;color:var(--ca-wood)}
 .ca-yield {display:flex;align-items:baseline;gap:.7em;padding-bottom:9px;border-bottom:1px solid var(--ca-line)}
 .ca-yield h4 {flex:none;color:var(--ca-tone);margin:0;display:block}
-.ca-yield li {font-weight:700;list-style:none}
+.ca-yield li {font-weight:700;list-style:none;text-wrap:pretty}
 .ca-yield li+li {margin-top:6px}
 .ca-copy .ca-outlook {
   padding:6px 9px;margin-top:8px;background:#2268460d;border-left:2px solid #2c6454;
@@ -180,25 +186,30 @@
   border-top:1px solid var(--ca-line);background:#f5e9d2;
 }
 #app .ca-sheet footer select {
-  flex:1;min-width:0;height:42px;padding:0 6px;border:1px solid #b99865;
+  flex:1;min-width:0;height:44px;padding:0 6px;border:1px solid #b99865;
   font:700 16px var(--jade-body);border-radius:3px;
 }
-#app .ca-sheet [data-ca-step] {width:38px;height:44px;font:30px/1 Georgia;color:var(--jade-ink)}
+#app .ca-sheet [data-ca-step] {min-width:44px;height:44px;font:30px/1 Georgia;color:var(--jade-ink)}
 #app .ca-sheet [data-ca-locate] {
   margin-left:4px;background:var(--jade-key);color:#fff1c7;
-  min-height:44px;min-width:5.6em;font-weight:bold;
+  min-height:48px;min-width:5.6em;font-weight:bold;
   box-shadow:inset 0 0 0 2px #143c35,inset 0 0 0 3px #c9a368;border-radius:4px;
 }
 @media(max-height:670px),(max-width:350px) {
   .ca-sheet header {gap:5px;min-height:44px}
-  #app .ca-sheet nav button {min-height:43px;gap:1px}
+  #app .ca-sheet nav button {min-height:44px;gap:1px}
   .ca-sheet nav svg {width:18px;height:18px}
   .ca-sheet footer {padding-block:2px calc(2px + env(safe-area-inset-bottom));min-height:48px}
   .ca-copy {font-size:15px;padding:8px 12px 18px}
   .ca-copy h4 {font-size:15px}
   .ca-folio {min-height:58px;gap:6px}
   #app .ca-sheet footer select {font-size:14px;padding-inline:2px}
-  #app .ca-sheet [data-ca-step] {width:33px}
+}
+@media(max-width:350px) {
+  .ca-sheet header {padding-inline:7px 0;gap:3px}
+  .ca-sheet .ca-count {text-align:center}
+  .ca-sheet .ca-count span {display:block}
+  .ca-sheet footer {padding-inline:2px}
 }
 @media (max-width:859px) and (orientation:portrait),(max-width:539px) {
   .ca-expanded .ca-body {grid-template-rows:minmax(0,1fr)}
@@ -211,7 +222,7 @@
   #app .ca-sheet {width:min(100vw,1040px);height:min(100dvh,710px)}
   .ca-body {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
   .ca-page {border:0;border-left:1px solid var(--ca-line)}
-  #app .ca-sheet nav button {flex-direction:row;gap:6px;min-height:42px}
+  #app .ca-sheet nav button {flex-direction:row;gap:6px;min-height:44px}
   .ca-sheet nav {padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
   .ca-sheet footer {justify-content:center}
   #app .ca-sheet footer select {max-width:300px}
@@ -219,9 +230,7 @@
   .ca-body {margin-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
 }
 @media (orientation:landscape) and (max-height:420px) {
-  #app .ca-sheet nav button {min-height:35px;font-size:14px}
-  .ca-sheet header {min-height:40px}
-  #app .ca-sheet :is([data-ca-close],[data-ca-mode]) {height:39px;min-height:0}
+  #app .ca-sheet nav button {font-size:14px}
   .ca-sheet h2 {font-size:26px}
   .ca-count {font-size:14px}
   #app .ca-sheet [data-ca-locate] {min-width:7em}
@@ -233,7 +242,7 @@
 /* Share a single strip instead of sacrificing a third of a small landscape screen. */
 @media (orientation:landscape) and (max-height:485px) and (min-width:540px) {
   #app .ca-sheet[open] {
-    grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);
+    grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr) auto;
     grid-template-areas:"filters title" "map city" "map buttons";
     padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
@@ -244,12 +253,10 @@
   .ca-sheet h2 {font-size:clamp(22px,4vw,28px)}
   .ca-sheet .ca-count {font-size:clamp(12px,2vw,15px)}
   #app .ca-sheet [data-ca-mode] {font-size:14px}
-  #app .ca-sheet [data-ca-close] {width:30px}
   .ca-body {display:contents}
   .ca-viewport {grid-area:map}
   .ca-page {grid-area:city}
   .ca-sheet footer {grid-area:buttons;padding-inline:2px;border-left:1px solid var(--ca-line)}
-  #app .ca-sheet [data-ca-step] {width:clamp(26px,5vw,39px)}
   #app .ca-sheet [data-ca-locate] {min-width:5.4em;font-size:15px;margin-left:0}
   .ca-folio h3 {font-size:26px}
   .ca-folio h3 span {font-size:17px}

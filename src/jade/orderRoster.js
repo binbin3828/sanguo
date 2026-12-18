@@ -1,0 +1,113 @@
+import { generalCombatScore } from '../game/OfficerRosterOrder.js';
+import { politicsOf } from '../game/Cultivation.js';
+import { convoyRoute } from '../game/Convoy.js';
+
+// Only estimate actual charges. issueOrders still requires funds for every selection.
+export function maxExecutingCount(game, { type, cityId, selectedIds }) {
+  const count = selectedIds.length;
+  if (!count || !['farm','trade','govern','patrol'].includes(type)) return count;
+  const city = game.city(cityId);
+  if (type === 'govern') {
+    const minimum = 1 + game.localBenefit(city, 'disaster');
+    const relief = city.calamity || city.famine ? 1 : 0;
+    return Math.min(count, Math.max(relief, Math.ceil((100 - city.disaster) / minimum)));
+  }
+  if (type === 'patrol') {
+    const population = Math.ceil((city.populationLimit - city.population) / 100);
+    return Math.min(count, Math.max(0, 100 - city.loyalty, population));
+  }
+  // Submission uses the engine's tie-breaks, not click order or roster name order.
+  const field = type === 'farm' ? 'farming' : 'commerce';
+  let room = city[field+'Limit'] - city[field], executed = 0;
+  const selected = new Set(selectedIds);
+  for (const { general } of game.rankedGenerals(cityId, type)) {
+    if (room <= 0) break;
+    if (!selected.has(general.id)) continue;
+    room -= game.developmentGain(general, 2);
+    executed++;
+  }
+  return executed;
+}
+
+// Draft-only filters. A recommendation appends one officer, never replaces a
+// commander, an investigator or an envoy the player already picked.
+export function nextOfficer(game, draft, ranked, limit, maxRecruitAmount, submitReason) {
+  const { type, selectedIds, cityId } = draft;
+  const city = game.city(cityId);
+  const count = selectedIds.length + 1;
+  if (count > limit) return { reason: '已选满' };
+  const free = ranked.filter(row => row.available && !selectedIds.includes(row.general.id));
+  if (!free.length) return { reason: '没有其他可用武将' };
+  const eligible = free.filter(row => draft.includeFocus || !row.general.focus);
+  if (!eligible.length) return { reason: '余下皆为重点将' };
+  const candidate = eligible.find(row => type !== 'investigate' || selectedIds.length || row.score > 0);
+  if (!candidate) return { reason: '暂无可推荐的主办' };
+  if (['alienate','canvass','counterespionage','induce'].includes(type) && candidate.score === 0)
+    return { reason: candidate.reason || '暂无合适使者' };
+  const preview = { ...draft, selectedIds: [...selectedIds, candidate.general.id] };
+  if (maxExecutingCount(game, preview) < count) return { reason: '预计已达上限' };
+  if (type === 'recruit') {
+    const max = maxRecruitAmount(city, count);
+    preview.recruitAmount = draft.recruitManual ? Math.min(draft.recruitAmount, max) : max;
+  }
+  const reason = submitReason(game, preview);
+  return reason ? { reason } : { person: candidate.general };
+}
+
+export function rosterControls(draft, next, safe) {
+  const note = next.person ? `推荐：${next.person.name}` : next.reason;
+  const toggle = (action, label, on) =>
+    `<button type="button" data-action="${action}" aria-pressed="${!!on}">${label}</button>`;
+  return `<div class="order-roster-tools">
+    ${toggle('roster-ready','仅待命',draft.readyOnly)}
+    ${toggle('roster-reserve','预留重点将',!draft.includeFocus)}
+    <button type="button" data-action="roster-next" ${next.person ? `data-id="${safe(next.person.id)}"` : 'disabled'}>推荐一将</button>
+  </div><p class="order-roster-tip">${safe(note)}${next.person ? ' · 每次一将' : ''} · 预留只影响推荐</p>`;
+}
+
+export function orderMetric(game, draft, row, hint) {
+  const { general: g, available, reason, score } = row;
+  if (!available) return reason || '当前不可选';
+  const { type, cityId, targetId } = draft;
+  const city = game.city(cityId);
+  const stamina = `体 ${g.stamina}`;
+  const combat = `综合 ${generalCombatScore(game, g)}`;
+  const iq = `智 ${game.intelligence(g)}`;
+  switch (type) {
+    case 'farm':
+    case 'trade': {
+      const field = type === 'farm' ? 'farming' : 'commerce';
+      const room = Math.max(0, city[field+'Limit'] - city[field]);
+      const gain = n => Math.min(room, game.developmentGain(g,n));
+      const low = gain(2), high = gain(5);
+      const ability = g.politics == null ? iq : `政 ${politicsOf(g)}`;
+      return `${ability}　${stamina}　预计 +${low}${high > low ? '～'+high : ''}`;
+    }
+    case 'battle': return `兵 ${g.troops}　${combat}　${stamina}`;
+    case 'move': return `兵 ${g.troops}　${combat}`;
+    case 'search': return `${iq}　${stamina}`;
+    case 'investigate': return `${iq}　${stamina}　${reason}`;
+    case 'scout': return `${iq}　${stamina}　${combat}`;
+    case 'transport': {
+      if (game.state.ruleset !== 'baye2') break;
+      const route = convoyRoute(game, cityId, targetId, g);
+      return `统 ${g.leadership || 0}　${stamina}　${route ? `遇劫 ${route.risk}%` : '道路不通'}`;
+    }
+    case 'surrender': {
+      const captive = city.generals.find(p => p.id === targetId && p.status === 'captive');
+      return `${iq}　${stamina}　招降 ${captive ? game.surrenderChance(g,captive)+'%' : '未知'}`;
+    }
+    case 'alienate': case 'canvass': case 'counterespionage': case 'induce':
+      return `${iq}　${stamina}　${hint === '按预计成功率' ? `成功率 ${score}%` : '情报不足'}`;
+    case 'raid': return `武智 ${score}　金 +${score*2}　粮 +${score*5}`;
+  }
+  return `${stamina}　${combat}`;
+}
+
+// Keep the shared portrait, gear fallback, level, arm and selection mark.
+export function orderRow(html, metric, general, position, safe) {
+  const stats = '<span class="officer-roster-stats">';
+  const number = position > 0 ? `<b class="order-roster-index">${position}</b>` : '';
+  const focus = general.focus ? '<span class="order-roster-focus">重点</span>' : '';
+  return html.replace(stats, () => `${stats}<span class="order-roster-metric">${safe(metric)}</span>${number}${focus}`);
+}

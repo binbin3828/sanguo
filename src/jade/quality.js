@@ -44,17 +44,17 @@ function guidance(game,city,safe){
   }
   return [
     ['先看粮草',advice,game?(city.owner===game.player?'查看粮账':'查看相邻城池'):'选择剧本',game?target:'[data-action="new"]'],
-    ['给武将下令','点自己的城，从内政或军备选择政令。军情里可以管理分城方针，先把后方交给太守，亲自指挥前线。','查看军情',game?'[data-action="open-command"][data-id="intel"]':null],
+    ['下令与看奏报','选己城，点「内政」开垦、招商。点「天下」管理全境，点「奏报」查看军报和政报、补粮、救灾或答复国书。','查看奏报',game?'[data-action="open-command"][data-id="intel"]':null],
     ['核对并结月','点「结束本月」先看缺粮、待命和行军提醒。确认后才结算政令。自动档保留最近两次进度，换机前请在选项中手动存档并导出。','预览月末',game?'[data-action="month"]':null],
-    ['攻城先看地形','从军备选出征，比较来路与兵种。入场后点「敌势」查威胁，优先保护主将。画卷上的大城只在标记的城核格提供城池效果。','试练一战',game?null:'[data-action="front-gallery"]']
+    ['攻城先看地形','从「军事」选「出征」，比较来路与兵种。入场后点「敌势」查威胁，优先保护主将。画卷上的大城只在标记的城核格提供城池效果。','试练一战',game?null:'[data-action="front-gallery"]']
   ];
 }
 
 export function showQuality(app,{game,city,guide,safe,finish}){
   const dlg=document.createElement('dialog');
   dlg.className='rq-sheet';
-  dlg.setAttribute('aria-label','初阵指引与音画设置');
-  dlg.innerHTML=`<header><div><button data-pane="guide">初阵指引</button><button data-pane="settings">音画设置</button></div>
+  dlg.setAttribute('aria-label','新手指引与音画设置');
+  dlg.innerHTML=`<header><div><button data-pane="guide">新手指引</button><button data-pane="settings">音画设置</button></div>
     <button data-close aria-label="关闭指引与设置">×</button></header>
     <section></section><small role="status"></small>`;
   const body=dlg.querySelector('section');

@@ -1,0 +1,77 @@
+#app .order-roster .officer-roster-heading {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  white-space: normal;
+}
+#app .order-roster .officer-roster-heading span { white-space: normal; text-align: left }
+#app .order-roster-tools {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 6px;
+  padding-top: 4px;
+}
+#app .order-roster-tools button {
+  min-height: 44px;
+  padding: 3px 0;
+  border: 1px solid #98794d;
+  background: #fff4d650;
+  border-radius: 4px;
+  color: #533c25;
+  font: bold clamp(14px,4cqw,16px)/1.2 var(--jade-body);
+  box-shadow: none;
+  text-shadow: none;
+}
+#app .order-roster-tools button[aria-pressed=true] {
+  color: #892d17;
+  background: #c05b2320;
+  border-color: #a04422;
+}
+#app .order-roster-tools button[aria-pressed=true]::before { content: '✓' }
+#app .order-roster-tools button[data-action=roster-next]:enabled {
+  background: #215a49;
+  border-color: #143f35;
+  color: #fff3d5;
+  box-shadow: inset 0 0 0 2px #e0cc9138;
+}
+#app .order-roster-tools button:enabled:active { filter: brightness(.8) }
+#app .order-roster .order-roster-tip {
+  margin: 2px 0;
+  color: #654529;
+  font: 500 clamp(12px,3.65cqw,15px)/1.5 var(--jade-body);
+}
+#app .order-roster .officer-roster-row .officer-roster-stats {
+  display: flex;
+  align-items: center;
+  grid-column: 2 / -1;
+  gap: 5px;
+  font-size: clamp(13px,3.95cqw,16px);
+  white-space: normal;
+  flex-wrap: wrap;
+}
+#app .order-roster .officer-roster-stats > :is(.officer-roster-stat,.officer-roster-troops) { display: none }
+#app .order-roster .order-roster-metric { color: #164e3e; font-weight: bold }
+#app .order-roster :disabled .order-roster-metric { color: #834128 }
+#app .order-roster .order-roster-focus { color: #873920; font-size: 12px }
+#app .order-roster .officer-roster-stats .order-roster-index {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #96361f;
+  color: #ffefd0;
+  width: 18px;
+  height: 18px;
+  font: bold 13px/1 serif;
+}
+#app .strategy-order-sheet:has(.order-roster) .strategy-sheet-actions button { min-height: 48px }
+#app .strategy-order-sheet:has(.order-roster) .strategy-order-summary > div:first-child {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  white-space: normal;
+}
+#app .strategy-order-sheet:has(.order-roster) .strategy-order-amount { white-space: normal }
+#app .strategy-order-sheet:has(.order-roster) .strategy-order-people {
+  display: block;
+  max-height: 2.8em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}

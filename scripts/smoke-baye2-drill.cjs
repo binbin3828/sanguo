@@ -18,6 +18,7 @@ const assert=require('node:assert/strict');
       };
       const open=async()=>{
         await tap('open-command','city');
+        await tap('city-tab','officers');
         await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
       };
       await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');

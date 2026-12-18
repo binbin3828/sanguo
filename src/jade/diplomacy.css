@@ -3,7 +3,11 @@
   --painting-offset:-136cqw;
   height:min(var(--leaf-height),1120px);
 }
-#app .strategy-command-sheet[data-command-group^="embassy-"] .command-body {padding-top:0}
+#app .strategy-command-sheet[data-command-group^="embassy-"] .command-body {
+  padding-block:0 16px;
+  scroll-padding-block:52px 16px;
+  overscroll-behavior:contain;
+}
 #app .fo {
   --jade:#165546;
   --cinnabar:#973a22;
@@ -24,12 +28,12 @@
   border-radius:0;
   line-height:1.3;
   min-width:0;
-  min-height:44px;
+  min-height:48px;
 }
 #app .fo button:disabled {cursor:default;opacity:1}
 #app .fo :is(summary,button:not(:disabled)) {cursor:pointer;touch-action:manipulation}
 #app .fo button:not(:disabled):is(:active,:hover) {background-color:#99723114}
-#app .fo :is(button,summary):focus-visible {outline:2px solid #a1421d;outline-offset:-3px}
+#app .fo :is(button,summary,select):focus-visible {outline:2px solid #a1421d;outline-offset:-3px}
 #app .fo em {font-style:normal;color:#80471a}
 #app .fo small {color:#644c33;font-size:max(13px,.88em)}
 #app .fo .fo-note,#app .fo .fo-alert,#app .fo .fo-footnote {
@@ -59,7 +63,7 @@
 }
 #app .fo-tabs {
   display:grid;
-  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-template-columns:repeat(6,minmax(0,1fr));
   position:sticky;
   top:0;
   z-index:4;
@@ -90,7 +94,7 @@
 #app .fo-tabs i {
   position:absolute;
   right:0;
-  top:0;
+  top:1px;
   padding:0 .24em;
   min-width:16px;
   border-radius:9px;
@@ -102,7 +106,7 @@
   display:flex;
   justify-content:space-between;
   align-items:center;
-  min-height:46px;
+  min-height:48px;
   gap:5px;
 }
 #app .fo-bar {font-size:.93em;color:var(--leaf-dim)}
@@ -215,13 +219,32 @@
 #app .fo-pick select {
   width:50%;
   min-width:0;
-  min-height:44px;
+  min-height:48px;
   padding:5px;
   border:1px solid #b991596e;
   border-radius:3px;
   background-color:#fffdf68c;
-  font-size:max(15px,1em);
+  font-size:max(16px,1em);
   text-align:center;
+}
+#app .fo-pick select:first-child {width:54%}
+#app .fo-scout {border-block:var(--rule);padding:7px 0;background:#366b5710}
+#app .fo-scout>p {color:var(--jade);font-weight:bold}
+#app .fo-scout>div {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}
+#app .fo-scout small {display:block;font-size:max(14px,.91em)}
+#app .fo .fo-scout button {
+  flex:none;
+  padding-inline:12px;
+  border:1px solid var(--jade);
+  background:#fff9e9;
+  color:var(--jade);
+  font-weight:bold;
+}
+#app .fo .fo-scout button:disabled {color:#745f47;background:#8f754609;border:var(--rule)}
+#app .fo .fo-scout .fo-alert {margin-bottom:0}
+#app .strategy-command-sheet[data-command-group^="embassy-"] .strategy-sheet-actions>button {
+  min-height:48px;
+  padding-inline:4px;
 }
 #app .fo-face {
   display:grid;
@@ -250,7 +273,7 @@
 #app .fo-ratings b.negative {color:var(--cinnabar)}
 #app .fo .fo-style {padding:8px 0 0;color:var(--leaf-dim);line-height:1.6}
 #app .fo-style b {color:var(--jade)}
-#app .fo-style summary {line-height:2.5;color:var(--jade);font-weight:bold}
+#app .fo-style summary {min-height:48px;line-height:48px;color:var(--jade);font-weight:bold}
 #app .fo-network {
   position:relative;
   height:calc(var(--rows) * clamp(68px,18cqw,82px));
@@ -345,7 +368,8 @@
 #app .fo-letter strong {display:block;font:normal clamp(23px,6cqw,30px) var(--leaf-title);margin:10px 0}
 #app .fo-letter p {margin-block:7px;line-height:1.65}
 #app .fo-letter .fo-cost {padding:10px 0 2px;border-top:var(--rule);font-weight:bold;color:#624523}
-#app .fo-replies {display:grid;grid-template-columns:1fr .65fr 1fr;gap:5px;margin-top:12px}
+#app .fo-replies {display:grid;grid-template-columns:1fr .65fr 1fr;gap:8px;margin-top:12px}
+#app .fo-replies.fo-direct {grid-template-columns:1fr 1fr}
 #app .fo-replies button {border:var(--rule);font-weight:bold;color:#644020}
 #app .fo-replies button.fo-yes:not(:disabled) {background:var(--jade-key);color:#fff5db}
 #app .fo-replies button:disabled {color:#82705c}
@@ -376,4 +400,10 @@
   #app .fo-key .fo-badge {font-size:12px}
   #app .fo .fo-yes {font-size:14px}
   #app .fo-letter {padding:10px}
+}
+@media (max-height:620px) {
+  #app .fo-tabs {position:relative}
+  #app .fo-letter {margin-block:8px}
+  #app .fo-atlas+.fo-scout {padding-block:3px}
+  #app .fo-atlas+.fo-scout>div {margin-top:1px}
 }

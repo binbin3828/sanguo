@@ -35,7 +35,7 @@ export function governanceList(game) {
     <strong>${groupNames[id]} · ${list.length}</strong><button data-action="realm-edit" data-id="${id}">批量设方针 ›</button></div>
     ${list.map(row).join('')}` : '';
   return `<section class="realm"><button class="realm-default" data-action="realm-edit" data-id="new">新占城池 <strong>${policyName(game.state.newCityPolicy)}　›</strong></button>
-    ${front.length?'<button class="supply-entry" data-action="front-supply">前线筹粮 <strong>调粮与互济　›</strong></button>':''}
+    ${front.length?'<button class="supply-entry" data-action="front-supply">前线补给 <strong>调粮与互济　›</strong></button>':''}
     ${region('front',front)}${region('rear',rear)}
     <p>共 ${cities.length} 城，${active.length} 城委派民政。兵额已扣除后备与本月归队伤兵，粮期按现有驻军估算。</p></section>`;
 }
@@ -51,7 +51,7 @@ export function governanceDraft(game,id) {
 export function governanceEditor(game,d) {
   const single = typeof d.scope === 'number';
   const city = single && game.city(d.scope);
-  const name = single ? city.name+'治略' : groupNames[d.scope];
+  const name = single ? '城池方针' : groupNames[d.scope];
   const manual = single ? !d.enabled : d.policy==='manual';
   const option = (key,value,text,selected)=>`<button data-action="realm-option" data-key="${key}" data-id="${value}" aria-pressed="${selected}">${text}</button>`;
   const selector = `<div class="realm-options">${Object.entries(policies).map(([id,[name]])=>option('policy',id,name,!manual && d.policy===id)).join('')}</div>`;
@@ -69,6 +69,9 @@ export function governanceEditor(game,d) {
     <select aria-label="太守任命" data-realm-governor>${modes.map(([value,text],i)=>`<option value="${i}" ${value===d.governor?'selected':''}>${safe(text)}</option>`).join('')}</select>`:'';
   const routes=single ? game.ownedCities().filter(c=>convoyRoute(game,city.id,c.id)?.risk===0) : [];
   const body = `<section class="realm realm-edit">${governor}${choices}
+    <details class="cp-policy"><summary>政令托管策略</summary>
+    <p>月底只调派未接令武将。先救灾，再追查已知线索、执行分城方针。每城每月最多寻访一次。</p>
+    <p>预留金之外够付时，为体力低于 8 的武将安排宴请。募兵、补兵、运粮须另行授权。</p></details>
     <div class="realm-options solo">${option('policy','manual','亲自下令',manual)}</div>${selector}
     <p>${info}</p>
     ${single && d.enabled && d.policy==='talent'?`<div class="realm-options pair">${option('treasures','no','优先访贤',!d.treasures)}${option('treasures','yes','优先寻宝',d.treasures)}</div>`:''}
@@ -88,10 +91,10 @@ export function governanceEditor(game,d) {
       <div class="realm-options solo pause">${option('paused',d.paused?'no':'yes',d.paused?'本月暂停中 · 点此恢复':'本月暂停民政与军务',d.paused)}</div>
       <p>暂停只对本月生效，下月自动恢复。</p>` : ''}
     </section>`;
-  return {name,body,modes,subtitle:single ? '太守 · '+(city.governor || '暂缺') : '天下治略',valid:!!d.policy};
+  return {name,body,modes,subtitle:single ? city.name+' · 太守 '+(city.governor || '暂缺') : '城池管理',valid:!!d.policy};
 }
 
-export function frontSupplySheet(game,city,draft,{commandSheet,btn}){
+export function frontSupplySheet(game,city,draft,{commandSheet,btn,backLabel}){
   const {fronts,excluded}=draft;
   const total=fronts.flatMap(f=>f.columns);
   const selected=total.filter(c=>!excluded.has(c.from));
@@ -119,10 +122,11 @@ export function frontSupplySheet(game,city,draft,{commandSheet,btn}){
   }).join('');
   const guide='<p>先补驻军口粮，再备 '+campaignRounds+' 回合军粮。缺口已扣在途粮，守粮预警不计险路来粮。</p>';
   const rules='<p>月底送达。后方最多调半仓。前线留足口粮和 '+campaignRounds+' 回合军粮，最多调三分之一，帮急缺城补至 '+defenseRounds+' 回合。灾城、暂停托管或已安排运粮的城池不调粮。</p>';
-  return commandSheet(city,'前线筹粮','<div class="realm supply-plan">'+guide+
+  return commandSheet(city,'前线补给','<div class="realm supply-plan">'+guide+
+    (!fronts.length?'<p>当前没有与敌城接壤的前线。可从「内政 → 物资运输」调粮。</p>':'')+
     (total.length?'<button class="supply-entry" data-action="supply-all">已选 '+selected.length+' / '+total.length+' 路<strong>'+
       (selected.length===total.length?'取消全选':'全选')+'</strong></button>':'')+rows+rules+'</div>',{
-    group:'front-supply',subtitle:'每路一令 · 耗 '+game.rules.transport.stamina+' 体力',backAction:'supply-back',backLabel:'返回',
+    group:'front-supply',subtitle:'每路一令 · 耗 '+game.rules.transport.stamina+' 体力',backAction:'supply-back',backLabel:backLabel||'返回',
     primary:total.length ? btn(selected.length?'调拨 '+fmt(sum(selected))+' 粮':'请选择粮队','supply-send','primary',!selected.length) : ''
   });
 }

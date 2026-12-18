@@ -1,0 +1,326 @@
+/* The campaign uses the same paper, pigment and brush lettering as the map
+   and the order book. All scrollable sheets keep their actions outside the roll. */
+.jade-campaign.game-shell {
+  --jw-action: clamp(48px, 5.8dvh, 60px);
+  --cp-line: 1px solid #9867285c;
+  --cp-wood: #68472a;
+  --cp-ink: #342619;
+  --cp-sheen: linear-gradient(98deg, #dfbd7a40, #f5e4bf32 70%, transparent);
+}
+.cp-reign {
+  --count-size:clamp(12px,3.4vw,17px);
+  --count-gap:clamp(3px,1.6vw,12px);
+  display:flex; align-items:baseline; gap:var(--count-gap);
+}
+.cp-count { flex: none; color: var(--jade-ink); white-space: nowrap; font: 700 var(--count-size)/1.2 Georgia,var(--jade-body) }
+#app .play-header .cp-reign strong {
+  font-size: min(clamp(23px,min(7.7vw,4.1dvh),38px),calc((97cqi - var(--count-size) * 4.4 - var(--count-gap)) / var(--jw-heading-chars)));
+}
+#app .jade-campaign .rq-first { min-width:44px; min-height:44px; margin:0 }
+#app .play-menu-panel h3 {
+  display:flex; align-items:center; gap:9px; margin:0; padding:7px 9px 3px;
+  color:var(--jade-red); font:700 14px/1.3 var(--jade-body); letter-spacing:.1em;
+}
+#app .play-menu-panel h3::after {
+  content:''; height:1px; flex:1; background:linear-gradient(90deg,#9f622d99,#9f622d22);
+}
+@media (orientation:portrait) and (max-height:680px) {
+  #app .play-menu-panel {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6px;
+    width:min(320px,100vw - 42px); inset-inline-end:-27px;
+  }
+  #app .play-menu-panel h3,
+  #app .play-menu-panel button:is([data-action="quality"]:not([data-guide]),[data-action="return-scenarios"]) {
+    grid-column:1/-1;
+  }
+  #app .play-menu-panel > button {
+    justify-content:center; gap:4px; border:0; padding:4px 2px; font-size:15px;
+  }
+  #app .play-menu-panel [data-action="open-difficulty"] { flex-direction:column; gap:0 }
+  #app .play-menu-panel [data-action="open-difficulty"] span { font-size:13px; color:var(--cp-wood) }
+  #app .play-menu-panel > button + button { border-top:0 }
+  #app .play-menu-panel > button[data-action="return-scenarios"] { border-top:var(--cp-line) }
+}
+#app .jade-campaign .play-footer {
+  grid-template-columns: minmax(0,.85fr) minmax(0,1.08fr) minmax(0,1.54fr);
+  gap: clamp(4px,1.6vw,9px);
+}
+#app .play-footer button { min-height: var(--jw-action); min-width: 0 }
+#app .play-footer .play-end-month {
+  font-size:clamp(20px,5.7vw,26px); padding:3px 17px 3px 6px; white-space:nowrap;
+}
+#app .play-footer .strategy-footer-key b {
+  min-width: 21px; padding: 3px 5px; color: #fff8db; background: var(--jade-red);
+  border-radius: 30px; font: 700 14px/1.1 Georgia,serif;
+}
+#app .play-footer .strategy-footer-key .jw-banner { width:clamp(20px,5.75vw,27px) }
+#app .play-footer .strategy-footer-key:has(b) .jw-banner { display: none }
+#app .play-city-dock :is(.ca-open,.play-city-main,.world-city-stat,.world-city-hints button),
+#app .world-map-tools button, #app .world-map-dialog header button { min-height: 44px }
+#app .world-map-dialog header button, #app .world-map-tools button { min-width:44px }
+#app .world-map-dialog header button { display:grid; place-items:center; padding:0 }
+#app .world-map-tools button { padding:4px 7px }
+#app .world-city-owned-hints {
+  display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px; align-items: stretch;
+}
+#app .world-city-owned-hints button {
+  text-align: center; justify-content: center; font-size:clamp(14px,3.69vw,17px);
+  white-space:nowrap; position: relative;
+}
+#app .world-city-owned-hints button:first-child { text-align:left;justify-content:flex-start }
+#app .world-city-owned-hints button:last-child { text-align:right;justify-content:flex-end }
+#app .world-city-owned-hints button:last-child b { font:700 1em var(--jade-body); color:var(--jade-ink) }
+#app .world-city-owned-hints button::after {
+  content: ' ›'; font: 19px/1 Georgia,serif; color: var(--jw-tone);
+}
+#app .world-city-hints.world-city-neighbors {
+  display: grid; grid-template-columns: .8fr 1fr 1.3fr; gap:6px; padding:5px 0;
+}
+#app .world-city-neighbors button[data-action] {
+  display: grid; gap: 3px; place-content: center; padding:5px 1px; white-space:normal;
+  min-height:48px; height:100%; font-size:clamp(14px,4vw,18px); line-height:1.2;
+}
+#app .world-city-neighbors button:disabled { opacity:1; background:#ede2c9; color:#6f5745 }
+#app .world-city-neighbors button small { color:#88321d; font: 600 13px/1.2 var(--jade-body) }
+#app .play-command-grid button { min-height:48px }
+#app .cp-alert {
+  position:relative; isolation:isolate; display:flex; justify-content:space-between; align-items:center;
+  width:100%; min-height:44px; border:0; border-block:1px solid #b984425e; padding:5px 4px;
+  background: linear-gradient(90deg,#dfaf5f37,#f0c47638 75%,#f9dea844);
+  color:#872716; text-align:left; font:700 clamp(14px,3.8vw,17px)/1.24 var(--jade-body);
+}
+.cp-alert strong { flex:none; margin-left:5px }
+#app .cp-alert:active { background:#e9c9877d }
+.cp-alert span::before, .cp-heading::before {
+  content:''; width:.44em; height:.44em; background:var(--jade-red); display:inline-block;
+  transform:rotate(45deg); vertical-align:.16em; margin-right:.55em;
+}
+
+/* City index and order book share the same arrows and range filter. */
+#app .cp-switch {
+  display:grid; grid-template-columns: 44px minmax(58px,auto) 44px; align-items:center;
+  justify-self:end; margin-left:auto; flex:none;
+  background:#fff7e9e8; box-shadow:inset 0 0 0 1px #92693870;
+}
+#app .cp-switch button {
+  min-width:44px; min-height:44px; margin:0; padding:0; border:0; color:var(--jade-ink);
+  border-radius:0; background:none; font:26px/1.1 Georgia,serif;
+}
+#app .cp-switch button[data-action="filter-city"] {
+  display:grid; place-content:center; padding:0 6px;
+  border-inline: var(--cp-line); font:700 17px/1.2 var(--jade-body);
+}
+#app .cp-switch strong { margin:0; white-space:nowrap }
+#app .cp-switch span { font:600 13px/1.15 var(--jade-body); color:var(--cp-wood) }
+#app .cp-switch button:disabled { opacity:.48 }
+#app .cp-filters { display:grid; grid-template-columns:repeat(2,1fr); gap:8px }
+#app .cp-filters button { min-height:48px; color:var(--cp-ink); background:#fff8eb; border:var(--cp-line); font:600 16px/1.3 var(--jade-body) }
+#app .cp-filters button[aria-pressed="true"] { background:var(--jade-ink); color:#fff4cd }
+#app .strategy-command-sheet.cp-tabbed {
+  height:min(var(--leaf-height),1120px);
+  grid-template-rows:auto auto minmax(0,1fr) auto;
+}
+#app [data-command-group="city"] .command-head:has(.cp-switch) { gap:2px; padding-inline:3% }
+#app [data-command-group="city"] .command-head:has(.cp-switch) h2 {
+  font-size:clamp(22px,6.65cqw,35px); white-space:nowrap;
+}
+#app .cp-tabs {
+  display:flex; flex:none; border-block:var(--cp-line); background:#f1dfbc35;
+  padding:0 2.6%; margin-bottom:6px; width:100%;
+}
+#app .cp-tabs button {
+  flex:1; display:flex; justify-content:center; align-items:center; position:relative;
+  padding:2px; min-height:44px; line-height:1.2; border:0; background:none;
+  font:600 clamp(16px,4.6cqw,21px)/1.3 var(--jade-body); color:var(--cp-wood);
+}
+#app .cp-tabs button[aria-pressed="true"] { color:var(--jade-red); background:#bd803312 }
+#app .cp-tabs button[aria-pressed="true"]::after {
+  content:''; position:absolute; inset:auto 10% -1px; background:currentColor; height:3px;
+  clip-path:polygon(0 55%,33% 18%,90% 0,100% 67%,41% 100%);
+}
+#app .command-body .cp-tabs { padding:0; margin-top:6px }
+#app .command-body .cp-tabs button { font-size:clamp(14px,4cqw,17px) }
+#app .strategy-sheet-actions > .button.primary, #app .edict-book footer .edict-return { min-height:48px }
+#app .cp-tabbed .strategy-command-dock button { min-height:48px }
+#app :is([data-command-group="world"],[data-command-group="talents"],[data-command-group="disposal"],
+  [data-command-group="company"],[data-command-group="origins"],[data-command-group="donors"]) {
+  --painting-offset:-9cqw;
+}
+#app :is([data-command-group="company"],[data-command-group="origins"],[data-command-group="raid-review"]) { --painting-offset:-87.6cqw }
+.cp-note, .cp-governor, .cp-world p, .cp-danger p, .cp-policy {
+  margin: .45em 0; color:var(--cp-ink); font: 500 clamp(14px,3.9cqw,17px)/1.55 var(--jade-body);
+}
+.cp-governor { display:flex; align-items:center; justify-content:space-between; font-weight:600; color:var(--jade-red) }
+.cp-governor span { color:var(--cp-wood) }
+.cp-governor strong { font-size:1.25em; color:var(--cp-ink) }
+#app .cp-heading {
+  display:block; margin: .7em 0 .14em; color:var(--jade-ink);
+  font:400 clamp(20px,5.7cqw,26px)/1.3 var(--jade-font); text-align:left;
+}
+#app .cp-heading:first-child { margin-top:.25em }
+#app .cp-heading::before { width:.34em; height:.34em; margin-inline:.12em .41em }
+#app .cp-entry {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; position:relative;
+  padding:11px 5px; min-height:56px; width:100%; background:none; box-shadow:none;
+  border:0; border-bottom:var(--cp-line); border-radius:0; color:var(--cp-ink); text-align:left;
+  font:600 clamp(16px,4.5cqw,20px)/1.3 var(--jade-body);
+}
+.cp-entry span { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere }
+#app .cp-entry strong { font:inherit; font-weight:700; color:inherit }
+#app .cp-entry small, #app .cp-entry em {
+  white-space:pre-line; color:var(--cp-wood); font:500 clamp(14px,3.84cqw,16px)/1.4 var(--jade-body);
+}
+#app .cp-entry i { flex:none; color:#895e28; font: 24px/1 Georgia,serif }
+#app .cp-entry .cp-action {
+  flex:none; margin-left:auto; color:var(--jade-ink);
+  font:700 clamp(14px,3.85cqw,17px)/1.35 var(--jade-body);
+}
+#app .cp-entry:disabled { opacity:1; color:#675644 }
+#app .cp-entry em, #app .cp-danger strong { color:#922c1b }
+#app .cp-relief { margin-bottom:10px; padding:0 9px 2px; background:var(--cp-sheen); border-left:2px solid #9d6c32 }
+#app .cp-relief .cp-entry { border:0; padding:8px 1px 2px }
+#app .cp-tools { display:flex; align-items:stretch; gap:5px; margin:7px 0 }
+#app .cp-tools :is(button,.world-panel-primary) {
+  flex:1; display:grid; place-content:center; gap:3px; margin:0; padding:6px 2px; min-height:44px;
+  border:1px solid #99723ea8; border-radius:3px; background:#fff8ea8c;
+  text-align:center; color:var(--jade-ink); font:700 clamp(14px,4cqw,17px)/1.27 var(--jade-body);
+}
+#app .cp-tools :is(button,.world-panel-primary):disabled { color:#695745; opacity:1; background:#ddcbb135 }
+#app .cp-tools button small { color:#903320; font-size:13px; font-weight:500 }
+#app .cp-tools .world-panel-primary:enabled { flex:1.6; background:var(--jade-ink); color:#fff2c9 }
+#app :is(.cp-tools button,.cp-tabs button,.cp-entry,.cp-switch button,.cp-filters button):enabled:active {
+  background-color:#c1924b37; box-shadow: inset 0 0 0 1px #95682b80;
+}
+#app .cp-strip {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin:.5em 0;
+  padding:7px 0; background:var(--cp-sheen); border-block:var(--cp-line);
+}
+#app .cp-strip div { display:grid; text-align:center; min-width:0; padding:0 2px; gap:2px; container-type:inline-size }
+#app .cp-strip div + div { border-left:var(--cp-line) }
+#app .cp-strip dt { color:var(--cp-wood); font:600 14px/1.2 var(--jade-body) }
+#app .cp-strip dd { color:var(--cp-ink); margin:0; font:700 min(23cqi,22px)/1.25 Georgia,var(--jade-body); font-variant-numeric:tabular-nums }
+.cp-world p { color:var(--jade-ink); text-align:center; font-weight:600 }
+#app .cp-world-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+}
+#app .cp-world-grid button {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; align-content:center;
+  gap:4px 6px; text-align:left; min-height:clamp(70px,10dvh,104px); padding:7px 2cqw;
+  border:var(--cp-line); border-radius:3px; box-shadow:inset 0 0 0 2px #fffdf56b;
+  background:var(--cp-sheen),#fffbef94; color:var(--jade-ink);
+}
+#app .cp-world-grid button:active { background:#ead2a6 }
+#app .cp-world-grid .edict-art { width:clamp(28px,8.5cqw,46px) }
+#app .cp-world-grid strong { font:700 clamp(17px,4.85cqw,24px)/1.15 var(--jade-body) }
+#app .cp-world-grid small {
+  grid-column:1/-1; color:var(--cp-wood); font:500 clamp(13px,3.7cqw,17px)/1.35 var(--jade-body);
+}
+.cp-danger { padding:14px; background:#ffe4c955; border:1px solid #9f341956 }
+.cp-danger strong { font:700 18px/1.4 var(--jade-body) }
+/* Only the long list of reports, requests and delegations scrolls. */
+#app .month-end-dialog[open] {
+  grid-template-rows:auto minmax(0,1fr) auto; gap:10px; overflow:hidden;
+  width:min(540px,calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)));
+}
+#app .month-end-dialog .month-end-body {
+  min-height:0; overflow-y:auto; overscroll-behavior:contain;
+  grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content;
+}
+#app .month-end-dialog .month-delegation { max-height:none; overflow:visible }
+#app .month-end-dialog .month-delegation-city summary { min-height:44px }
+#app .cp-month-summary {
+  display:grid; gap:6px; padding:10px 4px; text-align:left;
+  color:var(--cp-ink); background:var(--cp-sheen); border-block:var(--cp-line); font:600 14px/1.35 var(--jade-body);
+}
+#app .cp-month-summary div { display:flex; flex-wrap:wrap; gap:4px 8px; justify-content:space-between }
+#app .cp-month-summary span { text-wrap:balance }
+#app .cp-month-summary strong { color:var(--jade-ink) }
+#app :is(.cp-other,.cp-policy) summary {
+  align-content:center; min-height:44px; color:var(--jade-ink); text-align:left; cursor:pointer;
+  font:700 16px/1.35 var(--jade-body);
+}
+#app .month-end-dialog .cp-entry { margin:0; padding:7px 4px; font-size:16px; min-height:48px }
+#app .month-end-dialog .cp-heading { font-size:21px }
+#app .month-end-dialog .cp-entry small { font-size:14px }
+@media (max-height:660px) {
+  #app .month-end-dialog[open] { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:8px }
+  #app .month-end-dialog .month-end-head { padding-block:8px }
+  #app .month-end-dialog .month-end-head h2 { margin-bottom:4px }
+  #app .month-end-dialog .month-end-body { gap:7px }
+}
+@media (max-height:460px) {
+  #app .month-end-dialog .month-end-head { display:flex; align-items:center; gap:10px; padding-block:2px }
+  #app .month-end-dialog .month-end-head h2 { margin-bottom:0; font-size:23px }
+  #app .month-end-dialog .month-end-dates { gap:5px }
+}
+#app .cp-receipt {
+  position:fixed; z-index:150; top:calc(8px + env(safe-area-inset-top)); bottom:auto;
+  display:flex; gap:6px; align-items:center; justify-content:center; pointer-events:none;
+  width:max-content; max-width:min(94vw,480px); min-height:46px; padding:8px 12px;
+  background:#12382ff5; border:1px solid #c49a52; border-radius:3px;
+  color:#fff3d6; box-shadow:0 3px 10px #112a2542; font:600 15px/1.45 var(--jade-body);
+}
+#app .cp-receipt:has(button) { padding:0 0 0 10px }
+#app .cp-receipt button {
+  flex:none; min-height:44px; min-width:48px; padding:6px; border:0; background:none; border-left:1px solid #ffdfa340;
+  pointer-events:auto; color:#ffda8d; font:700 15px/1.3 var(--jade-body);
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-quality="light"]) .cp-receipt { animation:cp-appear .17s ease-out }
+  html:not([data-quality="light"]) .cp-tabs [aria-pressed="true"]::after { animation:cp-ink .19s ease-out; transform-origin:left }
+}
+@keyframes cp-appear { from { opacity:0; translate:0 -5px } }
+@keyframes cp-ink { from { transform:scaleX(.15) } }
+@media (max-width:365px) {
+  #app .jade-campaign .play-header { gap:2px; padding-right:2px }
+  #app .jade-campaign .play-header .brand {gap:1px}
+  #app .jade-campaign .play-header .brand small {font-size:min(12px,9.1cqi)}
+  #app .cp-reign {gap:2px}
+  #app .world-city-owned-hints button {font-size:13px}
+  #app .world-city-owned-hints button::after {font-size:15px}
+  #app .world-map-title {gap:0;align-items:flex-start;flex-direction:column}
+  #app .world-map-title small {margin:0}
+  #app .cp-switch button[data-action="filter-city"] { padding:0 2px }
+  #app [data-command-group="city"] .command-head:has(.cp-switch) {padding-inline:2%}
+  #app .cp-switch button[data-action="filter-city"] strong { font-size:16px }
+}
+@media (orientation:portrait) and (max-height:675px), (orientation:portrait) and (max-width:435px) {
+  #app .play-command-grid { padding:1px 0 }
+  #app .play-command-grid button { flex-direction:row; gap:1px; font-size:clamp(17px,4.7vw,20px); min-height:clamp(48px,6.2dvh,60px) }
+  #app .play-command-grid button::before { width:47%; aspect-ratio:1.4 }
+}
+@media (orientation:landscape) and (max-height:620px), (min-width:780px) and (min-aspect-ratio:1/1) {
+  #app .play-city-dock { container-type:inline-size }
+  #app .world-city-owned-hints { gap:1px }
+  #app .world-city-owned-hints button { font-size:clamp(12px,4.6cqw,16px) }
+  #app .world-city-owned-hints button::after, #app .play-footer .strategy-footer-key .jw-banner {display:none}
+  #app .play-footer .play-end-month {font-size:18px; letter-spacing:0; padding-inline:3px 13px}
+  #app .play-footer .strategy-footer-key {font-size:17px; gap:1px}
+  #app .play-footer .strategy-footer-key b {padding:3px;min-width:18px}
+  #app .world-city-neighbors button[data-action] {font-size:14px}
+  #app .play-city-dock .ca-city-line .world-city-detail { font-size:0 }
+  #app .play-city-dock .ca-city-line .world-city-detail::after {content:'›'; font:18px Georgia,serif}
+  #app .play-city-dock .ca-city-line .ca-open {font-size:14px}
+  #app .play-city-dock .ca-city-line strong {font-size:clamp(25px,10cqw,34px)}
+}
+@media (orientation:landscape) and (max-height:420px) {
+  #app .play-header .cp-alert {
+    flex:0 1 clamp(125px,32vw,230px); gap:2px; margin:0; padding:2px 6px;
+    font-size:14px; line-height:1.22; border:var(--cp-line); text-wrap:balance;
+  }
+  #app .play-header .cp-alert strong { margin:0; white-space:nowrap; font:inherit; color:inherit }
+  #app .play-header:has(.cp-alert) .cp-reign { --count-size:13px; --count-gap:4px }
+  #app .play-header:has(.cp-alert) .brand small { font-size:min(14px,9.1cqi) }
+  #app .play-city-dock { padding-block:1px }
+  #app .play-command-grid { padding-block:1px }
+  #app .play-city-main .world-city-identity:has(.world-city-disasters) {
+    display:grid; grid-template-columns:auto minmax(0,1fr); gap:1px 4px;
+  }
+  #app .play-city-main .world-city-identity:has(.world-city-disasters) strong { grid-row:1/3 }
+  #app .play-city-main .world-city-identity:has(.world-city-disasters) small {
+    padding:0; border:none; font-size:13px; white-space:nowrap;
+  }
+  #app .world-city-disasters { gap:2px }
+  #app .world-city-disasters span { padding:1px 2px }
+  #app .world-city-disasters span::before { display:none }
+}

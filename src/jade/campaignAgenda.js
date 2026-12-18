@@ -1,0 +1,124 @@
+import { grainWatch } from '../game/FrontSupply.js';
+import { convoyRoute } from '../game/Convoy.js';
+import { isFront } from '../game/Governance.js';
+import { studyRoster } from '../game/OfficerStudy.js';
+import { foreignOffice, relation } from '../game/Diplomacy.js';
+import { monthIndex } from '../game/Recovery.js';
+import { campaignFronts } from '../game/BattleFronts.js';
+
+// A projection of the playable position, never a second set of saved tasks.
+// Exposed cargo is deliberately not counted as safe stock by grainWatch.
+export function foodRisk(game,city) {
+  const watch=grainWatch(game,city);
+  const defense=isFront(game,city) && watch.shortDefense;
+  const shortage=watch.needed>0;
+  const gap=defense ? watch.gap : watch.needed;
+  const urgent=defense || (shortage && game.nextFoodLedger(city).forecast<=0);
+  const additional=Math.max(0,gap-watch.uncertain);
+  return {...watch,defense,shortage,gap,additional,urgent};
+}
+
+export function campaignAgenda(game) {
+  const rows=[];
+  for(const city of game.ownedCities()){
+    const watch=foodRisk(game,city);
+    if(watch.shortage || watch.defense)rows.push({
+      key:'food:'+city.id,kind:'food',city,watch,urgent:watch.urgent,priority:watch.urgent?0:4
+    });
+    if(city.calamity || city.famine)rows.push({
+      key:'disaster:'+city.id,kind:'disaster',city,urgent:true,priority:2
+    });
+  }
+  if(game.state.diplomacy){
+    for(const letter of foreignOffice(game,{publicOnly:true}).inbox){
+      if(letter.to!==game.player || letter.until<=monthIndex(game.state) ||
+        !game.cities.some(c=>c.owner===letter.from))continue;
+      rows.push({key:'letter:'+letter.id,kind:'letter',letter,urgent:letter.left<=1,priority:letter.left<=1?1:3});
+    }
+  }
+  for(const {g,city,locked,choices} of studyRoster(game)){
+    if(g.focus && !locked)rows.push({
+      key:'study:'+g.id,kind:'study',city,g,choices,urgent:false,priority:5
+    });
+  }
+  return rows.sort((a,b)=>a.priority-b.priority || (a.letter?.left||0)-(b.letter?.left||0));
+}
+
+export function affiliation(game,city) {
+  if(city.owner===game.player)return '我方';
+  if(!city.owner)return '无主';
+  const pact=relation(game,game.player,city.owner).treaty;
+  return pact ? pact.kind==='alliance'?'同盟':'停战' : '敌城';
+}
+
+// An army stays on the origin's payroll until settlement but is already
+// absent from the garrison. Use this count everywhere the UI says 驻将.
+export function stationedOfficers(game,city) {
+  return game.generals(city.id).filter(g=>!game.onExpedition(g.id));
+}
+
+export const cityFilters = {
+  owned:'己城',ready:'待命',disaster:'灾情',short:'缺粮',front:'前线',manual:'未托管'
+};
+export function citySequence(game,filter) {
+  const match={
+    ready:c=>game.availableCount(c.id)>0,
+    disaster:c=>c.calamity || c.famine,
+    short:c=>{const w=foodRisk(game,c);return w.shortage || w.defense;},
+    front:c=>isFront(game,c),
+    manual:c=>!game.domesticDelegationEnabled(c.id) || c.domesticDelegation?.paused
+  };
+  return game.ownedCities().filter(match[filter] || (()=>true));
+}
+
+// Roads also describe geography and exposure. An invitation reserves a
+// destination for this month only, without changing borders or scout range.
+export function marchesTo(game,target) {
+  return game.orders.filter(o=>o.type==='battle' && !o.resolved && o.owner===game.player && o.targetId===target.id);
+}
+export function marchDestinations(game,source) {
+  return game.expeditionTargets(source).filter(target=>!marchesTo(game,target).some(o=>o.invited));
+}
+export function marchOrigins(game,target,executorReason) {
+  if(target.owner===game.player)return [];
+  const reserved=marchesTo(game,target).some(o=>o.invited);
+  return game.ownedCities().filter(c=>game.expeditionTargets(c).includes(target)).map(city=>{
+    const generals=game.availableGenerals(city.id,'battle');
+    const reason=reserved?'已有邀军令，盟军占用合围名额':
+      executorReason(game,city,'battle') || (!city.food?'粮草不足':'');
+    return {city,generals,reason,route:campaignFronts[target.name]?.roads[city.name]};
+  }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || b.generals.length-a.generals.length);
+}
+
+// Manual shipments use the normal transport reachability and escort rules.
+// A suggestion reserves one grain through harvest; the player may edit it.
+export function supplyOrigins(game,target,executorReason) {
+  if(target.owner!==game.player)return [];
+  const {gap,additional}=foodRisk(game,target);
+  return game.ownedCities().filter(c=>c!==target && game.transportTargets(c.id).some(t=>t.city.id===target.id))
+    .map(city=>{
+      const route=convoyRoute(game,city.id,target.id);
+      const reason=!route?'道路不通':!city.food?'没有存粮':executorReason(game,city,'transport');
+      const spare=Math.min(city.food,Math.max(0,game.foodOutlook(city).minimum-1));
+      const amount=gap ? Math.min(spare,additional) : Math.ceil(spare/2);
+      return {city,route,reason,spare,amount};
+    }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || b.amount-a.amount ||
+      (a.route?.risk||0)-(b.route?.risk||0) || b.city.food-a.city.food);
+}
+
+export function orderCounts(game){
+  const orders=game.orders.filter(o=>!o.ai);
+  const due=orders.filter(o=>!o.resolved);
+  return {
+    total:orders.length,complete:orders.length-due.length,due:due.length,
+    marches:due.filter(o=>o.type==='battle').length,
+    convoys:due.filter(o=>o.type==='transport').length
+  };
+}
+
+export function monthApproval(game,plans,agenda) {
+  const {year,month}=game.state;
+  return JSON.stringify([year,month,game.player,game.orders.filter(o=>!o.ai),plans,
+    agenda.map(r=>[r.key,r.urgent,r.watch?.gap,r.letter?.reason]),
+    game.ownedCities().map(c=>[c.id,c.food,c.money,c.troops,game.availableCount(c.id)])]);
+}

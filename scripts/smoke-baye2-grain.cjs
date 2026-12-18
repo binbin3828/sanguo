@@ -64,10 +64,17 @@ const assert = require('node:assert/strict');
       await tap('open-economy','exchange');
       assert.equal(await page.locator('[data-economy-input=amount]').inputValue(),'36');
       await back();
+      assert.ok(await page.locator('.world-map-dialog[open] .guard-stock').isVisible());
       await tap('open-economy','exchange');
       await tap('economy-choose-general');
       await page.locator('[data-action=choose-general]:not(:disabled)').first().tap();
       await tap('submit-order');
+      assert.match(await page.locator('.toast').innerText(),/买入 36 粮.*余 0 金/);
+      assert.equal(await page.locator('.month-dispatch[open],.strategy-order-overlay').count(),0);
+      assert.ok(await page.locator('.world-map-dialog[open] .guard-stock').isVisible());
+      assert.ok(await page.locator('.world-panel-primary').isDisabled());
+      await back();
+      assert.ok(await page.locator('.month-end-dialog[open]').isVisible());
       await page.reload();
       const ledger=await page.evaluate(async()=>{
         const {readCheckpoint}=await import('/src/game/SaveStore.js');

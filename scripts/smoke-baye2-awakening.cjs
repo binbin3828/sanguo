@@ -24,6 +24,7 @@ const assert=require('node:assert/strict');
     await page.reload();
     await page.locator('[data-action=load-slot][data-slot="0"]').tap();
     await page.locator('[data-action=open-command][data-id=city]').first().tap();
+    await page.locator('[data-command-group=city] [data-action=city-tab][data-id=officers]').tap();
     await page.locator('[data-action=view-general][data-id="'+profile+'"]').tap();
     const first=page.locator('.general-skill').first();
     assert.match(await first.innerText(),/同袍相济/);

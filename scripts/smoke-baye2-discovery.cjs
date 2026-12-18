@@ -8,7 +8,17 @@ const assert=require('node:assert/strict');
    page.setDefaultTimeout(4000);
    const errors=[];
    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-   const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id===undefined?'':'[data-id="'+id+'"]')).first().tap();
+    const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id===undefined?'':'[data-id="'+id+'"]')).first().tap();
+    const discoveries=async()=>{
+      await tap('open-command','world');
+      await tap('open-command','discoveries');
+      assert.ok(await page.locator('[data-command-group=discoveries]').isVisible());
+    };
+    const pursuitSent=async source=>{
+      assert.match(await page.locator('.toast').innerText(),/追查.*已下令.*月末执行/);
+      assert.equal(await page.locator('.month-dispatch[open],.strategy-order-overlay').count(),0);
+      assert.ok(await page.locator(source).isVisible());
+    };
    const shot=async label=>{
      const overflow=await page.locator('.inquiry,.inquiry button,.inquiry-entry,.strategy-order-summary').evaluateAll(nodes=>
        nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
@@ -39,13 +49,20 @@ const assert=require('node:assert/strict');
    await tap('pursue-treasure');
    await tap('inquiry-period',0);await tap('inquiry-period',1);
    const people=page.locator('[data-action=choose-general]:enabled');
-   await people.nth(1).tap();await people.first().tap();
+    const lead=await people.nth(1).getAttribute('data-id');
+    const helper=await people.first().getAttribute('data-id');
+    await people.nth(1).tap();await people.first().tap();
    assert.match(await page.locator('.strategy-order-summary').innerText(),/预计 0 → (35|40|45)/);
    await shot('pursuit');
    await tap('submit-order');
-   if(await page.locator('[data-action=next-world-report]').count()) await tap('next-world-report');
-   if(await page.locator('[data-action=close-report]').count()) await tap('close-report');
-   await tap('open-command','intel');await tap('open-command','discoveries');
+    await pursuitSent('.edict-book[data-chapter=domestic]');
+    await tap('close-command');
+    await discoveries();
+    const assigned=await page.evaluate(async()=>{
+      const {readCheckpoint}=await import('/src/game/SaveStore.js');
+      return readCheckpoint().state.orders.filter(o=>o.type==='investigate').map(o=>[o.personId,!!o.assisted,!!o.assistant]);
+    });
+    assert.deepEqual(assigned,[[lead,true,false],[helper,false,true]]);
    await page.locator('[data-ask-officer]').fill('诸葛亮');
    assert.match(await page.locator('[data-answer]').innerText(),/效力/);
    await tap('inquiry-pause',undefined);
@@ -53,14 +70,14 @@ const assert=require('node:assert/strict');
    await tap('inquiry-resume');await tap('inquiry-stop');
    assert.equal(await page.locator('[data-action=inquiry-stop]').count(),0);
    assert.ok(await page.evaluate(()=>window.bayeBack()));
-   assert.equal(await page.locator('[data-command-group=intel]').count(),1);
+    assert.equal(await page.locator('[data-command-group=world]').count(),1);
 
    await page.reload();
    // The preceding campaign is finished. Start this smoke with empty test storage.
    await page.evaluate(()=>localStorage.clear());
    await tap('new'); await tap('scenario',3); await tap('rulers');
    await page.locator('[data-ruler="公孙康"]').tap();
-   await tap('start'); await tap('open-command','intel'); await tap('open-command','discoveries');
+    await tap('start'); await discoveries();
    await page.locator('[data-ask-officer]').fill('孙膑兵法');
    assert.doesNotMatch(await page.locator('[data-answer]').innerText(),/北平/);
    assert.equal(await page.locator('[data-inquiry-options] button').count(),0);
@@ -69,8 +86,9 @@ const assert=require('node:assert/strict');
    assert.match(await alternative.innerText(),/智力\s*\+4/);
    await shot('liaodong-alternative');
    await alternative.locator('[data-action=pursue-treasure]').tap();
-   assert.match(await page.locator('.strategy-order-summary').innerText(),/预计 0 → 25/);
-   await tap('submit-order');
+    assert.match(await page.locator('.strategy-order-summary').innerText(),/预计 0 → 25/);
+    await tap('submit-order');
+    await pursuitSent('[data-command-group=discoveries]');
    await page.waitForFunction(()=>[0,1].some(slot=>{
      const state=JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+slot))?.state;
      return state?.scenarioId===3 && state.player==='公孙康' && state.orders.some(order=>order.type==='investigate');
@@ -114,7 +132,7 @@ const assert=require('node:assert/strict');
    assert.equal(months,4);
    await page.reload();
    await page.locator('[data-action=load-slot][data-slot="2"]').tap();
-   await tap('open-command','intel'); await tap('open-command','discoveries'); await tap('open-command','treasure-book');
+    await discoveries(); await tap('open-command','treasure-book');
    assert.match(await page.locator('.treasure-line').filter({hasText:'吴子兵法'}).innerText(),/襄平追查/);
 
    const originalId=await page.evaluate(async()=>{
@@ -143,7 +161,7 @@ const assert=require('node:assert/strict');
        await tap('open-saves');
        await page.locator('.save-slot-actions[data-slot="'+slot+'"] [data-action=load-slot]').tap();
      } else await page.locator('[data-action=load-slot][data-slot="0"]').tap();
-     await tap('open-command','intel'); await tap('open-command','discoveries');
+      await discoveries();
      await page.locator('[data-ask-officer]').fill('爪黄飞电');
    };
    await ask(1);

@@ -30,7 +30,7 @@ export function validateGovernance(state, city) {
   if (d !== undefined && (typeof d?.enabled !== 'boolean' ||
     (d.policy !== undefined && !Object.hasOwn(policies,d.policy)) ||
     (d.cursor !== undefined && (!Number.isInteger(d.cursor) || d.cursor < 0 || d.cursor > 3)) ||
-    ['paused','recruit','treasures'].some(k=>d[k] !== undefined && typeof d[k] !== 'boolean'))) throw Error('治略设置损坏');
+    ['paused','recruit','treasures'].some(k=>d[k] !== undefined && typeof d[k] !== 'boolean'))) throw Error('城池方针设置损坏');
   if(d?.routeId!=null && (!Number.isInteger(d.routeId)||d.routeId===city.id||!state.cities.some(c=>c.id===d.routeId)))throw Error('运粮线路损坏');
   if(d?.company!==undefined && !Object.hasOwn(companies,d.company))throw Error('补兵编队损坏');
   if(d?.governor!==undefined && !['default','civil','command'].includes(d.governor) &&
@@ -49,7 +49,7 @@ export function governanceSettings(city) {
 }
 
 export function assignPolicy(game, scope, patch) {
-  if (game.battle || game.state.pendingMonth || game.state.winner || game.state.succession) throw Error('当前无法调整治略');
+  if (game.battle || game.state.pendingMonth || game.state.winner || game.state.succession) throw Error('当前无法调整城池方针');
   const cities = game.ownedCities().filter(c=>c.id === scope || scope === 'all' ||
     (scope === 'front' && isFront(game,c)) || (scope === 'rear' && !isFront(game,c)));
   if (scope === 'new') {

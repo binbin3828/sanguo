@@ -75,7 +75,7 @@ async function run(browser, opening, path) {
     await page.locator('[data-action=load-slot][data-slot="0"]').tap();
     await action('month').waitFor();
     const start = performance.now();
-    await tap('open-command', 'intel');
+    await tap('open-command', 'world');
     await tap('open-command', 'discoveries');
     await page.locator('[data-ask-officer]').fill(opening.item);
     if (opening.register) await tap('inquiry-register', setup.itemId);
@@ -83,7 +83,12 @@ async function run(browser, opening, path) {
     taps++;
     await tap('choose-general', setup.actor);
     await tap('submit-order');
-    await finishAudience();
+    assert.match(await page.locator('.toast').innerText(), /追查.*已下令.*月末执行/);
+    assert.equal(await audience.count(), 0);
+    assert.ok(await page.locator('[data-command-group=discoveries]').isVisible());
+    await tap('close-command');
+    assert.ok(await page.locator('[data-command-group=world]').isVisible());
+    await tap('close-command');
 
     const award = audience.locator('[data-world-award][data-id="' + setup.itemId + '"]:visible');
     let monthAtAcquisition;
@@ -143,9 +148,13 @@ async function run(browser, opening, path) {
     await tap('confirm-personnel-review');
     const equipped = performance.now();
     const awardTaps = taps - acquisitionTaps;
+    // Equipment uses the personnel report, distinct from the pursuit toast.
+    assert.ok(await audience.isVisible());
+    assert.ok((await audience.innerText()).includes(opening.item));
     await waitForGear(setup.itemId, setup.original?.id);
     if (path === 'shortcut') {
-      await advance(); // Close the immediate award acknowledgment and return to the same monthly report.
+      await advance();
+      assert.ok(await audience.isVisible());
       assert.equal(await audience.locator('[data-month-position]').textContent(), reportPosition);
       assert.equal(await award.count(), 0);
     }
@@ -172,7 +181,8 @@ async function run(browser, opening, path) {
       assert.match(await review.innerText(), /移除护心镜的战斗效果.*该次兵力损失减少三分之一/);
       await tap('confirm-personnel-review');
       await waitForGear(setup.original.id, setup.itemId);
-      await audience.waitFor();
+      assert.ok(await audience.isVisible());
+      assert.match(await audience.innerText(), /赤兔/);
       const restored = await readLoadout();
       assert.deepEqual(restored.equipment, [setup.retained, setup.original]);
       assert.deepEqual(restored.vault.find(item => item.id === setup.itemId), { ...equipped.equipment[1], found: true });

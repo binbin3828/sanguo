@@ -69,9 +69,16 @@ const {archive,mount,root}=require('./apk-mount.cjs');
       for(let k=0;k<2;k++){
         for(const name of ['襄阳','江夏','寿春','许昌','濮阳','江夏'])await tap('.map-city[data-city="'+name+'"]');
         await tap('.ca-open');
+        const file=page.locator('[data-command-group=city]');
+        assert.match(await file.locator('.ca-yield').innerText(),/本城收益/);
+        await file.locator('footer [data-action=open-atlas]').tap();
         await tap('[data-ca-group=commerce]');
         for(let i=0;i<12;i++)await tap('[data-ca-step="1"]');
         await tap('[data-ca-close]');
+        assert.ok(await file.locator('[data-action=city-tab][data-id=atlas][aria-pressed=true]').isVisible());
+        await file.locator('.command-head [data-action=close-command]').tap();
+        assert.equal(await page.locator('.command-overlay').count(),0);
+        assert.equal(await page.locator('.map-city.selected').getAttribute('data-city'),'江夏');
       }
       await elapsed(start);
     }

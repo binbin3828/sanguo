@@ -230,17 +230,20 @@ const uiActions = {
 
 function buttonCue(button) {
   const action = button.dataset.action || '';
+  if (action === 'scenario' || (button.hasAttribute('aria-pressed') &&
+      ['city-tab','intel-tab','open-command'].includes(action)))
+    return button.getAttribute('aria-pressed')==='true' ? null : 'scrollSeal';
   if (Object.hasOwn(uiActions, action)) return uiActions[action];
-  if (action === 'scenario') return button.getAttribute('aria-pressed')==='true' ? null : 'scrollSeal';
-  if (action === 'city') return 'sh-city';
+  if (['city','step-city','locate-city','inspect-city','choose-origin','choose-donor'].includes(action)) return 'sh-city';
   if (action === 'unit' || button.matches('.officer-roster-row:not([aria-pressed="true"])')) return 'sh-officer';
-  if (['submit-order', 'confirm-personnel-review', 'confirm-treat-batch', 'deploy-defenders'].includes(action)) return 'sh-order';
+  if (['submit-order', 'confirm-raid','embassy-answer','embassy-dispatch','supply-send','march-confirm',
+    'confirm-personnel-review', 'confirm-treat-batch', 'deploy-defenders'].includes(action)) return 'sh-order';
   if (action === 'tile') {
     if (button.matches('.player')) return 'sh-officer';
     return button.matches('.reachable,.targetable') ? 'focusTile' : null;
   }
   if (confirmations.has(action) || action.startsWith('confirm-')) return 'confirm';
-  if (action === 'menu' || action === 'scenarios' || /^(cancel|close)-|-(cancel|close|undo)(-|$)/.test(action)) return 'back';
+  if (action === 'menu' || action === 'scenarios' || /^(cancel|close)-|-(cancel|close|undo|back)(-|$)/.test(action)) return 'back';
   if (selections.has(action) || button.hasAttribute('aria-pressed')) return 'select';
   return 'tap';
 }

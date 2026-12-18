@@ -17,6 +17,12 @@ mkdirSync(output,{recursive:true});
       const action=(a,id)=>page.locator('[data-action="'+a+'"]'+(id!==undefined?'[data-id="'+id+'"]':'')).first();
       const tap=(a,id)=>action(a,id).tap();
       const town=name=>page.locator('.map-city[data-city="'+name+'"]').tap();
+      const domestic=page.locator('.edict-book[data-chapter=domestic]');
+      const feedback=async pattern=>{
+        assert.match(await page.locator('.toast').innerText(),pattern);
+        assert.ok(await domestic.isVisible());
+        assert.equal(await page.locator('.month-dispatch[open],.strategy-order-overlay,[data-action=close-report]').count(),0);
+      };
       const snapshot=async(name,ruler,orders=0)=>{
         await page.waitForFunction(([ruler,orders])=>{
           const snapshots=[0,1].map(i=>JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))).filter(Boolean);
@@ -56,10 +62,24 @@ mkdirSync(output,{recursive:true});
           assert.ok(preview.includes('交易后 '+expected.food.toLocaleString('zh-CN')+' 粮、'+expected.money.toLocaleString('zh-CN')+' 金'),preview);
           await capture(direction);
           await tap('economy-choose-general');
+          assert.equal(await action('submit-order').innerText(),buy?'确认买粮':'确认卖粮');
           await page.locator('[data-action="choose-general"]:not(:disabled)').first().tap();
           assert.ok((await page.locator('.strategy-order-amount').innerText()).includes(text+' '+(10*price)+' 金'));
           await tap('submit-order');
-          await action('close-report').waitFor();
+          await feedback(new RegExp(name+'.*'+(buy?'买入':'卖出')+' 10 粮.*余 '+expected.money.toLocaleString('zh-CN')+' 金'));
+          assert.deepEqual(await snapshot(name,ruler,1),expected);
+          await tap('close-command');
+          await tap('open-command','intel');
+          await tap('intel-tab','history');
+          const entry=page.locator('.story-archive [data-action=read-order]').filter({hasText:'粮食买卖'}).filter({hasText:name});
+          assert.equal(await entry.count(),1);
+          await entry.tap();
+          const report=page.locator('.month-dispatch[open]');
+          await report.waitFor();
+          assert.match(await report.innerText(),buy?/买入粮草\s*10/:/卖出粮草\s*10/);
+          assert.match(await report.innerText(),new RegExp((buy?'支出':'所得')+'\\s*'+(10*price)+' 金'));
+          await report.locator('[data-month-next]').tap();
+          assert.ok(await page.locator('[data-action=intel-tab][data-id=history][aria-pressed=true]').isVisible());
           assert.deepEqual(await snapshot(name,ruler,1),expected);
           await page.reload();
           await page.locator('[data-action="load-slot"][data-slot="0"]').first().tap();
@@ -70,13 +90,18 @@ mkdirSync(output,{recursive:true});
           const restored=await page.locator('.exchange-form p').innerText();
           assert.ok(restored.includes(expected.food.toLocaleString('zh-CN')+' 粮、'+expected.money.toLocaleString('zh-CN')+' 金'),restored);
           if(!buy) {
-            await page.evaluate(()=>window.bayeBack());
-            if(await page.locator('.edict-book').count()) await page.evaluate(()=>window.bayeBack());
+            assert.ok(await page.evaluate(()=>window.bayeBack()));
+            assert.ok(await domestic.isVisible());
+            assert.ok(await page.evaluate(()=>window.bayeBack()));
             await town('洛阳');await tap('open-command','domestic');await tap('menu-order','search');
             await page.locator('[data-action="choose-general"]:not(:disabled)').first().tap();
             await page.locator('.inquiry summary').tap();
             assert.match(await page.locator('.inquiry details').innerText(),/人物线索权重已加 12/);
             await capture('discovery');
+            await tap('submit-order');
+            await feedback(/洛阳.*寻访.*已下令.*月末执行/);
+            assert.ok(await action('menu-order','search').isDisabled());
+            assert.deepEqual(await snapshot(name,ruler,2),expected);
           }
         }
         assert.deepEqual(errors,[]);

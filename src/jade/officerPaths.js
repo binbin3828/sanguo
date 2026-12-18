@@ -96,7 +96,7 @@ function pathDetail(game,city,g,plan,selected) {
       <p>${safe(selected.text)}</p>
       ${selected.active?`<p class="op-note">${safe(trainLock(game,g)||'选择其他方向，可预览属性和兵力变化。')}</p>`:comparePath(game,city,g,selected)}
     </div>
-    ${title('成长修习')}<ol class="op-nodes">${steps.join('')}</ol>
+    ${title('武将培养')}<ol class="op-nodes">${steps.join('')}</ol>
     ${title(armyTitle(g)+' · 兵种进阶',activeBranch(g)?'已进阶':g.level<BRANCH_LEVEL?BRANCH_LEVEL+' 级解锁':'可进阶')}
     ${branchOptions(g.armsType).map(id=>`<p class="op-school"><b>${id===activeBranch(g)?'现役 · ':''}${safe(branches[id].name)}</b>　${safe(schoolText(id))}</p>`).join('')}
     <div class="op-tools">${action('branch','查看进阶')}${action('drill','转兵训练')}</div>`;
@@ -187,11 +187,11 @@ export function showOfficerPaths(app,game,city,id,helpers) {
     confirming=false;
     for(const button of dialog.querySelectorAll('[data-op-tab]'))button.setAttribute('aria-pressed',button.dataset.opTab===tab);
     paper.setAttribute('aria-label',g.name+'的'+tabs[tab]);
-    let controls=action('profile','武将详情')+action('study','成长修习',true);
+    let controls=action('profile','武将详情')+action('study','武将培养',true);
     if(tab==='talent')paper.innerHTML=talent(g,plan);
     if(tab==='path') {
       paper.innerHTML=pathDetail(game,city,g,plan,selected);
-      if(!selected.active && !trainLock(game,g))controls=action('study','成长修习')+action('ask','改修'+pathName(selected.id),true);
+      if(!selected.active && !trainLock(game,g))controls=action('study','武将培养')+action('ask','改修'+pathName(selected.id),true);
     }
     if(tab==='gear') {
       if(!plans){

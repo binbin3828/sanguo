@@ -42,6 +42,13 @@ const heard = report => report.resultDetail || {};
 const acknowledged = report => report.pending === true || (report.resolved === false && !heard(report).status);
 const destinationId = r => r.destinationId ?? r.targetCityId ?? (['move', 'transport', 'scout', 'battle'].includes(r.type) ? r.targetId : null);
 const textOf = report => report.result || heard(report).summary || '';
+// Navigation hints are stored in both old and new campaign histories. Update
+// the directions when reading them without rewriting the saved transcript.
+export function campaignHint(text) {
+  return String(text ?? '').replace('军情「访贤问宝」','天下「访贤问宝」')
+    .replace('军情 · 访贤问宝','天下 · 访贤问宝')
+    .replace('战后可在成长修习中选择潜能','战后可在「武将培养」中选择潜能');
+}
 const actualRelief = report => /已解除(旱灾|水灾|暴动|饥荒)/.exec(textOf(report))?.[1] ||
   /^(旱灾|水灾|暴动|饥荒)已解/.exec(heard(report).dialogue || '')?.[1];
 
@@ -216,12 +223,30 @@ function itemScene(r, scene, ruler) {
     importantResult: true }];
 }
 
+// A surrender demand addresses a ruler. Its internal destination is only
+// public after success or when that month's scout actually saw the ruler.
+function reportDestination(r, game) {
+  const id = destinationId(r);
+  if (id == null) return '';
+  if (r.type !== 'induce') return game.city(id)?.name || '';
+  if (acknowledged(r)) return '';
+  const status = heard(r).status, text = textOf(r);
+  if (status === 'success' || (!status && /^.+?接受劝降，/.test(text))) return game.city(id)?.name || '';
+  const ruler = r.targetOwner || r.targetName || /^劝降(.+?)失败/.exec(text)?.[1] ||
+    /^劝降失败：需我方城池数至少为(.+?)的两倍/.exec(text)?.[1];
+  if (!ruler || !r.year || !r.month) return '';
+  const city = game.city(id);
+  const intel = city && game.cityIntel?.(city);
+  return intel?.owner === ruler && intel.year === r.year && intel.month === r.month &&
+    intel.defenders?.some(person => person.name === ruler) ? city.name : '';
+}
+
 function reportScene(r, game, orderLabel, seed) {
   const d = heard(r), text = textOf(r);
   const type = r.type;
   const origin = r.cityId == null ? '' : game.city(r.cityId)?.name || '';
-  const dest = destinationId(r), target = dest == null ? '' : game.city(dest)?.name || '';
-  const redirect = /改往([^。]+)。/.exec(d.summary || text)?.[1];
+  const target = reportDestination(r, game);
+  const redirect = type !== 'induce' && /改往([^。]+)。/.exec(d.summary || text)?.[1];
   const pending = acknowledged(r);
   const land = envoys.has(type) ? 'envoys' : military.has(type) ? 'campaign'
     : ['transport','move'].includes(type) ? 'wharf' : 'tent';
@@ -231,7 +256,7 @@ function reportScene(r, game, orderLabel, seed) {
     place: redirect || (!pending && target) || origin,
     speaker, personId: r.personId ?? r.personIds?.[0] ?? null,
     metrics: [...(d.metrics || [])],
-    result: d.nextStep || '', highlight: '', importantResult: false
+    result: campaignHint(d.nextStep), highlight: '', importantResult: false
   };
   if (pending) return pendingScene(r, scene, target);
   if (d.status === 'cancelled' || d.status === 'skipped') {
@@ -308,7 +333,7 @@ export function tellOrders(reports, game, orderLabel, month = 0) {
   for (const r of reports || []) {
     if (!r) continue;
     if(convoys.length>1 && convoys.includes(r)){
-      if(!pooled)entries.push([{type:'transport',speaker:'粮官',kind:'前线筹粮',
+      if(!pooled)entries.push([{type:'transport',speaker:'粮官',kind:'前线补给',
         line:'主公，'+convoys.length+' 支粮队已平安抵达，前线共收到 '+convoyTotal.toLocaleString('zh-CN')+' 粮。',
         result:[...new Set(convoys.map(c=>game.city(c.destinationId)?.name).filter(Boolean))].join('、')}]);
       pooled=true;
