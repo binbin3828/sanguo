@@ -155,8 +155,9 @@ function actions(game, city, group, options) {
   const hasIntel = game.cities.some(other => peers.some(p => p.owner === other.owner) && game.currentCityIntel(other)?.defenders.length);
   const diplomacy = (type, detail) => {
     const induce = type === 'induce';
-    const blocked = !peers.length ? '无可交涉敌方' : !induce && !hasIntel ? '请先侦察敌城' :
-      !induce && !knownDiplomacyTargets(game, type).length ? '暂无合适目标' : funds(rules[type].money) || executor(type);
+    const missing = !induce && !knownDiplomacyTargets(game, type).length;
+    const blocked = !peers.length ? '无可交涉敌方' : missing ? (hasIntel?'暂无合适目标':'请先侦察敌城')
+      : funds(rules[type].money) || executor(type);
     return entry(type, detail, { action: 'diplomacy-action', blocked, wide: induce });
   };
   const office = game.state.diplomacy;

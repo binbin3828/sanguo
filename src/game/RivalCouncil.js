@@ -1,3 +1,4 @@
+import {contactReason} from './Envoy.js';
 import { rivalGrantPlan } from './LoadoutCouncil.js';
 import {localPolicy} from './CityStrategy.js';
 import { fieldPlan, reviseColumn, jointFronts, rearSupport, rulerStyle } from './RivalStrategy.js';
@@ -13,7 +14,7 @@ import { patrol, holdForCounter, expectedDefense, supplyView, counterOrigin } fr
 // private reports, reconnaissance and collection history out of the player's UI.
 export function perspective(game,ruler) {
   const view=Object.create(game);
-  view.state={...game.state,player:ruler,cityIntel:{},messages:[],reports:[],chronicle:null};
+  view.state={...game.state,player:ruler,cityIntel:{},officerIntel:{},messages:[],reports:[],chronicle:null};
   return view;
 }
 
@@ -83,7 +84,7 @@ function march(game,view,city,foodCost,maxOfficers) {
     if(holdForCounter(view,city,plan,strength,intel.totalTroops))return '据险待敌';
     if(strength+plan.support<intel.totalTroops*plan.ratio) {
       const officer=party.at(-1);
-      const subject=intel.defenders.filter(p=>p.name!==intel.owner).sort((a,b)=>a.loyalty-b.loyalty)[0];
+      const subject=intel.defenders.filter(p=>!contactReason(view,target,intel.owner,p.id)).sort((a,b)=>a.loyalty-b.loyalty)[0];
       if(subject && city.money>=100) issue(view,city,subject.loyalty<60?'canvass':'alienate',officer,
         {targetCityId:target.id,targetId:subject.id,targetOwner:target.owner});
       return '敌众暂缓';

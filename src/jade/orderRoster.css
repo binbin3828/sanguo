@@ -75,3 +75,7 @@
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
+
+#app .envoy-contacts .officer-roster-row { grid-template-rows: auto minmax(22px,auto) }
+#app .envoy-contacts .order-roster-metric { white-space: normal; line-height: 1.45 }
+#app .envoy-contacts button:disabled .order-roster-metric { color: #805634 }

@@ -1,3 +1,4 @@
+import {knownDefender, rememberScout, usesContacts, contactReason} from './Envoy.js';
 import { difficultyOf } from './Difficulty.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
 import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
@@ -603,6 +604,7 @@ export class GameModel {
     const intel = { owner, governor, troops, totalTroops: this.totalTroops(city, this.state.ruleset==='baye2'), money, food,
       farming, farmingLimit, commerce, commerceLimit, population, populationLimit, loyalty, disaster,
       year: this.state.year, month: this.state.month, defenders };
+    rememberScout(this,city.id,intel);
     (this.state.cityIntel ??= {})[city.id] = intel;
     return intel;
   }
@@ -963,7 +965,7 @@ export class GameModel {
       } else if (DIPLOMACY_TYPES.has(type)) {
         const targetCity = this.city(options.targetCityId);
         const target = type !== 'induce' && targetCity
-          ? this.currentCityIntel(targetCity)?.defenders.find(person => person.id === options.targetId) : null;
+          ? knownDefender(this,targetCity,options.targetId,type) : null;
         score = target ? this.diplomacyChance(general, target, type) : this.intelligence(general);
         reason = target ? `预计成功率 ${score}% · 智力 ${this.intelligence(general)}` : `智力 ${this.intelligence(general)}`;
       } else if (type === 'raid') {
@@ -1160,7 +1162,12 @@ export class GameModel {
       : null;
     if (DIPLOMACY_TYPES.has(type)) {
       if (isProtected(this,this.player,diplomacyTargetOwner)) throw Error('尚有条约，请先到「外交 → 盟约管理」查看毁约条件');
-      if (type !== 'induce' && (!diplomacyTargetCity || !this.currentCityIntel(diplomacyTargetCity)?.defenders.some(person => person.id === options.targetId))) {
+      if(usesContacts(this,type)){
+        const known=knownDefender(this,diplomacyTargetCity,options.targetId,type);
+        if(!known)throw Error('请先侦察目标城池，确认武将去向');
+        const reason=contactReason(this,diplomacyTargetCity,diplomacyTargetOwner,options.targetId);
+        if(reason)throw Error(reason);
+      }else if (type !== 'induce' && !knownDefender(this,diplomacyTargetCity,options.targetId,type)) {
         throw new Error('请先侦察目标城池，取得本月情报');
       }
       if (!diplomacyTarget || diplomacyTarget.status !== 'active' || !diplomacyTargetOwner ||
@@ -1444,7 +1451,7 @@ export class GameModel {
         const protectedTarget=isProtected(this,city.owner,order.targetOwner);
         const valid = !protectedTarget && target?.status === 'active' && target.owner === order.targetOwner &&
           targetCity.owner === order.targetOwner &&
-          (!(order.type === 'canvass' || order.type === 'counterespionage') || !this.onExpedition(target.id));
+          (!(usesContacts(this,order.type) || order.type === 'canvass' || order.type === 'counterespionage') || !this.onExpedition(target.id));
         if(valid)recordConflict(this,city.owner,order.targetOwner,true);
         const result = valid ? this.resolveDiplomacy(order, general, target, targetCity, order.targetOwner)
           : { text: protectedTarget?'双方已订约，本次游说中止。':'外交目标已变动，行动未能生效。', status: 'cancelled' };

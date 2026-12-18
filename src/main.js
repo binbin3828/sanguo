@@ -1,4 +1,5 @@
-import { officerGrade, attributeGuide } from './jade/officerGrade.js';
+import {knownContacts, usesContacts} from './game/Envoy.js';
+import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
 import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioExpansion.js';
@@ -1391,6 +1392,7 @@ function personnelReviewDialog(game, city, review) {
 }
 
 function knownDiplomacyTargets(game, type) {
+  if(usesContacts(game,type))return knownContacts(game,isProtected);
   const enemies = game.cities.filter(city => city.owner && city.owner !== game.player && !isProtected(game,game.player,city.owner));
   if (type === 'induce') return [...new Set(enemies.map(city => city.owner))].map(owner => ({ owner }));
   return enemies.flatMap(city => {
@@ -1409,6 +1411,25 @@ function cityDevelopment(city) {
 
 function diplomacyOfficerRoster(game, cityId, type, targets) {
   const officers = game.availableGenerals(cityId, type);
+  if(usesContacts(game,type)){
+    const sort=ui.contactSort || 'chance';
+    const buttons=[['grade','品级 ↓'],['loyalty','忠诚 ↑'],['chance','招揽率 ↓']].map(([key,text])=>
+      `<button data-action="contact-sort" data-id="${key}" aria-pressed="${sort===key}">${text}</button>`).join('');
+    const rows=targets.map(t=>{
+      const chance=bestOfficerChance(officers,o=>game.diplomacyChance(o,t.person,'canvass'));
+      const priority=sort==='grade'?scoutTier(t.person)??99:sort==='loyalty'?t.person.loyalty??101:-chance;
+      return {...t,chance,priority};
+    }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || a.priority-b.priority || compareOfficerNames(a.person,b.person))
+      .map(({person,city,owner,year,month,fresh,reason,chance})=>{
+        const date=fresh?'本月侦察':`${year}年${month}月旧报`;
+        const detail=`${city.name} · ${date} · ${reason || `忠${fresh?'':'约'}${person.loyalty}　招揽约${chance}%`}`;
+        const row=officerRow(game,person,{action:'diplomacy-target',scouted:true,detail,reason,
+          data:{'target-city':city.id,'target-owner':owner,'target-name':person.name}});
+        return orderRow(row,detail,person,0,safe);
+      }).join('');
+    return officerRoster(`<div class="order-roster-tools">${buttons}</div>`+rows,'已知敌将',
+      {classes:'order-roster envoy-contacts',hint:'按本城最佳使者估算'});
+  }
   const cities = new Map();
   for (const target of targets) {
     if (!cities.has(target.city.id)) cities.set(target.city.id, []);
@@ -4838,6 +4859,7 @@ app.addEventListener('click', event => {
     else if (a==='close-command' || a==='command-back') {
       if(!pages.back())pages.reset();
     }
+    else if (a === 'contact-sort') ui.contactSort=t.dataset.id;
     else if (a === 'diplomacy-action') pages.open(t,{diplomacyAction:t.dataset.id,commandMenu:'diplomacy-targets'});
     else if (a === 'diplomacy-target') {
       const type = ui.diplomacyAction;

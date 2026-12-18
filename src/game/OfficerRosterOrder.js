@@ -1,3 +1,4 @@
+import {knownDefender} from './Envoy.js';
 import { leads, inquiryGain, checkLead } from './Discovery.js';
 const intelligenceOrders = new Set(['search', 'investigate', 'farm', 'trade']);
 const diplomaticOrders = new Set(['alienate', 'canvass', 'counterespionage', 'induce']);
@@ -58,7 +59,7 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
     const target = type === 'induce'
       ? game.cities.filter(city => city.owner === targetOwner).flatMap(city => game.currentCityIntel(city)?.defenders || [])
         .find(person => person.name === targetOwner)
-      : targetCity && game.currentCityIntel(targetCity)?.defenders.find(person => person.id === targetId);
+      : knownDefender(game,targetCity,targetId,type);
     const shortage = type==='induce' && induceBalance(game,targetOwner).reason;
     hint = target || shortage ? '按预计成功率' : '按实际智力（目标情报不足）';
     for (const item of ranked) {

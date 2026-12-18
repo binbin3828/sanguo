@@ -6,8 +6,9 @@ import {extraCast} from '../game/ScenarioPeople.js';
 const letters=['SSS','SS','S','A','B'];
 
 // Old scout reports lack a tier. Only consult the static cast, never live enemy data.
+export const scoutTier=person=>person.tier ?? (officers[person.name] ?? extraCast[person.name])?.[0];
 export function officerGrade(person,scouted=false){
-  const tier=person.tier ?? (scouted ? (officers[person.name] ?? extraCast[person.name])?.[0] : undefined);
+  const tier=scouted?scoutTier(person):person.tier;
   if(!Number.isInteger(tier) || !letters[tier]) return '';
   return `<span class="roster-grade t${tier}" title="${letters[tier]} · ${grades[tier]}"><span class="officer-roster-a11y">品级</span>${letters[tier]}</span>`;
 }
