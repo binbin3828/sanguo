@@ -1,18 +1,18 @@
 import { relation, isProtected } from '../game/Treaties.js';
 import { citySpecialty, specialtyGroups } from '../game/CitySpecialties.js';
-import { marchDestinations, stationedOfficers } from './campaignAgenda.js';
+import { foodRisk, marchDestinations, stationedOfficers } from './campaignAgenda.js';
 
 export const layers = {
-  realm: ['天下形势', '旗色分诸侯，城印分敌我。朱线为可出征道路，金线为其他相邻道路。'],
+  realm: ['天下形势', '旗色分诸侯。朱牌为我方，墨牌为敌城，盟、停、空另标。朱线为可出征道路，金线为其他相邻道路。'],
   army: ['军事态势', '驻城总兵力，含后备兵。'],
-  grain: ['粮草供应', '城中存粮。己城标「缺」表示当前无粮或下月预计耗尽。'],
+  grain: ['粮草供应', '城中存粮。「缺」为当前无粮或下月预计耗尽，「守」为前线守粮不足。'],
   trait: ['城池特色', '城印标出各城的主要特色类别。'],
   ties: ['外交关系', '盟约与停战期间不可交战。可交战仍须满足出征条件。'],
   officers: ['武将分布', '己城列在城武将数，外城列侦察守将数。']
 };
 const sides = {
   ours: ['我', '我方'], ally: ['盟', '同盟'], truce: ['停', '停战'],
-  hostile: ['战', '可交战'], neutral: ['空', '无主']
+  hostile: ['敌', '敌城'], neutral: ['空', '无主']
 };
 
 export function sideOf(game, city) {
@@ -50,7 +50,7 @@ export function inscription(game, city, layer) {
   const report = own ? null : game.cityIntel(city);
   const old = report && !game.currentCityIntel(city);
   const stamp = report ? `${old ? '旧报' : '侦报'} ${report.year}年${report.month}月` : '';
-  let value, label, shortage = false;
+  let value, label, shortage = false, defense = false;
   if (layer === 'army') {
     label = '总兵力';
     value = own ? game.totalTroops(city) : report?.totalTroops;
@@ -58,14 +58,15 @@ export function inscription(game, city, layer) {
     label = '存粮';
     value = own ? city.food : report?.food;
     shortage = own && (!value || game.nextFoodLedger(city).forecast <= 0);
+    defense = own && game.state.ruleset === 'baye2' && foodRisk(game,city).defense;
   } else {
     label = '武将';
     value = own ? stationedOfficers(game,city).length : report?.defenders?.length;
   }
   const known = Number.isFinite(value);
-  return { side, stamp, shortage, unknown: !known,
-    mark: known ? `${old ? '旧' : shortage ? '缺' : ''}${value}` : '？',
-    text: [title, stamp, `${label} ${known ? value : '未知'}`, shortage && '缺粮预警'].filter(Boolean).join('，') };
+  return { side, stamp, shortage, defense, unknown: !known,
+    mark: known ? `${old ? '旧' : shortage ? '缺' : defense ? '守' : ''}${value}` : '？',
+    text: [title, stamp, `${label} ${known ? value : '未知'}`, shortage && '缺粮预警', defense && '前线守粮不足'].filter(Boolean).join('，') };
 }
 
 export function attackRoutes(game, selected, order, targets) {

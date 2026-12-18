@@ -6,16 +6,18 @@ import { marchDestinations, stationedOfficers } from './campaignAgenda.js';
 import { chapters as CHAPTERS, orderName } from './campaignLabels.js';
 import { BANQUET_COST, BANQUET_STAMINA } from '../game/DomesticDelegation.js?v=20261212-delegation-rest';
 
-// The illustrated pages share the same commands and availability rules as the
-// original map. The numbers below are positions in the 5 by 5 illustration atlas.
-const ORDER_ART = {
-  farm: 0, trade: 1, govern: 2, patrol: 3, search: 4, investigate: 4, exchange: 5,
-  transport: 6, captives: 7, surrender: 7, move: 8, execute: 9, banish: 10,
-  'treat-people': 11, items: 12, scout: 13, recruit: 14, distribution: 15, raid: 16,
-  officers: 23, study: 19, disposal: 9, company: 20, orders: 22, supply: 6,
-  embassy: 22, inbox: 19, pacts: 18, military: 20,
-  rescue: 7, battle: 17, alienate: 18, canvass: 19, counterespionage: 20, induce: 21
+// Row-major slots on the three 4×4 hand-painted sheets. Keep a distinct
+// silhouette per action. Cross-page shortcuts use the same mark as their target.
+const artSheets = {
+  civil: ['farm','trade','patrol','govern', 'exchange','transport','search','plough',
+    'officers','move','study','items', 'treat-people','captives','disposal','lamp'],
+  army: ['battle','tally','distribution','company', 'orders','supply','raid','archery',
+    'outpost','talents','discoveries','atlas', 'gallery','mirror','brushes','pigeon'],
+  seals: ['realm','hat','helmet','scroll', 'embassy','inbox','pacts','military',
+    'induce','alienate','canvass','counterespionage', 'scout','rescue','routes','recruit']
 };
+const orderArt = new Map(Object.entries(artSheets).flatMap(([sheet,slots]) =>
+  slots.map((type,i) => [type,{sheet, x:(i%4)*100/3, y:Math.floor(i/4)*100/3}])));
 const lock = '<svg aria-hidden="true" width="13" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.55"><path d="M4 8V5a4 4 0 0 1 8 0V8"/><rect x="1.5" y="7.5" width="13" height="9" rx="1.6"/><path d="M8 11v2" stroke-linecap="round"/></svg>';
 const chevron = '<svg aria-hidden="true" width="11" height="17" viewBox="0 0 10 17" fill="none"><path d="M2 2L8 8.5 2 15" stroke="currentColor" stroke-width="1.85"/></svg>';
 const inkMark = '<svg aria-hidden="true" viewBox="0 0 45 6"><path fill="currentColor" d="M0 4Q11 -1 42 2L38 3L45 4Q31 3 4 6L10 4Z"/></svg>';
@@ -24,9 +26,9 @@ const fmt = value => value.toLocaleString('zh-CN');
 export const isEdictBook = group => Object.hasOwn(CHAPTERS, group);
 
 export function edictIllustration(type) {
-  const index = ORDER_ART[type];
-  if (index == null) return '';
-  return `<i class="edict-art" data-illustration="${index}" aria-hidden="true" style="background-position:${index % 5 * 25}% ${Math.floor(index / 5) * 25}%"></i>`;
+  const art = orderArt.get(type);
+  if (!art) return '';
+  return `<i class="edict-art" data-sheet="${art.sheet}" data-illustration="${type}" aria-hidden="true" style="background-position:${art.x}% ${art.y}%"></i>`;
 }
 
 function resources(game, city, group) {

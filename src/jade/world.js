@@ -78,6 +78,9 @@ const selectBrush = `<g transform="translate(0 -1) rotate(-7)"><g class="jw-sele
   <circle cx="-50" cy="21" r="2" fill="#ae3312"/><circle cx="-54" cy="17" r="1.2" fill="#ae3312"/>
 </g></g>`;
 
+const siegeIcon = `<g transform="translate(-25 -27)" stroke="#fff0bf" stroke-width="2">
+  <circle r="16" fill="#922410"/><path fill="#ffde86" stroke="none" d="M0 -13Q10 -6 6 1L11 -2Q15 12 0 13Q-14 13 -10 -3L-6 2Q-1 -2 0 -13"/>
+  <path fill="#bd3218" stroke="none" d="M0 11Q-7 10 0 1Q7 10 0 11"/></g>`;
 const alertIcon = `<g transform="translate(-26 -24)">
   <path d="M-3 -11Q0 -16 3 -11L14 9Q16 13 10 13H-10Q-16 13 -14 9Z" fill="#aa2714" stroke="#fff2b4" stroke-width="2.4"/>
   <path d="M0 -4V3" stroke="#fffdea" stroke-width="3.2" stroke-linecap="round"/><circle r="1.7" cy="8" fill="#fffdea"/>
@@ -160,7 +163,9 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
     const info = inscription(game, c, layer);
     const own = friendly ? 'friendly' : info.side;
     const active = selected.id === c.id, available = targets.has(c.id);
-    const warning = cityUnderSiege(game, c) ? '被围攻' : friendly && (c.calamity || c.famine) ? '有灾情' : '';
+    const besieged = cityUnderSiege(game, c);
+    const warning = besieged ? '被围攻' : friendly && (c.calamity || c.famine) ? '有灾情' : '';
+    const warningArt = besieged ? siegeIcon : warning ? alertIcon : '';
     const role = !order ? '' : available ? 'move-target' : active ? 'move-source' : 'move-unavailable';
     const ink = available ? '#006557' : friendly && active ? '#b6250e' : neutral ? '#694f2b' : friendly ? '#922b18' :
       own === 'ally' ? '#006d59' : own === 'truce' ? '#63407c' : '#123535';
@@ -168,11 +173,11 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
     const scale = active ? 1.19 : available ? 1.06 : 1;
     const color = flags.get(c.owner);
     const town = region
-      ? regionalCity(c, active, color, c.owner ? seal(c.owner) : '', ink, warning ? alertIcon : '', escape, now)
+      ? regionalCity(c, active, color, c.owner ? seal(c.owner) : '', ink, warningArt, escape, now)
       : `<svg viewBox="-50 -50 100 100" aria-hidden="true">
         ${active ? selectBrush : available ? '<ellipse class="jw-target" rx="47" ry="30"/>' : ''}
         <g class="jw-town" transform="scale(${active ? 1.21 : neutral ? .82 : .91})">${cityFlag(c, color, active, escape, now)}<use href="#jw-fort"/></g>
-        ${warning ? alertIcon : ''}
+        ${warningArt}
         <g class="jw-label" transform="translate(0 ${active ? 33 : 28}) scale(${scale})">
           <g transform="scale(${c.name.length === 1 ? .65 : 1} 1.12)">
             <use class="jw-plaque" href="#jw-patch" fill="${ink}"/>
@@ -187,7 +192,7 @@ export function worldMap(game, selected, order, rulers, targetLabel, escape) {
       data-action="city" data-id="${c.id}" data-city="${escape(c.name)}" style="left:${x / width * 100}%;top:${y / height * 100}%"
       aria-label="${escape(c.name)}，${escape(desc)}，${escape(info.text)}${warning ? '，' + warning : ''}"
       ${order ? (!available ? 'disabled' : '') : `aria-pressed="${active}"`}>${town}
-      <span aria-hidden="true" class="jw-mark ${info.side}${info.unknown ? ' unknown' : ''}${info.shortage ? ' shortage' : ''}">${escape(info.mark)}</span></button>`;
+      <span aria-hidden="true" class="jw-mark ${info.side}${info.unknown ? ' unknown' : ''}${info.shortage ? ' shortage' : info.defense ? ' defense' : ''}">${escape(info.mark)}</span></button>`;
   }).join('');
   const routes = brushRoads(selected, attackRoutes(game, selected, order, targets), region);
   const title = region ? `${escape(selected.name)}周边局部图` : '天下地图';
@@ -244,6 +249,7 @@ export function mountWorld(root, game, render) {
   if (changed) active.classList.add('jw-landing');
   state.city = name;
   const [title, hint] = layers[state.layer];
+  opener.dataset.current = state.layer;
   opener.querySelector('span').textContent = state.layer === 'realm' ? '图层' : state.layer === 'trait' ? '特色' : title.slice(0, 2);
   opener.setAttribute('aria-label', `地图图层与图例，当前${title}`);
   opener.onclick = event => {

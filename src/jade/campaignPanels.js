@@ -180,12 +180,12 @@ function worldOverview(game,city){
     ${strip([['占城',cities.length],['驻军',sum(cities,c=>game.totalTroops(c))],['粮草',sum(cities,c=>c.food)],['金钱',sum(cities,c=>c.money)]])}
     <p>同盟 ${size('同盟')}　停战 ${size('停战')}　敌城 ${size('敌城')}　无主 ${size('无主')}</p></section>`+
     `<nav class="cp-world-grid" aria-label="天下事务">`+
-    tile('城池管理','太守 · 托管方针','govern','open-command','realm')+
-    tile('武将管理',`${idle} 将待命 · 培养`,'officers','open-command','talents')+
-    tile('访贤问宝','打听 · 追查线索','search','open-command','discoveries')+
+    tile('城池管理','太守 · 托管方针','realm','open-command','realm')+
+    tile('武将管理',`${idle} 将待命 · 培养`,'talents','open-command','talents')+
+    tile('访贤问宝','打听 · 追查线索','discoveries','open-command','discoveries')+
     (game.state.diplomacy?tile('外交总览','诸侯 · 盟约来书','embassy','open-embassy'):'')+
-    tile('城池特色','收益 · 地形道路','scout','open-atlas','','data-city="'+city.id+'"')+
-    tile('战役图鉴','战局 · 武将宝物','items','gallery59','','aria-haspopup="dialog"')+'</nav>'+
+    tile('城池特色','收益 · 地形道路','atlas','open-atlas','','data-city="'+city.id+'"')+
+    tile('战役图鉴','战局 · 武将宝物','gallery','gallery59','','aria-haspopup="dialog"')+'</nav>'+
     heading('我方城池 · '+cities.length)+cities.map(c=>
       row(c.name,`待命 ${game.availableCount(c.id)} 将 · ${fmt(game.totalTroops(c))} 兵 · ${fmt(c.food)} 粮`,'inspect-city',c.id)).join('');
 }
@@ -235,6 +235,9 @@ function intelligence(game,ui,agenda,view){
   if(tab==='tasks'){
     const urgent=agenda.filter(t=>t.urgent);
     const other=agenda.filter(t=>!t.urgent);
+    if (!agenda.length) return `<div class="cp-peace">${edictIllustration('pigeon')}
+      <strong>本月暂无紧急事项。</strong>
+      <span>军报查敌情与战况，政报看施政结果。<br>往月记录可在纪事中回看。</span></div>`;
     return (urgent.length?heading('紧急事项 · '+urgent.length)+agendaRows(game,urgent,view):empty('本月暂无紧急事项。'))+
       (other.length?heading('其他事项 · '+other.length)+agendaRows(game,other,view):'');
   }

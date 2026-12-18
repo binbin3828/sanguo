@@ -26,7 +26,7 @@ import { convoyRoute, convoyLoss, incomingSupplies } from './game/Convoy.js';
 import { assignPolicy, levyQuota, policies } from './game/Governance.js';
 import {conquestLabel,conquestPreview,routeAdvice} from './jade/marchIntel.js';
 import {marchReview,marchScout,recommendMarch,marchTargets,supportingMarch} from './game/MarchCouncil.js';
-import {dispatchFrontSupply,frontSupplyPlan,grainWatch,defenseRounds} from './game/FrontSupply.js';
+import {dispatchFrontSupply,frontSupplyPlan,defenseRounds} from './game/FrontSupply.js';
 import { frontSupplySheet, governanceDraft, governanceEditor, governanceList } from './jade/GovernancePanel.js';
 import { recoverySummary } from './game/Recovery.js';
 import { activeGuard } from './game/StrikePlan.js';
@@ -1786,7 +1786,7 @@ function mapCityDock(game, city, alertTask) {
   const targets=friendly?game.expeditionTargets(city):[];
   const enemyCount=targets.filter(t=>t.owner).length;
   const neutralCount=targets.length-enemyCount;
-  const alert=enemyCount && game.state.ruleset==='baye2' && grainWatch(game,city).urgent;
+  const alert=friendly && game.state.ruleset==='baye2' && foodRisk(game,city).urgent;
   const readyCount = friendly ? game.availableCount(city.id) : 0;
   const hints = friendly ? `<div class="world-city-hints world-city-owned-hints" role="group" aria-label="城池提醒">
     <button type="button" data-action="open-map-panel" data-id="ready" aria-haspopup="dialog">待命 <b>${readyCount}</b> 将</button>

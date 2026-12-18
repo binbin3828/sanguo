@@ -142,11 +142,11 @@
 #app .command-body .cp-tabs button { font-size:clamp(14px,4cqw,17px) }
 #app .strategy-sheet-actions > .button.primary, #app .edict-book footer .edict-return { min-height:48px }
 #app .cp-tabbed .strategy-command-dock button { min-height:48px }
-#app :is([data-command-group="world"],[data-command-group="talents"],[data-command-group="disposal"],
-  [data-command-group="company"],[data-command-group="origins"],[data-command-group="donors"]) {
-  --painting-offset:-9cqw;
+#app :is([data-command-group="world"],[data-command-group="city"],
+  [data-command-group="donors"]) {
+  --leaf-art:url("../assets/jade/edicts/realm.webp");
 }
-#app :is([data-command-group="company"],[data-command-group="origins"],[data-command-group="raid-review"]) { --painting-offset:-87.6cqw }
+#app :is([data-command-group="company"],[data-command-group="origins"],[data-command-group="raid-review"]) { --leaf-art:url("../assets/jade/edicts/commander.webp") }
 .cp-note, .cp-governor, .cp-world p, .cp-danger p, .cp-policy {
   margin: .45em 0; color:var(--cp-ink); font: 500 clamp(14px,3.9cqw,17px)/1.55 var(--jade-body);
 }
@@ -206,8 +206,8 @@
 #app .cp-world-grid button {
   display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; align-content:center;
   gap:4px 6px; text-align:left; min-height:clamp(70px,10dvh,104px); padding:7px 2cqw;
-  border:var(--cp-line); border-radius:3px; box-shadow:inset 0 0 0 2px #fffdf56b;
-  background:var(--cp-sheen),#fffbef94; color:var(--jade-ink);
+  border:0; border-bottom:var(--cp-line); border-radius:0; box-shadow:none;
+  background:linear-gradient(105deg,#fffdf350,transparent); color:var(--jade-ink);
 }
 #app .cp-world-grid button:active { background:#ead2a6 }
 #app .cp-world-grid .edict-art { width:clamp(28px,8.5cqw,46px) }
@@ -287,7 +287,7 @@
 @media (orientation:portrait) and (max-height:675px), (orientation:portrait) and (max-width:435px) {
   #app .play-command-grid { padding:1px 0 }
   #app .play-command-grid button { flex-direction:row; gap:1px; font-size:clamp(17px,4.7vw,20px); min-height:clamp(48px,6.2dvh,60px) }
-  #app .play-command-grid button::before { width:47%; aspect-ratio:1.4 }
+  #app .play-command-grid button::before { width:min(42%, 4.6dvh); aspect-ratio:1 }
 }
 @media (orientation:landscape) and (max-height:620px), (min-width:780px) and (min-aspect-ratio:1/1) {
   #app .play-city-dock { container-type:inline-size }
@@ -323,4 +323,67 @@
   #app .world-city-disasters { gap:2px }
   #app .world-city-disasters span { padding:1px 2px }
   #app .world-city-disasters span::before { display:none }
+}
+
+/* Bind the chapter selector to the title, away from the painted figures. */
+@media (min-height:501px) {
+  #app [data-command-group="city"] .command-head:has(.cp-switch) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:1fr auto;
+    height:clamp(90px, 12dvh, 132px); padding-block:4px 6px;
+  }
+  #app [data-command-group="city"] .command-head:has(.cp-switch) > div {
+    flex-direction:row; align-items:center; justify-content:flex-start; gap:10px;
+  }
+  #app [data-command-group="city"] .command-head:has(.cp-switch) > button {grid-area:1 / 2 / 3 / 3; align-self:start}
+  #app [data-command-group="city"] .command-head .cp-switch {justify-self:start}
+  #app :is(.edict-book,[data-command-group="city"]) .cp-switch {
+    margin:0; background:#fff7e9de; box-shadow:none; border-block:1px solid #a87a435c;
+  }
+  #app :is(.edict-book,[data-command-group="city"]) .cp-switch button[data-action="filter-city"] {
+    display:flex; align-items:center; justify-content:center; gap:5px;
+  }
+  #app :is(.edict-book,[data-command-group="city"]) .cp-switch span {font-size:12px}
+  #app :is(.edict-book,[data-command-group="city"]) .cp-switch button:disabled {opacity:.38}
+}
+#app [data-command-group="intel"] {--leaf-art:url("../assets/jade/edicts/courier.webp")}
+#app [data-command-group="city"] .command-head::before {
+  mask-image:linear-gradient(90deg,transparent 24%,#000 85%),linear-gradient(black 70%,transparent);
+  mask-composite:intersect;
+}
+#app .cp-peace {
+  margin:clamp(20px,10dvh,108px) auto 14px;
+  display:grid; gap:10px; justify-items:center; text-align:center;
+  color:var(--cp-wood); font:500 15px/1.65 var(--jade-body);
+}
+#app .cp-peace .edict-art {width:clamp(64px,22cqw,108px)}
+#app .cp-peace strong {font:600 20px/1.4 var(--jade-body);color:var(--jade-ink)}
+#app .cp-peace span {border-top:var(--cp-line);padding:12px 3px 0}
+#app .month-end-dialog .month-end-head {
+  position:relative; isolation:isolate; text-align:left;
+  padding-inline:10px; background:none;
+}
+#app .month-end-dialog .month-end-head::before {
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:url("../assets/jade/edicts/moon.webp") right center / auto 100% no-repeat;
+  mask-image:linear-gradient(90deg,transparent 31%,#000 73%);
+}
+#app .month-end-dialog .month-end-dates {
+  justify-content:flex-start; width:fit-content; padding:2px 5px;
+  background:#fff7e4dc; border-left:2px solid #96652d;
+}
+#app .month-end-dialog .month-end-head h2 {text-shadow:0 1px 3px #fff7e2}
+#app .play-menu-panel button:active {background:#d1ac6d38}
+#app .jade-campaign .jw-scale {clip-path:var(--jade-cut);border-radius:0;background-color:#fff8e9ed}
+#app .play-city-dock .world-city-stats {background:var(--cp-sheen)}
+#app .play-city-dock .play-command-grid button::before {
+  background-blend-mode:multiply;
+  background-color:#f7efdf;
+  filter:saturate(.8);
+  mix-blend-mode:normal;
+}
+#app .play-footer .strategy-footer-key b, #app .play-command-grid .envoy-count {
+  border-radius:3px; box-shadow:inset 0 0 0 1px #a52e1d, inset 0 0 0 2px #ffdcae9c;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-quality="light"]) .edict-book footer nav svg {animation:cp-ink .18s ease-out;transform-origin:left}
 }

@@ -128,3 +128,20 @@ test('刘备单城无路可调，扩张后重新计算城数和路线', () => {
   assert.match(page('domestic'), /data-id="transport" data-action="open-economy">/);
   assert.match(page('personnel'), /data-id="move" data-action="start-map-order">/);
 });
+
+test('政令插画按实际图集和位置去重，外交捷径与军事侦察共用同一语义', () => {
+  const {page}=scenario();
+  const icons=new Map(), slots=new Map();
+  for(const chapter of Object.keys(chapterTitles)){
+    const html=page(chapter);
+    for (const [,sheet,name,position] of html.matchAll(/data-sheet="(\w+)" data-illustration="([\w-]+)"[^>]*background-position:([^"]+)"/g)){
+      const slot=sheet+' '+position;
+      if (slots.has(slot)) assert.equal(slots.get(slot),name);
+      if (icons.has(name)) assert.equal(icons.get(name),slot);
+      icons.set(name,slot);
+      slots.set(slot,name);
+    }
+  }
+  assert.equal(icons.size,31);
+  assert.equal(slots.size,31);
+});

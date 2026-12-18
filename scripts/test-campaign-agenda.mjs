@@ -367,3 +367,21 @@ test('同将同粮改攻另一座城，应重新核定月末确认',()=>{
   };
   assert.notEqual(plan('襄阳'),plan('庐江'));
 });
+
+test('地图把断粮与前线守粮分开标记，不读取未侦察外城的守粮', async()=>{
+  const {inscription}=await import('../src/jade/worldLayers.js');
+  const g=start('孙权'),home=city(g,'建业'),enemy=city(g,'寿春');
+  home.food=150;
+  assert.ok(g.nextFoodLedger(home).forecast>0);
+  assert.ok(foodRisk(g,home).defense);
+  assert.equal(inscription(g,home,'grain').mark,'守150');
+  assert.match(inscription(g,home,'grain').text,/前线守粮不足/);
+  home.food=0;
+  assert.equal(inscription(g,home,'grain').mark,'缺0');
+  home.food=4000;
+  assert.equal(inscription(g,home,'grain').mark,'4000');
+  assert.equal(inscription(g,enemy,'realm').mark,'敌');
+  assert.equal(inscription(g,enemy,'ties').mark,'可战');
+  assert.equal(inscription(g,enemy,'grain').mark,'？');
+  assert.equal(inscription(g,enemy,'grain').defense,false);
+});

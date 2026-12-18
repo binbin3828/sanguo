@@ -1,6 +1,4 @@
-/* The 853 × 1844 illustrated folio supplies the unlettered map window,
-   palace, crown, helmet, scroll and campaign banner. All visible copy below
-   is game data, including the ruler and the date. */
+/* The folio supplies the landscape. City names, flags and marks follow the game. */
 .jade-campaign.game-shell {
   --jw-scroll: url('../assets/jade/world/scroll.png');
   --jw-paper: #f8f0df;
@@ -195,6 +193,17 @@
 .jade-atlas:not(.jr-local) .map-city.jw-warning .jw-mark { left:78%; top:31% }
 .jade-atlas .map-city .jw-mark.unknown { opacity:.85 }
 .jade-atlas .map-city .jw-mark.shortage { background:#b8250c; border-color:#ffdb75 }
+/* Flags and plaques carry allegiance. Keep exception seals visible even
+   without colour, and expose all relations in the dedicated layer. */
+.jade-atlas[data-layer=realm]:not(.jr-local) .map-city:not(.selected) .jw-mark:is(.hostile,.ours) { display:none }
+.jade-atlas[data-layer=realm] .map-city.friendly:not(.move-target) .jw-plaque { stroke:#ffda85; stroke-width:2 }
+.jade-atlas .map-city .jw-mark.defense { background:#82541c; border-color:#ffe39c }
+.jade-atlas:not(.jr-local) .map-city:not(.selected) .jw-mark.unknown {
+  background:#253832bf; border:0; font-size:clamp(10px,2.8cqw,14px); border-radius:50%; padding:1px;
+}
+.jade-campaign .jw-menu .jw-layers[data-current]:not([data-current=realm]) {
+  color:var(--jade-red); box-shadow:inset 0 -2px currentColor;
+}
 .jade-atlas.jr-local .map-city .jw-mark { left:50%; top:53%; font-size:clamp(12px,3.5cqw,18px) }
 
 .jade-campaign .play-map .jade-atlas .map-city {
@@ -276,6 +285,12 @@
   .jade-campaign .map-city.selected .jw-town { transform: scale(1.13,1.01) }
   .jade-campaign .map-city .jw-label { transform: translateY(25px) }
   .jade-campaign .map-city.selected .jw-label { transform: translateY(28px) scale(1.15) }
+}
+/* A warning bar can shrink the map to 230px on a short phone. Enlarge
+   the brush label, keeping the original city centre and hit coordinates. */
+@container (max-height: 345px) {
+  .jade-atlas:not(.jr-local) .map-city .jw-label { transform:translateY(25px) scale(1.18) }
+  .jade-atlas:not(.jr-local) .map-city.selected .jw-label { transform:translateY(26px) scale(1.25) }
 }
 .jade-campaign .map-city:is(.jw-highlight,:focus-visible):not(:disabled,:active) .jw-plaque { fill: #a04018 }
 @media (hover:hover) {
@@ -419,27 +434,27 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 .jade-campaign .city-delegation-strategy .city-delegation-strategy-note { border-color: var(--jw-line); color: #7b5023 }
 .jade-campaign :is(.play-city-main,.world-city-hints button,.world-city-stat[data-action]):is(:active,:focus-visible) { background: #b17b3420 }
 
-/* The four command stamps come from separate illustrations at y=1544. */
+/* The top row of the seals sheet is reserved for the four ministries. */
 .jade-campaign .play-command-grid {
   border-color: var(--jw-line); padding: 4px 0 1px; gap: 0;
 }
 .jade-campaign .play-command-grid button {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: none; color: #2d2118; clip-path: none;
+  background: none; color: #2d2118; clip-path: none; isolation: auto;
   padding: 0; gap: 0;
   font: 400 clamp(17px,min(5.08vw,2.6dvh),23px)/1.05 var(--jw-heading);
   -webkit-text-stroke: .22px;
 }
 .jade-campaign .play-command-grid button::before {
   content: ''; position: static; z-index: auto; display: block; clip-path: none;
-  width: min(98%,clamp(51px,11dvh,113px)); aspect-ratio: 190 / 114;
-  background: var(--jw-scroll) var(--stamp) 89.249% / 448.94737% 1617.54386% no-repeat;
-  mix-blend-mode: multiply; mask-image: radial-gradient(ellipse at 50% 50%,black 61%,transparent 82%);
+  width: min(64%,clamp(38px,6.4dvh,64px)); aspect-ratio: 1;
+  background: url('../assets/jade/edicts/seals.webp') var(--stamp) 0 / 400% 400% no-repeat;
+  mix-blend-mode: multiply;
 }
-.jade-campaign .play-command-grid [data-id="domestic"] { --stamp: 4.36% }
-.jade-campaign .play-command-grid [data-id="personnel"] { --stamp: 36.45% }
-.jade-campaign .play-command-grid [data-id="military"] { --stamp: 67% }
-.jade-campaign .play-command-grid [data-id="diplomacy"] { --stamp: 96.95% }
+.jade-campaign .play-command-grid [data-id="domestic"] { --stamp: 0% }
+.jade-campaign .play-command-grid [data-id="personnel"] { --stamp: 33.3333% }
+.jade-campaign .play-command-grid [data-id="military"] { --stamp: 66.6667% }
+.jade-campaign .play-command-grid [data-id="diplomacy"] { --stamp: 100% }
 .jade-campaign .play-command-grid button::after {
   display: block; background: linear-gradient(transparent,var(--jw-line) 12% 85%,transparent);
   inset: 3% auto 9% 0; width: 1px; clip-path: none;
@@ -461,9 +476,9 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   font: 400 clamp(19px,5vw,26px)/1 var(--jw-heading);
 }
 .jade-campaign .strategy-footer-key .jw-banner {
-  display: inline-block; width: clamp(24px,8.7vw,40px); aspect-ratio: 111/84;
-  background: var(--jw-scroll) 6.35% 98.58% / 768.47% 2195.24% no-repeat; mix-blend-mode: multiply;
-  mask-image: radial-gradient(ellipse at 45% 50%,#000 50%,transparent 79%);
+  display: inline-block; width: clamp(24px,7vw,32px); aspect-ratio: 1;
+  background: url('../assets/jade/edicts/seals.webp') 33.3333% 33.3333% / 400% 400% no-repeat;
+  mix-blend-mode: multiply;
 }
 .jade-campaign .strategy-footer-key b {
   color: var(--jade-red); font: bold 13px/1.1 Georgia,serif; letter-spacing: -.04em;
@@ -509,7 +524,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 }
 @media (max-height:640px) and (orientation:portrait) {
   .jade-campaign.game-shell { --jw-bar: 50px; --jw-action: 37px }
-  .jade-campaign .play-command-grid button::before { width: 47px }
+  .jade-campaign .play-command-grid button::before { width: 36px }
   .jade-campaign .world-city-identity strong { font-size: 28px }
   .jade-campaign .world-city-stat b { --jw-value: 16px }
 }
@@ -543,7 +558,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   .jade-campaign .world-city-identity strong { font-size: clamp(30px,3vw,43px) }
   .jade-campaign .play-command-grid { grid-template-columns: repeat(2,1fr); row-gap: 8px; padding-block: 8px }
   .jade-campaign .play-command-grid button { min-height: clamp(49px,13dvh,135px) }
-  .jade-campaign .play-command-grid button::before { width: min(100%,13.6dvh) }
+  .jade-campaign .play-command-grid button::before { width: min(86%,7.2dvh) }
   .jade-campaign .play-command-grid button:nth-child(odd)::after { display: none }
   .jade-campaign .play-footer { grid-column: 2; grid-row: 3; grid-template-columns: 1fr 1.55fr }
   .jade-campaign .strategy-footer-key .jw-banner { width: clamp(20px,2.5vw,38px) }

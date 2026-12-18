@@ -1,6 +1,6 @@
 /* Keep the common painted header and pinned command dock. */
 #app .strategy-command-sheet[data-command-group^="embassy-"]:not(:has(.officer-roster)) {
-  --painting-offset:-136cqw;
+  --leaf-art:url("../assets/jade/edicts/treaty.webp");
   height:min(var(--leaf-height),1120px);
 }
 #app .strategy-command-sheet[data-command-group^="embassy-"] .command-body {

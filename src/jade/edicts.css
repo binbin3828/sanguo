@@ -8,7 +8,6 @@
   --leaf-stroke: #92734466;
   --leaf-type: var(--jade-body);
   --leaf-title: var(--jade-font);
-  --leaf-art: url("../assets/jade/edicts/chapter.webp");
   --leaf-height: calc(100dvh - env(safe-area-inset-top));
   align-items: center;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -52,20 +51,23 @@
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: min(var(--leaf-height), 1120px);
-  --chapter: 0;
+  --leaf-art: url("../assets/jade/edicts/harvest.webp");
 }
-.edict-book[data-chapter="personnel"] { --chapter: 1 }
-.edict-book[data-chapter="military"] { --chapter: 2 }
-.edict-book[data-chapter="diplomacy"] { --chapter: 3 }
+.edict-book[data-chapter="personnel"] { --leaf-art: url("../assets/jade/edicts/scholar.webp") }
+.edict-book[data-chapter="military"] { --leaf-art: url("../assets/jade/edicts/commander.webp") }
+.edict-book[data-chapter="diplomacy"] { --leaf-art: url("../assets/jade/edicts/treaty.webp") }
+/* Keep the whole illustration in frame. Title and city controls occupy a
+   separate left column so even the treaty exchange stays above the fold. */
 .edict-book header {
   position: relative;
   isolation: isolate;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 2cqw;
-  padding: 0 3cqw;
-  height: clamp(50px, 9dvh, 100px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  padding-inline: 3.8%;
+  height: clamp(88px, min(28cqw,13dvh), 145px);
 }
 .edict-book header::before {
   content: "";
@@ -73,9 +75,11 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  /* Center one of four paintings without stretching it to the strip height. */
-  background: var(--leaf-art) center calc(50% + (1.5 - var(--chapter)) * 43.75cqw) / 100% 175cqw no-repeat;
-  mask-image: linear-gradient(to right, transparent 33%, black 54%);
+  background: var(--leaf-art) right center / auto 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent 27%, black 56%);
+}
+.edict-book[data-chapter="diplomacy"] header::before {
+  mask-image: linear-gradient(to right, transparent 25%, black 48%);
 }
 .edict-book h2 {
   margin: 0;
@@ -83,20 +87,11 @@
   white-space: nowrap;
 }
 .edict-book header > b { justify-self: start; font-size: 18px; text-shadow: 0 0 4px var(--leaf-bg) }
-/* Keep the supplied city switcher usable while its shared theme loads. */
-:where(.edict-book header > nav) {
-  display: flex;
-  justify-self: end;
-  background: #fff7e9ee;
+/* Short landscape layouts retain the one-line switcher. */
+@media (max-height:500px) {
+  .edict-book header {flex-direction:row; justify-content:space-between; align-items:center; height:48px}
+  .edict-book header::before {background-position:48% center; mask-image:linear-gradient(90deg,transparent 22%,black 43%,transparent 68%)}
 }
-:where(.edict-book header > nav button) {
-  min-width: 44px;
-  min-height: 44px;
-  background: transparent;
-  border: 1px solid #99662972;
-  color: inherit;
-}
-:where(.edict-book header > nav strong) { margin-right: 6px }
 .edict-book :is(.edict-actions, footer) button {
   background: transparent;
   padding: 0;
@@ -110,7 +105,8 @@
   align-items: center;
   position: relative;
   margin: 0 3.8%;
-  height: clamp(46px, 7dvh, 68px);
+  height: clamp(46px, 6.8dvh, 68px);
+  background: linear-gradient(105deg,#e9c78638,transparent);
   border-bottom: 1px solid #7050309c;
 }
 .edict-resources::before, .edict-resources::after {
@@ -142,7 +138,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  gap: clamp(6px, 1dvh, 12px) 8px;
+  gap: clamp(5px, .9dvh, 10px) 12px;
   padding: 8px 3% 12px;
   scrollbar-width: thin;
   scrollbar-color: #8b6e4099 transparent;
@@ -157,6 +153,10 @@
   font: bold clamp(14px, 4cqw, 18px)/1.3 var(--leaf-type);
   letter-spacing: .08em;
 }
+.edict-actions h3::before {
+  content: ""; width: 6px; height: 6px; margin-left:2px;
+  transform:rotate(45deg); background:var(--jade-red);
+}
 .edict-actions h3::after {
   content: "";
   flex: 1;
@@ -170,50 +170,58 @@
   align-items: center;
   gap: 2px 5px;
   min-height: clamp(72px, 14.5dvh, 158px);
-  padding: clamp(4px, 1dvh, 11px) 2cqw;
-  background: #fffbf17d;
-  border: 1px solid #99662972;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 2px #fff8e5;
+  padding: clamp(4px, .8dvh, 9px) 1cqw;
+  background: linear-gradient(105deg,#fffdf351,transparent);
+  border: 0;
+  border-bottom: 1px solid #96642e50;
+  box-shadow: none;
   text-align: left;
   white-space: normal;
   font: 500 clamp(14px, 3.7cqw, 17px)/1.28 var(--leaf-type);
 }
 .edict-book .edict-actions .is-wide {
   grid-column: 1 / -1;
-  min-height: clamp(58px, 10.5dvh, 112px);
+  min-height: clamp(58px, 9.6dvh, 105px);
   grid-template-columns: auto max-content minmax(0, 1fr) auto;
   column-gap: 8px;
 }
-.edict-book[data-chapter="military"] .edict-action:where(:not(.is-wide)) { min-height: clamp(72px, 12dvh, 143px) }
-.edict-book[data-chapter="diplomacy"] .edict-action { min-height: clamp(72px, 11dvh, 128px) }
-.edict-book[data-chapter="diplomacy"] .is-wide { min-height: clamp(58px, 8.5dvh, 90px) }
+.edict-book[data-chapter="military"] .edict-action:where(:not(.is-wide)) { min-height: clamp(72px, 11.3dvh, 135px) }
+.edict-book[data-chapter="diplomacy"] .edict-actions { row-gap:clamp(4px,.65dvh,8px) }
+.edict-book[data-chapter="diplomacy"] .edict-action { min-height: clamp(72px, 9.4dvh, 111px) }
+.edict-book[data-chapter="diplomacy"] .is-wide { min-height: clamp(58px, 7.9dvh, 86px) }
 .edict-art {
-  width: clamp(26px, min(10cqw, 4.8dvh), 50px);
+  width: clamp(25px, min(9cqw, 4.3dvh), 43px);
   aspect-ratio: 1;
-  background: url("../assets/jade/edicts/objects.webp") no-repeat;
-  background-size: 500% 500%;
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
   mix-blend-mode: multiply;
-  clip-path: inset(1% 1.3% 1% 1%);
+  filter: saturate(.77);
 }
-.edict-art[data-illustration="21"] { clip-path: inset(1% 8% 1% 1%) }
+.edict-art[data-sheet="seals"] { background-image:url("../assets/jade/edicts/seals.webp") }
+.edict-art[data-sheet="civil"] { background-image:url("../assets/jade/edicts/civil.webp") }
+.edict-art[data-sheet="army"] { background-image:url("../assets/jade/edicts/army.webp") }
 .edict-action strong { font-size: clamp(17px, 4.9cqw, 23px); line-height: 1.16 }
 .edict-action > svg { color: #75450f }
 .edict-detail, .edict-price { grid-column: 1 / -1; color: var(--leaf-dim); text-wrap: balance }
 .edict-detail { word-break: keep-all; overflow-wrap: anywhere }
 .edict-price { color: #804210; font-weight: bold }
-.edict-action.is-wide .edict-art { grid-row: 1 / 3; width: clamp(36px, min(12cqw, 7.5dvh), 59px) }
+.edict-action.is-wide .edict-art { grid-row: 1 / 3; width: clamp(31px, min(10.5cqw, 5.6dvh), 50px) }
 .edict-action.is-wide > svg { grid-area: 1 / 4 / 3 }
 .edict-action.is-wide .edict-detail { grid-area: 2 / 2 / 3 / 4 }
 .edict-action.is-wide .edict-price { grid-area: 1 / 3; text-align: right }
-.edict-book .edict-actions .is-priority { border-color: #2c6555; background: #dfebd7a1 }
-.edict-action.is-priority strong { color: var(--leaf-green) }
-.edict-book .edict-actions .is-caution { border-color: #aa402f; background: #ffe1cc85 }
-.edict-action.is-caution :is(strong, .edict-detail) { color: #892b19 }
-.edict-book .edict-action:disabled { opacity: 1; background: #d2c7b328 }
-.edict-action:disabled :is(strong, svg) { color: #6a5e4e }
-.edict-action:disabled .edict-price { color: #873e1a }
-.edict-action:disabled .edict-art { filter: grayscale(.8); opacity: .56 }
+.edict-book .edict-actions .is-priority {
+  padding-inline:2.5cqw; border-block:1px solid #346c5969;
+  box-shadow:inset 3px 0 #215847; background:linear-gradient(100deg,#d6e4cc,#e7ecd987);
+}
+.edict-action.is-priority strong {color:var(--leaf-green)}
+.edict-action.is-priority.is-wide strong {font:400 clamp(22px,6.3cqw,31px)/1.15 var(--leaf-title)}
+.edict-book .edict-actions .is-caution {background:none; border-color:#ac422545}
+.edict-action.is-caution strong {color:#922c1b}
+.edict-action.is-caution .edict-art {filter:saturate(.55)}
+.edict-book .edict-action:disabled {opacity:1; background:none}
+.edict-action:disabled :is(strong, svg) {color:#6a5e4e}
+.edict-action:disabled .edict-price {color:#873e1a}
+.edict-action:disabled .edict-art {filter:grayscale(.85); opacity:.58}
 .edict-book .edict-action:not(:disabled):active {
   background: #ecd7af;
   box-shadow: inset 0 0 0 2px #996629;
@@ -272,13 +280,18 @@
   .edict-book .edict-actions .edict-action { padding-block: 4px }
   .play-shell .edict-book .edict-actions { padding-bottom: 8px }
   .edict-book .edict-actions .is-wide { column-gap: 5px }
+  .edict-book:is([data-chapter="domestic"],[data-chapter="personnel"]) .edict-action:not(.is-wide) {
+    min-height:clamp(70px,12.6dvh,82px);
+  }
+  .edict-book .edict-actions h3 {line-height:1.18}
+  .play-shell .edict-book .edict-actions {padding-block:5px; row-gap:4px}
 }
 @media (min-height: 700px) {
   .edict-book:is([data-chapter="domestic"], [data-chapter="personnel"]) .edict-action {
-    min-height: min(16.5dvh, 182px);
+    min-height: min(15dvh, 166px);
     row-gap: 5px;
   }
-  .edict-book:is([data-chapter="domestic"], [data-chapter="personnel"]) .is-wide { min-height: min(11.5dvh, 128px) }
+  .edict-book:is([data-chapter="domestic"], [data-chapter="personnel"]) .is-wide { min-height: min(10dvh, 119px) }
 }
 @media (max-height: 470px) {
   .edict-book .edict-resources { height: 32px }
@@ -291,13 +304,13 @@
 @media (max-width: 359px) {
   .edict-book header { gap: 4px; padding-inline: 6px }
   .edict-book h2 { font-size: 27px }
-  .edict-book header:has(> :not(h2, b))::before { display: none }
+  .edict-book .edict-action strong {font-size:16px}
+  .edict-book .edict-actions .edict-action {column-gap:3px}
 }
 
-/* The four paintings share a 948 × 1659 atlas. Keep the atlas at its
-   original aspect ratio (175cqw tall) and crop the shorter header windows. */
+/* Secondary sheets use the same paintings as the corresponding ministry. */
 #app .strategy-order-sheet, #app .strategy-command-sheet {
-  --painting-offset: -44cqw;
+  --leaf-art:url("../assets/jade/edicts/scholar.webp");
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: min(var(--leaf-height), 1120px);
@@ -305,15 +318,15 @@
 #app :is([data-command-group="city"], [data-command-group="transport"], [data-command-group="exchange"],
   [data-order-type="farm"], [data-order-type="trade"], [data-order-type="govern"], [data-order-type="patrol"],
   [data-order-type="search"], [data-order-type="investigate"], [data-order-type="exchange"], [data-order-type="transport"]) {
-  --painting-offset: -9cqw;
+  --leaf-art: url("../assets/jade/edicts/harvest.webp");
 }
 #app :is(.expedition-sheet, [data-command-group="joint-march"], .distribution-dialog, [data-command-group="distribution"], [data-command-group="intel"],
   [data-order-type="scout"], [data-order-type="recruit"], [data-order-type="raid"]) {
-  --painting-offset: -87.6cqw;
+  --leaf-art: url("../assets/jade/edicts/commander.webp");
 }
 #app :is([data-command-group="diplomacy-targets"], [data-order-type="alienate"], [data-order-type="canvass"],
   [data-order-type="counterespionage"], [data-order-type="induce"]) {
-  --painting-offset: -136cqw;
+  --leaf-art: url("../assets/jade/edicts/treaty.webp");
 }
 #app .strategy-command-sheet:not(:has(.officer-roster, .general-profile, .command-entry, .order-report-history)) {
   height: auto;
@@ -335,13 +348,9 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--leaf-art) center var(--painting-offset) / 100% 175cqw no-repeat;
+  background: var(--leaf-art) right top / auto 100% no-repeat;
   mask-image: linear-gradient(to right, transparent 32%, black 58%), linear-gradient(black 70%, transparent);
   mask-composite: intersect;
-}
-.strategy-order-sheet[data-order-type="farm"] .strategy-order-head::before {
-  background: url("../assets/jade/edicts/farm-art.webp") center top / 100% 506% no-repeat;
-  mask-image: radial-gradient(ellipse 37% 105% at left center, transparent 80%, black), linear-gradient(black 78%, transparent);
 }
 #app :is(.strategy-command-sheet .command-head, .strategy-order-head) > div {
   display: flex;
