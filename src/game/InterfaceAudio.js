@@ -1,3 +1,4 @@
+import {presentation} from './Presentation.js';
 import { actionCues, uiCues, skillAudioCues, skillAudioSampleRate } from './ShanheAudio.js';
 
 const confirmations = new Set([
@@ -20,13 +21,30 @@ catch { /* Audio still works when browser storage is unavailable. */ }
 let context;
 let output;
 let lastPlayed = -Infinity;
+let selectionVoice,selectionSerial=0;
+const selectionClips=new Set(['sh-ui','sh-city','sh-officer']);
+export function stopSelectionSound(){
+  selectionSerial++;
+  if(!selectionVoice)return;
+  const {source,gain,audio}=selectionVoice;
+  selectionVoice=null;
+  const now=audio.currentTime;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setTargetAtTime(0,now,.003);
+  source.stop(now+.014);
+}
 const sampleBuffers = new Map();
 
 export const soundEffectsEnabled = () => soundEnabled;
 
+export function updateSoundGain(){
+  if(output)output.gain.value=soundEnabled?presentation.sound/100:0;
+}
+
 export function setSoundEffectsEnabled(enabled) {
   soundEnabled = enabled;
-  if (output) output.gain.value = enabled ? 1 : 0;
+  if(!enabled)stopSelectionSound();
+  updateSoundGain();
   if (enabled && globalThis.document?.body.classList.contains('battling')) prepareBattleSounds();
   try { globalThis.localStorage?.setItem(soundPreferenceKey, enabled ? 'on' : 'off'); }
   catch { /* Keep the setting for this session if it cannot be saved. */ }
@@ -37,7 +55,7 @@ function audioContext() {
   if (!context && Audio) {
     context = new Audio();
     output = context.createGain();
-    output.gain.value = soundEnabled ? 1 : 0;
+    updateSoundGain();
     output.connect(context.destination);
   }
   return context;
@@ -80,13 +98,18 @@ export function prepareBattleSkillAudio() {
 function playSample(clip, volume, offset = 0, duration) {
   if (!soundEnabled || !clip || document.hidden) return;
   const requestedAt = performance.now();
+  const selection=selectionClips.has(clip);
+  if(selection)stopSelectionSound();
+  const serial=selectionSerial;
   try {
     const audio = audioContext();
     if (!audio) return;
     const running = audio.state === 'running' ? Promise.resolve() : audio.resume();
     void Promise.all([running, loadSample(audio, clip)]).then(([, buffer]) => {
       if (!soundEnabled || document.hidden || performance.now() - requestedAt > (interfaceClips.has(clip) ? 500 : 150)) return;
-      if (!buffer) return;
+      // A later tap supersedes a sound still waiting for decoding. Never
+      // replay queued selections in a burst when a suspended context resumes.
+      if (!buffer || (selection && (serial!==selectionSerial || performance.now()-requestedAt>150))) return;
       const source = audio.createBufferSource();
       const gain = audio.createGain();
       gain.gain.value = volume;
@@ -98,7 +121,11 @@ function playSample(clip, volume, offset = 0, duration) {
       source.buffer = buffer;
       source.connect(gain);
       gain.connect(output);
-      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      if(selection)selectionVoice={source,gain,audio};
+      source.onended = () => {
+        if(selectionVoice?.source===source)selectionVoice=null;
+        source.disconnect(); gain.disconnect();
+      };
       if (duration == null) source.start(0, offset);
       else source.start(0, offset, duration);
     }).catch(() => {});
@@ -235,10 +262,10 @@ export function playButtonSound(control) {
   if (!cue || document.hidden) return;
 
   const now = performance.now();
-  if (now - lastPlayed < 35) return;
+  if (now - lastPlayed < (cue==='sh-city'?150:45)) return;
   lastPlayed = now;
   if (interfaceClips.has(cue)) {
-    playSample(cue, cue === 'sh-order' ? .51 : .36);
+    playSample(cue, cue === 'sh-order' ? .51 : cue==='sh-city' ? .19 : .36);
     return;
   }
   playUiSound(cue);

@@ -1,4 +1,9 @@
 import { officers, treasures } from './folio.js';
+const newFaces=['张角','张宝','张梁','波才','程远志','裴元绍','管亥','刘辟','何进','卢植','皇甫嵩','朱儁','朱灵','龚都'];
+let personal=[];
+export function setCreatedPortraits(replay){
+  personal=[replay?.king?.name,replay?.vassal?.name];
+}
 
 /** @typedef {[sheet:string, columns:number, index:number]} SquareFrame */
 /** @typedef {{url:string, x:number, y:number, width:number, height:number, armsType:string}} BattleFrame */
@@ -18,6 +23,9 @@ function surface(frame, inset = 0) {
 
 /** @param {string} name */
 export function portraitStyle(name) {
+  if(!name)return '';
+  const index=newFaces.indexOf(name),created=personal.indexOf(name);
+  if(index>=0||created>=0)return surface(['replay-59',4,index>=0?index:14+created],.04);
   return surface(officers.get(name)?.face, .04);
 }
 

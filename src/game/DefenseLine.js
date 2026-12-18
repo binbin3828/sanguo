@@ -1,5 +1,6 @@
 import {pinned} from './BattleArts.js';
-import {alive, battleFoodConsumption, canAct, distance, reachableTiles, tileAt, terrainCombatModifiers} from './BattleCore.js';
+import {upkeep as fieldUpkeep} from './FieldTactics.js';
+import {alive, canAct, distance, reachableTiles, tileAt, terrainCombatModifiers} from './BattleCore.js';
 
 // The defender wins on time. Stay within supporting distance of the garrison
 // while the enemy crosses the map. An army short of grain must seek contact.
@@ -10,7 +11,7 @@ export function defenseLine(battle,side) {
   const opponents=battle.units.filter(u=>u.side!==side && alive(u));
   const tactic=side==='player'?battle.tactic:'steady';
   const troops=allies.reduce((n,u)=>n+u.troops,0);
-  const upkeep=battleFoodConsumption(troops);
+  const upkeep=fieldUpkeep(battle,side,troops);
   const endurance=upkeep?Math.ceil(battle.supplies[side]/upkeep):Infinity;
   const nearest=Math.min(...opponents.map(u=>distance(u,core)));
   const urgent=endurance<=Math.min(8,Math.ceil(nearest/2)+3) && endurance<=battle.turnLimit-battle.turn;

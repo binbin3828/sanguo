@@ -329,6 +329,7 @@ async function makePainting() {
 }
 
 export function attachAtmosphere(target, scene) {
+  if(document.documentElement.dataset.quality==='light')return ()=>{};
   let removed = false, observer, frame;
   if (motion.matches) return () => {};
   const shell = target.closest('.play-shell');

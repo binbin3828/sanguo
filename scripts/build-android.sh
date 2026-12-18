@@ -22,7 +22,14 @@ cp "$root/index.html" "$root/styles.css" "$stage/assets/www/"
 cp "$root/data/dat.xml" "$stage/assets/www/data/"
 cp "$root/src/main.js" "$stage/assets/www/src/"
 cp "$root/src/game/"*.js "$stage/assets/www/src/game/"
-cp -R "$root/src/assets" "$stage/assets/www/src/"
+# Keep old audition-only tracks available to historical tests, outside the APK.
+assets="$stage/assets/www/src/assets"
+mkdir -p "$assets/audio/battle"
+for folder in "$root/src/assets/"*; do
+  if [[ "$folder" != "$root/src/assets/audio" ]]; then cp -R "$folder" "$assets/"; fi
+done
+cp -R "$root/src/assets/audio/music" "$assets/audio/"
+cp "$root/src/assets/audio/battle/"sh-*.wav "$root/src/assets/audio/battle/Shanhe.txt" "$assets/audio/battle/"
 cp -R "$root/src/jade" "$stage/assets/www/src/"
 cp -R "$root/android/res/." "$stage/res/"
 

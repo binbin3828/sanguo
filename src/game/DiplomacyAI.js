@@ -28,6 +28,10 @@ function dominantPower(game,map) {
   const level=difficultyOf(game.state).id;
   // Threats are evaluated from public borders, for every ruler alike.
   if(level==='novice' && first.count<10)return null;
+  // Assuming a royal title is public. Neighbours may now challenge a
+  // joint leader, but only through the usual warning and treaty checks.
+  const crowned=game.state.saga?.rank&&map.get(game.player);
+  if(crowned&&crowned.count>=10&&crowned.count>=first.count&&map.size>=3)return crowned;
   if(level==='expert' && map.size>=3 && first.count>=6 &&
     first.count>=next.count+2 && first.count*5>=next.count*6)return first;
   if(!game.state.diplomacy.stage || map.size<3 || first.count<6 ||

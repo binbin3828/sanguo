@@ -11,7 +11,8 @@ import {
   recoveryLimit, counterattackChance, distance, distanceField, movementCostKey, battleMovementBudget,
   reachableTiles, BATTLE_SKILLS as SKILLS, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
-import { GameModel, battleFoodConsumption } from './GameModel.js?v=20261204-advanced-auto';
+import {upkeep,siteScore} from './FieldTactics.js';
+import { GameModel } from './GameModel.js?v=20261204-advanced-auto';
 import { isRiverTile } from './TerrainKinds.js';
 
 const positionKey = point => `${point.x},${point.y}`;
@@ -356,6 +357,7 @@ function positionValue(battle, origin, unit, context) {
   const troopFraction = Math.min(1, unit.troops / (unit.initialTroops || unit.troops));
   let score = (costBefore != null && costAfter != null ? costBefore - costAfter : 0)
     * (retreatingCommander ? 9 : (pressingGarrison ? 36 + 32 * troopFraction : 20) * urgency);
+  score+=siteScore(battle,unit,unit);
   if (battle.mode === 'defend') {
     const garrison = players.find(ally => samePosition(ally, core));
     if (!garrison || garrison.id === unit.id) {
@@ -442,7 +444,7 @@ export function planAdvancedAutoBattleAction(battle) {
   const pressingGarrison = battle.mode === 'attack' && Boolean(garrison) && players.length >= 3;
   const context = { players, enemies, threats, protectedUnit, baseline, baselineCore, pressingGarrison };
   const defenseFocus = battle.mode === 'defend' ? closest(core, enemies) : null;
-  const ration = battleFoodConsumption(players.reduce((total, unit) => total + unit.troops, 0));
+  const ration = upkeep(battle,'player',players.reduce((total, unit) => total + unit.troops, 0));
   const daysOfFood = ration ? (battle.supplies?.player ?? Infinity) / ration : Infinity;
   const daysLeft = Math.min((battle.turnLimit || 30) - battle.turn, daysOfFood);
   const urgency = battle.mode === 'attack' ? 1 + (daysLeft <= 17 ? .25 : 0) + (daysLeft <= 8 ? .4 : 0) : 1;

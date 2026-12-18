@@ -1,6 +1,7 @@
 import { localGuard } from '../../game/CityService.js';
 import { frontRect, paintedFront } from './frontArt.js';
-import { canAct, occupantAt, rangeCells, terrainCombatModifiers, TERRAIN } from '../../game/BattleCore.js?v=20261212-joint-defense';
+import {siteAt,works} from '../../game/FieldTactics.js';
+import { threatField, occupantAt, terrainCombatModifiers, TERRAIN } from '../../game/BattleCore.js?v=20261212-joint-defense';
 
 // Measured from the clean 941 × 1672 plate. The same survey is used for the
 // command overview and the live stage. The extra scenery is outside hit space.
@@ -138,30 +139,22 @@ export function stronghold(PIXI,atlas,layers,battle,living,plane) {
 // Only stationary normal attacks are promised by the overlay. Reuse the
 // actual wall, weapon and range rules; never infer a radius from art.
 export function enemyCoverage(battle) {
-  const counts=new Map();
-  for(const unit of battle.units){
-    if(unit.side!=='enemy'||!canAct({...unit,acted:false}))continue;
-    for(const {x,y} of rangeCells(battle,{...unit,moved:false})){
-      if(battle.map.tiles[y][x]==='wall')continue;
-      const key=y*battle.map.width+x;
-      counts.set(key,(counts.get(key)??0)+1);
-    }
-  }
-  return counts;
+  return threatField(battle);
 }
 
 export function drawCoverage(ink,plane,columns,counts) {
   ink.clear();
-  for(const [key,count] of counts){
+  for(const [key,{direct,advance}] of counts){
+    const now=direct.length>0,count=direct.length+advance.length;
     const x=key%columns,y=Math.floor(key/columns);
     ink.poly(plane.corner(x,y).flatMap(p=>[p.x,p.y]))
-      .fill({color:0xb32613,alpha:Math.min(.4,.18+count*.06)})
+      .fill({color:now?0xb32613:0xf0a527,alpha:Math.min(.4,.18+count*.06)})
       .stroke({color:0xffd4a5,width:1,alpha:.69});
     // Hatching stays distinguishable from solid movement/attack tiles.
     for(const n of [.25,.75,1.25,1.75]){
-      const a=plane.world(x+Math.max(0,n-1),y+Math.min(n,1));
-      const b=plane.world(x+Math.min(n,1),y+Math.max(0,n-1));
-      ink.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({width:1.7,color:0x9b1c10,alpha:.62});
+      const a=plane.world(x+Math.max(0,n-1),y+(now?Math.min(n,1):1-Math.min(n,1)));
+      const b=plane.world(x+Math.min(n,1),y+(now?Math.max(0,n-1):1-Math.max(0,n-1)));
+      ink.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({width:1.7,color:now?0x9b1c10:0xffdf74,alpha:.8});
     }
   }
 }
@@ -202,7 +195,11 @@ export function terrainHold(view,state) {
       if(!attackPercent&&!defensePercent&&!guard)lines.push('攻防不变');
       if(kind==='city')lines.push('攻方占领即胜');
       const threats=state.coverage().get(y*battle.map.width+x);
-      if(threats)lines.push('受 '+threats+' 名敌军原地普攻威胁');
+      if(threats)for(const [label,names] of [['原地',threats.direct],['移后',threats.advance]]){
+        if(names.length)lines.push(label+'普攻 '+names.length+' 队 · '+names.slice(0,3).join('、'));
+      }
+      const site=siteAt(battle,x,y);
+      if(site)lines.push(works[site.kind].name+(site.broken?'已拆':' · 攻方阶段末驻留可拆'));
     }
     held=true;
     preview.textContent=unit.name+' · '+lines.join('  ');

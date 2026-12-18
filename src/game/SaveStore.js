@@ -16,7 +16,7 @@ import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';
 
 const cityNames=Object.keys(CITY_POSITIONS);
-const SLOT_KEY = slot => `sanguo-baye2-save-slot-${slot}`;
+export const SLOT_KEY = slot => `sanguo-baye2-save-slot-${slot}`;
 export const SAVE_SLOT_COUNT = 3;
 const FORMAT = 'sanguo-baye2-save';
 
@@ -85,7 +85,7 @@ function normalizeState(snapshot) {
   try { state = GameModel.restore(snapshot).state; }
   catch { throw new Error('存档内容损坏或版本不兼容'); }
   if (typeof state.player !== 'string' || !state.player ||
-      !Number.isInteger(state.scenarioId) || state.scenarioId < 0 || state.scenarioId > 3 ||
+      !Number.isInteger(state.scenarioId) || state.scenarioId < 0 || state.scenarioId > 8 ||
       !Number.isInteger(state.year) || !Number.isInteger(state.month) || state.month < 1 || state.month > 12 ||
       state.cities.length !== 38 || !Array.isArray(state.orders) || !Array.isArray(state.reports)) {
     throw new Error('存档内容不完整');
@@ -218,8 +218,7 @@ function normalizeState(snapshot) {
   return state;
 }
 
-function unpack(raw) {
-  const parsed = JSON.parse(raw);
+function unpack(raw,parsed=JSON.parse(raw)) {
   const snapshot = parsed?.format === FORMAT && parsed.formatVersion === 2 ? parsed.state : null;
   if (!snapshot) throw new Error('存档文件格式不兼容');
   if (!nonnegative(parsed.savedAt)) throw Error('存档时间无效');
@@ -259,43 +258,77 @@ export function exportSlot(slot) {
   return JSON.stringify({ format: FORMAT, formatVersion: 2, savedAt: save.savedAt || Date.now(), state: save.state }, null, 2);
 }
 
-// Separate from manual slots. Always replace the older checkpoint first.
-const checkpointKey = i => 'sanguo-baye2-auto-' + i;
-let lastPayload = '';
-let savedIndex;
-let savedTime = 0;
-
-export function readCheckpoint() {
-  let newest = null;
-  for (const index of [0,1]) {
-    try {
-      const raw = localStorage.getItem(checkpointKey(index));
-      if (!raw) continue;
-      const save = unpack(raw);
-      if (!newest || save.savedAt > newest.savedAt) {
-        newest = save;
-        savedIndex = index;
-        savedTime = save.savedAt;
-        lastPayload = JSON.stringify(JSON.parse(raw).state);
-      }
-    } catch { /* recover the other generation */ }
-  }
-  return newest;
+// The two automatic generations are independent of manual slots. Integrity
+// checks detect accidental corruption, not intentional edits to exported files.
+export const checkpointKey = i => 'sanguo-baye2-auto-' + i;
+let current;
+const generations=[null,null];
+export function digest(savedAt,payload) {
+  let h=2166136261;
+  const text=savedAt+'|'+payload;
+  for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
+  return (h>>>0).toString(16).padStart(8,'0');
 }
 
-export function checkpoint(state) {
+export function checkpointHistory({preview=false}={}) {
+  const valid=[],next=[null,null];
+  let damaged=0;
+  for(const index of [0,1]){
+    try{
+      const raw=next[index]=localStorage.getItem(checkpointKey(index));
+      if(raw==null)continue;
+      const parsed=JSON.parse(raw);
+      const payload=JSON.stringify(parsed.state);
+      if(parsed.integrity!==undefined&&parsed.integrity!==digest(parsed.savedAt,payload))throw Error('自动档校验失败');
+      const save=unpack(raw,parsed);
+      valid.push({save,index,payload});
+    }catch{damaged++;}
+  }
+  valid.sort((a,b)=>b.save.savedAt-a.save.savedAt);
+  if(!preview){
+    generations.splice(0,2,...next);
+    current=valid.length?{index:valid[0].index,payload:valid[0].payload,savedAt:valid[0].save.savedAt}:null;
+  }
+  return {saves:valid.map(item=>item.save),damaged};
+}
+
+// Resolve by timestamp, never by row index. An autosave while a restore
+// prompt is open must not silently substitute a different campaign.
+export function readCheckpoint(savedAt) {
+  const {saves}=checkpointHistory();
+  if(savedAt==null)return saves[0]||null;
+  const save=saves.find(item=>item.savedAt===savedAt);
+  if(!save)throw Error('这份自动档已轮换，请重新选择。');
+  return save;
+}
+
+export function checkpoint(state,{automatic=false}={}) {
   if (state?.ruleset !== 'baye2' || state.practice) return false;
-  if (savedIndex == null) readCheckpoint();
-  const payload = JSON.stringify(state);
-  if (lastPayload === payload) return false;
+  // A second window can rotate the other slot while this one is open.
+  if(!current||generations.some((raw,i)=>localStorage.getItem(checkpointKey(i))!==raw)){
+    const previous=current,seen=generations.slice();
+    checkpointHistory();
+    if(automatic&&previous&&current&&current.savedAt>previous.savedAt){
+      // Background timers, pagehide and visibilitychange may all fire for
+      // one suspension. Retain the old revision until an explicit load.
+      current=previous;
+      generations.splice(0,2,...seen);
+      const conflict=new Error('其他窗口已有新进度。本局请先另存，再读取自动档。');
+      conflict.name='CheckpointConflict';
+      throw conflict;
+    }
+  }
+  const payload=JSON.stringify(state);
+  if(current?.payload===payload)return false;
   // Validate before rotating. Two invalid snapshots must never displace both backups.
   normalizeState(state);
-  const index = savedIndex === 0 ? 1 : 0;
-  const savedAt = Math.max(Date.now(), savedTime+1);
-  const header = JSON.stringify({format:FORMAT,formatVersion:2,savedAt});
-  localStorage.setItem(checkpointKey(index),header.slice(0,-1)+',"state":'+payload+'}');
-  savedIndex=index;
-  savedTime=savedAt;
-  lastPayload=payload;
+  const index=current?.index===0?1:0;
+  const savedAt=Math.max(Date.now(),(current?.savedAt||0)+1);
+  const header=JSON.stringify({format:FORMAT,formatVersion:2,savedAt,integrity:digest(savedAt,payload)});
+  const raw=header.slice(0,-1)+',"state":'+payload+'}';
+  localStorage.setItem(checkpointKey(index),raw);
+  if(localStorage.getItem(checkpointKey(index))!==raw)throw Error('自动存档写入不完整');
+  generations[index]=raw;
+  current={index,payload,savedAt};
   return true;
 }

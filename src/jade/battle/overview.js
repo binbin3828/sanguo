@@ -187,6 +187,14 @@ export function mapInset(map,ground,atlas) {
         ctx.fillStyle=u.side==='player'?'#e43711':'#104fb6';ctx.fill();
         ctx.lineWidth=(small?3.2:1.5)*pen;ctx.strokeStyle='#fff6d6';ctx.stroke();
       }
+      for(const site of battle.tactics?.sites||[]){
+        if(site.broken)continue;
+        const {x,y}=camera.plane.at(site);
+        const radius=small?45:31;
+        ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+        ctx.lineWidth=(small?11:5)*pen;ctx.strokeStyle='#4e240d';ctx.stroke();
+        ctx.lineWidth=(small?6:3)*pen;ctx.strokeStyle='#ffdd87';ctx.stroke();
+      }
       // Draw the objective last. A defender on that square still needs
       // its side marker, so leave the centre of the gold outline open.
       if (map.objective) {

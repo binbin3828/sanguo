@@ -1,0 +1,591 @@
+{
+  "from": 56,
+  "to": 57,
+  "passed": true,
+  "imports": {
+    "openings": 4,
+    "prepared": 16,
+    "deployment": 8,
+    "midBattle": 16
+  },
+  "totalImports": 44,
+  "checks": {
+    "newRuleBattles": 16,
+    "attack": 8,
+    "defend": 8,
+    "promotionsAfterImport": 10,
+    "perAction": [
+      "order",
+      "nextOfficer",
+      "turn",
+      "units",
+      "supplies",
+      "weather",
+      "battleLog",
+      "battleSeed",
+      "campaignRandom"
+    ],
+    "settlement": [
+      "lastBattleReport",
+      "campaignRandom",
+      "troopRecovery",
+      "cities",
+      "chronicle"
+    ]
+  },
+  "openings": [
+    {
+      "scenario": 0,
+      "year": 190,
+      "ruler": "马腾",
+      "cities": 38,
+      "roster": 218,
+      "random": {
+        "seed": 5500,
+        "world": 5500,
+        "war": 2654432453
+      }
+    },
+    {
+      "scenario": 1,
+      "year": 198,
+      "ruler": "马腾",
+      "cities": 38,
+      "roster": 210,
+      "random": {
+        "seed": 5501,
+        "world": 5501,
+        "war": 2654432452
+      }
+    },
+    {
+      "scenario": 2,
+      "year": 208,
+      "ruler": "马腾",
+      "cities": 38,
+      "roster": 209,
+      "random": {
+        "seed": 5502,
+        "world": 5502,
+        "war": 2654432455
+      }
+    },
+    {
+      "scenario": 3,
+      "year": 225,
+      "ruler": "曹丕",
+      "cities": 38,
+      "roster": 193,
+      "random": {
+        "seed": 5503,
+        "world": 5503,
+        "war": 2654432454
+      }
+    }
+  ],
+  "deployedHeroes": [
+    "袁绍",
+    "夏侯惇",
+    "夏侯渊",
+    "曹仁",
+    "张郃",
+    "董卓",
+    "荀攸",
+    "孙策",
+    "太史慈",
+    "黄盖",
+    "周泰",
+    "徐晃",
+    "贾诩",
+    "魏延",
+    "陆抗"
+  ],
+  "battles": 16,
+  "checkedActions": 497,
+  "settled": [
+    {
+      "scenario": 0,
+      "from": "南皮",
+      "to": "濮阳",
+      "mode": "attack",
+      "level": 1,
+      "seed": 55540,
+      "heroes": [
+        "袁绍",
+        "夏侯惇",
+        "夏侯渊",
+        "曹仁"
+      ],
+      "startTurn": 4,
+      "seedAtImport": 2408384853,
+      "promotions": [],
+      "fullActions": 45,
+      "savedAfter": 22,
+      "compared": 23,
+      "winner": "enemy",
+      "finalBattleSeed": 724626700,
+      "random": {
+        "seed": 55540,
+        "world": 55540,
+        "war": 3222340374
+      }
+    },
+    {
+      "scenario": 0,
+      "from": "南皮",
+      "to": "濮阳",
+      "mode": "defend",
+      "level": 1,
+      "seed": 55541,
+      "heroes": [
+        "夏侯惇",
+        "夏侯渊",
+        "曹仁",
+        "袁绍"
+      ],
+      "startTurn": 3,
+      "seedAtImport": 4093591528,
+      "promotions": [],
+      "fullActions": 23,
+      "savedAfter": 11,
+      "compared": 12,
+      "winner": "player",
+      "finalBattleSeed": 2234811694,
+      "random": {
+        "seed": 55541,
+        "world": 55541,
+        "war": 3222340373
+      }
+    },
+    {
+      "scenario": 0,
+      "from": "邺",
+      "to": "洛阳",
+      "mode": "attack",
+      "level": 12,
+      "seed": 55542,
+      "heroes": [
+        "张郃",
+        "董卓",
+        "荀攸"
+      ],
+      "startTurn": 7,
+      "seedAtImport": 120086208,
+      "promotions": [],
+      "fullActions": 68,
+      "savedAfter": 34,
+      "compared": 34,
+      "winner": "enemy",
+      "finalBattleSeed": 933258753,
+      "random": {
+        "seed": 55542,
+        "world": 55542,
+        "war": 3222340376
+      }
+    },
+    {
+      "scenario": 0,
+      "from": "邺",
+      "to": "洛阳",
+      "mode": "defend",
+      "level": 12,
+      "seed": 55543,
+      "heroes": [
+        "董卓",
+        "荀攸",
+        "张郃"
+      ],
+      "startTurn": 11,
+      "seedAtImport": 1495657916,
+      "promotions": [],
+      "fullActions": 77,
+      "savedAfter": 38,
+      "compared": 39,
+      "winner": "player",
+      "finalBattleSeed": 3538356965,
+      "random": {
+        "seed": 55543,
+        "world": 55543,
+        "war": 1390774562
+      }
+    },
+    {
+      "scenario": 1,
+      "from": "许昌",
+      "to": "建业",
+      "mode": "attack",
+      "level": 20,
+      "seed": 55544,
+      "heroes": [
+        "夏侯惇",
+        "夏侯渊",
+        "曹仁",
+        "孙策",
+        "太史慈",
+        "黄盖",
+        "周泰"
+      ],
+      "startTurn": 6,
+      "seedAtImport": 548456993,
+      "promotions": [],
+      "fullActions": 76,
+      "savedAfter": 38,
+      "compared": 38,
+      "winner": "enemy",
+      "finalBattleSeed": 563204909,
+      "random": {
+        "seed": 55544,
+        "world": 55544,
+        "war": 2590504692
+      }
+    },
+    {
+      "scenario": 1,
+      "from": "许昌",
+      "to": "建业",
+      "mode": "defend",
+      "level": 20,
+      "seed": 55545,
+      "heroes": [
+        "孙策",
+        "太史慈",
+        "黄盖",
+        "夏侯惇",
+        "夏侯渊",
+        "曹仁"
+      ],
+      "startTurn": 10,
+      "seedAtImport": 1561662729,
+      "promotions": [],
+      "fullActions": 94,
+      "savedAfter": 47,
+      "compared": 47,
+      "winner": "enemy",
+      "finalBattleSeed": 4063714883,
+      "random": {
+        "seed": 55545,
+        "world": 55545,
+        "war": 3222340361
+      }
+    },
+    {
+      "scenario": 1,
+      "from": "长安",
+      "to": "宛城",
+      "mode": "attack",
+      "level": 11,
+      "seed": 55546,
+      "heroes": [
+        "徐晃",
+        "贾诩"
+      ],
+      "startTurn": 6,
+      "seedAtImport": 871487170,
+      "promotions": [
+        {
+          "name": "贾诩",
+          "from": 11,
+          "to": 12,
+          "legacyArt": "poisonedPlan"
+        }
+      ],
+      "fullActions": 71,
+      "savedAfter": 35,
+      "compared": 36,
+      "winner": "enemy",
+      "finalBattleSeed": 2585220838,
+      "random": {
+        "seed": 55546,
+        "world": 55546,
+        "war": 2590504694
+      }
+    },
+    {
+      "scenario": 1,
+      "from": "长安",
+      "to": "宛城",
+      "mode": "defend",
+      "level": 11,
+      "seed": 55547,
+      "heroes": [
+        "贾诩",
+        "徐晃"
+      ],
+      "startTurn": 5,
+      "seedAtImport": 322616771,
+      "promotions": [
+        {
+          "name": "贾诩",
+          "from": 11,
+          "to": 12,
+          "legacyArt": "poisonedPlan"
+        },
+        {
+          "name": "胡车儿",
+          "from": 11,
+          "to": 12,
+          "legacyArt": "breakingRanks"
+        },
+        {
+          "name": "李肃",
+          "from": 11,
+          "to": 12,
+          "legacyArt": "breakingRanks"
+        }
+      ],
+      "fullActions": 43,
+      "savedAfter": 21,
+      "compared": 22,
+      "winner": "enemy",
+      "finalBattleSeed": 261578820,
+      "random": {
+        "seed": 55547,
+        "world": 55547,
+        "war": 1390774550
+      }
+    },
+    {
+      "scenario": 2,
+      "from": "柴桑",
+      "to": "长沙",
+      "mode": "attack",
+      "level": 17,
+      "seed": 55548,
+      "heroes": [
+        "周泰",
+        "魏延"
+      ],
+      "startTurn": 5,
+      "seedAtImport": 3543784329,
+      "promotions": [
+        {
+          "name": "魏延",
+          "from": 17,
+          "to": 18,
+          "legacyArt": "valleyAmbush"
+        },
+        {
+          "name": "韩玄",
+          "from": 17,
+          "to": 18,
+          "legacyArt": "fieldAid"
+        },
+        {
+          "name": "王朗",
+          "from": 17,
+          "to": 18,
+          "legacyArt": "fieldAid"
+        }
+      ],
+      "fullActions": 62,
+      "savedAfter": 31,
+      "compared": 31,
+      "winner": "enemy",
+      "finalBattleSeed": 959448085,
+      "random": {
+        "seed": 55548,
+        "world": 55548,
+        "war": 3222340366
+      }
+    },
+    {
+      "scenario": 2,
+      "from": "柴桑",
+      "to": "长沙",
+      "mode": "defend",
+      "level": 17,
+      "seed": 55549,
+      "heroes": [
+        "魏延",
+        "周泰"
+      ],
+      "startTurn": 5,
+      "seedAtImport": 948860640,
+      "promotions": [
+        {
+          "name": "魏延",
+          "from": 17,
+          "to": 18,
+          "legacyArt": "valleyAmbush"
+        },
+        {
+          "name": "韩玄",
+          "from": 17,
+          "to": 18,
+          "legacyArt": "fieldAid"
+        }
+      ],
+      "fullActions": 38,
+      "savedAfter": 19,
+      "compared": 19,
+      "winner": "player",
+      "finalBattleSeed": 2826232802,
+      "random": {
+        "seed": 55549,
+        "world": 55549,
+        "war": 758938882
+      }
+    },
+    {
+      "scenario": 2,
+      "from": "襄阳",
+      "to": "长沙",
+      "mode": "attack",
+      "level": 12,
+      "seed": 55550,
+      "heroes": [
+        "曹仁",
+        "魏延"
+      ],
+      "startTurn": 6,
+      "seedAtImport": 2216615467,
+      "promotions": [],
+      "fullActions": 75,
+      "savedAfter": 37,
+      "compared": 38,
+      "winner": "enemy",
+      "finalBattleSeed": 1905212967,
+      "random": {
+        "seed": 55550,
+        "world": 55550,
+        "war": 758938885
+      }
+    },
+    {
+      "scenario": 2,
+      "from": "襄阳",
+      "to": "长沙",
+      "mode": "defend",
+      "level": 12,
+      "seed": 55551,
+      "heroes": [
+        "魏延",
+        "曹仁"
+      ],
+      "startTurn": 8,
+      "seedAtImport": 2296579159,
+      "promotions": [],
+      "fullActions": 65,
+      "savedAfter": 32,
+      "compared": 33,
+      "winner": "enemy",
+      "finalBattleSeed": 1507163965,
+      "random": {
+        "seed": 55551,
+        "world": 55551,
+        "war": 1390774554
+      }
+    },
+    {
+      "scenario": 3,
+      "from": "建业",
+      "to": "寿春",
+      "mode": "attack",
+      "level": 20,
+      "seed": 55552,
+      "heroes": [
+        "周泰",
+        "陆抗",
+        "徐晃"
+      ],
+      "startTurn": 3,
+      "seedAtImport": 3565425792,
+      "promotions": [],
+      "fullActions": 41,
+      "savedAfter": 20,
+      "compared": 21,
+      "winner": "enemy",
+      "finalBattleSeed": 1404196739,
+      "random": {
+        "seed": 55552,
+        "world": 55552,
+        "war": 2590504556
+      }
+    },
+    {
+      "scenario": 3,
+      "from": "建业",
+      "to": "寿春",
+      "mode": "defend",
+      "level": 20,
+      "seed": 55553,
+      "heroes": [
+        "徐晃",
+        "周泰",
+        "陆抗"
+      ],
+      "startTurn": 5,
+      "seedAtImport": 1111090415,
+      "promotions": [],
+      "fullActions": 34,
+      "savedAfter": 17,
+      "compared": 17,
+      "winner": "enemy",
+      "finalBattleSeed": 1795898744,
+      "random": {
+        "seed": 55553,
+        "world": 55553,
+        "war": 758938742
+      }
+    },
+    {
+      "scenario": 3,
+      "from": "许昌",
+      "to": "建业",
+      "mode": "attack",
+      "level": 12,
+      "seed": 55554,
+      "heroes": [
+        "曹仁",
+        "周泰",
+        "陆抗"
+      ],
+      "startTurn": 5,
+      "seedAtImport": 416373286,
+      "promotions": [],
+      "fullActions": 58,
+      "savedAfter": 29,
+      "compared": 29,
+      "winner": "enemy",
+      "finalBattleSeed": 596825297,
+      "random": {
+        "seed": 55554,
+        "world": 55554,
+        "war": 758938745
+      }
+    },
+    {
+      "scenario": 3,
+      "from": "许昌",
+      "to": "建业",
+      "mode": "defend",
+      "level": 12,
+      "seed": 55555,
+      "heroes": [
+        "周泰",
+        "陆抗",
+        "曹仁"
+      ],
+      "startTurn": 13,
+      "seedAtImport": 137661330,
+      "promotions": [
+        {
+          "name": "陆抗",
+          "from": 12,
+          "to": 13,
+          "legacyArt": "linkedForts"
+        }
+      ],
+      "fullActions": 116,
+      "savedAfter": 58,
+      "compared": 58,
+      "winner": "player",
+      "finalBattleSeed": 3259570974,
+      "random": {
+        "seed": 55555,
+        "world": 55555,
+        "war": 758938744
+      }
+    }
+  ]
+}

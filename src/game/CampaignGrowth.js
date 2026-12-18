@@ -1,5 +1,6 @@
 // A review belongs to the actual officer and month, irrespective of side,
 // owner, appointment or number of sieges fought before the next monthly tick.
+import {expansionTier,recognized} from './ScenarioPeople.js';
 import {officers} from './OfficerDefinitions.js';
 import {monthIndex} from './Recovery.js';
 import {careerLevel} from './OfficerCareer.js';
@@ -7,7 +8,7 @@ import {arts,artId,AWAKEN_LEVEL} from './BattleArts.js';
 import {MAX_GENERAL_LEVEL} from './BattleCore.js';
 
 const formal=s=>s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38;
-const known=g=>g && Object.hasOwn(officers,g.name) && g.tier===officers[g.name][0];
+const known=g=>g && g.tier!=null && g.tier===(officers[g.name]?.[0]??expansionTier(g.name,g.id));
 const eligible=g=>known(g) && g.status==='active' && g.owner && g.level<MAX_GENERAL_LEVEL;
 const xpPerLevel=100;
 const fieldLimit=72;
@@ -74,14 +75,14 @@ export function validateGrowth(s){
       throw Error('战场历练版本不兼容');
     for(const u of battle.units){
       if(u.reviewMonth!==undefined || u.civicPracticeMonth!==undefined || u.fieldPractice!==undefined &&
-        (!formal(s) || battle.growthRules!==1 || battle.buildRules!==1 || !u.personId || !Object.hasOwn(officers,u.name) ||
+        (!formal(s) || battle.growthRules!==1 || battle.buildRules!==1 || !u.personId || !recognized(s,u.name,u.personId) ||
          !Number.isSafeInteger(u.fieldPractice) || u.fieldPractice<1 || u.fieldPractice>fieldLimit))throw Error('战场历练记录损坏');
     }
   }
   const rows=s.lastBattleReport?.growth;
   if(rows!==undefined && (!Array.isArray(rows) || rows.length>20 ||
       new Set(rows.map(row=>row?.name)).size!==rows.length ||
-      rows.some(r=>!r || !Object.hasOwn(officers,r.name) || !Number.isInteger(r.from) || !Number.isInteger(r.to) ||
+      rows.some(r=>!r || !recognized(s,r.name) || !Number.isInteger(r.from) || !Number.isInteger(r.to) ||
         r.from<1 || r.from>=MAX_GENERAL_LEVEL || r.to<r.from || r.to>MAX_GENERAL_LEVEL || r.to-r.from>2 ||
         !Number.isInteger(r.amount) || r.amount<1 || r.amount>128+fieldLimit ||
         r.to-r.from<Math.floor(r.amount/xpPerLevel) || r.to-r.from>Math.ceil(r.amount/xpPerLevel))))

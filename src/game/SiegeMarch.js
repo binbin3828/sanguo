@@ -59,7 +59,14 @@ export function siegeMarchField(battle, unit, baseField) {
     const occupant = battle.units.find(u => u.x === gate.x && u.y === gate.y && alive(u));
     if (!occupant || occupant === unit) continue;
     // Do not send a relief column towards an enemy-held alternative.
-    if (occupant.side !== unit.side) { closed.push(gate); continue; }
+    if (occupant.side !== unit.side) {
+      closed.push(gate);
+      // A guard holding a gate can tie up several closely packed ranks.
+      // The vanguard stays in contact. Only the blocked rear looks elsewhere.
+      if (battle.tactics && distance(unit,gate)===2 && start>baseField.get(key(gate)) &&
+          battle.units.some(u=>u.side===unit.side&&alive(u)&&distance(u,gate)===1))queued=true;
+      continue;
+    }
     // A defender immediately beyond the gate blocks the exit as surely as
     // another friendly. A lone ally without contact can still be crossed.
     if (!battle.units.some(u => u !== unit && distance(u,gate) === 1 && alive(u) &&

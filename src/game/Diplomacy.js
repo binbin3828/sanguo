@@ -1,3 +1,4 @@
+import {trackCoalition} from './Saga.js';
 import { monthIndex } from './Recovery.js';
 import { rulerStyle } from './RivalStrategy.js';
 import { politicalMap, willingness } from './ForeignPolicy.js';
@@ -174,6 +175,7 @@ function conclude(game,p,answer,events) {
     const until=treaty?.kind==='alliance'?Math.max(treaty.until,targetUntil):date+(allied?term.alliance:term.truce);
     d.treaties=d.treaties.filter(t=>t!==treaty);
     d.treaties.push({a,b,kind:allied?'alliance':'truce',until,target,campaignUntil:targetUntil});
+    if(target)trackCoalition(game,a,b,target);
     adjust(game,a,b,allied?12:6,allied?8:4).retry=date+1;
     recall(game,a,b);
     text=a+'与'+b+(allied?'结盟':'停战')+' '+(until-date)+' 个月'+(target?'，共同讨伐'+target+' '+term.campaign+' 个月':'')+'。';

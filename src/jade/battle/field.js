@@ -1,4 +1,6 @@
+import { presentation } from '../../game/Presentation.js';
 import { isSiege } from '../../game/SiegeScene.js';
+import { drawWorks } from './works.js';
 import { terrainHold, enemyCoverage, drawCoverage } from './puyang.js';
 import { loadPixi } from '../pixi.js';
 import { observeSize } from '../webview.js';
@@ -11,9 +13,9 @@ import { battlefieldAtlas } from './atlas.js';
 import { atmosphere } from './atmosphere.js';
 import { mapInset } from './overview.js';
 
-const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const reduced = () => presentation.quality==='light'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 const size = element => [Math.max(80,element.clientWidth), Math.max(80,element.clientHeight)];
-const resolution = (w,h) => Math.max(1,Math.min(3,Math.max(1.5,window.devicePixelRatio || 1),
+const resolution = (w,h) => presentation.quality==='light'?1:Math.max(1,Math.min(3,Math.max(1.5,window.devicePixelRatio || 1),
   Math.sqrt(3600000/(w*h))));
 const $ = (parent, selector) => parent.querySelector(selector);
 const conceal = (element, hidden) => { if (element) element.hidden=hidden; };
@@ -44,10 +46,10 @@ function cameraUI(state, view) {
     tray.id='puyang-camera';
     tray.hidden=true;
     tray.insertAdjacentHTML('beforeend','<button type="button" data-lens="home" aria-label="恢复开场视角" title="恢复开场视角">复位</button>');
-    note.insertAdjacentHTML('beforeend','<button type="button" data-lens="danger" aria-label="敌军原地普攻范围" aria-pressed="'+!!state.danger+'">敌势</button>');
+    note.insertAdjacentHTML('beforeend','<button type="button" data-lens="danger" aria-label="显示敌军原地及移动后普攻范围" aria-pressed="'+!!state.danger+'">敌势</button>');
     const key=document.createElement('div');
     key.className='reed-threat-key';
-    key.textContent='斜纹 · 敌军原地普攻范围';
+    key.textContent='普攻威胁　红╱原地　金╲移后';
     key.hidden=!state.danger;
     frame.append(key);
     note.insertAdjacentHTML('beforeend','<button type="button" data-lens="tools" aria-controls="puyang-camera" aria-expanded="false">视角</button>');
@@ -194,7 +196,7 @@ async function initialize(view,battle,month) {
   const textureJob=battlefieldAtlas(PIXI,battle.units,map,month);
   const options={
     width:camera.width,height:camera.height,autoStart:false,backgroundAlpha:0,
-    antialias:true,autoDensity:true,resolution:resolution(camera.width,camera.height)
+    antialias:presentation.quality!=='light',autoDensity:true,resolution:resolution(camera.width,camera.height)
   };
   const surface=renderer.init({...options, preference:'webgl'}).catch(async () => {
     await renderer.init({...options,preference:'canvas'});
@@ -209,13 +211,14 @@ async function initialize(view,battle,month) {
   const atlas=loaded.value;
   const stage=renderer.stage.addChild(new PIXI.Container());
   const layers = {};
-  for(const key of ['floor','shade','water','grid','ranges','scenery','banners','pins','labels','fx','pieces','signs']) {
+  for(const key of ['floor','shade','water','grid','ranges','scenery','banners','works','pins','labels','fx','pieces','signs']) {
     layers[key]=stage.addChild(new PIXI.Container());
   }
   renderer.canvas.className='jade-war-canvas';
   renderer.canvas.setAttribute('aria-hidden','true');
   const ground=painted.value;
   const dangerLayer=isSiege(map)?layers.shade.addChild(new PIXI.Graphics()):null;
+  const worksLayer=isSiege(map)?layers.works.addChild(new PIXI.Graphics()):null;
   let threats;
   let world,army,sky,inset;
   try {
@@ -261,6 +264,7 @@ async function initialize(view,battle,month) {
   function refresh(){
     state.lastZoom=null;
     threats=null;
+    if(worksLayer)drawWorks(worksLayer,camera.plane,state.battle);
     state.showCoverage();
     army.refresh(state.battle,state.buttons,state.busy);
     dirty=true;
@@ -444,7 +448,7 @@ export function releaseBattlefield() {
 }
 
 export async function mountBattlefield({viewport,battle,month,focus,busy,drawLegend,fallback}) {
-  const key=JSON.stringify([battle.toId,battle.fromId,battle.mode,battle.map.cityName,
+  const key=JSON.stringify([presentation.quality,battle.toId,battle.fromId,battle.mode,battle.map.cityName,
     battle.map.scene,battle.map.tiles,battle.map.deployments,month,battle.units.map(u=>u.name)]);
   if(key!==session?.key) {
     releaseBattlefield();

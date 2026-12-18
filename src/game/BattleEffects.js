@@ -1,4 +1,5 @@
 import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playBattleSkillSound, battleSkillSoundRatio, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261213-shanhe';
+import { portraitStyle } from '../jade/art.js';
 import { attackChoreography, attackPose, paintAttackFrames } from './BattleAttackVfx.js';
 
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
@@ -136,6 +137,14 @@ function showSkillTitle(frame, effect, cue) {
   title.style.setProperty('--skill-bright', cue.palette[0]);
   title.style.setProperty('--skill-edge', cue.palette[1]);
   title.textContent = effect.skillName;
+  if(effect.artId && effect.hero){
+    title.classList.add('ft-signature');
+    const seal=document.createElement('i'), credit=document.createElement('small');
+    seal.style.cssText=portraitStyle(effect.hero);
+    if(!seal.style.backgroundImage)seal.textContent=effect.hero[0];
+    credit.textContent=effect.hero+(effect.awakening?' · 觉醒':' · 绝技');
+    title.prepend(seal,credit);
+  }
   frame.append(title);
   return title;
 }
@@ -242,10 +251,13 @@ function runTimeline(length, speed, contact, power, draw) {
     const finish = error => {
       cancelAnimationFrame(handle);
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('baye-skip', onSkip);
       if (error) reject(error);
       else resolve();
     };
     const onVisibility = () => { if (document.hidden) finish(); };
+    const onSkip = () => finish();
+    document.addEventListener('baye-skip', onSkip);
     const tick = now => {
       const { time, impactAge } = clock(now);
       const delta = last == null ? 0 : now - last;
@@ -277,12 +289,12 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   });
   const retreats = entries.filter(entry => entry.retreatLine);
   const sourceTile = tileAt(effect.from);
-  const source = effect.type === 'status' || retreats.some(entry => entry.tile === sourceTile) ? null : locate(sourceTile);
+  const source = effect.kind==='facility' || effect.type === 'status' || retreats.some(entry => entry.tile === sourceTile) ? null : locate(sourceTile);
   const project = point => camera ? camera.project(point) : ({
     x: (point.x + .5) * cell - viewport.scrollLeft,
     y: (point.y + .78) * cell - viewport.scrollTop
   });
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = document.documentElement.dataset.quality==='light'||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cityRecovery = effect.type === 'city-recovery';
   const waterAt = tile => tile?.classList.contains('terrain-river') || tile?.classList.contains('terrain-ford');
   const wetTargets = entries.filter(entry => waterAt(entry.tile) && (entry.loss > 0 || entry.exit));
@@ -296,7 +308,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const power = reduced ? 0 : impactPower(effect, entries, attack, cue);
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
-  const speed = quick ? (attack?.counter ? .58 : cue ? .59 : .64) : 1;
+  const speed = document.documentElement.dataset.pace==='fast' ? .5 : quick ? (attack?.counter ? .58 : cue ? .59 : .64) : 1;
   let nextRetreatStart = contact + impactLabelDuration + feedbackPause / speed;
   const departures = retreats.map(entry => {
     const start = nextRetreatStart;

@@ -57,7 +57,11 @@ export function willingness(game,proposal,map=politicalMap(game)) {
     [...map.values()].find(r=>common.includes(r.name));
   const threat=foe.count>=Math.min(own.count,other.count) &&
     (foe.count>=2 || own.fronts.size>1 || other.fronts.size>1);
-  const dominant=foe.count>=6 && foe.count>Math.max(own.count,other.count);
+  // A public coronation breaks a tie between powers. Existing promises,
+  // trust, common borders and the month of warning still apply.
+  const challenge=kind==='campaign'&&game.state.saga?.rank&&foe.name===game.player&&foe.count>=10;
+  const dominant=foe.count>=6 && (foe.count>Math.max(own.count,other.count)||
+    challenge&&foe.count===Math.max(own.count,other.count));
   if(!threat && !allied(bond)) return refuse('共同对手势弱，劳师远征收益有限。');
   if(other.count>2*Math.max(own.count,foe.count) && !allied(bond))
     return refuse('贵军势大，恐合兵之后反受钳制。');

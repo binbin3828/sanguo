@@ -1,6 +1,7 @@
 import { screenValue } from './OfficerTraits.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {siegeMarchField} from './SiegeMarch.js';
+import {siteScore} from './FieldTactics.js';
 import {assaultLeader,campaignSiege,commanderScreen,holdOutpost,incomingDamage,takeOpenCore} from './SiegeTactics.js';
 import { coverCore, defenseLine, lineScore } from './DefenseLine.js';
 import { battleRangeRule, terrainCombatModifiers, alive, canAct, attackError, distance, distanceField, movementCostKey, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
@@ -82,7 +83,7 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
     const movedBattle = { ...battle, units: battle.units.map(other => other.id === unit.id ? movedUnit : other) };
     const risk = incomingDamage(movedBattle, movedUnit, enemies);
     if (!alternatives && risk >= unit.troops * .8) continue;
-    const escort=screenValue(movedBattle,movedUnit);
+    const escort=screenValue(movedBattle,movedUnit)+siteScore(battle,unit,move);
     const attack = bestAction(movedBattle, movedUnit, enemies);
     // A short sortie is allowed against archers firing from outside the perimeter.
     if(sortie && (!attack || !enemies.some(e=>e.id===attack.targetId &&

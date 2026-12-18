@@ -11,6 +11,7 @@ import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -21,6 +22,9 @@ import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -31,13 +35,18 @@ public final class MainActivity extends Activity {
     private static final int OPEN_SAVE = 1;
     private static final int CREATE_SAVE = 2;
     private ValueCallback<Uri[]> fileSelection;
-    private String pendingExport;
+    private File pendingExport;
     private WebView web;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state != null) pendingExport = state.getString("pendingExport");
+        // Keep the payload off Binder. Large campaigns can exceed the Activity
+        // transaction limit when the system file picker backgrounds this task.
+        String cached = state == null ? null : state.getString("exportFile");
+        if (cached != null && cached.matches("baye-[0-9]+[.]json")) {
+            pendingExport = new File(getCacheDir(), cached);
+        }
 
         FrameLayout screen = new FrameLayout(this);
         screen.setBackgroundColor(getColor(R.color.game_background));
@@ -69,7 +78,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
-        if (pendingExport != null) state.putString("pendingExport", pendingExport);
+        if (pendingExport != null) state.putString("exportFile", pendingExport.getName());
         super.onSaveInstanceState(state);
     }
 
@@ -82,23 +91,48 @@ public final class MainActivity extends Activity {
             selection.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         }
         if (request == CREATE_SAVE) {
-            String contents = pendingExport;
+            File contents = pendingExport;
             pendingExport = null;
             Uri destination = result == RESULT_OK && data != null ? data.getData() : null;
             if (destination != null && contents != null) {
-                try (OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
-                    if (output == null) throw new IOException("No output stream");
-                    output.write(contents.getBytes(StandardCharsets.UTF_8));
+                try {
+                    try (FileInputStream input = new FileInputStream(contents);
+                         OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
+                        if (output == null) throw new IOException("No output stream");
+                        byte[] buffer = new byte[16384];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    }
                     notifyUser("存档已导出。");
                 } catch (IOException | SecurityException error) {
                     notifyUser("无法写入存档文件。");
                 }
             }
+            if (contents != null) contents.delete();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (web != null) {
+            web.evaluateJavascript("window.bayeSuspend && window.bayeSuspend()", null);
+            web.onPause();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) {
+            web.onResume();
+            web.evaluateJavascript("window.bayeResume && window.bayeResume()", null);
         }
     }
 
     @Override
     public void onBackPressed() {
+        if (web == null) return;
         web.evaluateJavascript("window.bayeBack && window.bayeBack()", handled -> {
             if (!"true".equals(handled)) moveTaskToBack(true);
         });
@@ -119,6 +153,20 @@ public final class MainActivity extends Activity {
     }
 
     private final class LocalGameClient extends WebViewClient {
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // Recreate the shell. The title page selects the newest verified
+            // checkpoint, leaving the older generation available for recovery.
+            if (view == web) {
+                web = null;
+                ((FrameLayout)view.getParent()).removeView(view);
+                view.destroy();
+                notifyUser("游戏画面已回收，可从首页继续战局。");
+                if (!isFinishing() && !isDestroyed()) recreate();
+            }
+            return true;
+        }
+
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             return !isGameAsset(request.getUrl());
@@ -195,7 +243,18 @@ public final class MainActivity extends Activity {
         public void exportSave(String filename, String contents) {
             runOnUiThread(() -> {
                 if (pendingExport != null) return;
-                pendingExport = contents;
+                try {
+                    pendingExport = File.createTempFile("baye-", ".json", getCacheDir());
+                    try (FileOutputStream out = new FileOutputStream(pendingExport)) {
+                        out.write(contents.getBytes(StandardCharsets.UTF_8));
+                        out.getFD().sync();
+                    }
+                } catch (IOException | SecurityException error) {
+                    if (pendingExport != null) pendingExport.delete();
+                    pendingExport = null;
+                    notifyUser("无法准备存档，请检查可用空间。");
+                    return;
+                }
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("application/json");
@@ -203,6 +262,7 @@ public final class MainActivity extends Activity {
                 try {
                     startActivityForResult(intent, CREATE_SAVE);
                 } catch (ActivityNotFoundException error) {
+                    pendingExport.delete();
                     pendingExport = null;
                     notifyUser("手机上没有可用的文件选择器。");
                 }

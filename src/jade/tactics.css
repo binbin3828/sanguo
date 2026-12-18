@@ -1,0 +1,83 @@
+/* Field survey and debrief share the jade map border and ivory paper. */
+.ft-sheet {
+  width:min(94vw,540px); height:min(90dvh,830px); max-width:none; max-height:94dvh;
+  padding:0; margin:auto; border:1px solid #cda75e; border-radius:9px; overflow:hidden;
+  color:#33291e; background:#f6edd5; box-shadow:0 20px 70px #061f1ccd;
+  font:14px/1.52 var(--jade-body,serif); text-align:left;
+}
+.ft-sheet[open] { display:flex; flex-direction:column }
+.ft-sheet::backdrop {background:#031915ba}
+.ft-sheet header { display:flex; flex:none; justify-content:space-between; align-items:center; padding:10px 16px; background:linear-gradient(115deg,#11362f,#185244); color:#ffedbf; border-bottom:2px solid #ba9456 }
+.ft-sheet header h2 {font:700 22px/1.35 var(--jade-font,serif);margin:0;color:inherit}
+.ft-sheet header small {color:#ddc894;letter-spacing:.12em}
+.ft-scroll {overflow:auto; overscroll-behavior:contain; min-height:0; padding:12px; scrollbar-width:thin}
+.ft-scroll p,.ft-review p,.ft-work p {font-size:13px;line-height:1.56;margin:5px 0;color:#574533;white-space:normal}
+.ft-sheet button,.ft-work button,#app .ft-open {min-height:36px;border:1px solid #98794b; border-radius:4px; color:#4e371d;background:#fffbec;font:600 14px/1.1 var(--jade-body,serif);padding:6px 10px;cursor:pointer}
+.ft-sheet header button {background:#133e34;color:#ffe6ac;border-color:#c2a168; min-width:60px}
+#app .ft-open {float:right; background:#15483b;color:#ffedbf;margin:0 0 3px 6px;align-self:center}
+.ft-sheet nav,.ft-arms {display:flex;gap:4px; margin-bottom:8px}
+.ft-sheet nav:has(:only-child){display:none}
+.ft-sheet :is(nav,.ft-arms) button {flex:1;padding-inline:1px;min-width:0;white-space:nowrap}
+.ft-sheet button[aria-pressed=true],.ft-work button {background:#164b40;color:#fff5ce;border-color:#164b40}
+.ft-survey {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px 12px;align-items:center}
+.ft-survey>p {grid-column:1/-1}
+.ft-plan {padding:5px;border-radius:5px;box-shadow:inset 0 0 0 2px #806434,inset 0 0 0 3px #d5b979;background:#223e35}
+.ft-plan svg {width:100%;display:block;max-height:42dvh;min-height:160px}
+.ft-notes b,.ft-notes strong {display:block;font:700 17px/1.45 var(--jade-font,serif);color:#352419}
+.ft-notes strong {font-size:14px;color:#176456}
+.ft-key {display:flex;flex-wrap:wrap; gap:2px 7px;font-size:12px}
+.ft-key span {display:flex;align-items:center;gap:4px}
+.ft-key i {width:11px;height:11px;border:1px solid #231e1345}
+.ft-work {margin:8px 0;padding:10px;border:1px solid #bda572;box-shadow:inset 3px 0 #a74726;background:#ece0bf;color:#442419}
+.ft-work small {margin-left:8px;color:#685236}
+.ft-matrix,.ft-review table {width:100%;font-size:clamp(11px,3.3vw,14px);border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:center}
+.ft-matrix caption {color:#42311e; font-weight:bold; font-size:15px; padding:10px}
+.ft-matrix :is(td,th),.ft-review :is(td,th) {border:1px solid #c7b187;padding:5px 1px}
+.ft-matrix .ft-good {background:#cfdfc7;color:#104c38;font-weight:700}
+.ft-matrix .ft-bad {background:#f0d4ba;color:#822b1c}
+.ft-matrix .ft-chosen th,.ft-review .ft-total {background:#174f41;color:#ffedbe}
+.ft-review {margin:8px 0;background:#faf2dc;border:1px solid #ad9054;color:#402e1f;padding:0 7px;font-size:14px}
+.ft-review summary {color:#144b3f;font-weight:700;cursor:pointer;line-height:1.5;padding:10px 0}
+.ft-review ol {padding:0 3px;list-style:none;margin:8px auto}
+.ft-review li {display:flex;align-items:baseline;padding-block:5px;border-top:1px solid #baa88577; line-height:1.55;text-align:left}
+.ft-review li b {flex:none;min-width:5em;color:#873a24}
+.ft-outcome {padding:5px 8px;border-left:3px solid #236250;background:#29625012;color:#342919;font:600 13px/1.5 var(--jade-body,serif);margin:4px 0 8px}
+.ft-outcome>* {display:block}
+.ft-outcome strong {color:#185344}
+.battling #app .battle-shell.puyang .battle-map-toolbar [data-action=tactic-map] {color:#ffda84;min-width:36px;padding:2px 5px}
+.battling #app .battle-shell.puyang .battle-map-toolbar [data-action=tactic-map]::after {display:none}
+.battling #app .battle-shell .battle-skill-title.ft-signature {
+  display:grid;grid-template-columns:auto 1fr;gap:3px 9px;align-items:center;padding:4px 22px 5px 6px;
+  background:linear-gradient(100deg,#191509,#163f36 67%,#1c322bdd);border-block:1px solid var(--skill-bright);text-align:left;
+}
+.ft-signature i {grid-row:span 2;width:46px;height:46px;border-radius:3px;box-shadow:inset 0 0 0 1px #e7c381;background-color:#983a20;display:grid;place-items:center}
+.ft-signature small {color:#ffe4aa; font:600 12px/1.2 var(--jade-body,serif);letter-spacing:.1em}
+@media (prefers-reduced-motion:no-preference) {
+  .ft-signature i {animation:ft-seal .28s ease-out both}
+  @keyframes ft-seal {from {opacity:0;transform:translateX(-18px) scale(1.23)}}
+}
+@media(max-width:359px){
+  .ft-scroll {padding:8px}
+  .ft-survey {gap:4px 8px}
+  .ft-sheet .ft-arms button,.ft-scroll p {font-size:12px}
+  .battling #app .puyang .battle-map-toolbar {font-size:11px; gap:1px}
+}
+@media(orientation:landscape) and (max-height:520px) {
+  .ft-sheet {width:min(94vw,760px);height:94dvh}
+  .ft-sheet header {padding:4px 12px}
+  .ft-sheet header small {display:none}
+  .ft-plan svg {height:56dvh}
+}
+
+@media(orientation:landscape) and (max-height:520px) {
+  .battling #app .battle-side:has(.battle-forecast) .battle-unit-detail { display:none }
+  .battling #app .battle-side:has(.battle-forecast) .battle-context-panel { margin-block:auto; overflow-y:auto; min-height:0 }
+  .battling #app .battle-side .battle-forecast { padding:5px 8px }
+  .battling #app .battle-forecast h2 { font-size:19px }
+  .battling #app .battle-forecast dl { margin-block:2px 4px }
+  .battling #app .battle-forecast dl div { padding-block:3px }
+}
+.battling #app .battle-forecast-actions { position:sticky; bottom:0; z-index:1; background:#f6edd5 }
+.ft-pin { display:none }
+.battle-viewport:not(.jade-viewport) .ft-pin {display:block;position:absolute;right:0;bottom:0;padding:2px;background:#713b21;color:#ffedb3;box-shadow:inset 0 0 0 1px #e2c077;font-weight:bold;z-index:5}
+.ft-sheet [data-threat] {margin-block:0 8px;width:100%}

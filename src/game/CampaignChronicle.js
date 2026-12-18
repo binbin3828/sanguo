@@ -1,3 +1,4 @@
+import {witness,witnessBattle,validSaga} from './Saga.js';
 import { difficultyOf,validDifficulty } from './Difficulty.js';
 import { teamBonds } from './OfficerBonds.js';
 import { enlist, settleCareer, validCareer } from './OfficerCareer.js';
@@ -57,6 +58,7 @@ export function recordCampaignOfficer(state, general, recruitedBySearch = false)
     enumerable: true, writable: true, configurable: true
   });
   enlist(state, general, chronicle.officers[general.id], Boolean(officer && !officer.career));
+  if(!officer)witness(state,general,'joined');
   if (recruitedBySearch) chronicle.totals.searchRecruits++;
   for (const name of current.equipment) recordCampaignItem(state, name);
 }
@@ -84,6 +86,7 @@ export function recordCampaignBattle(state, battle, winner, city, sources, reaso
   // A city with no garrison or no starting provisions falls without a fight.
   if (battle.initialSupplies?.enemy !== 0 && battle.initialSupplies?.player !== 0 &&
       battle.units.some(unit => unit.side === 'enemy' && unit.initialTroops !== 0)) {
+    witnessBattle(state,battle,deployed,city.name,won);
     const team = teamBonds(deployed, defending);
     for (const unit of deployed) {
       if (!Object.hasOwn(chronicle.officers, unit.personId)) continue;
@@ -171,6 +174,10 @@ export function campaignSummary(state, scenario) {
     [...state.cities.flatMap(city => city.generals), ...roster.values(), ...(chronicle?.cast ?? []), ...future.map(({ general }) => general)].map(({ name }) => name),
     [...acquired, ...(chronicle?.treasureNames ?? []), ...state.cities.flatMap(city => [...city.items.map(item => item.name), ...city.generals.flatMap(equipped)])]);
   return {
+    ...(state.saga?{saga:JSON.parse(JSON.stringify(state.saga))}:{}),
+    ...(state.replay?{challenge:{seed:state.replay.seed,years:state.replay.years,single:state.replay.single,
+      shufflePeople:state.replay.shufflePeople,shuffleItems:state.replay.shuffleItems,lifetime:state.replay.lifetime,
+      casualty:state.replay.casualty,king:state.replay.king?.name||'',vassal:state.replay.vassal?.name||''}}:{}),
     id: chronicle?.id || legacyId(state, endedAt, [...current.values()].sort((a, b) => byName(a.id, b.id))),
     player: state.player, scenarioId: state.scenarioId, difficulty:difficultyOf(state).id, startedAt, endedAt, founder: chronicle?.founder,
     cityCount: state.cities.filter(city => city.owner === state.player).length, cityTotal: state.cities.length,
@@ -180,8 +187,8 @@ export function campaignSummary(state, scenario) {
   };
 }
 
-const ARCHIVE_KEY = 'sanguo-baye2-campaign-chronicles-v1';
-const VICTORY_KEY = 'sanguo-baye2-campaign-victory-v1';
+export const ARCHIVE_KEY = 'sanguo-baye2-campaign-chronicles-v1';
+export const VICTORY_KEY = 'sanguo-baye2-campaign-victory-v1';
 let victoryReached = false;
 
 export function unlockCampaignChronicle() {
@@ -215,18 +222,23 @@ export function validCampaignChronicle(data) {
     Array.isArray(data.cast) && data.cast.every(person => typeof person?.id === 'string' && typeof person.name === 'string');
 }
 
-export function campaignArchive() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(ARCHIVE_KEY));
-    return Array.isArray(saved) ? saved.filter(record => (record?.difficulty===undefined || validDifficulty(record.difficulty)) && typeof record?.id === 'string' && validDate(record.endedAt) &&
+function validChallenge(c){
+  return c&&Number.isInteger(c.seed)&&c.seed>=0&&c.seed<=0xffffffff&&[0,5,10,15,20].includes(c.years)&&
+    ['single','shufflePeople','shuffleItems','lifetime'].every(k=>typeof c[k]==='boolean')&&
+    ['normal','safe','fierce'].includes(c.casualty)&&['king','vassal'].every(k=>typeof c[k]==='string'&&c[k].length<=4);
+}
+export function archiveRecords(saved) {
+  return Array.isArray(saved) ? saved.filter(record => (record?.challenge===undefined||validChallenge(record.challenge)) && validSaga(record?.saga) && (record?.difficulty===undefined || validDifficulty(record.difficulty)) && typeof record?.id === 'string' && validDate(record.endedAt) &&
       (record.startedAt === null || validDate(record.startedAt)) && validMilestones(record.milestones) &&
       (record.totals === null || validTotals(record.totals)) && Array.isArray(record.officers) && record.officers.every(validOfficer) &&
       Array.isArray(record.knownLeads) && strings(record.notArrived) && (record.missedOfficers === null || strings(record.missedOfficers)) &&
       (record.missedTreasures === null || strings(record.missedTreasures)) && validSnapshotList(record.unexploredTreasures) &&
       validSnapshotList(record.unaffiliatedOfficers) && (record.acquiredTreasures === undefined || strings(record.acquiredTreasures))) : [];
-  } catch {
-    return [];
-  }
+}
+
+export function campaignArchive() {
+  try { return archiveRecords(JSON.parse(localStorage.getItem(ARCHIVE_KEY))); }
+  catch { return []; }
 }
 
 export function saveCampaignSummary(summary) {

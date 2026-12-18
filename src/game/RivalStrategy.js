@@ -1,3 +1,4 @@
+import {campaignPriority} from './ScenarioExpansion.js';
 import {monthIndex} from './Recovery.js';
 import {incomingSupplies} from './Convoy.js';
 import {marchColumn, marchTerrain} from './MarchTerrain.js';
@@ -22,6 +23,17 @@ const cautious=style('安民守土','囤粮固守，遇强求和','出击迟缓�
 const river=style('据江拓土','遣水军夺渡，沿江通商','远离水路时趋于保守',21,.29,1,
   {terrain:'river',policy:'commerce',envoy:5});
 const statesmen={
+  卢植:style('持重围城','重用人才，结援守边','孤城缺粮时难以出击',17,.35,1.12,{policy:'talent',envoy:9,concert:7}),
+  朱儁:style('平乱追击','重视平原机动与友军策应','留守兵力较少',23,.24,.99,{terrain:'plain',concert:7}),
+  公孙渊:style('辽东伺变','沿边积粮，优先反攻旧地','面对强军趋于保守',16,.34,1.14,{policy:'frontier',frontier:true,counter:true}),
+  姜维:style('出陇奋战','争夺山路，整军北进','战线拉长后会缺粮',24,.26,1.02,{policy:'military',terrain:'hills',muster:1.2}),
+  邓艾:style('潜行奇袭','集中兵力突破山路','边地守备相对较少',24,.23,1.01,{terrain:'hills',duel:true}),
+  陆逊:style('持重待机','沿江驻防，等待反攻','主动出击较少',17,.36,1.11,{terrain:'river',counter:true}),
+  诸葛亮:style('积粮北伐','粮足后争夺山隘，重视合盟','缺粮时倾向休兵',18,.34,1.07,{terrain:'hills',policy:'farming',envoy:8,concert:7}),
+  张角:style('三坛聚众','争夺三处坛场，借后备军扩张','补给线易遭截断',26,.27,.98,{muster:1.3,policy:'military',counter:true}),
+  皇甫嵩:style('破围追击','优先夺回坛场，聚骑兵驰援','远征余粮较少',25,.25,1,{terrain:'plain',concert:9}),
+  何进:style('拱卫京畿','据守两京，联兵讨伐','独立进攻谨慎',16,.37,1.16,{hub:28,concert:12}),
+  曹叡:style('西线拒蜀','扼守山隘，优先夺回重镇','平原突进较慢',19,.34,1.07,{counter:true,terrain:'hills',policy:'frontier'}),
   曹操:style('据险求贤','多路争夺要地，广纳贤才','分兵过多时粮道吃紧',23,.25,1,
     {hub:34,policy:'talent'}),
   袁绍:style('聚众压境','集结重兵后争夺枢纽','集结较慢，怕被牵制',17,.24,1.16,
@@ -161,11 +173,12 @@ export function rivalTargets(view,city) {
     const pincer=flanks.length>0;
     const campaign=joint.length>0;
     const attitude=target.owner && view.state.diplomacy ? relation(view,city.owner,target.owner).relation : 0;
-    const score=value+pressure.priority+(superior ? front.advanced?-90:style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
+    const theater=campaignPriority(view.state,target);
+    const score=value+theater+pressure.priority+(superior ? front.advanced?-90:style.duel?8:-45 : 0)+(!target.owner?95:0)+allies*14-border*6+
       (hub?style.hub??14:style.frontier?12:0)+(lost?style.counter?55:24:0)-(age<=3?26:0)+
       (favored?25:style.terrain?-6:0)+(campaign?110:0)+(pincer?42:0)-attitude*.35+(support?500:0);
     const reason=support?'应邀合围':pincer?'盟军夹击':campaign?'响应讨伐':!target.owner?'进驻空城':
-      pressure.counter?'乘胜反击':pressure.parallel?'分路牵制':lost?'收复失地':
+      pressure.counter?'乘胜反击':pressure.parallel?'分路牵制':lost?'收复失地':theater?'争夺战役要地':
       favored?({plain:'轻骑奔袭',river:'沿江争渡',hills:'争夺险道'})[ground]:
       allies>1?'邻城策应':hub?'争夺要地':'稳固边界';
     result.push({target,score,value,reason,ground,known,campaign,pincer,flanks,support,lost,

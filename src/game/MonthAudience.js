@@ -29,6 +29,7 @@ export function monthDisasters(world) {
 export function monthWorldEvents(world) {
   return (world.events || []).filter(event => {
     if (event.playerBattle) return false;
+    if (event.type==='saga') return typeof event.title==='string'&&typeof event.text==='string';
     if (event.type === 'diplomacy' || event.type === 'military') return true;
     if (event.type !== 'capture') return false;
     const text = event.text || '';
@@ -56,6 +57,7 @@ export function raidReportDetail(report) {
 
 function worldBulletin(event, game) {
   const place = event.cityId == null ? '' : game.city(event.cityId)?.name || '';
+  if(event.type==='saga')return {place,category:'人物与霸业',kind:'阶段纪事',land:fort,title:event.title,result:event.text};
   const diplomatic = event.type === 'diplomacy';
   const shot = { place, category: '天下纪事', kind: diplomatic ? '外交动向' : '军事动向',
     land: diplomatic ? 'dispatch/envoys.webp' : army };

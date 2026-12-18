@@ -2,6 +2,7 @@ import {confer,honors,pendingHonors} from './OfficerHonors.js';
 import {validMemories,tuitionStory} from './BondStories.js';
 import {bonds} from './OfficerBonds.js';
 import {monthIndex} from './Recovery.js';
+import {expansionTier,recognized} from './ScenarioPeople.js';
 import {officers} from './OfficerDefinitions.js';
 
 // Per-officer history belongs to this campaign. Combat counters stay on the
@@ -97,8 +98,8 @@ export function civicDeed(s,g,text,kind){
   // AI city views share actual officers but intentionally have no chronicle.
   // Record a successful assignment before filtering the player's diary.
   if(s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38 &&
-    g?.status==='active' && g.owner && g.level<25 && Object.hasOwn(officers,g.name) &&
-    g.tier===officers[g.name][0])g.civicPracticeMonth=monthIndex(s);
+    g?.status==='active' && g.owner && g.level<25 && recognized(s,g.name,g.id) &&
+    g.tier===(officers[g.name]?.[0]??expansionTier(g.name,g.id)))g.civicPracticeMonth=monthIndex(s);
   if(!mine(s,g))return;
   const c=careerFor(s,g.id);
   if(!c?.serving)return;
@@ -148,7 +149,7 @@ function counters(s,u){
 function creditDrill(s,u,points){
   if(points>0 && u?.personId && s.battle?.growthRules===1 && s.battle.buildRules===1 &&
     s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38 &&
-    Object.hasOwn(officers,u.name))u.fieldPractice=Math.min(72,(u.fieldPractice||0)+points);
+    recognized(s,u.name,u.personId))u.fieldPractice=Math.min(72,(u.fieldPractice||0)+points);
 }
 
 export function creditGuard(s,u){

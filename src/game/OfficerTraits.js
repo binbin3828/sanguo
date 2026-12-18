@@ -52,6 +52,13 @@ tutor('trap','设伏','军师','trap','陷阱','郭嘉 庞统 田丰 陈宫 逢�
 tutor('bind','牵制','军师','bind','定身','陆逊 庞统 沮授 庞仪 夏侯玄 何晏 华歆 杨松');
 tutor('rumor','离间','军师','rumor','流言','郭大侠 贾诩 钟会 貂蝉 袁术');
 tutor('flame','火计','军师','fire','火攻','周瑜 陆逊 黄盖');
+// The expansion reuses live traits, so AI, previews and skill costs read the
+// same definitions as the original cast. Nothing is copied into a save.
+for(const [name,ids] of Object.entries({
+  张角:['doctor','banner'],张宝:['bind','trap'],张梁:['blood','escort'],波才:['ambush'],
+  程远志:['brawl'],裴元绍:['flank'],管亥:['duel'],刘辟:['post'],何进:['banner'],
+  卢植:['guide','ward'],皇甫嵩:['break','flame'],朱儁:['siege'],朱灵:['finish'],龚都:['rescue']
+}))register.set(name,ids.map(id=>library.find(t=>t.id===id)));
 export const officerTraits=Object.freeze(library);
 export const traitsFor=g=>register.get(g?.name)||[];
 const callings={周瑜:'军师',华佗:'医者',贾诩:'军师',陆逊:'军师',典韦:'护卫',赵云:'突击',曹操:'策应',刘备:'医者',诸葛亮:'军师',司马懿:'军师',郭嘉:'军师',徐庶:'策应',周仓:'护卫',曹仁:'坚守',张飞:'坚守',荀彧:'策应',鲁肃:'策应',黄月英:'军师',姜维:'突击',张辽:'突击'};

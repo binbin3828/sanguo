@@ -26,6 +26,7 @@ const armyIndex = unit => {
   const index = ARMY_ORDER.indexOf(unit.armsType === '水兵' ? '水军' : unit.armsType);
   return index < 0 ? DEFAULT_ARMY : index;
 };
+export const matchupPercent=(source,target)=>Math.round(MATCHUPS[armyIndex(source)][armyIndex(target)]*100);
 const PLAIN = TERRAIN_ORDER.indexOf('plain');
 // Keep the original eight terrain columns in the combat and skill tables.
 const combatTile = tile => tile === 'ford' ? 'river' : tile;
@@ -300,6 +301,33 @@ function wallBlocks(battle, source, target) {
 
 export function skillAllowsTargetTerrain(skillId, terrain) {
   return Boolean(BATTLE_SKILLS[skillId]?.targetTerrain[terrainIndex(terrain)]);
+}
+
+// Bound the movement overlay by the largest actual attack mask, including
+// stationary reach bonuses. It must use the same wall and equipment rules.
+const reach=Math.max(3,...[...ATTACK_MASKS,...Object.values(EQUIPMENT_ATTACK_MASKS),
+  ...Object.values(CLASSIC_ATTACK_ROWS),...Object.values(TERRAIN_ATTACK_MASKS).flatMap(Object.values)]
+  .map(rows=>Math.floor(rows.length/2)));
+export function threatField(battle) {
+  const result=new Map(),{width,height,tiles}=battle.map;
+  for(const enemy of battle.units){
+    if(enemy.side!=='enemy')continue;
+    const unit={...enemy,acted:false,moved:false};
+    if(!canAct(unit))continue;
+    const seen=new Set();
+    for(const point of [unit,...reachableTiles(battle,unit)]){
+      const moved=point===unit?unit:{...unit,x:point.x,y:point.y,moved:true};
+      for(let y=Math.max(0,point.y-reach);y<=Math.min(height-1,point.y+reach);y++)
+        for(let x=Math.max(0,point.x-reach);x<=Math.min(width-1,point.x+reach);x++){
+          const key=y*width+x;
+          if(seen.has(key)||!tiles[y][x]||tiles[y][x]==='wall'||!attackRangeContains(battle,moved,{x,y}))continue;
+          seen.add(key);
+          if(!result.has(key))result.set(key,{direct:[],advance:[]});
+          result.get(key)[point===unit?'direct':'advance'].push(unit.name);
+        }
+    }
+  }
+  return result;
 }
 
 export function rangeCells(battle, unit, skillId = null) {

@@ -1,4 +1,7 @@
 import { difficultyOf } from './Difficulty.js';
+import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
+import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
+import {campaignOpening,restoredOpening,validateReplay,battleDeath,chapterTick,closeWinter,timeExpired} from './ScenarioExpansion.js';
 import { settleCampaignGrowth, monthlyDrill, validateGrowth } from './CampaignGrowth.js';
 import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor } from './OfficerTraits.js';
 import {artOutcome} from './ArtTactics.js';
@@ -66,7 +69,7 @@ function returnRestrictedEquipment(general, city) {
 function battlePreview(battle, seed) {
   const preview = Object.create(GameModel.prototype);
   const units = battle.units.map(unit => ({ ...unit, status: { ...unit.status } }));
-  preview.state = { cities: [], battle: { ...battle, units, supplies: { ...battle.supplies }, rngState: seed, log: [] } };
+  preview.state = { cities: [], battle: { ...battle, ...trialTactics(battle), units, supplies: { ...battle.supplies }, rngState: seed, log: [] } };
   preview.finishBattle = winner => {
     preview.winner = winner;
     preview.state.battle = null;
@@ -149,12 +152,15 @@ function faceStartingFormations(battle) {
 }
 
 export class GameModel {
-  constructor(catalog, scenarioId, player, seed, difficulty='standard') {
-    const scenario = catalog.scenarios[scenarioId];
+  constructor(catalog, scenarioId, player, seed, difficulty='standard', settings=null) {
+    const openingSeed=scenarioId===4?catalog.scenarios[4]?.draftSeed??seed??5901:seed??5901;
+    const scenario = campaignOpening(catalog,scenarioId,player,openingSeed,settings);
+    if(scenario?.replay)player=scenario.replay.king?.name||player;
     if (!scenario || !scenario.rulers.includes(player)) throw new Error('无效的剧本或君主');
     this.openingCities = scenario.cities;
     this.state = {
       ruleset: 'baye2', version: 8, difficulty:difficultyOf({difficulty}).id, random: newStreams(seed), scenarioId, player, scenarioStartYear: scenario.year, year: scenario.year, month: 1,
+      ...(scenario.replay?{replay:copy(scenario.replay)}:{}),
       cities: copy(scenario.cities), goods: copy(catalog.goods), itemSystemInitialized: true,
       arrivals: copy(scenario.arrivals || []), cityIntel: {}, pendingSieges: [], orders: [], reports: [], worldHistory: [], battle: null, messages: [], winner: null
     };
@@ -166,6 +172,7 @@ export class GameModel {
     beginLedger(this.state);
     this.updateGovernors();
     beginCampaignChronicle(this.state);
+    beginSaga(this.state);
     this.log(`${player}举兵，霸业始于${scenario.year}年。`);
   }
 
@@ -214,7 +221,8 @@ export class GameModel {
     game.state.goods ||= [];
     game.state.itemSystemInitialized ??= false;
     game.state.worldHistory = Array.isArray(game.state.worldHistory) ? game.state.worldHistory.slice(0, 12) : [];
-    const scenario = catalog?.scenarios[game.state.scenarioId];
+    if(game.state.replay!==undefined||game.state.scenarioId>=4)validateReplay(game.state);
+    const scenario = restoredOpening(catalog,game.state);
     game.openingCities = scenario?.cities;
     if (scenario) game.state.scenarioStartYear = scenario.year;
     const referenceGenerals = new Map(scenario?.cities.flatMap(city =>
@@ -364,6 +372,8 @@ export class GameModel {
       for (const order of game.orders) if (!order.resolved && order.traveler) resume(order.traveler);
     }
     validateGrowth(game.state);
+    validateSaga(game.state);
+    validateTactics(game.state);
     game.state.version = 8;
     return game;
   }
@@ -526,6 +536,7 @@ export class GameModel {
     if(this.state.ruleset==='baye2') general.capturedAt=monthIndex(this.state);
     general.focus = false;
     recordCampaignOfficer(this.state, general);
+    if(general.owner===this.player)witness(this.state,general,'captured',location);
     leaveService(this.state, general, '被俘', location);
     general.formerOwner = general.owner;
     general.owner = null;
@@ -558,6 +569,7 @@ export class GameModel {
       general.owner = owner;
       general.formerOwner = null;
       general.status = 'active';
+      if(owner===this.player)witness(this.state,general,'rescued',city.name);
       recordCampaignOfficer(this.state, general);
     }
     return liberated;
@@ -789,6 +801,7 @@ export class GameModel {
       sourceCity.generals.splice(sourceCity.generals.indexOf(target), 1);
       if (sourceCity.governor === target.name) sourceCity.governor = sourceCity.generals.find(person => person.owner === targetOwner && person.status === 'active')?.name || targetOwner;
       target.focus = false;
+      if(target.owner===this.player)witness(this.state,target,'betrayed',targetCity.name,officer.owner);
       leaveService(this.state, target, '改投' + officer.owner, targetCity.name);
       target.owner = officer.owner;
       target.formerOwner = null;
@@ -809,6 +822,7 @@ export class GameModel {
       targetCity.governor = target.name;
       for (const general of targetCity.generals) {
         if (general.owner === targetOwner && general.status === 'active') {
+          if(general.owner===this.player)witness(this.state,general,'betrayed',targetCity.name);
           leaveService(this.state, general, '随城自立', targetCity.name);
           general.focus=false; general.owner = target.name;
         }
@@ -1870,7 +1884,10 @@ export class GameModel {
       }
     }
     recordCampaignHoldings(this.state);
+    settleSaga(this,events);
     this.state.orders = [];
+    chapterTick(this,events);
+    closeWinter(this,events,leaveService);
     this.state.month++;
     if (this.state.month > 12) { this.state.month = 1; this.state.year++; }
     advanceDiplomacy(this,events);
@@ -2345,6 +2362,7 @@ export class GameModel {
       message: `进攻${target.name}·${map.name}。夺取城池核心，或击溃守军。`
     };
     faceStartingFormations(this.battle);
+    openTactics(this.battle);
     musterLocalUnits(this,this.battle);
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
@@ -2406,6 +2424,7 @@ export class GameModel {
       ...(columns ? {attackSourceIds:columns.map(c=>c.source.id), attackCommanderIds, ...battleContingents(columns)} : {}),
       deployment: { selectedIds: [] },
       message: `${attackerOwner}来犯${target.name}！守住城池核心三十回合，或击溃敌军。` };
+    openTactics(this.battle);
     musterLocalUnits(this,this.battle);
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
@@ -2566,6 +2585,7 @@ export class GameModel {
   }
 
   recordBattleHit(attacker, target, before, kind = 'attack') {
+    recordImpact(this.battle,attacker,target,before,kind==='counter'?'反击':'普攻');
     creditImpact(this.state, attacker, target, before);
     attacker.facing = battleFacing(attacker, target);
     target.facing = battleFacing(target, attacker);
@@ -2656,7 +2676,10 @@ export class GameModel {
     for (const hit of otherHits) if (hit.escaped) chanceNotes.push(hit.unit.name + '绝影脱险，保留 1 兵');
     if (counterHit?.escaped) chanceNotes.push('若遭反击，绝影脱险保留 1 兵');
     if (chanceNotes.length) note = [note, ...chanceNotes].filter(Boolean).join(' · ');
-    return { cost, refund:tacticRefund(attacker,cost), awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss:counterHit?.losses ?? 0,
+    const nearby=others.map((u,i)=>({name:u.name,change:skill.target==='ally'
+      ?Math.max(0,Math.min(recoveryLimit(u)-u.troops,skillDamage(battle,attacker,u,skillId)))
+      :-(otherHits[i]?.losses||0)}));
+    return { nearby, counterUnit:chance?strike.responder.name:null, cost, refund:tacticRefund(attacker,cost), awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss:counterHit?.losses ?? 0,
       success };
   }
 
@@ -2732,7 +2755,7 @@ export class GameModel {
     if (target) unit.facing = battleFacing(unit, target);
     const affected = skillRecipients(battle,unit,skillId,target);
     const effect = this.battleEffects ? { type: 'cast', skillId: skill.cue || skillId, skillName: skill.name,
-      ...(skill.resolveCost ? {artId:skillId} : {}),
+      ...(skill.resolveCost ? {artId:skillId,hero:unit.name} : {}),
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
       impacts: [] } : null;
     const artPower = skill.resolveCost ? skillDamage(battle,unit,target,skillId) : 0;
@@ -2780,6 +2803,7 @@ export class GameModel {
       }
       return;
     }
+    if(skill.resolveCost||isFormation(skillId))highlight(battle,unit.name+'施展'+skill.name);
     creditCast(this.state, unit, !!skill.resolveCost);
     const synergy=spellBond(battle,unit,skillId,skill);
     if(synergy)this.battleLog(synergy.title+' · '+unit.name+'的'+skill.name+'威力提高。');
@@ -2840,6 +2864,7 @@ export class GameModel {
             const losses = Math.min(damage, prior - remaining);
             experience += strikeExperience(ally.level || 1, recipient.level || 1, losses, !impact.escaped && damage > prior);
             recipient.troops -= losses;
+            recordImpact(battle,ally,recipient,prior,skill.name);
             creditImpact(this.state, ally, recipient, prior);
           }
           if (impact.escaped) this.recordShadowEscape(recipient);
@@ -2853,10 +2878,15 @@ export class GameModel {
           this.battleLog(`${unit.name}横刀守隘。`);
         } else if (skillId === 'redCliffs' && alive(recipient)) {
           recipient.ember = unit.side;
+          delayedSource(battle,recipient,'ember',unit);
           if (unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice) recipient.emberSource = unit.id;
           this.battleLog(`${recipient.name}身陷业火，须远离友军或涉水灭火。`);
         }
-        if (skillId !== 'surround') creditImpact(this.state, unit, recipient, before, cleansed);
+        if (skillId !== 'surround') {
+          recordImpact(battle,unit,recipient,before,skill.name,afflicted&&skill.condition);
+          creditImpact(this.state, unit, recipient, before, cleansed);
+        }
+        if(skill.condition==='stone')delayedSource(battle,recipient,'stone',unit);
         const change = recipient.troops - before;
         if(battle.buildRules && change>=0 && unit!==recipient && recipient.side===unit.side)
           care+=Math.ceil(change/100)+(cleansed?4:0);
@@ -2985,7 +3015,7 @@ export class GameModel {
         if(d>line.radius && !(target && target.unit.side!==enemy.side && line.allies.some(a=>canAttack(battle,target.unit,a)))) return null;
         if(!target && line.nearest>line.radius+1) return null;
       }
-      const escort=screenValue(board,moved);
+      const escort=screenValue(board,moved)+siteScore(battle,enemy,point);
       return {point, damage:target && siege ? Math.max(1,target.score-risk*.35) : target?.score || 0,
         position:(line && target?lineScore(battle,line,enemy,point):0)+escort,
         pathLength: (field.get(`${point.x},${point.y}`) ?? Infinity) + risk*.03 - escort*.11};
@@ -2994,6 +3024,8 @@ export class GameModel {
         return b.damage+b.position-a.damage-a.position;
       if (b.damage !== a.damage) return b.damage - a.damage;
       if (a.damage) {
+        const priority=siteScore(battle,enemy,b.point)-siteScore(battle,enemy,a.point);
+        if(priority)return priority;
         const covered = point => Number(terrainCombatModifiers(enemy, tileAt(battle, point.x, point.y),battle).defensePercent > 0);
         return covered(b.point) - covered(a.point) || distance(enemy, b.point) - distance(enemy, a.point);
       }
@@ -3069,6 +3101,7 @@ export class GameModel {
       if(unit.side!==side && unit.status?.dread) delete unit.status.dread;
       if (unit.ember !== side) continue;
       const caster = unit.emberSource && battle.units.find(u => u.id === unit.emberSource);
+      const fireOwner=delayedSource(battle,unit,'ember');
       delete unit.emberSource;
       delete unit.ember;
       if (!alive(unit)) continue;
@@ -3082,6 +3115,7 @@ export class GameModel {
             fireproof(tileAt(battle,other.x,other.y))) continue;
         const before = other.troops;
         this.applyTroopDamage(other, troopDamage(other,450));
+        recordImpact(battle,fireOwner,other,before,'业火');
         creditImpact(this.state, caster, other, before);
         this.battleLog(`业火蔓延，${other.name}损失 ${before-other.troops} 兵。`);
         if (this.battleEffects) impacts.push(this.battleImpact(other,before));
@@ -3098,6 +3132,7 @@ export class GameModel {
     const battle = this.battle;
     if (!battle) return;
     if (battle.deployment) throw new Error('请先选择守城武将');
+    resolveSites(this,'player');
     this.beginCombatSide('enemy');
     if (!this.battle) return;
     const objective = battle.map.objective;
@@ -3131,10 +3166,11 @@ export class GameModel {
         enemy.acted = true;
       }
     }
+    resolveSites(this,'enemy');
     const core = occupantAt(battle, objective.x, objective.y);
     if (battle.mode === 'attack' && core?.side === 'player') { this.finishBattle('player', '攻占城池核心'); return; }
     for (const side of ['player', 'enemy']) {
-      const need = battleFoodConsumption(battle.units.filter(unit => unit.side === side && alive(unit)).reduce((sum, unit) => sum + unit.troops, 0));
+      const need = upkeep(battle,side,battle.units.filter(unit => unit.side === side && alive(unit)).reduce((sum, unit) => sum + unit.troops, 0));
       const used = Math.min(battle.supplies[side], need);
       battle.supplies[side] = Math.max(0, battle.supplies[side] - need);
       if (side === 'player') this.battleLog(`我军消耗 ${used} 粮，剩余 ${battle.supplies[side]} 粮。`);
@@ -3159,6 +3195,7 @@ export class GameModel {
         const loss = Math.floor(before / 8);
         unit.troops -= loss;
         this.battleLog(`${unit.name}受石阵影响损失 ${loss} 兵${recovered ? '，随后脱离石阵' : ''}。`);
+        recordImpact(battle,delayedSource(battle,unit,'stone'),unit,before,'石阵');
         if (unit.stoneSource) creditImpact(this.state, battle.units.find(u => u.id === unit.stoneSource), unit, before);
         if (recovered) { delete statuses.stone; delete unit.stoneSource; }
       }
@@ -3277,7 +3314,7 @@ export class GameModel {
         continue;
       }
       if (general.name === owner) rulers.push(owner);
-      if (!destinations.length && chance === 0) {
+      if (battleDeath(this.state,!destinations.length,chance)) {
         for(const item of general.equipment) {
           if(this.state.ruleset==='baye2') item.recovered=target.name+' · 战后收存'+general.name+'遗物';
           target.items.push({...item,found:true});
@@ -3436,6 +3473,7 @@ export class GameModel {
       return true;
     }
     this.state.lastBattleReport = {
+      ...review(battle,reason),
       ...(growth.length?{growth}:{}),
       ...(battle.contingents ? {contingents:battle.contingents.map(c=>({...c,
         losses:armies[attackerSide].filter(a=>a.city.id===c.cityId)
@@ -3493,12 +3531,18 @@ export class GameModel {
         order.type==='battle' && !order.resolved && order.owner!==this.player);
       if(!counterattack) winner='victory';
     }
+    if(!winner && cityCount && timeExpired(this.state)){
+      winner='defeat';
+      this.state.replay.timedOut=true;
+      delete this.state.succession;
+    }
     if(!winner && this.state.pendingMonth && this.state.ruleset==='baye2' && this.state.winner==='victory') {
       this.state.winner=null;
       delete this.state.endedAt;
     }
     if (!winner || winner === this.state.winner && this.state.endedAt) return;
     const { year, month } = this.state.pendingMonth || this.state;
+    if(winner==='victory' && !this.state.pendingMonth && this.state.saga)settleSaga(this,[]);
     this.state.winner = winner;
     this.state.endedAt = { year, month };
   }

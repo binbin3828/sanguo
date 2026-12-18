@@ -1,0 +1,78 @@
+// Exercise the same deterministic attack with all playback settings.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const url=process.env.GAME_URL||'http://127.0.0.1:8080/';
+async function seed(pace){
+  const {loadCatalog}=await import('/src/game/GameData.js');
+  const {GameModel}=await import('/src/game/GameModel.js');
+  const {checkpoint}=await import('/src/game/SaveStore.js');
+  const {setPresentation}=await import('/src/game/Presentation.js');
+  const {tileAt}=await import('/src/game/BattleCore.js');
+  setPresentation({pace:pace==='interrupt'?'normal':pace});
+  const game=new GameModel(await loadCatalog(),2,'刘备',6012);
+  const source=game.ownedCities().find(c=>game.generals(c.id).some(g=>g.name==='赵云'));
+  const target=game.expeditionTargets(source).find(c=>c.owner&&game.battleDefenders(c).length);
+  const zhao=game.generals(source.id).find(g=>g.name==='赵云');
+  const ally=game.generals(source.id).find(g=>g!==zhao&&g.troops);
+  Object.assign(zhao,{level:20,troops:1600,armsType:'步兵'});
+  game.openAttackBattle(source,target,[zhao,ally],2400,0);
+  const b=game.battle,[u,a,v]=b.units;
+  u.resolve=100;
+  b.weather='晴';
+  for(let y=3;y<b.map.height-3;y++)for(let x=3;x<b.map.width-3;x++){
+    if(b.units.some(q=>q!==u&&q!==a&&q!==v&&Math.abs(q.x-x)+Math.abs(q.y-y)<=3))continue;
+    const cells=[{x,y},{x,y:y+1},{x:x+1,y},{x:x+2,y}];
+    if(!cells.every(p=>['plain','grass','forest','mountain'].includes(tileAt(b,p.x,p.y))))continue;
+    [u,a,v].forEach((q,i)=>Object.assign(q,cells[i]));
+    const plan=game.battleStrikePreview(u,v,'dragonPass');
+    if(!plan?.awakening)continue;
+    checkpoint(game.state);
+    game.beginBattleEffects();
+    game.battleSkill(u.id,'dragonPass',v.id);
+    game.takeBattleEffects();
+    return {x:v.x,y:v.y,expected:JSON.parse(JSON.stringify(game.battle))};
+  }
+  throw Error('未找到穿阵位置');
+}
+
+async function run(browser,pace){
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(14000);
+  const errors=[],loaded=new Set();
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(/交互失败|特效中断|动画中断|绘制失败/.test(m.text()))errors.push(m.text());});
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.url());else if(r.url().includes('/audio/'))loaded.add(r.url().split('/').pop());});
+  const tap=name=>page.locator('[data-action="'+name+'"]').first().tap();
+  try{
+    await page.goto(url);
+    const {x,y,expected}=await page.evaluate(seed,pace);
+    await page.reload();
+    await tap('load-slot');
+    await page.locator('.jade-war-canvas').waitFor();
+    await tap('battle-skill-open');
+    await page.locator('[data-action=battle-skill-pick][data-id=dragonPass]').tap();
+    await page.locator('[data-action=tile][data-x="'+x+'"][data-y="'+y+'"]').evaluate(el=>el.click());
+    await page.locator('.battle-forecast').waitFor();
+    await tap('battle-preview-confirm');
+    if(pace==='interrupt'){
+      await page.locator('.rq-skip').tap();
+    }else if(pace==='skip')assert.equal(await page.locator('.rq-skip').count(),0);
+    await page.locator('[data-action=battle-skill-open]:enabled').waitFor();
+    const saved=await page.evaluate(async()=>{
+      window.bayeSuspend();
+      const {readCheckpoint}=await import('/src/game/SaveStore.js');
+      const b=readCheckpoint().state.battle;
+      delete b.resumeUnitId;
+      return JSON.parse(JSON.stringify(b));
+    });
+    assert.deepEqual(saved,expected,pace+' 演出不得修改结算、战术统计或随机流');
+    assert.deepEqual(errors,[]);
+    assert.ok(loaded.has('sh-skills.wav')&&[...loaded].some(t=>t.startsWith('bgm_')),'音画资源未就绪 '+JSON.stringify([...loaded]));
+    console.log(pace,'穿阵演出、随机流、战果、战术记录和存档一致，音频资源数',loaded.size);
+  }finally{await page.close();}
+}
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+  try{for(const mode of ['interrupt','skip','fast','normal'])await run(browser,mode);}
+  finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
