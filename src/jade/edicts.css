@@ -1620,3 +1620,28 @@
   margin-bottom:-4px;
 }
 #app .general-profile-head .study-tier {white-space:nowrap}
+
+#app .officer-roster-row.three-stats {
+  --portrait-size:clamp(56px,17cqw,76px);
+  grid-template-rows:auto auto auto;row-gap:3px;padding-block:8px;
+}
+#app .three-stats > :is(.general-arm-frame,.roster-grade,.roster-focus,.officer-roster-action) {grid-row:1/4}
+#app .three-stats .roster-primary {
+  grid-area:2/2/3/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:center;color:var(--roll-label);font-size:clamp(13px,3.6cqw,16px);
+}
+#app .three-stats.has-second-item-on-stats .roster-primary {grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+#app .three-stats .roster-primary b {font:bold clamp(15px,4.3cqw,19px)/1.2 var(--roll-number);color:#174f43;text-align:center}
+#app .officer-roster-row.three-stats .officer-roster-stats {
+  grid-row:3;grid-template-columns:minmax(94px,1.9fr) 1fr 1fr;font-size:clamp(12px,3.4cqw,15px);
+}
+#app .three-stats .officer-roster-troops {order:-1}
+#app .officer-roster-row.three-stats .officer-roster-stats :is(b,.officer-roster-troops,.officer-roster-limit) {
+  font-size:inherit;color:var(--roll-label);
+}
+
+#app .officer-attribute-guide {margin:5px 0;color:#594328;border-block:1px solid #ae905c5c;font:14px/1.55 var(--leaf-type)}
+#app .officer-attribute-guide summary {display:list-item;cursor:pointer;min-height:42px;padding:10px 4px;color:#19574c;font-weight:bold}
+#app .officer-attribute-guide dl {display:grid;grid-template-columns:max-content 1fr;gap:7px 12px;margin:0 4px 12px}
+#app .officer-attribute-guide dt {color:#19574c;font-weight:bold}
+#app .officer-attribute-guide dd {margin:0}

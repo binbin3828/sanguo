@@ -1,3 +1,4 @@
+import {attributeGuide, sortRoster, rosterHint} from './officerGrade.js';
 import { affiliation, cityFilters, citySequence, foodRisk, marchesTo, stationedOfficers, supplyOrigins, marchOrigins } from './campaignAgenda.js';
 import { cityAtlasDetail } from './cityAtlas.js';
 import { cityOrderBook } from './cityOrders.js';
@@ -49,13 +50,13 @@ export function cityFilterPanel(game,filter){
 }
 
 function roster(game,city,filter,view){
-  const {sortGenerals,officerRoster,officerRow}=view;
+  const {officerRoster,officerRow}=view;
   const all=stationedOfficers(game,city);
   const away=game.generals(city.id).length-all.length;
   const ready=game.availableGenerals(city.id);
   const captives=city.generals.filter(g=>g.status==='captive');
   const shown={all,ready,captives}[filter];
-  const people=sortGenerals(game,shown).map(person=>officerRow(game,person,{
+  const people=sortRoster(game,shown).map(person=>officerRow(game,person,{
     action:filter==='captives'?undefined:'view-general'
   })).join('');
   const filters=tabs('officer-filter',filter,{all:'驻将 '+all.length,ready:'待命 '+ready.length,captives:'俘虏 '+captives.length},'本城武将');
@@ -63,8 +64,9 @@ function roster(game,city,filter,view){
     ?link('招降俘虏','open-command','captives',captives.length?'':'暂无俘虏')+link('流放与处斩','open-disposal')
     :link('道具管理','open-command','items')+link('武将培养','city-study')+link('分配兵力','open-command','distribution');
   return filters+`<div class="cp-tools">${actions}</div>`+
+    (filter!=='captives' && shown.length && game.state.ruleset==='baye2' ? attributeGuide() : '')+
     (filter==='all' && away ? row(`出征中 ${away} 将`,'查看本城出征令','city-tab','orders') : '')+
-    (officerRoster(people,{all:'驻城武将',ready:'待命武将',captives:'在押俘虏'}[filter])||
+    (officerRoster(people,{all:'驻城武将',ready:'待命武将',captives:'在押俘虏'}[filter],{hint:rosterHint})||
       empty(filter==='ready'?'本城暂无待命武将。可查看驻将体力和本月政令。':'暂无符合条件的武将。'));
 }
 
@@ -153,13 +155,13 @@ function cityFile(game,city,ui,view){
 }
 
 function talentList(game,ui,view){
-  const {officerRoster,officerRow,sortGenerals,generalPortrait}=view;
+  const {officerRoster,officerRow,generalPortrait}=view;
   const students=studyRoster(game);
   const focus=game.ownedCities().flatMap(c=>game.generals(c.id)).filter(g=>g.focus);
   const list=game.ownedCities().map(city=>{
     const officers=game.generals(city.id).filter(g=>ui.talentFilter==='all'||g.focus);
-    return officerRoster(sortGenerals(game,officers).map(g=>officerRow(game,g,{action:'view-general',data:{city:city.id}})).join(''),
-      city.name,{count:officers.length+' 将',hint:'按综合分'});
+    return officerRoster(sortRoster(game,officers).map(g=>officerRow(game,g,{action:'view-general',data:{city:city.id}})).join(''),
+      city.name,{count:officers.length+' 将',hint:rosterHint});
   }).join('');
   const moving=game.orders.filter(o=>!o.resolved && o.type==='move' && o.traveler?.owner===game.player &&
     (ui.talentFilter==='all'||o.traveler.focus));

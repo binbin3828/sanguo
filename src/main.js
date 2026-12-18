@@ -1,4 +1,4 @@
-import { officerGrade } from './jade/officerGrade.js';
+import { officerGrade, attributeGuide } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
 import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioExpansion.js';
@@ -517,12 +517,13 @@ function officerRow(game, person, {
     ? `<span class="officer-roster-reason-text" aria-hidden="true">${safe(reason)}</span><span class="officer-roster-reason-mark" aria-hidden="true">!</span><span class="officer-roster-a11y">${safe(reason)}</span>`
     : selected !== undefined ? '<span class="campaign-pick" aria-hidden="true"></span>'
       : action ? '<span class="officer-roster-arrow" aria-hidden="true">›</span>' : '';
+  const threeStats=action==='view-general' && person.leadership!=null;
   const promotionReady=action==='view-general' && person.owner===game.player && level>=BRANCH_LEVEL &&
     !activeBranch(person) && !branchError(game,person,branchOptions(person.armsType)[0]);
   const gear = equipment.map(owned => ({ owned, type: officerItemType(game, owned) }));
   gear.sort((a, b) => Number(b.type === '武器') - Number(a.type === '武器'));
   const badges = gear.map(({ owned, type }) => officerItemBadge(owned, type));
-  return `<${tag} class="officer-roster-row${promotionReady?' can-promote':''}${scouted ? ' is-scouted' : ''}${canReplace ? ' can-replace' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name,promotionReady?'可进阶':'', hint].filter(Boolean).join(' · '))}">
+  return `<${tag} class="officer-roster-row${threeStats?' three-stats':''}${promotionReady?' can-promote':''}${scouted ? ' is-scouted' : ''}${canReplace ? ' can-replace' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name,promotionReady?'可进阶':'', hint].filter(Boolean).join(' · '))}">
     ${generalPortrait(person, side)}
     ${officerGrade(person,scouted && game.state.ruleset==='baye2')}
     ${promotionReady?'<span class="officer-roster-a11y">兵种可进阶</span>':''}
@@ -532,10 +533,12 @@ function officerRow(game, person, {
       </span>
       <span class="officer-roster-gear"><span class="officer-roster-slots">${badges.join('')}</span></span>
     </span>
+    ${threeStats?`<span class="roster-primary">${officerStat('统率','统',commandOf(person))}${officerStat('武力','武',game.force(person))}${officerStat('智力','智',game.intelligence(person))}
+      ${badges[1]?`<span class="officer-roster-second-item">${badges[1]}</span>`:''}</span>`:''}
     <span class="officer-roster-stats">
-      ${officerStat('武力', '武', game.force(person))}${officerStat('智力', '智', game.intelligence(person))}${officerStat('体力', '体', scouted ? undefined : person.stamina)}${officerStat('忠诚', '忠', person.loyalty)}
+      ${(scouted && person.leadership!=null)?officerStat('统率','统',person.leadership):''}${threeStats?'':officerStat('武力', '武', game.force(person))+officerStat('智力', '智', game.intelligence(person))}${(scouted && person.leadership!=null)?'':officerStat('体力', '体', scouted ? undefined : person.stamina)}${officerStat('忠诚', '忠', person.loyalty)}
       ${odds!=null?`<span class="officer-roster-troops"><span>劝降 </span><b>${safe(odds)}</b></span>`:`<span class="officer-roster-troops" title="当前兵力 / 最大带兵"><span aria-hidden="true">兵</span><span class="officer-roster-a11y">兵力 </span><b>${troopCount}</b><span class="officer-roster-slash">/</span><span class="officer-roster-limit">${troopMax}</span></span>`}
-      ${badges[1] ? `<span class="officer-roster-second-item">${badges[1]}</span>` : ''}
+      ${!threeStats && badges[1] ? `<span class="officer-roster-second-item">${badges[1]}</span>` : ''}
     </span>
     ${indicator ? `<span class="officer-roster-action">${indicator}</span>` : ''}
   </${tag}>`;
@@ -1435,7 +1438,8 @@ function trainingPanel(game, general) {
   return `<section class="study">
     <header><strong>日常修习 · ${disciplines[general.path][0]}</strong>
       <button data-action="train" data-path="focus" aria-pressed="${general.focus}" ${disabled?'disabled':''}>${general.focus?'★ 重点培养':'☆ 重点培养'}</button></header>
-    <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general),politicsOf(general),charismaOf(general)].map((value,i)=>`<span>${'统武智政魅'[i]}<b>${value}</b></span>`).join('')}</div>
+    <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general),politicsOf(general),charismaOf(general)].map((value,i)=>`<span>${['统率','武力','智力','政治','魅力'][i]}<b>${value}</b></span>`).join('')}</div>
+    ${attributeGuide()}
     <div class="study-paths">${Object.entries(disciplines).map(([id,[name,stat,effect]])=>`<button data-action="train" data-path="${id}" aria-pressed="${general.path===id}" ${locked || id===general.path?'disabled':''}>${name}<small>${stat} +${bonus}</small></button>`).join('')}</div>
     <p>${disciplines[general.path][2]} · 每五级加成再增 2 点</p>
     <p>${locked?'接令或修习后，本月不能再改方向。':'每月可改一次，改换后原加成移除，超额兵归城。'}重点培养每月另获 4 经验，限三人。</p>
@@ -1550,7 +1554,7 @@ function commandDialog(game,agenda) {
   const city = game.city(group === 'item-people' ? (ui.pendingItem?.cityId ?? ui.cityId) : ui.cityId);
   if (ui.personnelReview) return personnelReviewDialog(game, game.city(ui.personnelReview.cityId) ?? city, ui.personnelReview);
   const backLabel=pages.label;
-  const panel=campaignPanel(game,city,ui,agenda,{commandSheet,officerRow,officerRoster,sortGenerals,cityDevelopment,btn,
+  const panel=campaignPanel(game,city,ui,agenda,{commandSheet,officerRow,officerRoster,cityDevelopment,btn,
     executorReason,scoutingSource,generalPortrait,reportTypeLabel,reportIndex,disposal:DISPOSAL_ACTIONS,backLabel});
   if(panel)return panel;
   if(group==='company'){
