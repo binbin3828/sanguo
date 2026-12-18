@@ -12,7 +12,7 @@ import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
 import {attackRoutes} from '../src/jade/worldLayers.js';
 import {nextOfficer,orderMetric} from '../src/jade/orderRoster.js';
 import {affiliation,campaignAgenda,cityFilters,citySequence,foodRisk,marchDestinations,marchOrigins,
-  monthApproval,orderCounts,supplyOrigins} from '../src/jade/campaignAgenda.js';
+  monthApproval,monthlyInstructions,orderCounts,supplyOrigins} from '../src/jade/campaignAgenda.js';
 import {intelLabel} from '../src/jade/campaignPanels.js';
 
 const catalog=await realCatalog();
@@ -384,4 +384,36 @@ test('地图把断粮与前线守粮分开标记，不读取未侦察外城的�
   assert.equal(inscription(g,enemy,'ties').mark,'可战');
   assert.equal(inscription(g,enemy,'grain').mark,'？');
   assert.equal(inscription(g,enemy,'grain').defense,false);
+});
+
+test('本月政令按人区分已派、托管和待命，补兵宴请另列且参与确认复核',()=>{
+  const game=start();
+  const c=game.ownedCities().find(c=>game.availableGenerals(c.id).length>=4);
+  const [a,b,d,e]=game.availableGenerals(c.id);
+  const view=Object.create(game);
+  view.ownedCities=()=>[c];
+  c.replenish='fair';
+  c.troops=1300;
+  d.troops=0;
+  view.state={...game.state,orders:[
+    {type:'battle',cityId:c.id,personIds:[a.id,b.id],personName:a.name+'、'+b.name},
+    {type:'farm',cityId:c.id,personId:'rival',ai:true}
+  ]};
+  const banquet={type:'banquet',personId:e.id,personName:e.name,cost:30};
+  const duty={type:'farm',personId:d.id,personName:d.name,cost:50};
+  const source=[banquet,duty];
+  view.domesticDelegationPlans=()=>[{cityId:c.id,orders:source,cost:80}];
+  const preview=monthlyInstructions(view);
+  const [p]=preview.plans;
+  assert.equal(p.issued.length,1);
+  assert.deepEqual(p.orders,[duty]);
+  assert.equal(p.cost,50);
+  assert.ok(p.idleNames.includes(e.name));
+  for(const officer of [a,b,d]) assert.ok(!p.idleNames.includes(officer.name));
+  assert.deepEqual(preview.support[0].banquets,[banquet]);
+  assert.ok(preview.support[0].troops.some(r=>r.id===d.id));
+  assert.equal(source.length,2);
+  const key=monthApproval(view,preview,[]);
+  c.replenish='off';
+  assert.notEqual(monthApproval(view,monthlyInstructions(view),[]),key);
 });

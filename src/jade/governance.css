@@ -127,3 +127,11 @@
 #app .guard-stock{padding:9px 0;color:#174d42;border-bottom:1px solid #906c4760}
 #app .guard-stock.short{color:#94391e}
 #app .guard-stock p{font-size:15px;line-height:1.45;margin:4px 0;color:#674c30}
+
+#app .month-order-counts {padding:0 8px 5px;color:#205544;font-size:14px;line-height:1.5}
+#app .month-end-dialog .month-support {display:block;background:#ecf3e8;border-color:#73927c}
+#app .month-support>summary {cursor:pointer;padding:9px;color:#205544;font-weight:bold}
+#app .month-support>summary small {display:block;font-size:14px;font-weight:normal;margin-top:4px}
+#app .month-end-dialog .month-delegation-heading {flex-wrap:wrap}
+#app .month-delegation-city summary {min-height:44px;align-items:center}
+#app .month-delegation-city summary b,#app .month-delegation-heading span {color:#205544}

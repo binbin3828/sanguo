@@ -34,7 +34,7 @@ import { ART_LEVEL, artId, AWAKEN_LEVEL, awakenings, cleansingArt, hasArt, resol
 import './jade/webview.js';
 import { hasRelic, relicRank, relicText, tacticRefund } from './game/Relics.js';
 import { campaignNavigation } from './jade/campaignNavigation.js';
-import { affiliation, campaignAgenda, citySequence, foodRisk, marchesTo, marchDestinations, marchOrigins, monthApproval, orderCounts, supplyOrigins } from './jade/campaignAgenda.js';
+import { affiliation, campaignAgenda, citySequence, foodRisk, marchesTo, marchDestinations, marchOrigins, monthApproval, monthlyInstructions, orderCounts, supplyOrigins } from './jade/campaignAgenda.js';
 import { agendaAction, agendaRows, agendaTitle, campaignPanel, cityFilterPanel, citySwitcher, marchAction } from './jade/campaignPanels.js';
 import { chapters as commandChapters, orderConfirmation, orderName } from './jade/campaignLabels.js';
 import { campaignHint } from './jade/orderStories.js';
@@ -2126,73 +2126,76 @@ function gameHelpDialog() {
   </dialog>`;
 }
 
-function monthlyInstructions(game) {
-  const plans = game.domesticDelegationPlans();
-  const supply = [];
-  for (const city of game.ownedCities()) {
-    const troops = reinforcementPlan(game,city).map(({person,amount})=>({id:person.id,name:person.name,amount}));
-    if (!troops.length) continue;
-    supply.push(...troops);
-    let plan = plans.find(p=>p.cityId===city.id);
-    if (!plan) {
-      plan = {cityId:city.id,cityName:city.name,cost:0,orders:[],balance:city.money};
-      plans.push(plan);
-    }
-    plan.troops = troops;
-  }
-  return {plans,supply};
+function monthSupportPreview(support) {
+  if (!support.length) return '';
+  const troops = support.flatMap(p=>p.troops);
+  const banquets = support.flatMap(p=>p.banquets);
+  const rows = support.map(({cityName,troops,banquets})=>`<div class="month-delegation-city">
+    <strong>${safe(cityName)}</strong>
+    ${troops.length ? `<p>补兵 · ${troops.map(r=>safe(r.name)+' ＋'+fmt(r.amount)).join('、')}</p>` : ''}
+    ${banquets.length ? `<p>宴请 · ${banquets.map(o=>safe(o.personName)).join('、')}</p>` : ''}
+  </div>`).join('');
+  return `<details class="month-delegation month-support"><summary>不占政令
+    ${troops.length ? `<small>自动补兵 ${troops.length} 将 · 调拨 ${fmt(troops.reduce((n,r)=>n+r.amount,0))} 后备兵</small>` : ''}
+    ${banquets.length ? `<small>托管宴请 ${banquets.length} 将 · 支出 ${fmt(banquets.reduce((n,o)=>n+o.cost,0))} 金</small>` : ''}
+  </summary>${rows}</details>`;
 }
 
 function monthDelegationPreview(plans) {
   if (!plans.length) return '';
-  const cost = plans.reduce((sum, plan) => sum + plan.cost, 0);
+  const count = orders => new Set(orders.flatMap(o=>o.personIds ?? [o.personId])).size;
+  const cost = plans.reduce((sum,p)=>sum+p.cost,0);
+  const idle = plans.reduce((sum,p)=>sum+p.idleNames.length,0);
+  const issued = count(plans.flatMap(p=>p.issued));
+  const pending = count(plans.flatMap(p=>p.orders));
   const cities = plans.map(plan => {
-    const peopleByType = new Map();
-    for (const { type, personName, amount, targetName, food, direction } of plan.orders) {
+    const groups = new Map();
+    for (const order of [...plan.issued,...plan.orders]) {
+      const {type, personName, amount, targetName, food, direction} = order;
+      const status = plan.orders.includes(order) ? '待托管' : order.resolved ? '已执行' : '已下令';
       const label = type==='search' && direction && direction!=='balanced'
-        ? directions[direction][0] : reportTypeLabel(type);
-      if (!peopleByType.has(label)) peopleByType.set(label, []);
-      peopleByType.get(label).push(personName+(food ? ' → '+targetName+' '+fmt(food)+' 粮' : amount ? ' ＋'+fmt(amount)+' 兵' : targetName ? ' · '+targetName : ''));
+        ? directions[direction]?.[0] || reportTypeLabel(type) : reportTypeLabel(type);
+      const key = status+' · '+label;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(personName+(food ? ' → '+targetName+' '+fmt(food)+' 粮' : type==='recruit' && amount ? ' ＋'+fmt(amount)+' 兵' : targetName ? ' · '+targetName : ''));
     }
-    if (plan.troops) {
-      peopleByType.set('补兵',plan.troops.map(r=>r.name+' ＋'+fmt(r.amount)));
-    }
-    const summary = [...peopleByType].map(([label, people]) => `${label} ${fmt(people.length)}`).join(' · ') || '没有待托管政令';
+    const summary = [plan.issued.length && '已接令 '+count(plan.issued), plan.orders.length && '待托管 '+count(plan.orders),
+      plan.idleNames.length && '未接令 '+plan.idleNames.length].filter(Boolean).join(' · ') || '暂无政令';
     const warnings = [
       plan.untreated && '灾情尚未安排治理',
-      plan.idle && `${fmt(plan.idle)} 将本月休整`,
       plan.foodWarning && `下次收粮前后还需补 ${fmt(plan.shortage)} 粮`,
       plan.reliefReason,
       plan.levyReason && '未募兵 · '+plan.levyReason
     ].filter(Boolean).join(' · ');
-    const detail = [...peopleByType].map(([label, people]) => `<li><b>${safe(label)}</b> ${safe(people.join('、'))}</li>`).join('');
+    if (plan.idleNames.length) groups.set('未接令',plan.idleNames);
+    const detail = [...groups].map(([label, people]) => `<li><b>${safe(label)}</b> ${safe(people.join('、'))}</li>`).join('');
     return `<div class="month-delegation-city"><details>
-      <summary><span><strong>${safe(plan.cityName)}${plan.civil ? ' · '+policies[plan.policy][0] : ' · 军务'}</strong><small>${safe(summary)}</small></span><b>预计 ${fmt(plan.cost)} 金</b></summary>
+      <summary><span><strong>${safe(plan.cityName)}${plan.civil ? ' · '+policies[plan.policy][0] : ''}</strong><small>${safe(summary)}</small></span>${plan.cost ? `<b>托管 ${fmt(plan.cost)} 金</b>` : ''}</summary>
       ${detail ? `<ul>${detail}</ul>` : '<p>本城暂无可安排的政令。</p>'}
-      <p>执行后预计留 ${fmt(plan.balance)} 金</p>
+      ${plan.balance != null ? `<p>各项支出后预计留 ${fmt(plan.balance)} 金</p>` : ''}
       </details>
       ${warnings ? `<p class="month-delegation-warning">${safe(warnings)}</p>` : ''}
     </div>`;
   }).join('');
-  return `<section class="month-delegation" aria-label="政令托管安排"><div class="month-delegation-heading"><strong>政令托管</strong>
-      <span>预计共支出 ${fmt(cost)} 金</span></div>${cities}</section>`;
+  return `<section class="month-delegation" aria-label="本月政令"><div class="month-delegation-heading"><strong>本月政令</strong>
+      <span>托管政令预计 ${fmt(cost)} 金</span></div>
+      <div class="month-order-counts">已接令 ${issued} 将 · 待托管 ${pending} 将 · 未接令 ${idle} 将</div>${cities}</section>`;
 }
 
 function monthEndDialog(game,agenda) {
   const { year, month } = game.state;
   const nextMonth = month % 12 + 1;
   const nextYear = nextMonth === 1 ? year + 1 : year;
-  const {plans,supply} = monthlyInstructions(game);
+  const instructions = monthlyInstructions(game);
+  const {plans,support,availableCount:available} = instructions;
   const fronts=frontSupplyPlan(game);
   const requests=fronts.filter(f=>f.columns.length);
   const counts=orderCounts(game);
   const urgent=agenda.filter(t=>t.urgent);
   const other=agenda.filter(t=>!t.urgent);
   const dispatched=game.orders.filter(o=>o.frontSupply && !o.resolved);
-  ui.approvedOrders=monthApproval(game,plans,agenda);
+  ui.approvedOrders=monthApproval(game,instructions,agenda);
   const due = game.ownedCities().reduce((n,c)=>n+recoverySummary(c,game.state).due,0);
-  const assigned = new Set(plans.flatMap(plan=>plan.orders.map(order=>order.personId)));
-  const available = game.ownedCities().reduce((n,c)=>n+game.availableGenerals(c.id).filter(g=>!assigned.has(g.id)).length,0);
   const date = (y, m) => `<time datetime="${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}">${y} 年 ${m} 月</time>`;
   return `<dialog class="month-end-dialog" aria-labelledby="month-title">
     <header class="month-end-head">
@@ -2207,11 +2210,11 @@ function monthEndDialog(game,agenda) {
       ${urgent.length?`<h3 class="cp-heading">紧急事项 · ${urgent.length}</h3>${agendaRows(game,urgent,{executorReason},true)}`:''}
       ${other.length?`<details class="cp-other" ${urgent.length?'':'open'}><summary>其他事项 · ${other.length}</summary>${agendaRows(game,other,{executorReason},true)}</details>`:''}
       ${available ? `<p class="month-end-warning">还有 <strong>${fmt(available)}</strong> 名武将未接令</p>` : ''}
-      ${supply.length ? `<p class="month-end-note">自动补兵 · ${supply.length} 将，共调拨 ${fmt(supply.reduce((n,r)=>n+r.amount,0))} 后备兵</p>` : ''}
       ${due ? `<p class="month-end-note">伤兵归队 · 预计战后有 ${fmt(due)} 人康复，下月可分配。</p>` : ''}
       ${dispatched.length?'<p class="month-end-note">前线补给 · 已派 '+dispatched.length+' 路，共 '+fmt(dispatched.reduce((n,o)=>n+o.cargo.food,0))+' 粮</p>':''}
       ${requests.length?'<button type="button" class="month-grain" data-action="front-supply"><span>'+requests.length+' 城可补粮</span><span>前线补给 ›</span></button>':''}
       ${monthDelegationPreview(plans)}
+      ${monthSupportPreview(support)}
       <p class="month-end-note">将结算本月政令与出征。若有战斗，战后进入下月。</p>
     </div>
     <footer class="month-end-actions campaign-entry-secondary">
@@ -5134,7 +5137,7 @@ app.addEventListener('click', event => {
     else if (a === 'confirm-month') {
       const game=ui.game;
       if(!ui.confirmMonth || game.battle || game.state.pendingMonth || game.state.succession || game.state.winner || document.hidden)return;
-      if (ui.approvedOrders !== monthApproval(game,monthlyInstructions(game).plans,campaignAgenda(game))) {
+      if (ui.approvedOrders !== monthApproval(game,monthlyInstructions(game),campaignAgenda(game))) {
         ui.toast='本月安排有变化，请重新确认';
         return render();
       }

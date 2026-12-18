@@ -1,3 +1,4 @@
+import { reinforcementPlan } from '../game/Reinforcement.js';
 import { grainWatch } from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
 import { isFront } from '../game/Governance.js';
@@ -104,6 +105,30 @@ export function supplyOrigins(game,target,executorReason) {
       return {city,route,reason,spare,amount};
     }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || b.amount-a.amount ||
       (a.route?.risk||0)-(b.route?.risk||0) || b.city.food-a.city.food);
+}
+
+export function monthlyInstructions(game) {
+  const delegated = game.domesticDelegationPlans();
+  const plans = [], support = [];
+  let availableCount=0;
+  for (const city of game.ownedCities()) {
+    const plan = delegated.find(p=>p.cityId===city.id);
+    const issued = game.orders.filter(o=>!o.ai && o.cityId===city.id);
+    const orders = (plan?.orders || []).filter(o=>o.type!=='banquet');
+    const banquets = (plan?.orders || []).filter(o=>o.type==='banquet');
+    const troops = reinforcementPlan(game,city).map(({person,amount})=>({id:person.id,name:person.name,amount}));
+    if (troops.length || banquets.length) support.push({cityName:city.name,troops,banquets});
+    const assigned = new Set(orders.map(o=>o.personId));
+    const available = new Set(game.availableGenerals(city.id).map(p=>p.id));
+    for(const id of available) if(!assigned.has(id)) availableCount++;
+    const idleNames = game.generals(city.id).filter(p=>!game.orderFor(p.id) && !assigned.has(p.id))
+      .map(p=>available.has(p.id) ? p.name : p.name+(city.acted ? '（本月不可接令）' : '（体力不足）'));
+    if (plan || issued.length || idleNames.length) plans.push({
+      cityId:city.id, cityName:city.name, ...plan, issued, orders, idleNames,
+      cost:orders.reduce((sum,o)=>sum+o.cost,0)
+    });
+  }
+  return {plans,support,availableCount};
 }
 
 export function orderCounts(game){
