@@ -171,7 +171,7 @@ function actions(game, city, group, options) {
     embassy('军事合作', '盟友互援与合讨', 'military'),
     diplomacy('induce', '我方城数须至少为对方两倍'),
     section('对敌谋略'),
-    diplomacy('alienate', '敌将忠诚 −4'),
+    diplomacy('alienate', modern?'降低忠诚 4～10 点，每将每月一次':'敌将忠诚 −4'),
     diplomacy('canvass', `招揽敌将归顺${bonus('canvass', '首关智谋')}`),
     diplomacy('counterespionage', '劝敌太守自立'),
     scout(true),

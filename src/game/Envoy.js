@@ -54,3 +54,31 @@ export function knownContacts(game,protectedPair){
   }
   return result;
 }
+
+export function alienationLoss(game,actor,target){
+  const difference=game.persuasion(actor)-game.intelligence(target);
+  return Math.min(target.loyalty,Math.max(4,Math.min(10,6+Math.round(difference/15))));
+}
+
+// Use the shared monthly ledger, including already resolved commands.
+export function alienationReason(game,target,owner,order){
+  if(!target || target.name===owner)return '不能离间君主';
+  const first=game.orders.find(o=>o.type==='alienate' && o.targetId===target.id);
+  if(first && first!==order)return '本月已离间';
+  return target.loyalty>0?'':'忠诚已为零';
+}
+
+export function noteLoss(game,order,loss){
+  if(order.ai)return;
+  const book=game.state.officerIntel??=fromCityReports(game.state);
+  const known=book[order.targetId];
+  if(known && known.cityId===order.targetCityId && known.owner===order.targetOwner)
+    known.person.loyalty=Math.max(0,known.person.loyalty-loss);
+}
+
+export function alienationPreview(game,actor,target){
+  const loss=alienationLoss(game,actor,target);
+  const after={...target,loyalty:target.loyalty-loss};
+  const chance=p=>game.diplomacyChance(actor,p,'canvass');
+  return {loss,text:`忠 ${target.loyalty}→${after.loyalty}　招揽 ${chance(target)}%→${chance(after)}%`};
+}

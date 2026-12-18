@@ -74,6 +74,9 @@ function worldBulletin(event, game, ruler) {
     land: diplomatic ? 'dispatch/envoys.webp' : army };
   let text = event.text?.trim() || '';
   if (diplomatic) {
+    if(event.alienatedId){
+      return {...shot,title:'我方武将遭离间',result:text,alienatedId:event.alienatedId,cityId:event.cityId};
+    }
     const prefix = event.ruler + ' · ';
     if (text.startsWith(prefix)) text = text.slice(prefix.length);
     text = text.replace(/^(离间|招揽|策反)成功：/, '');
@@ -250,10 +253,13 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     pick('index').textContent = (index + 1) + ' / ' + scenes.length;
     pick('distribute').hidden = !last || !distribute;
     const award = pick('award');
-    award.hidden = history || immediate || !shot.award || !game.awardableItem(shot.award.cityId, shot.award.itemId);
+    const recipient=!history && !immediate && shot.alienatedId &&
+      game.grantOptions(shot.cityId,shot.alienatedId).length;
+    award.hidden = !recipient && (history || immediate || !shot.award || !game.awardableItem(shot.award.cityId, shot.award.itemId));
     if (!award.hidden) {
-      award.dataset.city = shot.award.cityId;
-      award.dataset.id = shot.award.itemId;
+      award.dataset.action=recipient?'loyalty-award':'inquiry-award';
+      award.dataset.city=recipient?shot.cityId:shot.award.cityId;
+      award.dataset.id=recipient?shot.alienatedId:shot.award.itemId;
     }
     paper.scrollTop = 0;
     prev.disabled = index === 0;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {monthAudienceEntries} from '../src/game/MonthAudience.js';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
 import {knownContacts,knownDefender} from '../src/game/Envoy.js';
@@ -60,4 +61,62 @@ test('旧档按城报回填，调离只显示原城，重侦后按人物 ID 去�
   assert.equal(rows()[0].cityId,other.id);
   assert.equal(rows()[0].person.loyalty,73);
   assert.equal(knownDefender(game,city,target.id,'canvass'),undefined);
+});
+
+test('离间全境限一次，已付费的前令跨月保留原报，结算不掷骰',()=>{
+  const {game,home,city,target,opts,actors}=setup();
+  target.loyalty=100;
+  const intel=game.recordCityIntel(city);
+  const diplomat=actors.find(p=>p.name==='诸葛亮');
+  const other=actors.find(p=>p!==diplomat);
+  const loyalty=()=>knownDefender(game,city,target.id,'alienate').loyalty;
+  assert.throws(()=>game.issueOrders(home.id,'alienate',[other.id,diplomat.id],opts),/一名/);
+  game.action(home.id,'alienate',diplomat.id,opts);
+  assert.equal(home.money,950);
+  assert.equal(loyalty(),100);
+  assert.throws(()=>game.action(home.id,'alienate',other.id,opts),/本月已/);
+  game.random=()=>assert.fail('离间无需随机数');
+  const [result]=game.resolveOrders();
+  assert.equal(result.resultDetail.status,'success');
+  assert.equal(target.loyalty,93);
+  assert.equal(loyalty(),93);
+  assert.equal(intel.defenders.find(p=>p.id===target.id).loyalty,100);
+  assert.throws(()=>game.action(home.id,'alienate',other.id,opts),/本月已/);
+  assert.equal(home.money,950);
+});
+
+test('满忠可离间、零忠不能重复离间，月末订约不扣关系',()=>{
+  const {game,home,city,target,opts,actors}=setup();
+  target.loyalty=0;
+  game.recordCityIntel(city);
+  assert.throws(()=>game.action(home.id,'alienate',actors[0].id,opts),/为零/);
+  target.loyalty=100;
+  game.recordCityIntel(city);
+  game.action(home.id,'alienate',actors[0].id,opts);
+  game.state.diplomacy.treaties.push({kind:'truce',a:game.player,b:city.owner,until:99999});
+  assert.equal(knownContacts(game,isProtected).length,0);
+  const count=game.state.diplomacy.history.length;
+  assert.equal(game.resolveOrders()[0].resultDetail.status,'cancelled');
+  assert.equal(game.state.diplomacy.history.length,count);
+  assert.equal(target.loyalty,100);
+});
+
+test('电脑离间我方，月报标明受影响武将并仅提供可直接赏赐的物品',()=>{
+  const {game,home,city,actors}=setup();
+  const view=perspective(game,city.owner);
+  const defender=actors.find(p=>p.name==='诸葛亮');
+  defender.equipment=[];
+  home.items.push({id:'award-test',name:'六韬',found:true});
+  city.money=200;
+  view.recordCityIntel(home);
+  const order=view.action(city.id,'alienate',view.availableGenerals(city.id,'alienate')[0].id,
+    {targetCityId:home.id,targetId:defender.id});
+  order.ai=true;
+  const events=[];
+  game.resolveOrders(events);
+  const shots=monthAudienceEntries({events,ruler:game.player},game,x=>x).flat();
+  const shot=shots.find(s=>s.alienatedId===defender.id);
+  assert.match(shot.result,/诸葛亮.*忠诚/);
+  assert.ok(game.grantOptions(shot.cityId,shot.alienatedId).some(i=>i.id==='award-test'));
+  assert.deepEqual(game.grantOptions(city.id,defender.id),[]);
 });

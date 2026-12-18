@@ -1,4 +1,4 @@
-import {knownContacts, usesContacts} from './game/Envoy.js';
+import {alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
 import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
@@ -566,7 +566,7 @@ function orderPeople(game, ranked, pending, hint, group = '可接令', action = 
   if (picking) {
     const type = pending.type;
     const modern = game.state.ruleset === 'baye2';
-    const limit = type==='recruit' ? levyOfficers(game.city(pending.cityId),pending.recruitTotal) : SINGLE_GENERAL_ORDERS.has(type) ? 1 : type === 'battle' ? MAX_BATTLE_GENERALS
+    const limit = type==='recruit' ? levyOfficers(game.city(pending.cityId),pending.recruitTotal) : singleActor(game,type) ? 1 : type === 'battle' ? MAX_BATTLE_GENERALS
       : type === 'investigate' ? modern ? 2 : 1 : type === 'surrender' && modern ? 2 : Infinity;
     controls = rosterControls(pending, nextOfficer(game, pending, ranked, limit, maxRecruitAmount, orderSubmitReason), safe);
     if (pending.readyOnly) ranked = ranked.filter(row => row.available);
@@ -658,6 +658,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   </section></div>`;
 }
 
+const singleActor=(game,type)=>SINGLE_GENERAL_ORDERS.has(type) || game.state.ruleset==='baye2' && type==='alienate';
 const SINGLE_GENERAL_ORDERS = new Set(['exchange', 'transport', 'scout', 'search']);
 const STRATEGY_ORDER_NOTES = {
   search: '寻访结果在月末呈报。',
@@ -685,11 +686,15 @@ function setRecruitTotal(amount) {
 }
 
 function orderInstructions(type) {
-  const { money, stamina } = ORDER_RULES[type];
+  const modern=ui.game.state.ruleset==='baye2';
+  const note=modern && type==='alienate'?'每将每月可被离间一次。招揽率按同等使者估算。':STRATEGY_ORDER_NOTES[type];
+  const conflict=modern && ['alienate','canvass','counterespionage','induce'].includes(type)?
+    '<p>游说无论成败，关系 −8、信任 −5，同月对同一势力只扣一次。</p>':'';
+  const { money, stamina } = ui.game.rules[type];
   const cost = money ? `每将 ${money} 金 · ` : '';
   const effort = type === 'surrender' ? `尝试时消耗 ${stamina} 体力` : stamina ? `${stamina} 体力` : '不消耗体力';
-  return `<div class="strategy-order-instructions"><strong>${type==='recruit' ? recruitInstruction(ui.pendingOrder) : SINGLE_GENERAL_ORDERS.has(type) ? '选 1 将' : type==='investigate'||type==='surrender'&&ui.game.state.ruleset==='baye2'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
-    ${STRATEGY_ORDER_NOTES[type] ? `<p>${STRATEGY_ORDER_NOTES[type]}</p>` : ''}</div>`;
+  return `<div class="strategy-order-instructions"><strong>${type==='recruit' ? recruitInstruction(ui.pendingOrder) : singleActor(ui.game,type) ? '选 1 将' : type==='investigate'||type==='surrender'&&ui.game.state.ruleset==='baye2'?'选 1～2 将':'可多选'}</strong><span>${cost}${effort} · 每将每月 1 令</span>
+    ${note ? `<p>${note}</p>` : ''}${conflict}</div>`;
 }
 
 function strategyOrderSummary(game, pending) {
@@ -1392,7 +1397,9 @@ function personnelReviewDialog(game, city, review) {
 }
 
 function knownDiplomacyTargets(game, type) {
-  if(usesContacts(game,type))return knownContacts(game,isProtected);
+  if(usesContacts(game,type))return knownContacts(game,isProtected).map(t=>({
+    ...t,reason:t.reason || (type==='alienate'?alienationReason(game,t.person,t.owner):'')
+  }));
   const enemies = game.cities.filter(city => city.owner && city.owner !== game.player && !isProtected(game,game.player,city.owner));
   if (type === 'induce') return [...new Set(enemies.map(city => city.owner))].map(owner => ({ owner }));
   return enemies.flatMap(city => {
@@ -1582,7 +1589,7 @@ function generalProfile(game, city, general, learning) {
 function commandDialog(game,agenda) {
   const group = ui.commandMenu;
   if (!group) return '';
-  const city = game.city(group === 'item-people' ? (ui.pendingItem?.cityId ?? ui.cityId) : ui.cityId);
+  const city = game.city(group === 'item-people' || group==='give' && ui.pendingItem?.fromWorldReport ? (ui.pendingItem?.cityId ?? ui.cityId) : ui.cityId);
   if (ui.personnelReview) return personnelReviewDialog(game, game.city(ui.personnelReview.cityId) ?? city, ui.personnelReview);
   const backLabel=pages.label;
   const panel=campaignPanel(game,city,ui,agenda,{commandSheet,officerRow,officerRoster,cityDevelopment,btn,
@@ -1668,6 +1675,11 @@ function commandDialog(game,agenda) {
       <div class="command-detail-title">城中道具</div>
       ${city.items.filter(item => item.found).map(item => `<p class="command-log edict-treasure">${itemPicture(item.name)}<span><strong>${safe(item.name)}</strong>${goodDetail(item)}</span></p>`).join('') || '<p class="command-empty">道具库为空，寻访可能发现城中隐藏道具。</p>'}
       ${officerRoster(equipped.map(person => officerRow(game, person)).join(''), '武将装备') || '<p class="command-empty">本城武将没有装备道具。</p>'}`;
+  }
+  else if(group==='give' && ui.pendingItem?.fromWorldReport){
+    const person=city.generals.find(p=>p.id===ui.pendingItem.personId);
+    body=person? `<p>赏赐${safe(person.name)} · 忠诚 ${person.loyalty} → ${game.loyaltyAfterItemGrant(city,person)}</p>`+
+      game.grantOptions(city.id,person.id).map(item=>entry(safe(item.name),goodDetail(item),'review-loyalty-award',item.id,'',itemPicture(item.name))).join(''):'';
   }
   else if (group === 'give') body = city.items.filter(item => item.found).map(item => entry(safe(item.name), goodDetail(item), 'select-give-item', item.id, '', itemPicture(item.name))).join('') || '<p class="command-empty">无可用道具</p>';
   else if (group === 'item-people') {
@@ -1760,7 +1772,7 @@ function commandDialog(game,agenda) {
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
   return commandSheet(city, title, body, {
     group, backAction: group === 'general-skill' ? 'general-skill-back' : nested ? 'command-back' : 'close-command',
-    backLabel: group==='item-people' && ui.pendingItem?.fromWorldReport ? '返回月报'
+    backLabel: ui.pendingItem?.fromWorldReport ? '返回月报'
       : group==='distribution' && ui.mapOrderDraft?.march ? '返回出征' : group === 'general-skill' ? '返回武将' : backLabel,
     primary: footerAction
   });
@@ -4959,6 +4971,16 @@ app.addEventListener('click', event => {
       ui.toast = '已登记' + lead.name + '的线索，可派人追查。';
       saveProgress();
     }
+    else if(a==='loyalty-award' && ui.worldReport && !ui.worldReportFromHistory){
+      const cityId=Number(t.dataset.city),personId=t.dataset.id;
+      if(!ui.game.grantOptions(cityId,personId).length)throw Error('暂无可赏赐道具');
+      ui.pendingItem={personId,cityId,fromWorldReport:true};
+      ui.commandMenu='give';
+    }
+    else if(a==='review-loyalty-award' && ui.pendingItem?.fromWorldReport){
+      const {cityId,personId}=ui.pendingItem;
+      ui.personnelReview={kind:'give',cityId,personId,itemId:t.dataset.id};
+    }
     else if (a === 'inquiry-award') {
       const cityId = Number(t.dataset.city);
       const item = ui.game.awardableItem(cityId,t.dataset.id);
@@ -5098,7 +5120,7 @@ app.addEventListener('click', event => {
         const needed=levyOfficers(ui.game.city(ui.pendingOrder.cityId),ui.pendingOrder.recruitTotal);
         if(needed) selected.splice(needed-1,1,id);
       }
-      else if (SINGLE_GENERAL_ORDERS.has(ui.pendingOrder.type)) selected.splice(0, selected.length, id);
+      else if (singleActor(ui.game,ui.pendingOrder.type)) selected.splice(0, selected.length, id);
       else selected.push(id);
       if (ui.pendingOrder.type === 'battle') updateMarchFood(ui.game,ui.pendingOrder);
     }

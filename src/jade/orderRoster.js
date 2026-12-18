@@ -100,7 +100,10 @@ export function orderMetric(game, draft, row, hint) {
       const captive = city.generals.find(p => p.id === targetId && p.status === 'captive');
       return `${iq}　${stamina}　招降 ${captive ? game.surrenderChance(g,captive)+'%' : '未知'}`;
     }
-    case 'alienate': case 'canvass': case 'counterespionage': case 'induce':
+    case 'alienate':
+      if(game.state.ruleset==='baye2')return reason;
+      return `${iq}　${stamina}　成功率 ${score}%`;
+    case 'canvass': case 'counterespionage': case 'induce':
       return `${iq}　${stamina}　${hint === '按预计成功率' ? `成功率 ${score}%` : '情报不足'}`;
     case 'raid': return `武智 ${score}　金 +${score*2}　粮 +${score*5}`;
   }

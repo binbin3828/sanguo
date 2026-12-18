@@ -1,4 +1,4 @@
-import {knownDefender} from './Envoy.js';
+import {alienationPreview,knownDefender} from './Envoy.js';
 import { leads, inquiryGain, checkLead } from './Discovery.js';
 const intelligenceOrders = new Set(['search', 'investigate', 'farm', 'trade']);
 const diplomaticOrders = new Set(['alienate', 'canvass', 'counterespionage', 'induce']);
@@ -63,6 +63,13 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
     const shortage = type==='induce' && induceBalance(game,targetOwner).reason;
     hint = target || shortage ? '按预计成功率' : '按实际智力（目标情报不足）';
     for (const item of ranked) {
+      if(target && type==='alienate' && game.state.ruleset==='baye2'){
+        const preview=alienationPreview(game,item.general,target);
+        item.score=preview.loss;
+        if(item.available)item.reason=preview.text;
+        hint='按预计降忠幅度';
+        continue;
+      }
       item.score = shortage ? 0 : target ? game.diplomacyChance(item.general, target, type) : game.intelligence(item.general);
       if (item.available && (target || shortage)) item.reason = shortage || `预计成功率 ${item.score}%`;
     }
