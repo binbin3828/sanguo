@@ -1659,3 +1659,8 @@
 #app .study .focus-options button:disabled {opacity:.6}
 
 #app .study-paths progress { width:84%; height:6px; accent-color:#a46526 }
+
+#app .combat-ratings {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;gap:2px;padding:6px 0;background:#ad8a4914;color:#674828;font:13px/1.5 var(--leaf-type)}
+#app .combat-ratings b {font:bold 16px Georgia,serif;color:#164f45}
+#app .battle-side .combat-ratings {grid-column:1/-1;margin:4px 0}
+@media(max-width:350px){#app .combat-ratings b {display:block}}

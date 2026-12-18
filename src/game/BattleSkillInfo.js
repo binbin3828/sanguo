@@ -4,9 +4,9 @@ import { BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, TERRAIN, WEATHER, isCont
 
 const specialEffects = {
   change: '改变战场天气。',
-  recon: '查明敌军当前剩余粮草，并在战场上记录查明时的回合。再次成功施展才会更新。',
+  recon: '查明敌军当前剩余粮草，并在战场上记录查明时的回合。再次施展时更新。',
   surround: '让目标相邻格内的我军依次攻击该敌军。',
-  duel: '单挑获胜后，目标立即退场。'
+  duel: '仅限剩余兵力不超过入场四成的敌军，目标立即退场。'
 };
 
 export function battleSkillInfo(id, level) {
@@ -26,7 +26,7 @@ export function battleSkillInfo(id, level) {
       skill.supplies && '削减敌军粮草',
       SKILL_CONDITION_TEXT[skill.condition]
     ].filter(Boolean);
-    effects.push(`对${targets}施计。成功后${results.join('，')}。`);
+    effects.push(`对${targets}施计，${results.join('，')}。`);
   }
   const conditions = [level > 1 ? `武将达到 ${level} 级` : '武将已习得此计谋'];
   conditions.push(isFormation(id) && skill.target==='ally' ? '以自身为中心，同一阵法不能重复开启' :

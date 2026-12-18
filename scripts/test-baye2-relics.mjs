@@ -1,3 +1,5 @@
+import {tacticCost} from '../src/game/Cultivation.js';
+import {BATTLE_SKILLS} from '../src/game/BattleCore.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
@@ -39,20 +41,23 @@ function relicBattle(mode = 'attack') {
   return {game,battle:game.battle,source,target};
 }
 
-test('鬼谷子提高四种控场计谋命中率，奇门、同类控制和上限仍有效', () => {
+test('鬼谷子降低四种控场计谋消耗，奇门、同类控制和上限仍有效', () => {
   for (const mode of ['attack','defend']) {
     const {game,battle,source,target} = relicBattle(mode);
     const base = game.battleStrikePreview(source,target,'rumor');
-    assert.equal(base.success,.8);
+    assert.equal(base.success,1);
     const baseScore = bestSkill(battle,source).score;
     source.equipmentNames = ['鬼谷子'];
     const preview = game.battleStrikePreview(source,target,'rumor');
-    assert.equal(preview.success,.9);
-    assert.match(preview.note,/鬼谷子提高 10 个百分点/);
+    assert.equal(preview.success,1);
+    assert.equal(preview.cost,base.cost-2);
     assert.ok(bestSkill(battle,source).score > baseScore);
-    for (const id of ['bind','seal','stone']) assert.equal(skillSuccessChance(source,target,id),.95);
+    for(const id of ['bind','seal','stone']) {
+      assert.equal(skillSuccessChance(source,target,id),1);
+      assert.equal(tacticCost(source,BATTLE_SKILLS[id]),BATTLE_SKILLS[id].cost-2);
+    }
     source.branch = 'advisor';
-    assert.equal(skillSuccessChance(source,target,'bind'),.98);
+    assert.equal(tacticCost(source,BATTLE_SKILLS.bind),4);
     delete source.branch;
     assert.equal(skillSuccessChance(source,target,'eightGates'),1);
     assert.equal(skillSuccessChance(source,target,'fire'),skillSuccessChance({...source,equipmentNames:[]},target,'fire'));
@@ -72,8 +77,8 @@ test('鬼谷子提高四种控场计谋命中率，奇门、同类控制和上�
     assert.deepEqual(resumed.battleStrikePreview(caster,defender,'rumor'),preview);
     resumed.battleSkillForSide(caster.id,'rumor',defender.id,caster.side,() => .85);
     assert.equal(defender.status.confusion,1);
-    assert.equal(caster.mp,0);
-    assert.ok(resumed.battle.log.some(entry => /鬼谷子提高 10 个百分点/.test(entry.text)));
+    assert.equal(caster.mp,2);
+    assert.ok(resumed.battle.log.some(entry => /鬼谷子节省 2 点计谋点/.test(entry.text)));
   }
 });
 

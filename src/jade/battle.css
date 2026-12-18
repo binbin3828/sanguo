@@ -1001,3 +1001,16 @@ front-survey[data-view=terrain] .front-thumbnail canvas {display:none}
 
 /* Allied contingents keep the player colour and carry a jade command seal. */
 .battle-grid .tile .battle-commander-mark.is-ally { background:#155849; border-color:#efd995; color:#fff6da; text-shadow:0 1px #0d382e }
+
+/* Reserve two lines for a four-character name, status and three effective stats.
+   Keep the board still when switching between a tile and a unit. */
+@media (orientation:portrait) and (max-width:456px) {
+  .battling #app .puyang .battle-side .battle-unit-detail {
+    grid-template-rows:46px 39px 23px;
+    height:116px;
+  }
+  .battling #app .puyang .battle-detail-head {flex-direction:column;align-items:stretch;gap:1px}
+  .battling #app .puyang .battle-detail-name {flex:none;min-height:24px}
+  .battling #app .puyang .battle-detail-attributes {margin:0;gap:18px;font-size:13px}
+  .battling #app .puyang .battle-detail-attributes dd {font-size:16px}
+}

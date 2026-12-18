@@ -1,3 +1,5 @@
+import { advisorBoost, activeBranch } from './ArmyBranches.js';
+import { isControlTactic } from './CombatRatings.js';
 import { talentSaving } from './OfficerTraits.js';
 import { fireSaving } from './CityService.js';
 import { careerEvent } from './OfficerCareer.js';
@@ -64,10 +66,12 @@ export function openingResolve(g, includeEquipment = true) {
   return base + (includeEquipment ? openingResolveBonus(g) : 0);
 }
 export const tacticSaving = g => potentialOf(g)==='frugal' ? 3 : 0;
+export const advisorSaving = (g,skill) => advisorBoost(g.side ? g : {branch:activeBranch(g)},skill.id) ? 1 : 0;
+export const controlSaving = (g,skill) => isControlTactic(skill.id) && hasRelic(g,'鬼谷子') ? 2 : 0;
 export function tacticCost(g, skill, includeEquipment = true) {
   if (skill.cost <= 3) return skill.cost;
-  const equipmentSaving = includeEquipment && hasRelic(g, '孙子兵法') ? 2 : 0;
-  return Math.max(3, skill.cost - tacticSaving(g) - talentSaving(g,skill) - equipmentSaving - fireSaving(g,skill));
+  const equipmentSaving = includeEquipment ? (hasRelic(g, '孙子兵法') ? 2 : 0) + controlSaving(g,skill) : 0;
+  return Math.max(3, skill.cost - tacticSaving(g) - talentSaving(g,skill) - equipmentSaving - advisorSaving(g,skill) - fireSaving(g,skill));
 }
 export const loneDefense = g => potentialOf(g)==='bulwark' ? 20 : 0;
 export const inquiryBonus = g => potentialOf(g)==='detect' ? 10 : 0;

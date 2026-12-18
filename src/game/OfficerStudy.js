@@ -1,3 +1,4 @@
+import { combatRatings } from './CombatRatings.js';
 import { careerEvent } from './OfficerCareer.js';
 import { preferredStudy } from './OfficerPaths.js';
 import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, researchFields, researchUsed, researchLimit, RESEARCH_STEP, civilTalent, masteryOf, battleMaxMp} from './Cultivation.js';
@@ -81,7 +82,7 @@ function changeSet(game,g,choices){
 
 export function studyStats(game,g){
   const force=game.force(g),intelligence=game.intelligence(g);
-  return {统率:commandOf(g),武力:force,智力:intelligence,
+  return {统率:commandOf(g),武力:force,智力:intelligence, ...combatRatings({leadership:commandOf(g),force,intelligence}),
     带兵上限:game.maxTroops(g),计谋点:battleMaxMp({force,intelligence,level:g.level,mastery:masteryOf(g)}),
     交涉:game.persuasion(g),单次开发最高:game.developmentGain(g,5),
     开战战意:openingResolve(g),孤立减伤:loneDefense(g)+'%',计谋最多节省:tacticSaving(g),

@@ -145,11 +145,11 @@ test('新控制均受奇门、同类控制、城墙限制，火船看风雨与�
     assert.match(skillError(b,u,id,t),/范围/);
   }
   const {b,t,u,id,place,damage}=fixture('黄盖');
-  assert.equal(damage(),485);
+  assert.equal(damage(),487);
   place(u,'ford');
-  assert.equal(damage(),655);
+  assert.equal(damage(),658);
   b.weather='风';
-  assert.ok(damage()>655);
+  assert.ok(damage()>658);
   b.weather='雨';
   assert.match(skillError(b,u,id,t),/天气/);
   b.weather='晴';
@@ -299,7 +299,7 @@ test('荀彧按实得在单体援兵与群体战法间切换，计谋点不足�
     const choose=()=>[bestSkill(b,u)?.skillId,...(side==='player'?[planAdvancedAutoBattleAction(b)?.skillId]:[])];
     const expect=skill=>assert.deepEqual(choose(),side==='player'?[skill,skill]:[skill]);
     const single=g.battleStrikePreview(u,a,'reinforce'),rescue=g.battleStrikePreview(u,a,id);
-    assert.equal(single.healing,800);
+    assert.equal(single.healing,600);
     assert.equal(rescue.combinedHealing,450);
     assert.ok(single.healing*single.success>rescue.combinedHealing);
     expect('reinforce');

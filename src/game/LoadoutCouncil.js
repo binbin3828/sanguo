@@ -2,9 +2,9 @@
 // item or mutates a general. Confirmation still goes through manageItem.
 import { activeBranch, normalizeArmy } from './ArmyBranches.js';
 import { artId, arts, cleansingArt, hasArt } from './BattleArts.js';
-import { MAX_GENERAL_LEVEL, SKILLS, skillLearningPath, isControlTactic, skillSuccessChance, movementBudget } from './BattleCore.js';
+import { MAX_GENERAL_LEVEL, SKILLS, skillLearningPath, isControlTactic, movementBudget } from './BattleCore.js';
 import { equipmentBattlePreview, equipmentRestriction } from './ArmyTraining.js';
-import { masteryOf } from './Cultivation.js';
+import { masteryOf, tacticCost } from './Cultivation.js';
 import { fieldPath, roleOf, traitsFor } from './OfficerTraits.js';
 
 function blocked(game,city,g) {
@@ -29,12 +29,10 @@ function profile(g) {
   const art=hasArt(g) && artId(g);
   const healer=art && cleansingArt(art) || skills.some(id=>SKILLS[id].target==='ally' && SKILLS[id].power>0);
   const controls=skills.filter(isControlTactic);
-  // The advisor bonus can already exceed the book's 95% ceiling. Show only
-  // the best remaining improvement over that exact branch's success chance.
   const control=controls.map(id=>{
-    const odds=equipmentNames=>Math.round(100*skillSuccessChance({branch,equipmentNames},{},id));
-    return {id,base:odds([]),boosted:odds(['鬼谷子'])};
-  }).filter(c=>c.boosted>c.base).sort((a,b)=>(b.boosted-b.base)-(a.boosted-a.base))[0];
+    const cost=equipmentNames=>tacticCost({...g,equipmentNames},SKILLS[id]);
+    return {id,base:cost([]),boosted:cost(['鬼谷子'])};
+  }).filter(c=>c.boosted<c.base).sort((a,b)=>(b.base-b.boosted)-(a.base-a.boosted))[0];
   const caster=traits.some(t=>['军师','医者','策应'].includes(t.role)) || army==='玄兵' || masteryOf(g)==='insight';
   const guard=traits.some(t=>['护卫','坚守'].includes(t.role)) || ['shield','guard','tower'].includes(branch) || masteryOf(g)==='bastion';
   const rush=['ironRide','dragonPass','swallow','mountainRaid','ridingBow','rapidMarch',
@@ -75,8 +73,8 @@ function affinity(g,p,name) {
     case '孟德新书': return g.level<MAX_GENERAL_LEVEL ? [g.level<12?14:8,'驻城每月多得 4 经验'] : [0,'已达满级，保留智力加成'];
     case '孙子兵法': return [skills.length && caster?14:5,'普通计谋少耗计谋点'];
     case '鬼谷子': return art==='poisonedPlan' ? [24,arts[art].name+'最多削减 20 点计谋点'] :
-      control ? [12+control.boosted-control.base,SKILLS[control.id].name+'成功率 '+control.base+'% → '+control.boosted+'%'] :
-      [0,p.controls.length?'现有控制计谋已达到兵书增益上限':'提高智力，尚未习得适用的控制计谋'];
+      control ? [12+control.base-control.boosted,SKILLS[control.id].name+'消耗 '+control.base+' → '+control.boosted+' 点'] :
+      [0,p.controls.length?'现有控制计谋已达最低消耗':'提高智力，尚未习得适用的控制计谋'];
     case '白羽扇': return [skills.length && caster?13:4,'成功施计后返还至多 2 点计谋点'];
     case '三略': return art ? [16,'开战多 12 战意，可更早施展'+arts[art].name] : [0,'提高智力，战意加成须习得战法'];
     case '墨子': return [guard?19:7,'守城时据守城门、城核可减伤'];

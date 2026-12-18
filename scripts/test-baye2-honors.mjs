@@ -285,9 +285,10 @@ test('卧龙凤雏只有成功伤敌才会留下故事',()=>{
   b.toId=g.cities[1].id;
   u.specialty='火攻';
   g.finishBattleIfNeeded=()=>false;
-  g.battleSkillForSide(u.id,'fire',t.id,'player',()=>1);
+  b.weather='雨';
+  assert.throws(()=>g.battleSkillForSide(u.id,'fire',t.id,'player'),/天气/);
   assert.equal(b.newStories,undefined);
-  u.acted=false;
-  g.battleSkillForSide(u.id,'fire',t.id,'player',()=>0);
+  b.weather='晴';
+  g.battleSkillForSide(u.id,'fire',t.id,'player',()=>assert.fail('不应抽取命中率'));
   assert.equal(b.newStories[0].key,'chess');
 });

@@ -279,8 +279,8 @@ test('孤垒仅在四邻无存活友军时减免普攻，预览标签与伤害�
   assert.equal(branchMultiplier(b,u,v),1);
 });
 
-test('巧算施放门槛、预览、反制、失败和白羽扇返还都按实际费用',()=>{
-  for(const outcome of ['counter','failed','success']){
+test('巧算施放门槛、预览、反制和白羽扇返还都按实际费用',()=>{
+  for(const outcome of ['counter','success']){
     const {game,g,s,choose,deploy}=fixture();
     g.level=25;
     g.armsType='步兵';
@@ -301,7 +301,7 @@ test('巧算施放门槛、预览、反制、失败和白羽扇返还都按实�
     const plan=game.battleStrikePreview(u,enemy,'fire');
     assert.equal(plan.cost,12);
     if(outcome==='counter')assert.match(plan.note,/消耗 12/);
-    game.battleSkillForSide(u.id,'fire',enemy.id,u.side,()=>outcome==='failed'?1:0);
+    game.battleSkillForSide(u.id,'fire',enemy.id,u.side,()=>assert.fail('不应抽取命中率'));
     assert.equal(u.mp,outcome==='success'?2:0);
     assert.equal(u.acted,true);
     assert.equal(enemy.troops,outcome==='success'?1600-plan.losses:1600);
@@ -309,7 +309,7 @@ test('巧算施放门槛、预览、反制、失败和白羽扇返还都按实�
 });
 
 test('孙子兵法与巧算叠加，白羽扇只在成功后返还，敌我共用结算', () => {
-  for (const side of ['player', 'enemy']) for (const outcome of ['counter', 'failed', 'success']) {
+  for (const side of ['player', 'enemy']) for (const outcome of ['counter', 'success']) {
     const {game,g,s,choose,deploy} = fixture();
     g.level = 25;
     g.armsType = '步兵';
@@ -333,10 +333,7 @@ test('孙子兵法与巧算叠加，白羽扇只在成功后返还，敌我共�
     assert.equal(preview.refund,outcome === 'counter' ? 0 : 2);
     if (outcome === 'counter') assert.match(preview.note,/消耗 10/);
     else assert.equal(bestSkill(battle,unit)?.skillId,'fire');
-    game.battleSkillForSide(unit.id,'fire',target.id,side,() => {
-      assert.notEqual(outcome,'counter');
-      return outcome === 'failed' ? 1 : 0;
-    });
+    game.battleSkillForSide(unit.id,'fire',target.id,side,()=>assert.fail('不应抽取命中率'));
     assert.equal(unit.mp,outcome === 'success' ? 2 : 0);
     assert.equal(unit.acted,true);
     assert.equal(target.troops,outcome === 'success' ? 1600-preview.losses : 1600);

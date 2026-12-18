@@ -1,3 +1,4 @@
+import {combatRatings, usesRatings, damagePercent, isControlTactic} from './CombatRatings.js';
 import { addTraitSkills, traitFactor, studyPower } from './OfficerTraits.js';
 import { heroPower } from './HeroArts.js';
 import { localGuard } from './CityService.js';
@@ -50,7 +51,7 @@ export const battleFoodConsumption = troops => Math.floor(Math.sqrt(Math.max(0, 
 
 export const SKILLS = Object.fromEntries(Object.entries(SKILL_VALUES).map(([id, values]) => {
   const [name, target, area, condition, power, supplies, cost, chance, weather, targetTerrain, sourceTerrain, targetArmy] = values;
-  return [id, { name, target, area, condition, power, supplies, cost, chance, weather, targetTerrain, sourceTerrain, targetArmy }];
+  return [id, { id, name, target, area, condition, power, supplies, cost, chance, weather, targetTerrain, sourceTerrain, targetArmy }];
 }));
 export const BATTLE_SKILLS = { ...SKILLS, ...arts };
 export const SKILL_CONDITION_TEXT = {
@@ -399,8 +400,7 @@ export function skillError(battle,unit,skillId,target=null) {
   return error || skillTargetError(battle,unit,skillId,target);
 }
 
-const controlTactics = new Set(['bind', 'seal', 'rumor', 'stone']);
-export const isControlTactic = id => controlTactics.has(id);
+export {isControlTactic};
 
 // Use only after the caster has passed the same checks at this position.
 export function skillTargetError(battle,unit,skillId,target) {
@@ -413,7 +413,9 @@ export function skillTargetError(battle,unit,skillId,target) {
   if (skill.guards && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId==='riverSong' && (target.personId===null || !(target.mp<target.maxMp))) return '该部队无需恢复计谋点';
-  if ((battle.cityDefense && isControlTactic(skillId)) || skill.heroControl || ['discord','beauty','luoSpirit'].includes(skillId)) {
+  if (skillId==='duel' && usesRatings(unit) && target.troops*5>2*(target.initialTroops??battleTroopCapacity(target)))
+    return '单挑仅限剩余兵力不超过入场四成的敌军';
+  if (((battle.cityDefense || usesRatings(unit)) && isControlTactic(skillId)) || skill.heroControl || ['discord','beauty','luoSpirit'].includes(skillId)) {
     if(target.status?.ward)return '奇门护身，请改选其他敌军';
     if (target.status?.[skill.condition] || (skill.condition === 'confusion' && target.status?.stone)) return '目标已受此类限制';
   }
@@ -515,9 +517,9 @@ export function attackDamage(battle, source, target, multiplier = 1, ignoreCover
   const front = isCampaignFront(battle);
   const from = combatOn(a, tileAt(battle, source.x, source.y), front);
   const to = combatOn(b, tileAt(battle, target.x, target.y), front);
-  const strength = source.leadership == null ? source.force : .75*source.force+.25*source.leadership;
+  const strength = usesRatings(source) ? combatRatings(source).物攻 : source.force;
   const attack = battleAttribute(strength || 0, source, (front ? FRONT_ATTACK : ATTACK_COEFFICIENTS)[a], from.shift, from.attackScale);
-  const weightedDefense = Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.leadership ?? target.intelligence ?? 0) * 7 / 10);
+  const weightedDefense = usesRatings(target) ? combatRatings(target).物防 : Math.floor((target.force || 0) * 3 / 10) + Math.floor((target.leadership ?? target.intelligence ?? 0) * 7 / 10);
   const defenseAt = terrain => battleAttribute(weightedDefense,target,(front ? FRONT_DEFENSE : DEFENSE_COEFFICIENTS)[b],terrain.shift,terrain.defenseScale);
   const terrainDefense = ignoreCover ? Math.min(defenseAt(to), defenseAt(combatOn(b, 'plain', front))) : defenseAt(to);
   const defense = Math.max(1, terrainDefense * defenseFactor);
@@ -607,6 +609,11 @@ export function counterattackChance(battle, defender, attacker) {
   return .3;
 }
 
+export function surroundDamage(battle,unit,target) {
+  const damage=attackDamage(battle,unit,target);
+  return usesRatings(unit) ? Math.round(damage*.54) : damage;
+}
+
 export function surroundAttackers(battle, source, target) {
   return battle.units.filter(unit => unit.side === source.side && alive(unit) && distance(unit, target) === 1);
 }
@@ -668,14 +675,14 @@ export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKI
   if (skillId === 'loneHunt') return attackDamage(battle,source,target,isolated(battle,target)?2.4:1.2) + 130;
   if (skillId === 'dragonPass') return attackDamage(battle,source,target,1.8) + 240;
   if (skillId === 'surround') {
-    return surroundAttackers(battle, source, target).reduce((total, unit) => total + attackDamage(battle, unit, target), 0);
+    return surroundAttackers(battle, source, target).reduce((total, unit) => total + surroundDamage(battle, unit, target), 0);
   }
   const skill = BATTLE_SKILLS[skillId];
   const factors = [skill.weather[weatherIndex(battle)], skill.targetArmy[armyIndex(target)],
     skill.targetTerrain[terrainOf(battle, target)], skill.sourceTerrain[terrainOf(battle, source)]];
   const boost=amount===skill.power ? studyPower(source,skill,skillId) : 0;
   const base = factors.reduce((power, percent) => Math.trunc(Math.fround(power * Math.fround(percent / 100))), amount);
-  const result=boost ? Math.round(base*(100+boost)/100) : base;
+  const result=Math.round(base*(100+boost)*damagePercent(source,target,skillId,skill)/10000);
   if(amount===skill.power && spellBond(battle,source,skillId,skill)){
     return Math.round(result*(mysticBoost(source,skillId)?1.15:1)*1.12);
   }
@@ -685,6 +692,7 @@ export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKI
 }
 
 export function skillSuccessChance(source, target, skillId, notes) {
+  if (usesRatings(source)) return 1;
   const { chance } = BATTLE_SKILLS[skillId];
   if (chance != null) {
     const advisor = advisorBoost(source, skillId);

@@ -1,3 +1,5 @@
+import {tacticCost} from '../src/game/Cultivation.js';
+import {BATTLE_SKILLS} from '../src/game/BattleCore.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {CITY_POSITIONS,EXPEDITION_NEIGHBORS} from '../src/game/MapData.js';
@@ -244,16 +246,18 @@ test('水军区分水面、渡口、桥面，锦帆与走舸移动相加',()=>{
   tiles[4][4]='bridge';assert.equal(battleMovementBudget(b,d),movementBudget(d));
 });
 
-test('玄兵元素伤害和辅助概率分离，雨天仍禁火',()=>{
+test('玄兵元素伤害和军师减耗分离，雨天仍禁火',()=>{
   const {b,a,d}=stage('mystic');
   const ordinary={...a,branch:undefined};
   assert.equal(skillDamage(b,a,d,'fire'),Math.round(skillDamage(b,ordinary,d,'fire')*1.15));
   assert.equal(skillDamage(b,a,d,'arrows'),skillDamage(b,ordinary,d,'arrows'));
   b.weather='雨'; assert.equal(skillDamage(b,a,d,'fire'),0);
-  assert.equal(skillSuccessChance(a,d,'bind'),.9);
   a.branch='advisor';
-  assert.equal(skillSuccessChance(a,d,'bind'),.98);
-  assert.equal(skillSuccessChance(a,d,'reinforce'),.83);
+  for(const id of ['bind','reinforce','seal','rumor','stone','reinforcements','ward']) {
+    assert.equal(skillSuccessChance(a,d,id),1);
+    assert.equal(tacticCost(a,BATTLE_SKILLS[id]),tacticCost(ordinary,BATTLE_SKILLS[id])-1);
+  }
+  assert.equal(tacticCost(a,BATTLE_SKILLS.fire),tacticCost(ordinary,BATTLE_SKILLS.fire));
   assert.equal(skillSuccessChance(a,d,'fire'),skillSuccessChance(ordinary,d,'fire'));
 });
 

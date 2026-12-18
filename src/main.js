@@ -1,3 +1,4 @@
+import { combatRatings, isPhysical, usesRatings } from './game/CombatRatings.js';
 import {diplomaticForces,canvassReason,projectedContact,alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
 import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
@@ -46,7 +47,7 @@ import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/of
 import {showSaga,sagaEnding,sagaButton} from './jade/saga.js';
 import {careerEntry,showCareer} from './jade/officerCareer.js';
 import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
-import { openingResolve, tacticCost, tacticSaving, grades, researchFields, researchPath, researchPoints, researchProgress, researchUsed, researchRate, researchLimit, RESEARCH_STEP, setResearch, civilTalent, focusRoster, FOCUS_LIMIT, FOCUS_XP, commandOf, train } from './game/Cultivation.js';
+import { openingResolve, tacticCost, tacticSaving, advisorSaving, controlSaving, grades, researchFields, researchPath, researchPoints, researchProgress, researchUsed, researchRate, researchLimit, RESEARCH_STEP, setResearch, civilTalent, focusRoster, FOCUS_LIMIT, FOCUS_XP, commandOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
 import { matchupPercent } from './game/BattleCore.js';
@@ -59,7 +60,7 @@ import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } f
 import { presentation } from './game/Presentation.js';
 import { showQuality, recoveryRows } from './jade/quality.js';
 import { checkpointHistory, checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing, isControlTactic } from './game/BattleCore.js?v=20261212-joint-defense';
+import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -1467,6 +1468,12 @@ function scoutingSource(game, target) {
   return game.adjacent(target).find(canScout) || game.ownedCities().find(canScout);
 }
 
+function ratingStrip(unit) {
+  if(!usesRatings(unit))return '';
+  const fields=Object.entries(combatRatings(unit)).map(([label,value])=>`<span>${label} <b>${value}</b></span>`);
+  return `<div class="combat-ratings" aria-label="战斗属性">${fields.join('')}</div>`;
+}
+
 function trainingPanel(game, general) {
   const disabled = game.onExpedition(general.id);
   const path=researchPath(general),used=researchUsed(general),limit=researchLimit(general);
@@ -1486,6 +1493,7 @@ function trainingPanel(game, general) {
     ${replace?`<div class="focus-options" id="focus-options" hidden><strong>选择撤下的武将</strong>${options}</div>`:''}
     <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general)].map((value,i)=>`<span>${['统率','武力','智力'][i]}<b>${value}</b></span>`).join('')}</div>
     ${talent?`<p>特长 · ${talent.name}　${talent.speech?'交涉 +'+talent.speech:'开垦、招商能力 +'+talent.administration}</p>`:''}
+    ${ratingStrip({leadership:commandOf(general),force:game.force(general),intelligence:game.intelligence(general)})}
     ${attributeGuide()}
     <div class="study-paths">${Object.entries(researchFields).map(([id,[,stat]])=>`<button data-action="train" data-path="${id}" aria-pressed="${path===id}" ${disabled||full||id===path?'disabled':''}>
       ${stat} +${researchPoints(general,id)}<small>${full?'已结业':id===path?'研修中':'转修'}</small>
@@ -2180,6 +2188,8 @@ function gameHelpDialog() {
       <div><dt>战后历练</dt><dd>每名武将每月首次有效参战，伤敌、承伤、控场、救治、护卫、协同或夺核可获最多 200 点经验。敌军入场不足 400 兵按比例折算。撤军、空城和演练不计。战后当月和随后两月各有 36 点驻训经验，有效内政等另有当月 16 点经验，两者取高。20 级起这些额外经验减至四分之一。</dd></div>
       <div><dt>诸侯交涉</dt><dd>在己城点「外交 → 诸侯交涉」，或从「天下 → 外交总览」查看各方关系。国书有答复期限，议和与结盟立即止战。盟友可沿双方道路互援，约定合讨后，同月攻同城可两路合围，先发者得城。毁约会失信于各家。</dd></div>
       <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。兵种进阶后，施展战法还可触发流派效果。点战法旁的 ⓘ 查看触发条件与觉醒效果。</dd></div>
+      <div><dt>长期研修</dt><dd>点武将详情中的统率、武力或智力选择方向。三项共用上限，转修保留各自进度，满级仍可研修。普通每 6 个月加 1 点，重点培养每 4 个月加 1 点。战术流派可独立切换。</dd></div>
+      <div><dt>攻防与施计</dt><dd>普攻和冲锋等招式看物攻、物防，火攻等计谋看谋攻、谋防。符合条件即可生效，鹰视狼顾可反制。战场点兵种查看四项攻防，确认施计前可查看伤害和消耗。</dd></div>
       <div><dt>武将培养</dt><dd>点「人事 → 武将培养」查看本城武将。在「武将流派」可查看特性与同阵搭档、对比换装。5 级立志并开启流派效果、10 级兵种进阶、12 级习得战法、15 级精修、18 级特性精通、20 级战法自动觉醒，25 级潜能突破。可在「天下 → 武将管理 → 全军培养」一次补选立志、精修和突破。最多指定三名重点武将，由你亲选培养方向。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。在「天下 → 访贤问宝」可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
@@ -2681,6 +2691,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         ${unit.buildRules||activeBranch(unit)||unit.mastery||unit.potential?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
             <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
+            ${ratingStrip(unit)}
             ${unit.buildRules?traitsFor(unit).map(t=>`<p><strong>${unit.level>=18?'精通 · ':''}${safe(t.name)}</strong>　${safe(liveTraitText(t,unit))}</p>`).join(''):''}
             ${fieldPath(unit)?`<p><strong>${fieldStudy[fieldPath(unit)][0]}</strong>　${fieldStudy[fieldPath(unit)][1]}</p>`:''}
             ${unit.branch?`<p>${branches[unit.branch].text}</p><p>战法联动 · ${schoolText(unit.branch)}</p>`:''}
@@ -2701,6 +2712,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         </div>` : ''}
       </div>
       <dl class="battle-detail-attributes">
+        ${unit.leadership==null?'':`<div><dt aria-label="统率">统</dt><dd>${fmt(unit.leadership)}</dd></div>`}
         <div><dt aria-label="武力">武</dt><dd>${fmt(unit.force)}</dd></div>
         <div><dt aria-label="智力">智</dt><dd>${fmt(unit.intelligence)}</dd></div>
       </dl>
@@ -2761,6 +2773,8 @@ function skillInfoContent(skill, reason, caster) {
   const saving=talentSaving(caster,base);
   const talent=saving && traitsFor(caster).find(t=>t.label===base.name);
   const reductions=cost<base.cost ? [
+    advisorSaving(caster,base) && '军师省 1 点',
+    controlSaving(caster,base) && '鬼谷子省 2 点',
     talent && talent.name+'省 '+saving+' 点',
     tacticSaving(caster) && '巧算省 '+tacticSaving(caster)+' 点',
     hasRelic(caster,'孙子兵法') && '孙子兵法省 2 点',
@@ -2778,10 +2792,10 @@ function skillInfoContent(skill, reason, caster) {
   }
   return `${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
-        <div><dt>效果</dt><dd>${safe(effects)}${skill.chance == null || skill.resolveCost ? '' : ` <span class="battle-skill-chance">基础成功率 ${Math.round(skill.chance * 100)}%。</span>`}${isControlTactic(skill.id) && hasRelic(caster,'鬼谷子') ? ' 鬼谷子最多再加 10 个百分点，装备加成最多补至 95%。' : ''}</dd></div>
+        <div><dt>效果</dt><dd>${safe(effects)}${skill.target==='enemy' && (skill.power || skill.id==='fireArrows') && skill.id!=='duel' ? (isPhysical(skill.id)?' 按物攻与物防结算。':' 按谋攻与谋防结算。'):''}</dd></div>
         ${branch ? `<div><dt>流派</dt><dd><strong>${branches[branch].name}</strong><br>${schoolText(branch)}</dd></div>` : ''}
         ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
-        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${reductions}${refund?`成功后白羽扇返还 ${refund} 点。`:''}失败也会消耗。`}</dd></div>
+        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${reductions}${refund?`施展后白羽扇返还 ${refund} 点。`:''}`}</dd></div>
         <div><dt>条件</dt><dd><ul>${[...extra,...conditions].map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
       ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
@@ -2812,7 +2826,10 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
   let context;
   if (forecast) {
     const skill = SKILLS[preview.skillId];
-    const impact = forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
+    const pair=isPhysical(preview.skillId)?['物攻','物防']:['谋攻','谋防'];
+    const matchup=usesRatings(chosen) && (!skill || skill.target==='enemy' && (skill.power || preview.skillId==='fireArrows') && preview.skillId!=='duel')
+      ? pair[0]+combatRatings(chosen)[pair[0]]+' 对 '+pair[1]+combatRatings(target)[pair[1]] : '';
+    const impact = skill?.condition==='rout' ? '' : forecast.healing ? `恢复 ${fmt(forecast.healing)} 兵` :
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const support = skill?.guards?'相邻时分担一半普攻伤害':({bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'})[preview.skillId];
     const results = [impact, forecast.note, ...(forecast.awakening?.lines || []), support, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}${h.escaped?'（绝影脱险）':''}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
@@ -2826,11 +2843,12 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
         <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
           ${chosen.id!==target.id?`<span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span>`:''}</span></h2>
-      <dl><div><dt>${forecast.countered?'必被反制':preview.skillId==='tenVictories'?'集火效果':forecast.field ? '阵法范围' : skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计成功时' : '目标预计损失'}</dt><dd>${result}</dd></div>
-        ${skill && !skill.resolveCost && !forecast.countered ? `<div><dt>成功率</dt><dd>${Math.round(forecast.success * 100)}% · 消耗 ${forecast.cost} 点${forecast.refund?` · 成功返还 ${forecast.refund} 点`:''}</dd></div>` : ''}</dl>
+      <dl><div><dt>${forecast.countered?'必被反制':preview.skillId==='tenVictories'?'集火效果':forecast.field ? '阵法范围' : skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计效果' : '目标预计损失'}</dt><dd>${result}</dd></div>
+        ${skill && !skill.resolveCost && !forecast.countered ? `<div><dt>消耗</dt><dd>${forecast.cost} 点${forecast.refund?` · 返还 ${forecast.refund} 点`:''}</dd></div>` : ''}</dl>
       ${forecast.countered?'':`<div class="ft-outcome">
+        ${matchup?`<span>${matchup}</span>`:''}
         ${!skill?`<strong>${safe(chosen.armsType)} → ${safe(target.armsType)} · 普攻倍率 ${matchupPercent(chosen,target)}%</strong>`:''}
-        ${forecast.healing||forecast.losses||!skill?`<span>${skill?'成功时':''}目标兵力 ${fmt(target.troops)} → ${fmt(target.troops-forecast.losses+forecast.healing)}</span>`:''}
+        ${skill?.condition!=='rout' && (forecast.healing||forecast.losses||!skill)?`<span>目标兵力 ${fmt(target.troops)} → ${fmt(target.troops-forecast.losses+forecast.healing)}</span>`:''}
         ${!skill?`<span>${forecast.chance?safe(forecast.counterUnit)+'反击 '+Math.round(forecast.chance*100)+'% · 若触发损失 '+fmt(forecast.counterLoss)+' 兵（余 '+fmt(chosen.troops-forecast.counterLoss)+'）':'不会反击'}</span>`:''}
         ${forecast.nearby?.length?`<span>波及 · ${forecast.nearby.map(h=>safe(h.name)+(h.change?' '+(h.change>0?'+':'')+h.change:'')).join('、')}</span>`:''}
       </div>`}

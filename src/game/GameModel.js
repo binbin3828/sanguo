@@ -1,3 +1,4 @@
+import { usesRatings, isControlTactic } from './CombatRatings.js';
 import {induceBalance} from './Envoy.js';
 import {reconcileDiplomacy} from './Treaties.js';
 import {canvassChance, canvassReason, projectedContact, forgetContact, alienationLoss, alienationReason, noteLoss, knownDefender, rememberScout, usesContacts, contactReason} from './Envoy.js';
@@ -41,7 +42,7 @@ import {friend as bondPartner,openBonds,refreshBonds,spellBond,studentFor} from 
 import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, surroundDamage, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
@@ -2871,7 +2872,10 @@ export class GameModel {
     const drill=fireSaving(unit,skill);
     if(drill)this.battleLog(unit.name+'以浔阳火营之法施计，节省 '+drill+' 点计谋点。');
     const saving = tacticCost(unit, skill, false) - cost;
-    if (saving) this.battleLog(`${unit.name}的孙子兵法节省 ${saving} 点计谋点。`);
+    if (saving) {
+      const books=['孙子兵法',isControlTactic(skillId)&&'鬼谷子'].filter(name=>name&&unit.equipmentNames?.includes(name));
+      this.battleLog(unit.name+'的'+books.join('、')+'节省 '+saving+' 点计谋点。');
+    }
     // A legal hostile cast can intentionally draw out the watch. The cost is
     // paid once, before any success roll, refund, splash or status change.
     const trap=counterField(battle,unit,skill);
@@ -2887,7 +2891,7 @@ export class GameModel {
       return;
     }
     const chanceNotes = [];
-    const failed = !skill.resolveCost && rollSkill(battle) >= skillSuccessChance(unit, target, skillId, chanceNotes);
+    const failed = !usesRatings(unit) && !skill.resolveCost && rollSkill(battle) >= skillSuccessChance(unit, target, skillId, chanceNotes);
     for (const note of chanceNotes) this.battleLog(`${unit.name}施展${skill.name}，${note}。`);
     // A completed cast uses this unit's only action for the turn.
     const refund = failed ? 0 : tacticRefund(unit, cost);
@@ -2957,7 +2961,7 @@ export class GameModel {
         if (skillId === 'surround') {
           const remaining = before - impact.losses;
           for (const ally of surrounding) {
-            const damage = attackDamage(battle, ally, recipient);
+            const damage = surroundDamage(battle, ally, recipient);
             const prior = recipient.troops;
             const losses = Math.min(damage, prior - remaining);
             experience += strikeExperience(ally.level || 1, recipient.level || 1, losses, !impact.escaped && damage > prior);

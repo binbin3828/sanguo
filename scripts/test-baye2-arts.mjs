@@ -153,7 +153,7 @@ for(const side of ['player','enemy']){
       assert.equal(a.resolve,100);
       battle.weather='晴';
       game.battleSkillForSide(a.id,'redCliffs',b.id,side);
-      assert.equal(b.troops,1050);
+      assert.equal(b.troops,1063);
       assert.equal(near.troops,2100);
       game.beginCombatSide(b.side);
       assert.equal(near.troops,2100);

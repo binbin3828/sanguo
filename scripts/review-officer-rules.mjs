@@ -1,14 +1,14 @@
 // Compare attributes in isolation. No saves, RNG, simulated battles or balance changes.
 import {officers} from '../src/game/OfficerDefinitions.js';
 import {traitsFor} from '../src/game/OfficerTraits.js';
-import {skillSuccessChance} from '../src/game/BattleCore.js';
+import {skillSuccessChance, SKILLS} from '../src/game/BattleCore.js';
+import {combatRatings,damagePercent} from '../src/game/CombatRatings.js';
 import {capacity, researchLimit} from '../src/game/Cultivation.js';
 
 const cast=Object.entries(officers).map(([name,[tier,leadership,force,intelligence]])=>{
-  const [l,f,i]=[leadership,force,intelligence];
-  const ratings=[10*l+90*f,55*l+30*f+15*i,10*l+90*i,30*l+10*f+60*i];
+  const ratings=Object.values(combatRatings({leadership,force,intelligence}));
   return {name,tier,leadership,force,intelligence,
-    ratings:ratings.map(v=>Math.round(v/100)),traits:traitsFor({name}).length};
+    ratings,traits:traitsFor({name}).length};
 });
 console.log('原名录人数、特性数、双特性人数',cast.length,cast.reduce((n,g)=>n+g.traits,0),cast.filter(g=>g.traits===2).length);
 for(const g of cast.filter(g=>['张飞','张辽','诸葛亮','刘备','孙乾'].includes(g.name))){
@@ -19,10 +19,10 @@ for(const level of [1,10,25]){
   const pairs=[];
   for(const a of cast)for(const b of cast){
     if(a===b)continue;
-    const old=100*skillSuccessChance({...a,level},{...b,level},'fire');
+    const old=100*skillSuccessChance({intelligence:a.intelligence,level},{intelligence:b.intelligence,level},'fire');
     const delta=a.ratings[2]-b.ratings[3];
     const proposed=Math.min(95,Math.max(35,60+delta*0.6));
-    const candidate=Math.min(90,Math.max(25,54+delta*0.6));
+    const candidate=damagePercent(a,b,'fire',SKILLS.fire);
     pairs.push({old,proposed,candidate,delta});
   }
   for(const [key,rows] of [['全体',pairs],['谋攻低至少20',pairs.filter(r=>r.delta<=-20)],['谋攻高至少20',pairs.filter(r=>r.delta>=20)]]){

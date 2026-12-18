@@ -187,7 +187,7 @@ test('装备匹配战法、治疗、冲锋、护卫与进阶路线，重叠射�
   assert.match(aid.reason,/妙手回春/);
 });
 
-test('五条方向按实战条件解释装备，军师只计达到成功率上限前的真实增益',()=>{
+test('五条方向按实战条件解释装备，军师与鬼谷子显示实际减耗',()=>{
   const combos=[
     ['vanguard','赤兔',/破阵突击.*10%/],
     ['command','护心镜',/并肩护卫.*10%/],
@@ -205,7 +205,7 @@ test('五条方向按实战条件解释装备，军师只计达到成功率上�
     g.level=10;
   }
   g.branches={'玄兵':'advisor'};
-  assert.match(compareLoadouts(game,city,g,city.items.at(-1))[0].reason,/流言成功率 88% → 95%/);
+  assert.match(compareLoadouts(game,city,g,city.items.at(-1))[0].reason,/石阵消耗 18 → 16 点/);
 });
 
 test('339 将六兵种的目标配装不读取府库，排除冲突、已装备、非本方武将与消耗品',()=>{
