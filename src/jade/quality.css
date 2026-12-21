@@ -73,7 +73,8 @@
 #app .rq-sheet .rq-guide p{font-size:17px;line-height:1.6;min-height:5em;color:#40301e}
 .rq-guide footer {display:flex;gap:8px;justify-content:flex-end}
 .rq-guide footer button{flex:1}
-.rq-skip{position:fixed;z-index:1200;right:max(10px,env(safe-area-inset-right));top:calc(78px + env(safe-area-inset-top));min-height:40px;box-shadow:0 2px 5px #2018004d;font-size:14px}
+.rq-skip{position:fixed;z-index:1200;right:8px;top:calc(78px + env(safe-area-inset-top));translate:0 -50%;min-height:40px;min-width:96px;box-shadow:0 2px 5px #2018004d;font-size:14px}
+body:has(> .rq-skip) .battle-map-toolbar button:disabled{visibility:hidden}
 #app .rq-recovery{padding:0 10px 2px;margin-block:8px;border:var(--jade-border);color:var(--jade-ink);background:#fffaef9c}
 .rq-recovery summary{padding:12px 0;min-height:44px;font:600 16px/1.25 var(--jade-body);cursor:pointer}
 .rq-recovery>div{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:14px;border-top:var(--jade-border);padding:6px 0}

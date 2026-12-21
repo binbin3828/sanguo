@@ -202,6 +202,7 @@ export function agendaTitle(task){
 
 export function agendaAction(task){
   if(task.kind==='letter' && task.urgent)return '去答复';
+  if(task.kind==='disaster' && task.steward)return '亲自安排';
   return {food:'去补粮',disaster:'去救灾',letter:'查看国书',study:'去培养'}[task.kind];
 }
 
@@ -216,6 +217,11 @@ export function agendaRows(game,agenda,{executorReason},compact=false){
     if(kind==='disaster'){
       const cost=game.rules.govern.money;
       const reason=city.money<cost?`需 ${cost} 金，现有 ${city.money} 金`:executorReason(game,city,'govern');
+      if(task.steward){
+        const rest=task.steward.stamina<game.rules.govern.stamina;
+        const detail=rest?`托管将先宴请${task.steward.name}，再安排救灾`:`托管将派${task.steward.name}救灾`;
+        return taskRow(detail,'govern-city',city.id,'',reason?'手动救灾受限 · '+reason:'');
+      }
       return taskRow(`防灾救灾 · ${cost} 金 · ${game.rules.govern.stamina} 体力`,'govern-city',city.id,'',reason);
     }
     const detail=`${watch.isolated?'孤城 · ':''}缺 ${fmt(watch.gap)} 粮${watch.transit?' · 在途 '+fmt(watch.transit)+' 粮':''}`+

@@ -25,7 +25,10 @@ test('2.0 · 339 人有三维与品质，普通属性在有效范围',()=>{
   for(const [name,[tier,...stats]] of Object.entries(officers)){
     assert.ok(tier>=0 && tier<=4);
     assert.equal(stats.length,3);
-    assert.ok(stats.every(v=>Number.isInteger(v)&& v>0 && v<=(['郭大侠','Bobby哥'].includes(name)?150:100)),name);
+    assert.ok(stats.every(v=>Number.isInteger(v)&&v>0),name);
+    if(name==='Bobby哥')assert.deepEqual([tier,...stats],[0,96,110,98]);
+    else if(name==='郭大侠')assert.deepEqual([tier,...stats],[0,96,98,110]);
+    else assert.ok(stats.every(v=>v<=100),name);
   }
 });
 test('2.0 · 战术流派每月一次，切换不挪兵，城战一致',()=>{

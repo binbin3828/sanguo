@@ -1,5 +1,6 @@
 // Optional local browser regression. Requires Playwright and Chrome.
 // Run from the repository root: node scripts/verify-jade-vfx.mjs [--smoke] [--no-images] [--profile]
+// Small-screen captions: VFX_WIDTH=320 VFX_HEIGHT=568 node scripts/verify-jade-vfx.mjs --labels --no-images
 // Optional demo sequence: VFX_SEQUENCE=1,2,3,4,5,6,38 VFX_FPS=60 (numbered JPEG frames).
 // Test routes are intercepted in memory. No network, saved games or production hooks.
 import assert from 'node:assert/strict';
@@ -19,7 +20,10 @@ const fps = Number(process.env.VFX_FPS || 24);
 assert.ok([24,30,60].includes(fps), 'VFX_FPS must be 24, 30 or 60');
 const images = !sequence && !process.argv.includes('--no-images');
 const profile = process.argv.includes('--profile');
+const checkLabels = process.argv.includes('--labels');
 const width = Number(process.env.VFX_WIDTH || 390);
+const height = Number(process.env.VFX_HEIGHT || 844);
+const scale = Number(process.env.VFX_SCALE || 1.55);
 const dpr = Number(process.env.VFX_DPR || 2);
 const mime = {'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html',
   '.json':'application/json','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml',
@@ -35,7 +39,7 @@ async function serve(route) {
   catch { return route.fulfill({ status:404, body:'Missing ' + path }); }
   if (path === '/src/main.js') {
     body += '\nimport {skillFixture} from "/scripts/battle-skill-fixtures.mjs";' +
-      '\nwindow.qa={ui,render,playBattleCue,GameModel,skillFixture,applyBattleImpact};';
+      '\nwindow.qa={ui,render,playBattleCue,GameModel,skillFixture,applyBattleImpact,positionReplaySkip};';
   }
   // Step only the effect clock in tests. Recordings also synchronize the Pixi weather.
   if (path === '/src/game/BattleEffects.js')
@@ -45,7 +49,7 @@ async function serve(route) {
   return route.fulfill({body, contentType:mime[extname(file)] || 'application/octet-stream'});
 }
 
-async function capture({ id, armsType, fail, quick, counter, reduced, real, profile, record, onLand, skipped, fps }) {
+async function capture({ id, armsType, fail, quick, counter, reduced, real, profile, record, onLand, skipped, fps, checkLabels, scale }) {
   // Resolve skills through the real combat model. Keep attack damage fixed to compare
   // the different units with a consistent label, and preserve the pre-hit actors.
   const { ui, render, skillFixture, GameModel, playBattleCue } = qa;
@@ -108,9 +112,15 @@ async function capture({ id, armsType, fail, quick, counter, reduced, real, prof
   if (!layer) throw Error('Pixi battlefield unavailable');
   if (layer.camera.plane.degrees>45) document.querySelector('button[data-lens=rotate]').click();
   const middle = {x:(effect.from.x+effect.to.x)/2,y:(effect.from.y+effect.to.y)/2};
-  layer.camera.view(middle,1.55);
+  layer.camera.view(middle,scale);
   layer.camera.frame([effect.from,effect.to,...impacts.map(i=>i.to)]);
   layer.redraw();
+  if(checkLabels){
+    const button=document.querySelector('.rq-skip');
+    qa.positionReplaySkip(button);
+    const map=document.querySelector('.battle-minimap-button').getBoundingClientRect();
+    if(map.width && button.getBoundingClientRect().bottom>map.top)throw Error('Skip covers the minimap');
+  }
   let pending, t = performance.now(), count = 0, frames = 0;
   const cpuMs = [], frameMs = [];
   let last;
@@ -137,6 +147,23 @@ async function capture({ id, armsType, fail, quick, counter, reduced, real, prof
     pending = null;
     t += framesMs;
     if (fn) { timed(fn, t); frames++; }
+    if (!checkLabels || !count) return;
+    const bounds=viewport.getBoundingClientRect();
+    const visible=selector=>Array.from(document.querySelectorAll(selector))
+      .filter(el=>Number(getComputedStyle(el).opacity)>.05 && el.offsetWidth && el.offsetHeight)
+      .map(el=>({box:el.getBoundingClientRect(),name:el.textContent||el.className}));
+    const occupied=visible('.rq-skip,.battle-minimap-button,.jade-camera,.battle-skill-title');
+    for(const label of visible('.battle-effect-label')){
+      const a=label.box;
+      if(a.left<bounds.left-1||a.right>bounds.right+1||a.top<bounds.top-1||a.bottom>bounds.bottom+1)
+        throw Error('Caption out of bounds: '+label.name);
+      for(const {box:b,name} of occupied){
+        if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 &&
+           Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)
+          throw Error('Caption overlap: '+label.name+' / '+name);
+      }
+      occupied.push(label);
+    }
   };
   const finish = async () => {
     if (!real) {
@@ -246,20 +273,28 @@ const browser = await chromium.launch({
 const errors = [];
 const results = [];
 try {
-  const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:dpr,isMobile:true,hasTouch:true});
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,isMobile:true,hasTouch:true});
   page.on('pageerror',e=>{ errors.push(e.message); console.error(e.stack); });
   page.on('console',m=>{ if(m.type()==='error') console.warn(m.text(),m.location().url); });
   await page.route('**/*',serve);
   await page.goto('http://127.0.0.1:8282/?battleMap='+encodeURIComponent('江夏'));
   await page.waitForSelector('.jade-war-canvas',{state:'attached',timeout:30000});
-  await page.click('[data-action=battle-overview-close]');
+  const overview=page.locator('[data-action=battle-overview-close]');
+  if(await overview.isVisible())await overview.click();
   await page.evaluate(()=>document.fonts.ready);
+  // playBattleCue is normally called inside the replay controller with this control mounted.
+  if(checkLabels)await page.evaluate(()=>{
+    const button=document.createElement('button');
+    button.className='rq-skip';
+    button.textContent='跳过演出 ›';
+    document.body.append(button);
+  });
   let frame=0;
   for (const test of selected) {
     const idx=String(scenarios.indexOf(test)+1).padStart(2,'0');
     await page.emulateMedia({reducedMotion:test.reduced?'reduce':'no-preference'});
     console.log(idx,test.title);
-    const sample=await page.evaluate(capture,{...test,profile,record:!!sequence,fps});
+    const sample=await page.evaluate(capture,{...test,profile,record:!!sequence,fps,checkLabels,scale});
     if (!test.real) {
       if (images) await page.screenshot({path:resolve(dest,idx+'.jpg'),clip:sample.clip,quality:93});
       if (sequence) {
@@ -279,7 +314,7 @@ try {
     browserRafMs:distribution(results.filter(t => t.real).flatMap(t => t.frameMs))
   };
   console.log(stats);
-  await writeFile(resolve(dest,'results.json'),JSON.stringify({width,dpr,stats,results,errors},null,2));
+  await writeFile(resolve(dest,'results.json'),JSON.stringify({width,height,scale,checkLabels,dpr,stats,results,errors},null,2));
   assert.deepEqual(errors,[]);
   console.log('Passed',results.length,'cases in',dest);
 } finally {

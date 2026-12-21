@@ -4,6 +4,7 @@ import { companies } from '../game/Companies.js';
 import { commandOf, developmentAbility } from '../game/Cultivation.js';
 import { policies, governorFor, isFront, governanceSettings, troopVacancy, levyQuota } from '../game/Governance.js';
 import { allocationModes } from '../game/Reinforcement.js';
+import { leads } from '../game/Discovery.js';
 
 const fmt = n => n.toLocaleString('zh-CN');
 const safe = s => String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -21,7 +22,7 @@ export function governanceList(game) {
     const {safeMonths,needed} = game.foodOutlook(city);
     const notes = [
       city.calamity && '灾情',city.famine ? '饥荒' : needed && '缺粮',city.loyalty<50 && '民忠低',
-      city.disaster<40 && '防灾低',game.treasureLead(city) && '宝物线索'
+      city.disaster<40 && '防灾低',leads(city).some(l=>l.kind==='treasure') && '宝物线索'
     ].filter(Boolean);
     const tag = d.paused ? '本月暂停' : d.enabled ? policyName(d.policy) : '亲理';
     const permissions = [d.recruit && '募兵',d.replenish!=='off' && '补兵',d.routeId!=null && '运粮'].filter(Boolean);
@@ -71,7 +72,7 @@ export function governanceEditor(game,d) {
   const body = `<section class="realm realm-edit">${governor}${choices}
     <details class="cp-policy"><summary>政令托管策略</summary>
     <p>月底只调派未接令武将。先救灾，再追查已知线索、执行分城方针。每城每月最多寻访一次。</p>
-    <p>预留金之外够付时，为体力低于 8 的武将安排宴请。募兵、补兵、运粮须另行授权。</p></details>
+    <p>开垦、招商需 5 体力，寻访、追查需 8 体力。任务缺人且付得起宴请和政令时才宴请，每人 100 金。募兵、补兵、运粮须另行授权。</p></details>
     <div class="realm-options solo">${option('policy','manual','亲自下令',manual)}</div>${selector}
     <p>${info}</p>
     ${single && d.enabled && d.policy==='talent'?`<div class="realm-options pair">${option('treasures','no','优先访贤',!d.treasures)}${option('treasures','yes','优先寻宝',d.treasures)}</div>`:''}

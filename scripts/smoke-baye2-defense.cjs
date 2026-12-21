@@ -72,8 +72,9 @@ const assert=require('node:assert/strict');
       });
       assert.deepEqual(result,['guard',guard,true]);
       if(width===360){
+        await page.getByLabel('剩余回合 30 / 30',{exact:true}).waitFor();
         await tap('battle-auto-toggle');
-        await page.locator('.battle-briefing-stats dd').first().filter({hasText:/^29/}).waitFor();
+        await page.getByLabel('剩余回合 29 / 30',{exact:true}).waitFor();
         await tap('battle-auto-toggle');
         await page.locator('.battle-auto-toggle:not(.active):enabled').waitFor();
         await shot('control');

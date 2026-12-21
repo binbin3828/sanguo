@@ -87,3 +87,47 @@ test('单门、空门、仅一名守门人、其他目标或守军沿用原距�
   battle.units[1].status = {rout:true};
   ordinary(battle);
 });
+
+test('襄阳城核南侧接战后，后排主动绕行，友军离开、奇门通行或城核空缺时仍用原路',()=>{
+  for (const side of ['player','enemy']) {
+    const map=makeBattleMap(id('宛城'),id('襄阳'));
+    const core=map.objective;
+    const rear={...core,y:core.y+2,side,troops:1000,armsType:'水军',status:{}};
+    const front={...rear,y:core.y+1,acted:true};
+    const guard={...core,side:side==='player'?'enemy':'player',troops:800};
+    const b={map,mode:side==='player'?'attack':'defend',buildRules:1,cityDefense:true,units:[rear,front,guard]};
+    const base=distanceField(b,rear,core);
+    const original=structuredClone(map.tiles);
+    assert.ok(!reachableTiles(b,rear).some(p=>base.get(at(p)) < base.get(at(rear))));
+    const field=siegeMarchField(b,rear,base);
+    assert.ok(reachableTiles(b,rear).some(p=>field.get(at(p)) < field.get(at(rear))));
+    assert.deepEqual(map.tiles,original);
+    rear.status.ward=1;
+    assert.equal(siegeMarchField(b,rear,base),base);
+    delete rear.status.ward;
+    guard.troops=0;
+    assert.equal(siegeMarchField(b,rear,base),base);
+    guard.troops=800;
+    front.troops=0;
+    assert.equal(siegeMarchField(b,rear,base),base);
+    front.troops=1000;
+    assert.equal(siegeMarchField(b,rear,base),field);
+  }
+});
+
+test('濮阳门内贴身交锋时，刚赶到的友军仍在交战，后排继续前往侧门',()=>{
+  const map=makeBattleMap(id('许昌'),id('濮阳'));
+  const rear={id:'player-0',x:7,y:7,side:'player',troops:2955,armsType:'步兵'};
+  const front={...rear,id:'player-1',x:4,y:5,acted:true,moved:true};
+  const city={...rear,id:'enemy-0',x:4,y:3,side:'enemy'};
+  const defender={...city,id:'enemy-1',y:4};
+  const battle={map,mode:'attack',cityDefense:true,buildRules:1,rangeRule:'balance16',units:[rear,front,city,defender]};
+  const base=distanceField(battle,rear,map.objective);
+  const field=siegeMarchField(battle,rear,base);
+  const right=reachableTiles(battle,rear).find(p=>p.x===10 && p.y===7);
+  assert.ok(right);
+  assert.ok(field.get(at(right))<field.get(at(rear)));
+  assert.ok(field.get('4,7')>field.get(at(rear)));
+  defender.troops=0;
+  assert.equal(siegeMarchField(battle,rear,base),base);
+});

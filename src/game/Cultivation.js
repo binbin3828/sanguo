@@ -58,6 +58,8 @@ export const developmentAbility=(game,g)=>game.intelligence(g)+(civilTalent(g)?.
 export const administrationBonus=g=>commandOf(g)>=80?1:0;
 
 export const masteryOf = g => g?.level>=15 ? g.studies?.mastery?.id : undefined;
+export const DRIVE_BONUS = 12;
+export const BASTION_GUARD = 18;
 export const POTENTIAL_LEVEL = 25;
 // Officers own the selection. Combatants carry only its deployed id.
 export const potentialOf = g => g?.level===POTENTIAL_LEVEL ? g.studies?.potential?.id ?? g.potential : undefined;

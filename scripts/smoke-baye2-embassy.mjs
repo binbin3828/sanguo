@@ -129,12 +129,15 @@ try {
       await page.locator(`[data-tab="${tab}"]`).tap();
       await shot(tab);
       if (tab==='military') {
+        const label=await page.locator('[data-tab="military"][aria-pressed=true]').innerText();
+        assert.equal(label,'合作');
         await page.locator('.command-body').evaluate(el=>el.scrollTop=el.scrollHeight);
         assert.ok(await action('embassy-approach').last().evaluate(el=>
           el.getBoundingClientRect().bottom<=document.querySelector('footer').getBoundingClientRect().top));
         await action('embassy-approach').last().tap();
-        assert.equal(await action('embassy-back').innerText(),'返回军事');
+        assert.equal(await action('embassy-back').innerText(),'返回'+label);
         await back();
+        assert.equal(await page.locator('[data-tab="military"]').getAttribute('aria-pressed'),'true');
       }
     }
     assert.deepEqual(errors,[]);

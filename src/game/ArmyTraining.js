@@ -77,6 +77,10 @@ export function officerMovement(game,city,officer){
 
 export function equipmentBattlePreview(game,city,officer){
   const [unit]=game.battleUnits([officer],'player',[{x:4,y:4}],city.owner);
+  return equipmentRanges(unit);
+}
+
+export function equipmentRanges(unit){
   return {
     stationary:rangeMask(plain,unit),
     moved:rangeMask(plain,{...unit,moved:true}),

@@ -34,7 +34,13 @@ const assert=require('node:assert/strict');
       }
       const city=g.ownedCities().find(c=>g.generals(c.id).some(p=>p.name===name));
       const hero=g.generals(city.id).find(p=>p.name===name);
-      const friend=g.generals(city.id).find(p=>p!==hero);
+      const friend=g.generals(city.id).find(p=>p!==hero && (id!=='tenVictories'||p.armsType==='步兵'&&!p.equipment.length));
+      if(pursuit){
+        // Equip the actual weapon before deployment so the stored roster and battle agree.
+        const holder=g.cities.flatMap(c=>c.generals).find(p=>p.equipment.some(item=>item.name==='青龙刀'));
+        const index=holder.equipment.findIndex(item=>item.name==='青龙刀');
+        friend.equipment.push(...holder.equipment.splice(index,1));
+      }
       const target=g.cities.find(c=>c.name==='南皮' && c.owner!==city.owner)||
         g.cities.find(c=>c.owner && c.owner!==city.owner && g.battleDefenders(c).length>1);
       hero.level=12;
@@ -45,11 +51,10 @@ const assert=require('node:assert/strict');
       g.openAttackBattle(city,target,reserve?[hero,friend,reserve]:[hero,friend],500,0);
       const b=g.battle;
       const [u,a]=b.units,v=b.units.find(unit=>unit.side==='enemy');
-      if(id==='tenVictories'){
-        a.armsType='步兵';
-        v.troops=v.initialTroops=1350;
-      }
-      if(u.resolve!==28)throw Error(name+'无战法');
+      if(id==='tenVictories')v.troops=v.initialTroops=1350;
+      const bonded=name==='刘备' && ['关羽','张飞'].includes(a.name);
+      if(bonded && !b.log.some(entry=>entry.text.includes('桃园结义')))throw Error('缺少桃园开局战意记录');
+      if(u.resolve!==(bonded?44:28))throw Error(name+'开局战意异常 '+u.resolve);
       u.resolve=100;
       if(id==='benevolence'){
         u.troops=500;a.troops=600;a.status={dread:1};
@@ -68,8 +73,6 @@ const assert=require('node:assert/strict');
           const rear=b.units.find(unit=>unit.side==='enemy' && unit!==v);
           if(!rear)throw Error('追击需要第二支敌军');
           Object.assign(rear,{x:x+3,y});
-          a.equipmentNames=['青龙刀'];
-          v.equipmentNames=v.equipmentNames.filter(item=>item!=='绝影');
           const base=normalAttackDamage(b,a,v);
           v.troops=v.initialTroops=base+2;
           const losses=Math.min(rear.troops,Math.floor(base/2));

@@ -12,7 +12,7 @@ import { validateDiscovery, directions } from './Discovery.js';
 import { validateRecovery, monthIndex } from './Recovery.js';
 import { GameModel } from './GameModel.js?v=20261212-chronicle';
 import { treasureRumour } from './TreasureClues.js';
-import { MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
+import { MAX_MISSED_ACTIONS, MAX_BATTLE_GENERALS } from './BattleCore.js?v=20261204-troop-only';
 import { CITY_POSITIONS } from './MapData.js';
 
 const cityNames=Object.keys(CITY_POSITIONS);
@@ -44,6 +44,9 @@ function validateBattle(state, ids, people) {
         !['player','enemy'].includes(unit.side) || !nonnegative(unit.troops) || !nonnegative(unit.initialTroops) ||
         !nonnegative(unit.mp) || !nonnegative(unit.maxMp) || unit.mp>unit.maxMp ||
         unit.personId!=null && (!people.has(unit.personId) || deployed.has(unit.personId))) throw Error('战场武将损坏');
+    if (unit.missedActions !== undefined && (b.buildRules !== 1 ||
+        !Number.isInteger(unit.missedActions) || unit.missedActions < 1 || unit.missedActions > MAX_MISSED_ACTIONS))
+      throw Error('战场行动记录损坏');
     validateResolve(unit);
     const person=roster.get(unit.personId);
     if(b.bondRules && unit.personId!=null && person?.name!==unit.name)throw Error('战场羁绊人物不符');
@@ -218,12 +221,19 @@ function normalizeState(snapshot) {
   return state;
 }
 
+// Map focus is optional presentation data. Only a settled, friendly city
+// may be restored. Old saves and invalid focus hints use the original fallback.
+function mapFocus(state,id) {
+  return Number.isInteger(id) && !state.battle && !state.pendingMonth && !state.winner &&
+    state.cities.some(c=>c.id===id && c.owner===state.player) ? {resumeCityId:id} : {};
+}
+
 function unpack(raw,parsed=JSON.parse(raw)) {
   const snapshot = parsed?.format === FORMAT && parsed.formatVersion === 2 ? parsed.state : null;
   if (!snapshot) throw new Error('存档文件格式不兼容');
   if (!nonnegative(parsed.savedAt)) throw Error('存档时间无效');
   const state = normalizeState(snapshot);
-  return { state, savedAt: parsed.savedAt };
+  return { state, savedAt: parsed.savedAt, ...mapFocus(state,parsed.resumeCityId) };
 }
 
 export function readSlot(slot) {
@@ -241,11 +251,11 @@ export function listSlots() {
   });
 }
 
-export function writeSlot(slot, snapshot) {
+export function writeSlot(slot, snapshot, {resumeCityId}={}) {
   checkSlot(slot);
   if (snapshot?.practice) throw new Error('演练不写入正式存档');
   const state = normalizeState(snapshot);
-  const save = { format: FORMAT, formatVersion: 2, savedAt: Date.now(), state };
+  const save = { format: FORMAT, formatVersion: 2, savedAt: Date.now(), ...mapFocus(state,resumeCityId), state };
   localStorage.setItem(SLOT_KEY(slot), JSON.stringify(save));
   return save;
 }
@@ -255,7 +265,7 @@ export function parseImport(text) { return unpack(text); }
 export function exportSlot(slot) {
   const save = readSlot(slot);
   if (!save) throw new Error('此位置尚无存档');
-  return JSON.stringify({ format: FORMAT, formatVersion: 2, savedAt: save.savedAt || Date.now(), state: save.state }, null, 2);
+  return JSON.stringify({ format: FORMAT, formatVersion: 2, ...save, savedAt: save.savedAt || Date.now() }, null, 2);
 }
 
 // The two automatic generations are independent of manual slots. Integrity
@@ -287,7 +297,8 @@ export function checkpointHistory({preview=false}={}) {
   valid.sort((a,b)=>b.save.savedAt-a.save.savedAt);
   if(!preview){
     generations.splice(0,2,...next);
-    current=valid.length?{index:valid[0].index,payload:valid[0].payload,savedAt:valid[0].save.savedAt}:null;
+    const latest=valid[0];
+    current=latest?{index:latest.index,payload:latest.payload,savedAt:latest.save.savedAt,resumeCityId:latest.save.resumeCityId}:null;
   }
   return {saves:valid.map(item=>item.save),damaged};
 }
@@ -302,7 +313,7 @@ export function readCheckpoint(savedAt) {
   return save;
 }
 
-export function checkpoint(state,{automatic=false}={}) {
+export function checkpoint(state,{automatic=false,resumeCityId}={}) {
   if (state?.ruleset !== 'baye2' || state.practice) return false;
   // A second window can rotate the other slot while this one is open.
   if(!current||generations.some((raw,i)=>localStorage.getItem(checkpointKey(i))!==raw)){
@@ -319,16 +330,19 @@ export function checkpoint(state,{automatic=false}={}) {
     }
   }
   const payload=JSON.stringify(state);
-  if(current?.payload===payload)return false;
+  const focus=mapFocus(state,resumeCityId);
+  const same=current?.payload===payload;
+  if(same && (focus.resumeCityId==null || current.resumeCityId===focus.resumeCityId))return false;
   // Validate before rotating. Two invalid snapshots must never displace both backups.
-  normalizeState(state);
-  const index=current?.index===0?1:0;
-  const savedAt=Math.max(Date.now(),(current?.savedAt||0)+1);
-  const header=JSON.stringify({format:FORMAT,formatVersion:2,savedAt,integrity:digest(savedAt,payload)});
+  if(!same)normalizeState(state);
+  // A map tap alone must not displace the previous campaign checkpoint.
+  const index=same?current.index:current?.index===0?1:0;
+  const savedAt=same?current.savedAt:Math.max(Date.now(),(current?.savedAt||0)+1);
+  const header=JSON.stringify({format:FORMAT,formatVersion:2,savedAt,integrity:digest(savedAt,payload),...focus});
   const raw=header.slice(0,-1)+',"state":'+payload+'}';
   localStorage.setItem(checkpointKey(index),raw);
   if(localStorage.getItem(checkpointKey(index))!==raw)throw Error('自动存档写入不完整');
   generations[index]=raw;
-  current={index,payload,savedAt};
+  current={index,payload,savedAt,resumeCityId:focus.resumeCityId};
   return true;
 }

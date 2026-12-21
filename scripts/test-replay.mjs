@@ -5,12 +5,13 @@ import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
 import {expandedCatalog,chapters,defaultRules,chapterTick,closeWinter,campaignPriority,battleDeath,scenarioNames,activeCampaign} from '../src/game/ScenarioExpansion.js';
 import {extraCast} from '../src/game/ScenarioPeople.js';
+import {generalCombatScore} from '../src/game/OfficerRosterOrder.js';
 import {traitsFor} from '../src/game/OfficerTraits.js';
 import {rulerStyle} from '../src/game/RivalStrategy.js';
 import {createBattleRun} from '../src/game/BattleSimulation.js';
 import {leaveService} from '../src/game/OfficerCareer.js';
 import {validateLedger} from '../src/game/TreasureLedger.js';
-import {collectGallery} from '../src/jade/replay.js';
+import {collectGallery,openingCities} from '../src/jade/replay.js';
 import {portraitStyle,setCreatedPortraits} from '../src/jade/art.js';
 import {parseImport,writeSlot,readSlot,exportSlot} from '../src/game/SaveStore.js';
 
@@ -29,6 +30,61 @@ const current=g=>g.cities.flatMap(c=>c.generals);
 const person=(g,name)=>current(g).find(p=>p.name===name);
 const city=(g,name)=>g.cities.find(c=>c.name===name);
 const custom={king:{name:'苏澈',build:'sage',arms:'弓兵'},vassal:{name:'苏平',build:'rider',arms:'骑兵'}};
+
+test('开局所选城与主公一致，城池顺序、剧本数据和随机流不变',()=>{
+  const original=JSON.stringify(catalog.scenarios);
+  for(const scenario of catalog.scenarios)for(const ruler of scenario.rulers){
+    const g=start(scenario.id,ruler);
+    const rng=structuredClone(g.state.random);
+    const cities=openingCities(scenario,ruler);
+    const home=openingCities(g.state,g.player)[0];
+    assert.ok(g.generals(home.id).some(p=>p.name===ruler));
+    assert.equal(cities[0].id,home.id);
+    assert.deepEqual(cities.slice(1).map(c=>c.id),g.ownedCities().filter(c=>c.id!==home.id).map(c=>c.id));
+    assert.deepEqual(g.state.random,rng);
+  }
+  const g=start(6,'曹操',{...custom,shufflePeople:true,shuffleItems:true});
+  assert.equal(g.player,custom.king.name);
+  assert.equal(openingCities(g.state,g.player)[0].name,'许昌');
+  assert.equal(JSON.stringify(catalog.scenarios),original);
+});
+
+test('手动存档与导出只携带己方定位，兼容旧档、失守城和零号城',()=>{
+  const game=start(3,'曹丕');
+  const next=game.ownedCities()[1];
+  writeSlot(1,game.state);
+  const original=readSlot(1);
+  assert.equal(original.resumeCityId,undefined);
+  writeSlot(1,game.state,{resumeCityId:next.id});
+  const saved=exportSlot(1);
+  const imported=parseImport(saved);
+  assert.equal(imported.resumeCityId,next.id);
+  assert.deepEqual(imported.state,original.state);
+  for(const invalid of [null,-1,38,'2',{},game.cities.find(c=>c.owner!==game.player).id]){
+    const edited={...JSON.parse(saved),resumeCityId:invalid};
+    assert.equal(parseImport(JSON.stringify(edited)).resumeCityId,undefined);
+  }
+  const zero=catalog.scenarios.find(s=>s.cities.some(c=>c.id===0 && c.owner));
+  const owner=zero.cities.find(c=>c.id===0).owner;
+  writeSlot(1,start(zero.id,owner).state,{resumeCityId:0});
+  assert.equal(readSlot(1).resumeCityId,0);
+});
+
+test('九卷 · 两名彩蛋武将同级裸装综合分并列最高，武力与智力各有第一',()=>{
+  for(const s of catalog.scenarios){
+    const game=start(s.id);
+    const all=current(game).concat(game.state.arrivals.map(a=>a.general));
+    const b=all.find(g=>g.name==='Bobby哥'),q=all.find(g=>g.name==='郭大侠');
+    const score=g=>generalCombatScore(game,{...g,equipment:[],level:5});
+    assert.deepEqual([b.armsType,b.level,b.path,q.armsType,q.level,q.path],['极兵',5,'vanguard','玄兵',5,'strategy']);
+    assert.equal(score(b),score(q));
+    for(const g of all){
+      if(g!==b)assert.ok(g.force<b.force,g.name);
+      if(g!==q)assert.ok(g.intelligence<q.intelligence,g.name);
+      if(g!==b&&g!==q)assert.ok(score(g)<score(b),g.name);
+    }
+  }
+});
 
 test('九卷 · 旧四卷不变，五个新剧本每一位君主均可独立开局和导出',()=>{
   assert.equal(JSON.stringify(base),before);

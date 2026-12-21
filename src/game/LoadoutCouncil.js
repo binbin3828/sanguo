@@ -3,7 +3,7 @@
 import { activeBranch, normalizeArmy } from './ArmyBranches.js';
 import { artId, arts, cleansingArt, hasArt } from './BattleArts.js';
 import { MAX_GENERAL_LEVEL, SKILLS, skillLearningPath, isControlTactic, movementBudget } from './BattleCore.js';
-import { equipmentBattlePreview, equipmentRestriction } from './ArmyTraining.js';
+import { equipmentRanges, equipmentRestriction } from './ArmyTraining.js';
 import { masteryOf, tacticCost } from './Cultivation.js';
 import { fieldPath, roleOf, traitsFor } from './OfficerTraits.js';
 
@@ -29,16 +29,33 @@ function profile(g) {
   const art=hasArt(g) && artId(g);
   const healer=art && cleansingArt(art) || skills.some(id=>SKILLS[id].target==='ally' && SKILLS[id].power>0);
   const controls=skills.filter(isControlTactic);
-  const control=controls.map(id=>{
-    const cost=equipmentNames=>tacticCost({...g,equipmentNames},SKILLS[id]);
-    return {id,base:cost([]),boosted:cost(['鬼谷子'])};
-  }).filter(c=>c.boosted<c.base).sort((a,b)=>(b.base-b.boosted)-(a.base-a.boosted))[0];
   const caster=traits.some(t=>['军师','医者','策应'].includes(t.role)) || army==='玄兵' || masteryOf(g)==='insight';
   const guard=traits.some(t=>['护卫','坚守'].includes(t.role)) || ['shield','guard','tower'].includes(branch) || masteryOf(g)==='bastion';
   const rush=['ironRide','dragonPass','swallow','mountainRaid','ridingBow','rapidMarch',
     'littleConqueror','whiteHorse','loneRider','valleyAmbush'].includes(art) ||
     ['lancer','scout','marine'].includes(branch) || masteryOf(g)==='drive' || traits.some(t=>t.id==='break');
-  return {army,role,branch,art,healer,control,caster,guard,rush,skills,traits,controls};
+  return {army,role,branch,art,healer,caster,guard,rush,skills,traits,controls};
+}
+
+function largestSaving(before,after,ids) {
+  let best;
+  for(const id of ids) {
+    const skill=SKILLS[id],from=tacticCost(before,skill),to=tacticCost(after,skill);
+    if(from-to>(best?.saving||0))best={saving:from-to,text:skill.name+'消耗 '+from+' → '+to+' 点'};
+  }
+  return best;
+}
+
+// Rank a whole set by what the book adds to its companion. For a proposed
+// swap compare against the officer's actual old set, including the lost item.
+function bookAffinity(g,p,name,previous) {
+  const control=name==='鬼谷子',ids=control?p.controls:p.skills;
+  if(control && p.art==='poisonedPlan')return [24,arts[p.art].name+'最多削减 20 点计谋点'];
+  if(!ids.length)return [0,control?'提高智力，尚未习得适用的控制计谋':'提高智力，尚未习得普通计谋'];
+  const before=previous||{...g,equipment:g.equipment.filter(i=>i.name!==name)};
+  const gain=largestSaving(before,g,ids);
+  if(!gain)return [0,(control?'控制计谋':'普通计谋')+'耗点不变'];
+  return [control?12+gain.saving:p.caster?14:5,gain.text];
 }
 
 function synergy(g,p,name) {
@@ -65,16 +82,14 @@ function synergy(g,p,name) {
 // These points rank alternatives only. No combat stat is stored or awarded.
 // Score the complete set, then subtract the original set's utility, so a
 // second item never gets credit for an effect already supplied by the first.
-function affinity(g,p,name) {
-  const {army,role,branch,art,healer,control,caster,guard,rush,skills}=p;
+function affinity(g,p,name,previous) {
+  const {army,role,branch,art,healer,caster,guard,rush,skills}=p;
   switch(name) {
     case '青囊书': return healer ? [p.traits.some(t=>t.role==='医者')?39:30,'救治量提高两成，月末多恢复体力'] :
       [role==='医者'?11:5,'月末额外恢复 4 体力'];
     case '孟德新书': return g.level<MAX_GENERAL_LEVEL ? [g.level<12?14:8,'驻城每月多得 4 经验'] : [0,'已达满级，保留智力加成'];
-    case '孙子兵法': return [skills.length && caster?14:5,'普通计谋少耗计谋点'];
-    case '鬼谷子': return art==='poisonedPlan' ? [24,arts[art].name+'最多削减 20 点计谋点'] :
-      control ? [12+control.base-control.boosted,SKILLS[control.id].name+'消耗 '+control.base+' → '+control.boosted+' 点'] :
-      [0,p.controls.length?'现有控制计谋已达最低消耗':'提高智力，尚未习得适用的控制计谋'];
+    case '孙子兵法':
+    case '鬼谷子': return bookAffinity(g,p,name,previous);
     case '白羽扇': return [skills.length && caster?13:4,'成功施计后返还至多 2 点计谋点'];
     case '三略': return art ? [16,'开战多 12 战意，可更早施展'+arts[art].name] : [0,'提高智力，战意加成须习得战法'];
     case '墨子': return [guard?19:7,'守城时据守城门、城核可减伤'];
@@ -116,23 +131,23 @@ function utility(game,g,p) {
   return value;
 }
 
-function changes(game,city,g,after) {
-  const values=person=>{
-    const [unit]=game.battleUnits([person],'player',[{x:4,y:4}],city.owner);
-    const {plainMove,riverMove,stationary,moved}=equipmentBattlePreview(game,city,person);
-    const count=mask=>mask.flat().filter(Boolean).length;
-    const has=name=>unit.equipmentNames.includes(name);
-    return {武力:unit.force,智力:unit.intelligence,计谋点:unit.maxMp,开战战意:unit.resolve,
-      平原移动:plainMove,水面起步:riverMove,平原原地可攻:count(stationary),平原移动后可攻:count(moved),
-      驻城额外月经验:has('孟德新书') && g.level<MAX_GENERAL_LEVEL?4:0,驻城额外月体力:has('青囊书')?4:0};
-  };
-  const a=values(g),b=values(after);
+function values(game,city,g) {
+  const [unit]=game.battleUnits([g],'player',[{x:4,y:4}],city.owner);
+  const {plainMove,riverMove,stationary,moved}=equipmentRanges(unit);
+  const count=mask=>mask.flat().filter(Boolean).length;
+  const has=name=>unit.equipmentNames.includes(name);
+  return {武力:unit.force,智力:unit.intelligence,计谋点:unit.maxMp,开战战意:unit.resolve,
+    平原移动:plainMove,水面起步:riverMove,平原原地可攻:count(stationary),平原移动后可攻:count(moved),
+    驻城额外月经验:has('孟德新书') && g.level<MAX_GENERAL_LEVEL?4:0,驻城额外月体力:has('青囊书')?4:0};
+}
+
+function changes(a,b) {
   return Object.keys(a).filter(k=>a[k]!==b[k]).map(k=>
     k+' '+a[k]+' → '+b[k]+(k.endsWith('可攻')?' 格':''));
 }
 
-function rationale(g,p,good) {
-  return synergy(g,p,good.name)?.[1] || affinity(g,p,good.name)?.[1] || (good.force?'提高武力，强化普攻与武技':
+function rationale(g,p,good,previous) {
+  return synergy(g,p,good.name)?.[1] || affinity(g,p,good.name,previous)?.[1] || (good.force?'提高武力，强化普攻与武技':
     good.intelligence?'提高智力，利于施计与寻访':'增加移动力，便于转进支援');
 }
 
@@ -154,7 +169,7 @@ export function loadoutWishlist(game,g) {
     if(!best)break;
     result.push(best);
   }
-  return result.map(good=>({name:good.name,reason:rationale(g,p,good)}));
+  return result.map(good=>({name:good.name,reason:rationale({...g,equipment:result},p,good)}));
 }
 
 function choices(game,city,g,item,p,detail) {
@@ -163,14 +178,16 @@ function choices(game,city,g,item,p,detail) {
   if(good?.type!=='装备')return [];
   const slots=game.itemUseError(g,good)?game.equipmentReplacements(city,g,good):[null];
   if(!slots.length)return [];
-  const before=utility(game,g,p);
-  const reason=rationale(g,p,good);
+  // This profile lives for a single request, never across a grant or training.
+  const before=p.originalScore??=utility(game,g,p);
+  if(detail)p.originalValues??=values(game,city,g);
   return slots.map(replace=>{
     const worn={id:item.id,name:item.name,...(item.origin && {origin:item.origin}),...(item.recovered && {recovered:item.recovered})};
     const equipment=replace?g.equipment.map(i=>i===replace?worn:i):[...g.equipment,worn];
     const after={...g,equipment,loyalty:replace?g.loyalty:game.loyaltyAfterItemGrant(city,g)};
     const score=utility(game,after,p)-before;
-    return {item,replace,after,score,reason,changes:detail?changes(game,city,g,after):[]};
+    const reason=detail?rationale(after,p,good,g):'';
+    return {item,replace,after,score,reason,changes:detail?changes(p.originalValues,values(game,city,after)):[]};
   });
 }
 

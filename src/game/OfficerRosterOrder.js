@@ -17,23 +17,37 @@ export const compareOfficerTroops = (game, a, b) =>
 
 export {induceBalance};
 
-export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, targetOwner, legendRoute }) {
-  const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner });
+export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, targetOwner, legendRoute, direction, selectedIds=[] }) {
+  const ranked = game.rankedGenerals(cityId, type, { targetId, targetCityId, targetOwner, direction });
   let hint = COMBAT_ORDER_HINT;
   let compare = (a, b) => compareOfficerCombat(game, a.general, b.general);
   const byScore = (a, b) => b.score - a.score || compareOfficerNames(a.general, b.general);
   if (type === 'battle') {
     hint = '按当前兵力';
     compare = (a, b) => compareOfficerTroops(game, a.general, b.general);
+  } else if(type==='search' && game.state?.ruleset==='baye2') {
+    hint=direction==='treasure'?'按寻宝机缘':direction==='talent'?'按访贤机缘与交涉':'按寻访机缘与交涉';
+    compare=(a,b)=>b.score-a.score || generalCombatScore(game,a.general)-generalCombatScore(game,b.general) ||
+      compareOfficerNames(a.general,b.general);
   } else if(type==='investigate' && game.state?.ruleset==='baye2') {
     const city=game.city(cityId);
     const lead=leads(city).find(l=>l.id===targetId);
-    hint='按主办进度';
+    const main=ranked.find(r=>r.general.id===selectedIds[0])?.general;
+    const assisting=main && !checkLead(game,city,lead,main);
+    const extra=assisting?inquiryGain(game,main,lead,true,legendRoute)-inquiryGain(game,main,lead,false,legendRoute):0;
+    hint=assisting?'主办已选 · 协办 +'+extra:'按主办进度';
     for(const row of ranked) if(lead) {
       const reason=checkLead(game,city,lead,row.general);
-      const gain=inquiryGain(game,row.general,lead,false,legendRoute);
-      row.score=reason?0:gain;
-      if(row.available) row.reason=reason?'仅可协办':'主办 +'+gain;
+      row.score=reason?0:inquiryGain(game,row.general,lead,false,legendRoute);
+      row.talent=lead.kind==='talent';
+      if(!row.available)continue;
+      if(assisting && row.general!==main){
+        row.assistGain=extra;
+        row.reason=extra?'协办 +'+extra:'协办无增益';
+      }else if(reason){
+        row.available=selectedIds.includes(row.general.id);
+        row.reason='仅可协办';
+      }else row.reason='主办 +'+row.score;
     }
     compare=byScore;
   } else if (intelligenceOrders.has(type)) {

@@ -46,6 +46,44 @@ test('均衡发展在单人城也跨月轮换，关开不重置，预览不改�
   }
 });
 
+test('开垦和招商按各自体力门槛派将，宴请和任务须能一同支付，开发满后不再宴请',()=>{
+  for(const [stamina,money,expected] of [[5,100,['farm']],[6,200,['farm']],[7,300,['farm']],
+    [4,200,[]],[4,299,[]],[4,300,['banquet','farm']],[0,2000,['banquet','farm']]]){
+    const game=fixture(6),city=game.city(0);
+    city.generals=game.generals(0);
+    city.money=money;
+    city.farming=city.farmingLimit-1;
+    city.commerce=city.commerceLimit;
+    for(const g of city.generals)g.stamina=stamina;
+    assignPolicy(game,0,{enabled:true,policy:'balanced'});
+    const before=structuredClone(game.state);
+    const [p]=game.domesticDelegationPlans();
+    assert.deepEqual(p.orders.map(o=>o.type),expected);
+    assert.deepEqual(game.state,before);
+    if(expected.length===2)assert.equal(p.orders[0].personId,p.orders[1].personId);
+    game.applyDomesticDelegation();
+    assert.equal(city.money,p.balance);
+    assert.ok(city.money>=Math.ceil(money/2));
+    assert.equal(city.farming,city.farmingLimit-Number(!expected.length));
+  }
+});
+
+test('只有明确授权的寻访方针优先为指定方向恢复体力，仍给城库留钱',()=>{
+  for(const treasures of [true,false]){
+    const game=fixture(1),city=game.city(0);
+    city.money=200;
+    city.items=[{id:'fruit',name:'智力果',found:false}];
+    city.generals[0].stamina=6;
+    assignPolicy(game,0,{enabled:true,policy:'talent',treasures});
+    const [plan]=game.domesticDelegationPlans();
+    assert.deepEqual(plan.orders.map(o=>o.type),['banquet','search']);
+    assert.equal(plan.orders[1].direction,treasures?'treasure':'talent');
+    assert.equal(plan.balance,100);
+    city.money=100;
+    assert.deepEqual(game.domesticDelegationPlans()[0].orders.map(o=>o.type),['farm']);
+  }
+});
+
 test('追查锁定本城真实目标，手动已派则不重复，交涉能力影响访贤人选',()=>{
   const game=fixture();
   const city=game.city(0);

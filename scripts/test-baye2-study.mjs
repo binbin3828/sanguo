@@ -12,6 +12,7 @@ import {BATTLE_SKILLS,skillError,availableSkills} from '../src/game/BattleCore.j
 import {makeField} from '../src/game/Formations.js';
 import {promoteArmy} from '../src/game/ArmyBranches.js';
 import {bestSkill} from '../src/game/BattleActionScores.js';
+import {studyDraft,editStudyDraft} from '../src/jade/officerStudy.js';
 
 function fixture(){
   const game=Object.create(GameModel.prototype);
@@ -205,6 +206,51 @@ test('损坏、篡改、未来月份与提前解锁的修习记录不能入档',
   for(const bad of [{level:14},{path:'unknown'},{mastery:'drive'},{studies:null},{studies:[]},{studies:{}},
     {studies:{mastery:{id:'missing',month:1}}},{studies:{foundation:{id:'envoy',month:59999}}},
     {studies:{cheat:{id:'drive',month:1}}}])assert.throws(()=>validateStudies(game.state,{...g,...bad}),/损坏/);
+});
+
+test('培养草案随亲选方向更新，仅联动未触碰的推荐项，取消或返回不写入武将',()=>{
+  const {game,g,s}=fixture();
+  g.level=25;
+  const before=structuredClone(game.state);
+  const draft=studyDraft(game,g,0,'academy');
+  const tap=(key,id)=>editStudyDraft(game,g,draft,key,id);
+  assert.deepEqual(draft.choices,{foundation:'vanguard',mastery:'drive',potential:'initiative'});
+  tap('foundation','command');
+  assert.deepEqual(draft.choices,{foundation:'command',mastery:'bastion',potential:'bulwark'});
+  tap('mastery','insight');
+  assert.equal(draft.choices.potential,'frugal');
+  tap('potential','detect');
+  tap('foundation','strategy');
+  tap('mastery','harvest');
+  assert.deepEqual(draft.choices,{foundation:'strategy',mastery:'harvest',potential:'detect'});
+  tap('potential','detect');
+  tap('mastery','drive');
+  assert.deepEqual(draft.choices,{foundation:'strategy',mastery:'drive'});
+  assert.deepEqual(game.state,before);
+  assert.equal(studyDraft(game,s,0,'general').choices.mastery,'eloquence');
+});
+
+test('亲选不补空格，原有精修不联动改写，本月锁定与未解锁不接受输入',()=>{
+  const {game,g,choose}=fixture();
+  g.focus=true;
+  const focus=studyDraft(game,g,0,'general');
+  editStudyDraft(game,g,focus,'foundation','command');
+  assert.deepEqual(focus.choices,{foundation:'command'});
+  assert.throws(()=>editStudyDraft(game,g,focus,'potential','bulwark'),/25 级/);
+  g.level=25;g.focus=false;
+  choose({mastery:'bastion'});
+  const draft=studyDraft(game,g,0,'general');
+  assert.throws(()=>editStudyDraft(game,g,draft,'mastery','drive'),/本月已选/);
+  editStudyDraft(game,g,draft,'foundation','strategy');
+  assert.deepEqual(draft.choices,{foundation:'strategy',mastery:'bastion',potential:'bulwark'});
+  game.state.month++;
+  editStudyDraft(game,g,draft,'mastery','drive');
+  assert.equal(draft.choices.potential,'initiative');
+  const {before,after}=studyPreview(game,g,draft.choices);
+  assert.deepEqual([before.背水普攻减伤,after.背水普攻减伤,before.破锋普攻增伤,after.破锋普攻增伤],['18%','0%','0%','12%']);
+  editStudyDraft(game,g,draft,'mastery','drive');
+  assert.equal(draft.choices.mastery,'bastion');
+  assert.equal(draft.choices.potential,'bulwark');
 });
 
 test('339 将满级可任选突破，所有推荐都有使用者，重点将不自动选',()=>{

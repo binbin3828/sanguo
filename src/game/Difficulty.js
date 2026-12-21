@@ -23,6 +23,8 @@ export function difficultyOf(state){
   return byId.get(id);
 }
 
+const vacantAdvice='邻近有空城。人手不足时先访贤，给本城留足守军，再派一将带粮进驻。';
+
 export function openingRisk(scenario,ruler){
   const list=scenario.cities.filter(c=>c.owner===ruler);
   const owners=new Map(scenario.cities.map(c=>[c.name,c.owner]));
@@ -35,8 +37,13 @@ export function openingRisk(scenario,ruler){
     return {cities,officers,fronts,label:'孤城险局',advice:'唯一出路由邻国把守。开局可从「选项 → 战局难度」查看停战国书，趁休兵招将、征兵和侦察。'};
   if(rivals>=2 && officers>=8)return {cities,officers,fronts,label:'一城多敌',
     advice:'城中将多兵少，先征兵再分兵。与一侧停战，侦察另一路，主力出城前留兵守家。'};
-  if(cities===1 && officers<=5)return {cities,officers,fronts,label:'孤城求生',advice:'先补城防、访贤。争空城时留人守家，向一侧邻国求和。'};
-  if(cities===1)return {cities,officers,fronts,label:'一城立足',advice:'留足守军，侦察邻城后再出兵。败退时要有第二座落脚城。'};
+  if(cities===1){
+    const label=officers<=5?'孤城求生':'一城立足';
+    if(!rivals)return {cities,officers,fronts,label,advice:vacantAdvice};
+    const advice=officers<=5?'先补城防、访贤。可向一侧邻国求和，出兵时留人守家。':
+      '留足守军，侦察邻城后再出兵。败退时要有第二座落脚城。';
+    return {cities,officers,fronts,label,advice};
+  }
   if(cities>=8)return {cities,officers,fronts,label:'大国多线',advice:'后方托管、前线互济。先稳粮道，再集中攻一路，留意合讨预警。'};
   if(fronts===cities)return {cities,officers,fronts,label:'四面临敌',advice:'先与一侧停战，把余粮和可用武将集中到最有把握的一路。'};
   return {cities,officers,fronts,label:'进退有据',advice:'后城开垦募兵，接济前线。优先争取能连通腹地的城池。'};
@@ -53,15 +60,18 @@ export function campaignGuidance(game){
   if(recent)return {title:'重整防线',text:'失去'+recent.name+'后，先等伤兵归队，向盟友求援，再侦察旧城决定是否反攻。'};
   if(own.length>=15)return {title:'分治前后方',text:'在「天下 → 城池管理」批量托管后方，前线优先补兵和转运。调走主将前，先核对留守兵力。'};
   if(own.length===1){
-    const home=own[0],rivals=new Set(game.expeditionTargets(home).map(c=>c.owner).filter(Boolean));
+    const home=own[0],targets=game.expeditionTargets(home);
+    const rivals=new Set(targets.map(c=>c.owner).filter(Boolean));
     if(rivals.size>=2)return {title:home.name+'多面受敌',
       text:'尚有 '+rivals.size+' 家邻国可交战。先与一家停战，征兵后给守将分兵，再查另一路的守军。'};
     if(home.generals?.some(p=>p.status==='captive'))return {title:'孤城补将',
       text:'到人事查看俘虏能否招降。补充守将后再出兵，先保住唯一的城池。'};
-    if(game.adjacent?.(home).length===1)return rivals.size?
-      {title:'守住'+home.name,text:'只有一条出路，攻下邻城才有退路。可先争取三个月停战，补将养兵，期满前侦察守军。'}:
-      {title:'休兵整备',text:'邻境暂时停战。查看条约到期时间，先征兵和访贤，分兵时给守将留足兵力。'};
-    return {title:'孤城自保',text:'不要让主将带走全城兵粮。优先寻找空城和可停战的邻国，保留退路。'};
+    if(targets.some(c=>!c.owner))return {title:'孤城自保',text:rivals.size?
+      '先侦察邻国守军，给本城留足兵粮，再派一将进驻空城。':vacantAdvice};
+    const exits=game.adjacent?.(home).length;
+    if(!rivals.size && exits)return {title:'休兵整备',text:'邻境暂时休兵。查看条约到期时间，先征兵和访贤，分兵时给守将留足兵力。'};
+    if(exits===1)return {title:'守住'+home.name,text:'只有一条出路，攻下邻城才有退路。可先争取三个月停战，补将养兵，期满前侦察守军。'};
+    return {title:'孤城自保',text:'不要让主将带走全城兵粮。先侦察邻城，给本城留足守军。'};
   }
   if(own.every(c=>!game.expeditionTargets(c).length))return {title:'休兵整备',text:'趁边境暂时平静，修习主力、征集军粮，查看条约何时到期。'};
   return {title:'先取一线',text:'先看相邻城池的来路和驻军情报。后方调粮，边城留守，再与友军约定攻期。'};

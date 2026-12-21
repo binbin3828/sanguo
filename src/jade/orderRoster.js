@@ -1,6 +1,17 @@
 import { generalCombatScore } from '../game/OfficerRosterOrder.js';
 import { commandOf, administrationBonus } from '../game/Cultivation.js';
 import { convoyRoute } from '../game/Convoy.js';
+import { checkLead, leads } from '../game/Discovery.js';
+
+// Removing a patron can leave a selected helper who cannot take over. Keep
+// that selection and put the next eligible sponsor in the vacant first slot.
+export function needsInvestigator(game,draft){
+  if(!draft.selectedIds.length)return true;
+  const city=game.city(draft.cityId);
+  const lead=leads(city).find(l=>l.id===draft.targetId);
+  const actor=city.generals.find(p=>p.id===draft.selectedIds[0]);
+  return !!checkLead(game,city,lead,actor);
+}
 
 // Only estimate actual charges. issueOrders still requires funds for every selection.
 export function maxExecutingCount(game, { type, cityId, selectedIds }) {
@@ -44,11 +55,20 @@ export function nextOfficer(game, draft, ranked, limit, maxRecruitAmount, submit
   if (!free.length) return { reason: ranked[0]?.blocked || '没有其他可用武将' };
   const eligible = free.filter(row => draft.includeFocus || !row.general.focus);
   if (!eligible.length) return { reason: '余下皆为重点将' };
-  const candidate = eligible.find(row => type !== 'investigate' || selectedIds.length || row.score > 0);
+  const inquiry=type==='investigate' && game.state.ruleset==='baye2';
+  const needsMain=inquiry && needsInvestigator(game,draft);
+  const assisting=inquiry && !needsMain;
+  if(assisting){
+    if(eligible[0].assistGain===0)return {reason:'协办不再增加进度'};
+    // All assistants add the same progress. Preserve the strongest officers.
+    eligible.sort((a,b)=>generalCombatScore(game,a.general)-generalCombatScore(game,b.general) ||
+      b.general.stamina-a.general.stamina);
+  }
+  const candidate = eligible.find(row => !needsMain || row.score > 0);
   if (!candidate) return { reason: '暂无可推荐的主办' };
   if (['alienate','canvass','counterespionage','induce'].includes(type) && candidate.score === 0)
     return { reason: candidate.reason || '暂无合适使者' };
-  const preview = { ...draft, selectedIds: [...selectedIds, candidate.general.id] };
+  const preview = { ...draft, selectedIds: needsMain?[candidate.general.id,...selectedIds]:[...selectedIds,candidate.general.id] };
   if (maxExecutingCount(game, preview) < count) return { reason: '预计已达上限' };
   if(type==='recruit' && draft.recruitTotal!=null) {
     if(draft.recruitTotal>maxRecruitAmount(city,limit)) return {reason:'征兵超限'};
@@ -98,8 +118,8 @@ export function orderMetric(game, draft, row, hint) {
     }
     case 'battle': return `兵 ${g.troops}　${combat}　${stamina}`;
     case 'move': return `兵 ${g.troops}　${combat}`;
-    case 'search': return `${iq}　${stamina}`;
-    case 'investigate': return `${iq}　${stamina}　${reason}`;
+    case 'search': return game.state.ruleset==='baye2'?`${reason}　${stamina}`:`${iq}　${stamina}`;
+    case 'investigate': return `${row.talent?envoy():iq}　${stamina}　${reason}`;
     case 'scout': return `${iq}　${stamina}　${combat}`;
     case 'transport': {
       if (game.state.ruleset !== 'baye2') break;

@@ -15,6 +15,15 @@ export function draftScenario(ui){
   return campaignOpening(ui.catalog,ui.scenario,ui.ruler,ui.draftSeed,ui.setup);
 }
 
+// Keep the realm's map order intact. Only the opening presentation puts
+// the ruler's actual starting city first, including a custom ruler.
+export function openingCities(scenario,ruler){
+  const owned=scenario.cities.filter(city=>city.owner===ruler);
+  const home=owned.findIndex(city=>city.generals.some(g=>g.owner===ruler && g.name===ruler));
+  if(home>0)owned.unshift(...owned.splice(home,1));
+  return owned;
+}
+
 const casualties={normal:'常规阵亡',safe:'不阵亡',fierce:'激战阵亡'};
 const flag=(label,key,o,tip,lock=false)=>`<label class="rv-flag"><span><strong>${label}</strong><small>${tip}</small></span>
   <input type="checkbox" name="${key}" ${o[key]?'checked':''} ${lock?'disabled':''}></label>`;

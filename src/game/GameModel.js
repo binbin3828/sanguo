@@ -44,11 +44,11 @@ import {friend as bondPartner,openBonds,refreshBonds,spellBond,studentFor} from 
 import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, surroundDamage, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { actionBlocked, effectiveCondition, countMissedAction, MAX_MISSED_ACTIONS, battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, surroundDamage, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
-import { localLegend, leads, checkLead, reviewLeads, searchReason, investigateArea, followLead } from './Discovery.js';
+import { localLegend, leads, checkLead, reviewLeads, searchReason, searchMerit, VISIT_ROLL, investigateArea, followLead } from './Discovery.js';
 import { treasureRumour } from './TreasureClues.js';
 import { compareOfficerCombat, generalCombatScore } from './OfficerRosterOrder.js';
 import { BANQUET_COST, BANQUET_STAMINA, DOMESTIC_ROUTINE_ORDERS, planDomesticDelegation } from './DomesticDelegation.js?v=20261212-delegation-rest';
@@ -1001,13 +1001,16 @@ export class GameModel {
         const low=Math.min(room,gains[0]), high=Math.min(room,gains[3]);
         reason='开发能力 '+ability+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+low+(high>low?'～'+high:'')+
           (high>0 && civicBonus(general) && city.loyalty<100?' · 惠民 +'+Math.min(100-city.loyalty,civicBonus(general)):'');
+      } else if (type==='search' && this.state.ruleset==='baye2') {
+        ({score,reason}=searchMerit(this,city,general,options.direction));
       } else if (type === 'search' || type === 'investigate') {
         score = this.intelligence(general);
         reason = type === 'investigate' ? `智力 ${score}` : `智力 ${score} · 寻访人才、道具与资源更有利`;
       } else if (type === 'surrender') {
         const chance = captive ? this.surrenderChance(general, captive) : 0;
-        score = chance * 100 + this.intelligence(general);
-        reason = captive ? `预计招降成功率 ${chance}% · 智力 ${this.intelligence(general)}` : `智力 ${this.intelligence(general)}`;
+        const ability=this.state.ruleset==='baye2'?'交涉 '+this.persuasion(general):'智力 '+this.intelligence(general);
+        score = chance * 100 + this.persuasion(general);
+        reason = captive ? `预计招降成功率 ${chance}% · ${ability}` : ability;
       } else if (DIPLOMACY_TYPES.has(type)) {
         const targetCity = this.city(options.targetCityId);
         const target = type !== 'induce' && targetCity
@@ -1736,7 +1739,7 @@ export class GameModel {
     const intelligence=this.intelligence(general);
     const appeal = this.state.ruleset === 'baye2' ? this.persuasion(general) : intelligence;
     // Only followLead can supply a guaranteed introduction, after checking the patron.
-    if (!guaranteed && (found.patron ? found.patron !== general.name : this.roll(110) >= appeal)) {
+    if (!guaranteed && (found.patron ? found.patron !== general.name : this.roll(VISIT_ROLL) >= appeal)) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
       const detail = { status: 'lead', summary: text };
       let line;
@@ -2775,6 +2778,8 @@ export class GameModel {
     const awakening = skill?.resolveCost ? artOutcome(battle,attacker,skillId,target,impact ? losses : damage) : null;
     const chanceNotes = [];
     const success = skillId ? skillSuccessChance(attacker, target, skillId, chanceNotes) : null;
+    if (skill?.condition && !effectiveCondition(target,skill))
+      chanceNotes.push('已连续两次无法行动，本次不再附加'+(skill.condition==='stone'?'石阵':'混乱'));
     if (impact?.escaped) chanceNotes.push('绝影脱险，保留 1 兵');
     for (const hit of otherHits) if (hit.escaped) chanceNotes.push(hit.unit.name + '绝影脱险，保留 1 兵');
     if (counterHit?.escaped) chanceNotes.push('若遭反击，绝影脱险保留 1 兵');
@@ -2957,10 +2962,12 @@ export class GameModel {
         const impact = skill.target === 'enemy' ? tacticHit(recipient,skill,power) : null;
         // Ordinary skills replace the recipient's condition. Surround is a chain of attacks.
         const cleansed = skill.target === 'ally' && (!skill.resolveCost || cleansingArt(skillId)) && disabledBy(recipient);
-        const afflicted = skill.condition && !recipient.status?.[skill.condition];
+        const condition = effectiveCondition(recipient,skill);
+        const previousStatus = recipient.status;
+        const afflicted = condition && !recipient.status?.[condition];
         recipient.status = skillStatus(recipient,skillId);
         if (!recipient.status?.stone) delete recipient.stoneSource;
-        else if (skill.condition === 'stone' && unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice)
+        else if (condition === 'stone' && unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice)
           recipient.stoneSource = unit.id;
         if (skillId === 'surround') {
           const remaining = before - impact.losses;
@@ -2989,10 +2996,10 @@ export class GameModel {
           this.battleLog(`${recipient.name}身陷业火，须远离友军或涉水灭火。`);
         }
         if (skillId !== 'surround') {
-          recordImpact(battle,unit,recipient,before,skill.name,afflicted&&skill.condition);
+          recordImpact(battle,unit,recipient,before,skill.name,afflicted&&condition);
           creditImpact(this.state, unit, recipient, before, cleansed);
         }
-        if(skill.condition==='stone')delayedSource(battle,recipient,'stone',unit);
+        if(condition==='stone')delayedSource(battle,recipient,'stone',unit);
         const change = recipient.troops - before;
         if(battle.buildRules && change>=0 && unit!==recipient && recipient.side===unit.side)
           care+=Math.ceil(change/100)+(cleansed?4:0);
@@ -3001,9 +3008,17 @@ export class GameModel {
         if (change || cleansed || afflicted) effective = true;
         if (recipient.side !== unit.side && !alive(recipient)) defeated = true;
         if (skillId !== 'surround') experience += combatExperience(level, recipient.level || 1, Math.abs(change));
-        const details = [cleansed ? '解除异常' : '', change > 0 ? `补充 ${change} 兵` : change < 0 ? `损失 ${-change} 兵` : '', skillId==='longRoar' ? alive(recipient) && '陷入震慑' : SKILL_CONDITION_TEXT[skill.condition]].filter(Boolean);
+        const details = [cleansed ? '解除异常' : '', change > 0 ? `补充 ${change} 兵` : change < 0 ? `损失 ${-change} 兵` : '', skillId==='longRoar' ? alive(recipient) && '陷入震慑' : (alive(recipient) || condition==='rout') && SKILL_CONDITION_TEXT[condition]].filter(Boolean);
         if (details.length) this.battleLog(`${unit.name}施展${skill.name}，${recipient.name}${details.join('，')}。`);
-        if (effect) effect.impacts.push(this.battleImpact(recipient, before));
+        if (effect) {
+          const hit = this.battleImpact(recipient, before);
+          // The replay needs the full status for icons but only this cast's
+          // effects for its transient captions.
+          if (condition && hit.status[condition]) hit.condition = condition;
+          if (cleansed) hit.cleared = Object.keys(previousStatus).filter(key =>
+            previousStatus[key] && key !== 'ward' && !hit.status[key]);
+          effect.impacts.push(hit);
+        }
       }
       if (skillId === 'dragonPass') {
         const destination = passDestination(unit,target);
@@ -3165,7 +3180,9 @@ export class GameModel {
 
   static previewCommanderTroops(battle, plan, movementFields = new Map(), commanderId = 'player-0') {
     const action = plan?.type === 'move' ? plan.follow : plan;
-    const skillRolls = action?.type === 'skill' ? [0, 1 - Number.EPSILON] : [0];
+    const caster = action?.type === 'skill' && battle.units.find(u => u.id === action.unitId);
+    const mayFail = caster && !usesRatings(caster) && !SKILLS[action.skillId].resolveCost;
+    const skillRolls = mayFail ? [0, 1 - Number.EPSILON] : [0];
     let remaining = Infinity;
     // Stress-test both normal attacks and the skills the enemy would choose if they all hit.
     for (const skipSkills of battle.rangeRule === 'modern' ? [true] : [false, true]) {
@@ -3198,6 +3215,9 @@ export class GameModel {
     advanceFields(battle,side);
     for (const unit of battle.units) {
       if (unit.side === side) {
+        // After two misses, protect the next actual opportunity to act. The
+        // enemy can still be targeted before its new phase starts.
+        if (!actionBlocked(unit)) delete unit.missedActions;
         delete unit.guarding;
         delete unit.holding;
         delete unit.exposed;
@@ -3238,6 +3258,7 @@ export class GameModel {
     const battle = this.battle;
     if (!battle) return;
     if (battle.deployment) throw new Error('请先选择守城武将');
+    for (const unit of battle.units) if (unit.side === 'player') countMissedAction(battle,unit);
     resolveSites(this,'player');
     this.beginCombatSide('enemy');
     if (!this.battle) return;
@@ -3247,6 +3268,7 @@ export class GameModel {
       enemies.sort((a,b) => Number(a.id==='enemy-0') - Number(b.id==='enemy-0'));
     }
     for (const enemy of enemies) {
+      countMissedAction(battle,enemy);
       if (!canAct(enemy)) continue;
       const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
       if (!players.length) break;
@@ -3297,17 +3319,21 @@ export class GameModel {
       const active = Object.keys(statuses).filter(key=>key!=='dread');
       if (!active.length) return;
       const recovered = Math.floor(battleRoll(battle) * 60) < Math.floor(unit.intelligence / 2);
+      const release = recovered || unit.missedActions >= MAX_MISSED_ACTIONS;
       const before = unit.troops;
       if (statuses.stone) {
         const loss = Math.floor(before / 8);
         unit.troops -= loss;
-        this.battleLog(`${unit.name}受石阵影响损失 ${loss} 兵${recovered ? '，随后脱离石阵' : ''}。`);
+        this.battleLog(`${unit.name}受石阵影响损失 ${loss} 兵${release ? '，随后脱离石阵' : ''}。`);
         recordImpact(battle,delayedSource(battle,unit,'stone'),unit,before,'石阵');
         if (unit.stoneSource) creditImpact(this.state, battle.units.find(u => u.id === unit.stoneSource), unit, before);
-        if (recovered) { delete statuses.stone; delete unit.stoneSource; }
+        if (release) { delete statuses.stone; delete unit.stoneSource; }
       }
       if (statuses.bind && recovered) delete statuses.bind;
-      if (statuses.confusion && recovered) delete statuses.confusion;
+      if (statuses.confusion && release) {
+        delete statuses.confusion;
+        if (battle.buildRules === 1) this.battleLog(unit.name+'的混乱解除。');
+      }
       if (statuses.ward && !recovered) delete statuses.ward;
       if (statuses.silence && recovered) delete statuses.silence;
       const cleared = active.filter(status => !statuses[status]);

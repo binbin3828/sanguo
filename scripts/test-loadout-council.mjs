@@ -9,7 +9,8 @@ import {promoteRivals,activeBranch} from '../src/game/ArmyBranches.js';
 import {loadoutOptions,recommendLoadout,loadoutReason,compareLoadouts,loadoutWishlist} from '../src/game/LoadoutCouncil.js';
 import {perspective,awardRivalEquipment} from '../src/game/RivalCouncil.js';
 import {studyRivals} from '../src/game/OfficerStudy.js';
-import {prepareOfficer} from '../src/game/Cultivation.js';
+import {prepareOfficer,tacticCost} from '../src/game/Cultivation.js';
+import {SKILLS} from '../src/game/BattleCore.js';
 import {officers} from '../src/game/OfficerDefinitions.js';
 import {monthIndex} from '../src/game/Recovery.js';
 import {parseImport} from '../src/game/SaveStore.js';
@@ -229,6 +230,22 @@ test('五条方向按实战条件解释装备，军师与鬼谷子显示实际�
   }
   g.branches={'玄兵':'advisor'};
   assert.match(compareLoadouts(game,city,g,city.items.at(-1))[0].reason,/石阵消耗 18 → 16 点/);
+});
+
+test('两本兵书更换不同部位时，计谋消耗逐项与实装一致，保留巧算、军师和下限',()=>{
+  const {game,city,g}=fixture({name:'诸葛亮',army:'玄兵',level:25,gear:['孙子兵法','白羽扇'],vault:['鬼谷子']});
+  g.branches={玄兵:'advisor'};
+  g.studies={potential:{id:'frugal',month:1}};
+  const initial=structuredClone(game.state);
+  const plans=compareLoadouts(game,city,g,city.items[0]);
+  assert.equal(plans.find(p=>p.replace.name==='孙子兵法').reason,'控制计谋耗点不变');
+  const plan=plans.find(p=>p.replace.name==='白羽扇');
+  assert.equal(plan.reason,'石阵消耗 13 → 11 点');
+  assert.deepEqual(game.state,initial);
+  const cost=()=>tacticCost(game.battleUnits([g],'player',[{x:4,y:4}],city.owner)[0],SKILLS.stone);
+  assert.equal(cost(),13);
+  game.manageItem(city.id,g.id,plan.item.id,'give',plan.replace.id);
+  assert.equal(cost(),11);
 });
 
 test('339 将六兵种的目标配装不读取府库，排除冲突、已装备、非本方武将与消耗品',()=>{

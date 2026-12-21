@@ -1,7 +1,7 @@
 import { screenValue } from './OfficerTraits.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {siegeMarchField} from './SiegeMarch.js';
-import {siteScore} from './FieldTactics.js';
+import { siteScore, upkeep } from './FieldTactics.js';
 import {assaultLeader,campaignSiege,commanderScreen,holdOutpost,incomingDamage,takeOpenCore} from './SiegeTactics.js';
 import { coverCore, defenseLine, lineScore } from './DefenseLine.js';
 import { battleRangeRule, terrainCombatModifiers, alive, canAct, attackError, distance, distanceField, movementCostKey, reachableTiles, tileAt, battleMovementBudget } from './BattleCore.js?v=20261204-troop-only';
@@ -20,7 +20,8 @@ function marchField(battle,unit,goal) {
   return fields.get(key);
 }
 
-const COMMANDER_RESERVE = .25;
+const commanderReserve = battle => battle.tactic === 'guard' ? .4 : .25;
+const MAX_RESCUE_ORDERS = 5;
 // The largest attack and skill masks fit inside a 9×9 square.
 const MAX_STRIKE_DISTANCE = 8;
 const fieldDistance = (field, point) => field.get(`${point.x},${point.y}`) ?? Infinity;
@@ -94,7 +95,9 @@ function planUnit(battle, unit, enemies, alternatives = null, line = null) {
       const strike = { ...plan, follow: attack, score:value, priority: 800 + value };
       alternatives?.push(strike);
       if (!strikeMove || strike.score > strikeMove.score) strikeMove = strike;
-      if (!alternatives) continue;
+      // In a siege a moved unit always re-evaluates its follow-up. Don't
+      // simulate a harmless bare advance to an identical firing position.
+      if (!alternatives || campaignSiege(battle)) continue;
     }
     if (hold) continue;
     const remaining = fieldDistance(field, move);
@@ -119,7 +122,7 @@ function protectCommander(battle, players, enemies, ordinary) {
   if (!alive(commander) || (ordinary.unitId !== commander.id && canAct(commander) && !commander.moved)) return ordinary;
 
   const strength = Math.max(commander.initialTroops || 0, commander.troops);
-  const reserve = Math.min(commander.troops, Math.ceil(strength * (battle.tactic==='guard' ? .4 : COMMANDER_RESERVE)));
+  const reserve = Math.min(commander.troops, Math.ceil(strength * commanderReserve(battle)));
   const movementFields = new Map();
   const remaining = plan => {
     const position = plan.type === 'move' && plan.unitId === commander.id ? plan : commander;
@@ -149,6 +152,40 @@ function protectCommander(battle, players, enemies, ordinary) {
   return best;
 }
 
+// Escorts have already taken their turns. Only reconsider an order that
+// would lose the last attacking commander before the next player phase.
+function protectSiegeLeader(battle, leader, enemies, ordinary) {
+  if (leader.moved || leader.troops > commanderReserve(battle) * leader.initialTroops ||
+      battle.turn >= battle.turnLimit - 2) return ordinary;
+  let army = 0, initial = 0;
+  for (const unit of battle.units) {
+    if (unit.side !== leader.side) continue;
+    initial += unit.initialTroops;
+    if (!alive(unit)) continue;
+    if (unit !== leader && assaultLeader(battle,unit)) return ordinary;
+    army += unit.troops;
+  }
+  // Only a substantial escort can keep fighting in the leader's place.
+  if (army * 2 < initial || army === leader.troops ||
+      battle.supplies.player <= upkeep(battle,'player',army)) return ordinary;
+  const fields = new Map();
+  const survives = order => GameModel.previewCommanderTroops(battle,order,fields,leader.id) > 0;
+  if (survives(ordinary)) return ordinary;
+
+  const options = [];
+  planUnit(battle,leader,enemies,options);
+  let tested = 0;
+  for (const order of options.sort((a,b) => b.priority - a.priority)) {
+    if (order.type === ordinary.type && (order.type === 'move' ?
+        order.x === ordinary.x && order.y === ordinary.y : order.targetId === ordinary.targetId)) continue;
+    // Don't break contact and let a lone garrison recover unopposed.
+    if (enemies.length === 1 && order.type === 'move' && !order.follow) continue;
+    if (survives(order)) return order;
+    if (++tested >= MAX_RESCUE_ORDERS) break;
+  }
+  return ordinary;
+}
+
 export function planAutoBattleAction(battle, preferredId = null) {
   if (!battle) return null;
   const players = battle.units.filter(unit => unit.side === 'player' && canAct(unit));
@@ -166,5 +203,7 @@ export function planAutoBattleAction(battle, preferredId = null) {
   const ready = escorts.length ? escorts : players;
   const ordinary = preferred ? planUnit(battle, preferred, enemies)
     : ready.map(unit => planUnit(battle, unit, enemies, null, line)).sort((a, b) => b.priority - a.priority)[0];
+  if (assault && !escorts.length && players.length === 1 && battle.buildRules === 1)
+    return protectSiegeLeader(battle,players[0],enemies,ordinary);
   return battle.mode === 'attack' && !assault ? protectCommander(battle, players, enemies, ordinary) : ordinary;
 }

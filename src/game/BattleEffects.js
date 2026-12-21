@@ -4,6 +4,7 @@ import { attackChoreography, attackPose, paintAttackFrames } from './BattleAttac
 
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
 import { battleStatusNames } from './BattleStatusArt.js';
+import { retreatReadingTime } from './Presentation.js';
 import { cameraKick, cueClock, effectSurface, impactPower } from '../jade/battle/impact.js';
 import { waterImpact } from '../jade/battle/water.js';
 
@@ -15,6 +16,7 @@ const experienceDuration = 468;
 const feedbackPause = 94;
 const promotionDuration = 960;
 const retreatFade = 620;
+const lossPop = .17;
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const phase = (time, start, end) => clamp((time - start) / (end - start));
 const easeOut = value => 1 - (1 - value) ** 3;
@@ -72,7 +74,7 @@ function paintRecovery(ctx, target, time, contact, cell) {
   scatter(ctx, target.x, target.y - lift * cell * .64, lift, 10, '#deebd6', cell);
 }
 
-function feedbackLabels(effect, entries, frame, speed) {
+function feedbackLabels(effect, entries, frame, readingScale) {
   const label = (text, point, tone = 'condition') => labelElement(frame, { text, tone }, point);
   if (effect.failed) return [label(effect.spentField?'鹰视反制 · 阵破':'施计失败', effect.from)];
   if (effect.field) {
@@ -86,7 +88,8 @@ function feedbackLabels(effect, entries, frame, speed) {
       const tone = entry.loss < 0 ? 'gain' : entry.side === 'player' ? 'own-loss' : 'opposing-loss';
       labels.push(label(sign + Math.abs(entry.loss).toLocaleString('zh-CN') + ' 兵', entry.to, tone));
     }
-    const conditions = effect.type === 'cast' ? battleStatusNames(entry.status) : [];
+    // A replay snapshot also holds older conditions, e.g. a lingering roar.
+    const conditions = entry.condition ? battleStatusNames({[entry.condition]:true}) : [];
     if (entry.cleared?.length) {
       const keys = Object.fromEntries(entry.cleared.map(status => [status, true]));
       conditions.push(battleStatusNames(keys).join('、') + '解除');
@@ -102,7 +105,7 @@ function feedbackLabels(effect, entries, frame, speed) {
     const side = effect.recon.side === 'enemy' ? '敌军' : '我军';
     labels.push(labelElement(frame, {
       text: side + '剩余粮草 ' + effect.recon.amount.toLocaleString('zh-CN'),
-      tone: 'supply', duration: reconLabelDuration / speed
+      tone: 'supply', duration: reconLabelDuration * readingScale
     }, effect.from));
   }
   return labels;
@@ -157,7 +160,8 @@ const clearance = { tsunami:2.34, torrent:1.66, blaze:2.22, wildfire:1.91, fireS
 function moveLabels(labels, span, project, time, contact, reduced, cell, heightInCells) {
   const taken = [...span.exclusions];
   const {width, height} = span;
-  for (const {element, point, tone, start = contact, duration = impactLabelDuration, halfWidth: w, halfHeight: h} of labels) {
+  for (const label of labels) {
+    const {element, point, tone, start = contact, duration = impactLabelDuration, halfWidth: w, halfHeight: h} = label;
     const promotion = tone === 'promotion';
     const progress = phase(time, start, start + duration);
     if (time < start || progress >= 1) { element.style.opacity = '0'; continue; }
@@ -167,24 +171,34 @@ function moveLabels(labels, span, project, time, contact, reduced, cell, heightI
       element.style.opacity = '0';
       continue;
     }
-    const rise = reduced ? 0 : easeOut(progress) * (promotion ? 19 : 14);
-    const base = p.y - cell * (promotion || tone === 'experience' ? 1.19 : heightInCells);
-    let x = clamp(p.x, w, width - w), y = clamp(base, h + rise, height - h);
-    // Resolve collisions before applying drift. Otherwise numbers swap lanes
-    // as they rise, especially when status and experience appear together.
-    place: for (const offset of [0, -.74, .74]) {
-      const px=clamp(p.x+offset*w,w,width-w);
-      for(const step of [0,-1,-2,1,-3,2,-4,3,4]){
-        const py=clamp(base+step*(2*h+3),h+15,height-h);
-        if(taken.every(b=>Math.abs(b.x-px)>=w+b.w || Math.abs(b.y-py)>=h+b.h)){
-          x=px; y=py; break place;
+    const travel = reduced ? 0 : promotion ? 19 : 14;
+    // Each label keeps its place when a neighbour fades. A change of camera
+    // or viewport invalidates the whole placement, including reserved controls.
+    let slot = label.slot;
+    if (!slot || slot.controls !== span.exclusions || slot.px !== p.x || slot.py !== p.y) {
+      const base = p.y - cell * (promotion || tone === 'experience' ? 1.19 : heightInCells);
+      const anchor = clamp(base, h + travel, height - h);
+      let x = clamp(p.x, w, width - w), y = anchor;
+      place: for (const offset of [0, -.74, .74, -1.6, 1.6, -2.4, 2.4]) {
+        const px=clamp(p.x+offset*w,w,width-w);
+        for(const step of [0,-1,1,-2,2,-3,3,-4,4]){
+          const py=clamp(anchor+step*(2*h+3),h+travel,height-h);
+          // Labels that rise together retain their separation. Other labels
+          // and controls must stay clear for the whole vertical sweep.
+          if(taken.every(b=>Math.abs(b.x-px)>=w+b.w ||
+            (start===b.start && duration===b.duration
+              ? Math.abs(b.y-py)>=h+b.h
+              : py-travel-h>=b.y+b.h || py+h<=b.y-b.travel-b.h))){
+            x=px; y=py; break place;
+          }
         }
       }
+      slot=label.slot={x,y,w,h,travel,start,duration,px:p.x,py:p.y,controls:span.exclusions};
     }
-    taken.push({x,y,w,h});
-    y-=rise;
-    const pop = reduced || !tone.endsWith('loss') ? 1 : 1 + .17 * Math.sin(Math.PI * clamp(progress * 4.5));
-    element.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + pop + ')';
+    taken.push(slot);
+    const y = slot.y - easeOut(progress) * travel;
+    const pop = reduced || !tone.endsWith('loss') ? 1 : 1 + lossPop * Math.sin(Math.PI * clamp(progress * 4.5));
+    element.style.transform = 'translate(' + slot.x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + pop + ')';
   }
 }
 
@@ -308,26 +322,31 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const power = reduced ? 0 : impactPower(effect, entries, attack, cue);
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
-  const speed = document.documentElement.dataset.pace==='fast' ? .5 : quick ? (attack?.counter ? .58 : cue ? .59 : .64) : 1;
-  let nextRetreatStart = contact + impactLabelDuration + feedbackPause / speed;
+  const fast=document.documentElement.dataset.pace==='fast';
+  const speed = fast ? .5 : quick ? (attack?.counter ? .58 : cue ? .59 : .64) : 1;
+  // The timeline itself runs faster. Keep standard text legible in automatic
+  // battles and shorten it only when the player explicitly selects fast pace.
+  const readingScale=(fast ? .62 : 1)/speed;
+  const pause=feedbackPause*(fast?1:1/speed);
+  let nextRetreatStart = contact + impactLabelDuration + pause;
   const departures = retreats.map(entry => {
     const start = nextRetreatStart;
     // Leave time to recognise the speaker and read the line even during auto-play.
-    const lineDuration = clamp(770 + Array.from(entry.retreatLine).length * 101, 2050, 4000);
+    const lineDuration = retreatReadingTime(entry.retreatLine,fast);
     const fadeStart = start + lineDuration / speed;
-    const end = fadeStart + retreatFade / speed;
-    nextRetreatStart = end + feedbackPause / speed;
+    const end = fadeStart + retreatFade*(fast?1:1/speed);
+    nextRetreatStart = end + pause;
     return { entry, start, fadeStart, end, soundPlayed: false };
   });
   // Different anchors allow the experience callout to share the recovery beat.
   const experienceStart = departures.length ? nextRetreatStart : contact + (quick ? 152 : 210);
   const experienceEnd = experience ? experienceStart + Math.max(experienceDuration, 320 / speed) : experienceStart;
-  const promotionStart = experienceEnd + feedbackPause / speed;
-  const promotionTime = promotionDuration / speed;
+  const promotionStart = experienceEnd + pause;
+  const promotionTime = promotionDuration * readingScale;
   const focus = [effect.from, ...entries.map(entry => entry.to), effect.to];
   focusIfNeeded(viewport, focus, cell);
   if (camera) cell = camera.cell;
-  const labels = feedbackLabels(effect, entries, frame, speed);
+  const labels = feedbackLabels(effect, entries, frame, readingScale);
   const skillTitle = showSkillTitle(frame, effect, cue);
   if (experience) labels.push(labelElement(frame, {
     text: '经验 +' + experience.toLocaleString('zh-CN'), tone: 'experience',
@@ -337,19 +356,22 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     text: '升至 LV.' + promotion.level, tone: 'promotion',
     start: promotionStart, duration: promotionTime
   }, effect.from));
-  // Read the batch after all insertions, rather than force a layout per target.
-  for (const label of labels) {
-    const bounds = label.element.getBoundingClientRect();
-    label.halfWidth = bounds.width / 2 + 4;
-    label.halfHeight = bounds.height / 2 + 2;
-  }
   const span = effectSurface(viewport, frame, entries.length, quick, reduced);
   const reserveControls = () => {
+    // Read untransformed sizes in one batch, including after a rotation.
+    for (const label of labels) {
+      const scale = !reduced && label.tone.endsWith('loss') ? 1 + lossPop : 1;
+      label.halfWidth = label.element.offsetWidth * scale / 2 + 3;
+      label.halfHeight = label.element.offsetHeight * scale / 2 + 2;
+    }
     const rect = viewport.getBoundingClientRect();
-    span.exclusions = Array.from(frame.querySelectorAll('.battle-minimap-button,.jade-camera,.battle-skill-title'),el=>{
+    const controls = [...frame.querySelectorAll('.battle-minimap-button,.jade-camera,.battle-skill-title')];
+    const skip = document.querySelector('.rq-skip');
+    if (skip) controls.push(skip);
+    span.exclusions = controls.map(el=>{
       const box=el.getBoundingClientRect();
       return {x:box.left-rect.left+box.width/2,y:box.top-rect.top+box.height/2,
-        w:box.width/2+3,h:box.height/2+15};
+        w:box.width/2+(el===skillTitle?10:3),h:box.height/2+3,travel:0};
     });
   };
   reserveControls();
@@ -374,16 +396,16 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     releasePlayed = true;
     playBattleAttackSound(effect.armsType, .05, speed, { shape: attack.shape, flightTime: attack.contact - attack.release });
   };
-  const apply = () => {
+  const apply = (audible=true) => {
     if (applied) return;
     applied = true;
     if (skillTitle) skillTitle.dataset.resolved = effect.failed ? 'faded' : 'contact';
-    if (attack) {
+    if (audible && attack) {
       playBattleImpactSound(attack.shape, {
         armsType: effect.armsType, lethal: effect.loss > 0 && effect.after === 0, reduced, shortBlade: attack.shortBlade
       });
-    } else if (cue) playBattleSkillSound(impactAudioId, 'impact', speed, effect.failed);
-    else if (effect.type === 'hit') playBattleAttackSound(effect.armsType);
+    } else if (audible && cue) playBattleSkillSound(impactAudioId, 'impact', speed, effect.failed);
+    else if (audible && effect.type === 'hit') playBattleAttackSound(effect.armsType);
     for (const entry of entries)
       if (entry.loss || entry.exit) entry.tile?.classList.add('battle-hit-impact');
     onImpact();
@@ -403,7 +425,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   try {
     const normalTail = reduced || effect.failed ? impactLabelDuration
       : Math.max(attack?.tail ?? cue?.tail ?? 475, entries.some(entry => entry.exit) ? 620 : impactLabelDuration);
-    const feedbackEnd = promotion ? promotionStart + promotionTime + feedbackPause / speed
+    const feedbackEnd = promotion ? promotionStart + promotionTime + pause
       : experience ? experienceEnd : departures.length ? nextRetreatStart : contact;
     const labelEnd = Math.max(contact, ...labels.map(({ start = contact, duration = impactLabelDuration }) => start + duration));
     let lastPaint, cleared = false, settled = false;
@@ -503,7 +525,8 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
     });
   } finally {
     try {
-      apply();
+      // A skipped cue must settle the replay without starting a late hit.
+      apply(false);
       applyExperience();
       applyPromotion();
     }

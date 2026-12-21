@@ -24,7 +24,7 @@ const assert=require('node:assert/strict');
         await page.locator('[data-command-group=talents] [data-action=study-roster]').tap();
       };
       const shot=async stage=>{
-        const overflow=await page.locator('.lesson,.academy-row,.lesson button,.academy button,.study-entry,.strategy-command-dock button').evaluateAll(nodes=>
+        const overflow=await page.locator('.lesson,.lesson-preview,.academy-row,.lesson button,.academy button,.study-entry,.strategy-command-dock button').evaluateAll(nodes=>
           nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
         assert.deepEqual(overflow,[]);
         if(process.env.SCREEN)await page.screenshot({path:'test-results/'+(potential?'potential-':'study-')+stage+'-'+width+'.jpg'});
@@ -56,10 +56,32 @@ const assert=require('node:assert/strict');
         await tap('study-all');
         await tap('study-toggle',setup.others[0]);
         assert.match(await button('study-apply').innerText(),/3 将/);
+        if(potential){
+          await tap('study-open',setup.others[2]);
+          const selected=async id=>(await button('study-choice',id).getAttribute('aria-pressed'))==='true';
+          if(await selected('vanguard'))await tap('study-choice','strategy');
+          await tap('study-choice','vanguard');
+          assert.ok(await selected('drive')&&await selected('initiative'));
+          assert.match(await page.locator('.lesson-preview').innerText(),/破锋普攻增伤 0% → 12%/);
+          await tap('study-choice','command');
+          assert.ok(await selected('bastion')&&await selected('bulwark'));
+          assert.match(await page.locator('.lesson-preview').innerText(),/背水普攻减伤 0% → 18%/);
+          await tap('study-choice','detect');
+          await tap('study-choice','insight');
+          assert.ok(await selected('detect'));
+          await tap('study-choice','detect');
+          await tap('study-choice','drive');
+          assert.equal(await page.locator('[data-study=potential] [aria-pressed=true]').count(),0);
+          await shot('draft');
+          await back();
+        }
         await tap('study-open',setup.id);
         assert.ok(await button('study-confirm').isDisabled());
         await tap('study-choice','command');
+        assert.match(await button('study-choice','bastion').innerText(),/推荐/);
+        assert.equal(await page.locator('[data-study=mastery] [aria-pressed=true]').count(),0);
         await tap('study-choice','insight');
+        if(potential)assert.match(await button('study-choice','frugal').innerText(),/推荐/);
         const text=await page.locator('.lesson-preview').innerText();
         assert.match(text,/带兵上限/);
         assert.match(text,/计谋点/);
@@ -92,8 +114,9 @@ const assert=require('node:assert/strict');
         await button('study-open').scrollIntoViewIfNeeded();
         await shot('profile');
         await tap('study-open');
-        assert.ok(await button('study-choice','civil').isDisabled());
-        assert.ok(await button('study-choice','initiative').isDisabled());
+        assert.equal(await page.locator('[data-study=foundation] [data-action=study-choice]:disabled').count(),3);
+        assert.equal(await page.locator('[data-study=mastery] [data-action=study-choice]:disabled').count(),5);
+        assert.equal(await page.locator('[data-study=potential] [data-action=study-choice]:disabled').count(),5);
         await back();
         await load();
         await roster();

@@ -7,7 +7,7 @@ import {counterField,isFormation} from './Formations.js';
 import { cleansingArt, pinned, passDestination, resolveValue, supportValue } from './BattleArts.js';
 import { heldDamage, strikePlan } from './StrikePlan.js';
 import {
-  alive, canAct, actionBlocked, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
+  alive, canAct, actionBlocked, effectiveCondition, attackDamage, normalAttackDamage, attackError, battleTerrainEffects,
   recoveryLimit, counterattackChance, distance, distanceField, movementCostKey, battleMovementBudget,
   reachableTiles, BATTLE_SKILLS as SKILLS, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, skillError, skillLearningPath, skillSuccessChance, tileAt
 } from './BattleCore.js?v=20261204-battle-facing';
@@ -77,7 +77,7 @@ function measureThreat(battle, threats, target, considerSkills = false) {
         // Enemy selection and casting are both probabilistic. Keep the separate kill check.
         const hit = tacticHit(target, skill, damage);
         const impact = skill.condition === 'rout' ? target.troops : hit.escaped ? hit.losses
-          : damage + (skill.condition === 'stone' ? target.troops / 8 : 0);
+          : damage + (effectiveCondition(target,skill) === 'stone' ? target.troops / 8 : 0);
         expected = Math.max(expected, impact * chance * .4);
         if (impact >= target.troops) lethalSkill = Math.max(lethalSkill, chance);
       }
@@ -302,7 +302,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
         const next = { ...recipient, troops: recipient.troops - hit.losses, status, ...(hit.escaped ? {shadowUsed:true} : {}) };
         if(skill.id==='crescent') Object.assign(next,knockback(battle,unit,recipient,hit.losses));
         value += damageValue(battle, recipient, lost);
-        if (alive(next) && skill.condition && !recipient.status?.[skill.condition]) {
+        if (alive(next) && effectiveCondition(recipient,skill) && !recipient.status?.[skill.condition]) {
           const near = battle.units.some(other => other.side === unit.side && alive(other) && distance(other, recipient) <= 4);
           const scale = near ? 1 : .4;
           if (['stone', 'confusion'].includes(skill.condition) && !actionBlocked(recipient)) {

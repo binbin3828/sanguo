@@ -4,7 +4,7 @@ import {counterField,isFormation,makeField,beneficiaries} from './Formations.js'
 import { strikePlan } from './StrikePlan.js';
 import { tacticRefund, troopDamage } from './Relics.js';
 import { disabledBy, supportValue, cleansingArt } from './BattleArts.js';
-import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, skillStatus, tacticHit, skillSuccessChance, recoveryLimit } from './BattleCore.js?v=20261204-troop-only';
+import { effectiveCondition, alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, skillStatus, tacticHit, skillSuccessChance, recoveryLimit } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -114,7 +114,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
           const damage = tacticHit(recipient, skill, power).losses;
           benefit += damage + (damage >= recipient.troops ? 85 : 0) +
             objectiveBonus(battle,unit,recipient,skill.condition==='rout'?recipient.troops:damage);
-          if (skill.condition && damage<recipient.troops && !recipient.status?.[skill.condition]) {
+          if (effectiveCondition(recipient,skill) && damage<recipient.troops && !recipient.status?.[skill.condition]) {
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
           }

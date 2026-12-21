@@ -53,7 +53,7 @@ export function discoveryPanel(game,city,pending) {
       '<div class="realm-options pair">'+button('inquiry-period',0,'仅本月',toggle(!period))+
       button('inquiry-period',1,'逐月追查',toggle(period))+'</div><p>'+
       (period?'逐月占用主办 1 令、8 体力。手动下令优先，协办仅限本月。':'先选主办，可再选一名协办。')+
-      '</p><small>主办 +25，'+skill+'。属性达 80、修习相符各 +5，协办 +10。主办有明察再加 10。'+
+      '</p><small>主办基础 25，走访乡老改为 15。'+skill+'，属性达 80、修习相符各 +5。协办最多 +10，主办有明察另加 10。'+
       (bonus?safe(city.name)+'追查每月另加 '+bonus+'。':'')+'</small></div>';
   }
   const direction=pending.direction||'balanced';
@@ -76,6 +76,7 @@ export function pursuitPreview(game,city,pending) {
   const lead=leads(city).find(l=>l.id===pending.targetId);
   const actor=city.generals.find(p=>p.id===pending.selectedIds[0]);
   if(!actor || !lead) return '先选主办';
+  if(checkLead(game,city,lead,actor))return '请先选择合适的主办';
   const gain=inquiryGain(game,actor,lead,pending.selectedIds.length>1,pending.legendRoute);
   return '预计 '+lead.progress+' → '+Math.min(100,lead.progress+gain);
 }

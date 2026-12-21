@@ -110,3 +110,32 @@ test('孤城只展示当前可以签订的停战草案，预览不扣费，签�
   assert.equal(campaignGuidance(g).title,'休兵整备');
   assert.equal(peaceDraft(new GameModel(data,2,'曹操',56)),undefined);
 });
+
+test('孤城周边没有敌国时只指引进驻空城，休战后按仍可出兵的方向调整',async()=>{
+  const {peaceDraft}=await import('../src/jade/campaignDifficulty.js');
+  const {sendEnvoy}=await import('../src/game/Diplomacy.js');
+  for(const [id,ruler] of [[0,'刘焉'],[0,'张邈'],[1,'张邈']]){
+    const g=new GameModel(data,id,ruler,5901);
+    assert.ok(g.expeditionTargets(g.ownedCities()[0]).every(t=>!t.owner));
+    const before=structuredClone(g.state);
+    assert.equal(peaceDraft(g),undefined);
+    for(const text of [openingRisk(data.scenarios[id],ruler).advice,campaignGuidance(g).text]){
+      assert.match(text,/空城/);
+      assert.doesNotMatch(text,/停战|议和|求和|侦察/);
+    }
+    assert.deepEqual(g.state,before);
+  }
+  const g=new GameModel(data,1,'曹操',20261416),home=g.ownedCities()[0];
+  assert.match(campaignGuidance(g).text,/2 家邻国/);
+  const peace=peaceDraft(g);
+  sendEnvoy(g,home,peace.ruler,peace.key);
+  assert.match(campaignGuidance(g).text,/侦察.*空城/);
+  const next=peaceDraft(g);
+  assert.notEqual(next.ruler,peace.ruler);
+  sendEnvoy(g,home,next.ruler,next.key);
+  assert.doesNotMatch(campaignGuidance(g).text,/侦察|停战/);
+  const free=g.expeditionTargets(home);
+  assert.equal(free.length,1);
+  free[0].owner=peace.ruler;
+  assert.equal(campaignGuidance(g).title,'休兵整备');
+});

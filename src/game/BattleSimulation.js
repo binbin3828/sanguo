@@ -33,9 +33,9 @@ export function nextPlayer(battle,completedId) {
 
 // Keep every legal wait, MP gain and log entry. Only the repeated camera
 // jumps are omitted. Stop at the first active order or the end of our side.
-export function settleIdleGuards(game,first,now=()=>performance.now()) {
+export function settleIdleOrders(game,first,now=()=>performance.now()) {
   const b=game.battle;
-  if(!b?.cityDefense || b.mode!=='defend' || first?.type!=='wait') throw Error('当前并非守军待机');
+  if(!b?.cityDefense || first?.type!=='wait') throw Error('当前并非部队待机');
   const start=now();
   let plan=first;
   for(let count=0;count<b.units.length;count++) {

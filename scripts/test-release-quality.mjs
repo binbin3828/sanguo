@@ -3,9 +3,16 @@ import assert from 'node:assert/strict';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
 import {readCheckpoint,checkpoint,checkpointHistory,writeSlot,readSlot,exportSlot,parseImport} from '../src/game/SaveStore.js';
-import {presentation,defaults,setPresentation,normalizePresentation,marchStepDuration} from '../src/game/Presentation.js';
+import {presentation,defaults,setPresentation,normalizePresentation,marchStepDuration,retreatReadingTime} from '../src/game/Presentation.js';
 
 const data=await realCatalog();
+test('退场台词的标准阅读时长不变，加速仍留足短句时间',()=>{
+  for(const [length,normal,fast] of [[2,2050,1400],[20,2790,1730],[45,4000,2480]]){
+    const line='破'.repeat(length);
+    assert.equal(retreatReadingTime(line,false),normal);
+    assert.equal(retreatReadingTime(line,true),fast);
+  }
+});
 test('行军沿用短程节拍，长程压缩到 720 毫秒，回放、击退和倍速分别计算',()=>{
   for(let steps=1;steps<=8;steps++){
     const ms=marchStepDuration(steps);
@@ -37,6 +44,31 @@ test('移动设备设置边界、持久化及存储受限降级，不写入战�
   assert.equal(setPresentation({pace:'fast'}),false);
   assert.equal(presentation.pace,'fast');
   assert.equal(JSON.stringify(game),before);
+});
+
+test('地图换城只更新当前档定位，时间、战局与上一代自动档不动',()=>{
+  const db=storage(),a=fresh(10);
+  const game=new GameModel(data,3,'曹丕',11);
+  const [home,other]=game.ownedCities();
+  const focus=city=>checkpoint(game.state,{automatic:true,resumeCityId:city.id});
+  checkpoint(a);
+  const prior=readCheckpoint();
+  assert.ok(focus(home));
+  const initial=readCheckpoint();
+  assert.equal(initial.resumeCityId,home.id);
+  for(const city of [other,home,other]){
+    assert.ok(focus(city));
+    assert.equal(focus(city),false);
+    const {saves,damaged}=checkpointHistory();
+    assert.equal(damaged,0);
+    assert.deepEqual(saves,[{...initial,resumeCityId:city.id},prior]);
+  }
+  assert.equal(focus(game.cities.find(c=>c.owner!==game.player)),false);
+  const latest=keys.find(k=>JSON.parse(db.get(k)).savedAt===initial.savedAt);
+  const bad=JSON.parse(db.get(latest));
+  bad.state.cities[0].money++;
+  db.set(latest,JSON.stringify(bad));
+  assert.deepEqual(readCheckpoint(),prior);
 });
 
 test('两代自动存档保留时间顺序，旧版无摘要可载入，合法数字损坏也回退',()=>{

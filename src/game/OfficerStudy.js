@@ -1,11 +1,11 @@
 import { combatRatings } from './CombatRatings.js';
 import { careerEvent } from './OfficerCareer.js';
 import { preferredStudy } from './OfficerPaths.js';
-import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, researchFields, researchUsed, researchLimit, RESEARCH_STEP, civilTalent, masteryOf, battleMaxMp} from './Cultivation.js';
+import {POTENTIAL_LEVEL,openingResolve,tacticSaving,loneDefense,inquiryBonus,civicBonus,disciplines, commandOf, researchFields, researchUsed, researchLimit, RESEARCH_STEP, civilTalent, masteryOf, battleMaxMp, DRIVE_BONUS, BASTION_GUARD} from './Cultivation.js';
 
 export const talents={
-  drive:['破锋','行军后与起点相距至少 2 格，普攻伤害增加 12%。'],
-  bastion:['背水','兵力不超过带兵上限一半时，所受普攻伤害减少 18%。'],
+  drive:['破锋','行军后与起点相距至少 2 格，普攻伤害增加 '+DRIVE_BONUS+'%。'],
+  bastion:['背水','兵力不超过带兵上限一半时，所受普攻伤害减少 '+BASTION_GUARD+'%。'],
   insight:['深谋','出战时计谋点上限增加 8 点。'],
   harvest:['兴业','开垦、招商的建设收益提高 20%，仍受城池上限限制。'],
   eloquence:['雄辩','交涉能力提高 8 点，影响外交和招降。']
@@ -39,7 +39,7 @@ for(const [role,names] of Object.entries({
 
 // Base aptitude, role and a deliberately trained path determine the recommendation.
 // Gear, transient modifiers, existing bonuses and RNG never change it.
-export function recommend(g){
+export function recommend(g,planned={}){
   const aptitude={vanguard:g.force,command:g.leadership,strategy:g.intelligence};
   const best=Object.keys(aptitude).reduce((a,b)=>aptitude[b]>aptitude[a]?b:a);
   const hint=roleHints.get(g.name);
@@ -47,8 +47,8 @@ export function recommend(g){
   const foundation=g.researchPath || (own(researchFields,chosen)?chosen:own(researchFields,hint)?hint:best);
   const talent=civilTalent(g);
   const preferred=talent?.administration?'harvest':talent?.speech?'eloquence':affinity[foundation];
-  const mastery=affinity[g.studies?.foundation?.id]||affinity[chosen]||preferred;
-  return {foundation,mastery,...(g.level>=POTENTIAL_LEVEL?{potential:breakthroughs[masteryOf(g)||mastery]}:{})};
+  const mastery=affinity[planned.foundation]||affinity[g.studies?.foundation?.id]||affinity[chosen]||preferred;
+  return {foundation,mastery,...(g.level>=POTENTIAL_LEVEL?{potential:breakthroughs[planned.mastery||masteryOf(g)||mastery]}:{})};
 }
 
 function restriction(game,g){
@@ -81,9 +81,10 @@ function changeSet(game,g,choices){
 }
 
 export function studyStats(game,g){
-  const force=game.force(g),intelligence=game.intelligence(g);
+  const force=game.force(g),intelligence=game.intelligence(g),mastery=masteryOf(g);
   return {统率:commandOf(g),武力:force,智力:intelligence, ...combatRatings({leadership:commandOf(g),force,intelligence}),
-    带兵上限:game.maxTroops(g),计谋点:battleMaxMp({force,intelligence,level:g.level,mastery:masteryOf(g)}),
+    带兵上限:game.maxTroops(g),计谋点:battleMaxMp({force,intelligence,level:g.level,mastery}),
+    破锋普攻增伤:(mastery==='drive'?DRIVE_BONUS:0)+'%',背水普攻减伤:(mastery==='bastion'?BASTION_GUARD:0)+'%',
     交涉:game.persuasion(g),单次开发最高:game.developmentGain(g,5),
     开战战意:openingResolve(g),孤立减伤:loneDefense(g)+'%',计谋最多节省:tacticSaving(g),
     开发增民忠:civicBonus(g),追查加成:inquiryBonus(g)};

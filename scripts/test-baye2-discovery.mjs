@@ -4,6 +4,8 @@ import {GameModel} from '../src/game/GameModel.js';
 import {assignPolicy} from '../src/game/Governance.js';
 import {leads,localLegend,validateDiscovery,setTracking,investigateArea,searchReason,namedTreasureRumours,registerTreasureRumour,treasureAlternatives} from '../src/game/Discovery.js';
 import {askInformant,informantReply} from '../src/jade/DiscoveryPanel.js';
+import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
+import {nextOfficer,orderMetric} from '../src/jade/orderRoster.js';
 import {beginLedger} from '../src/game/TreasureLedger.js';
 
 function fixture() {
@@ -22,6 +24,76 @@ function clue(city) {
   city.items.push({name:'走舸',found:false,id:'boat'});
   city.inquiries=[{kind:'treasure',id:'boat',owner:city.owner,name:'走舸',progress:0}];
 }
+
+test('访贤依据交涉，寻宝依据可见机缘，浏览与推荐不改变存档或随机流',()=>{
+  const game=fixture(),city=game.city(0);
+  guest(city);
+  const [first,second]=city.generals;
+  second.intelligence=88;second.level=15;second.studies={mastery:{id:'eloquence',month:1}};
+  assert.ok(game.intelligence(first)>game.intelligence(second));
+  assert.ok(game.persuasion(first)<game.persuasion(second));
+  const item={name:'白鸽',found:false,id:'bird',patron:'丁'};
+  city.items.push(item);
+  const saved=structuredClone(game.state);
+  const draft={cityId:0,type:'search',selectedIds:[],direction:'talent'};
+  const {ranked,hint}=rankOfficerOrder(game,draft);
+  assert.equal(ranked[0].general,second);
+  assert.match(orderMetric(game,draft,ranked[0],hint),/交涉 96/);
+  draft.direction='treasure';
+  const search=rankOfficerOrder(game,draft);
+  assert.equal(search.ranked[0].general.name,'丁');
+  assert.match(orderMetric(game,draft,search.ranked[0],search.hint),/得宝/);
+  assert.ok(search.ranked.every(r=>!r.reason.includes(item.name)));
+  assert.deepEqual(game.state,saved);
+});
+
+test('追查主办只算实际余量，无效协办不推荐，有效协办保留重点将与主力',()=>{
+  const game=fixture(),city=game.city(0);
+  clue(city);
+  const lead=city.inquiries[0];
+  const draft={cityId:0,type:'investigate',targetId:lead.id,selectedIds:[]};
+  const rows=()=>rankOfficerOrder(game,draft).ranked;
+  const next=()=>nextOfficer(game,draft,rows(),2,null,()=>'');
+  lead.progress=90;
+  assert.ok(rows().every(r=>r.reason==='主办 +10'));
+  draft.selectedIds=['甲'];
+  assert.equal(next().reason,'协办不再增加进度');
+  assert.equal(rows().find(r=>r.general.id==='丁').reason,'协办无增益');
+  lead.progress=60;
+  assert.equal(rows().find(r=>r.general.id==='乙').reason,'协办 +5');
+  assert.equal(next().person.id,'丁');
+  city.generals[3].focus=true;
+  assert.equal(next().person.id,'丙');
+  assert.deepEqual(draft.selectedIds,['甲']);
+  assert.equal(game.orders.length,0);
+  lead.name=city.items[0].name='鬼谷子';
+  lead.progress=0;
+  draft.legendRoute='swift';
+  assert.equal(next().reason,'协办不再增加进度');
+  draft.legendRoute='pledge';
+  assert.equal(next().person.id,'丙');
+});
+
+test('指定伯乐时仅其可主办，协办可亲选，撤下伯乐后推荐补回主办并保留协办',()=>{
+  const game=fixture(),city=game.city(0);
+  guest(city,'甲');
+  city.inquiries=[{kind:'talent',name:'访客',id:'guest',owner:city.owner,progress:0}];
+  const draft={cityId:0,type:'investigate',targetId:'guest',selectedIds:[]};
+  const rows=()=>rankOfficerOrder(game,draft).ranked;
+  assert.deepEqual(rows().filter(r=>r.available).map(r=>r.general.id),['甲']);
+  assert.match(orderMetric(game,draft,rows()[0]),/交涉 92/);
+  draft.selectedIds=['甲'];
+  assert.equal(rows().filter(r=>r.available).length,4);
+  draft.selectedIds=['乙'];
+  const next=nextOfficer(game,draft,rows(),2,null,(_,preview)=>{
+    assert.deepEqual(preview.selectedIds,['甲','乙']);
+    return '';
+  });
+  assert.equal(next.person.id,'甲');
+  assert.deepEqual(draft.selectedIds,['乙']);
+  assert.throws(()=>game.issueOrders(0,'investigate',['乙','甲'],draft),/须请甲/);
+  assert.equal(game.orders.length,0);
+});
 
 test('按全名只提示己城的普通实物，登记不耗政令、资源、体力或随机数', () => {
   const game = fixture();

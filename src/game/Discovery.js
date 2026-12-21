@@ -9,6 +9,7 @@ export const directions = {
   treasure: ['寻宝',3,7,8,32,10,40]
 };
 export const itemTier=name=>relicRank[name] || '传世';
+export const VISIT_ROLL=110;
 // Legendary encounters are revealed by holding the city, never by a random search.
 export function localLegend(game,city) {
   if(!city.owner || !city.generals.some(g=>g.owner===city.owner && g.status==='active')) return;
@@ -111,7 +112,7 @@ export function inquiryGain(game,person,lead,assist=false,route) {
   const bonus=city && legendRoute(city,lead,route)==='swift' ? 10 : 0;
   const gain=(alternate(game,target)?15:25)+(stat>=80?5:0)+(person.path===(talent?'envoy':'strategy')?5:0)+(assist?10:0);
   const local=target ? game.localBenefit(city,talent?'talent':'treasure') : 0;
-  return Math.min(45,gain+bonus)+inquiryBonus(person)+local;
+  return Math.min(100-lead.progress,Math.min(45,gain+bonus)+inquiryBonus(person)+local);
 }
 export function disclosure(game,city,lead) {
   const target=leadTarget(city,lead);
@@ -241,6 +242,18 @@ export function searchChances(game,city,actor,direction='balanced') {
   const total=weights.reduce((sum,n)=>sum+n,0);
   if(!weights.some((w,i)=>w && matched(direction,i))) return null;
   return weights.map(w=>Math.round(w*1000/total)/10);
+}
+
+// Only use chances already visible when selecting this officer. No preview
+// draw, hidden identities or advance knowledge of who will accept an offer.
+export function searchMerit(game,city,actor,direction='balanced') {
+  const [meet,person,get,item]=searchChances(game,city,actor,direction)||[0,0,0,0];
+  const appeal=game.persuasion(actor);
+  const talent=meet*Math.min(VISIT_ROLL,appeal)/VISIT_ROLL;
+  if(direction==='treasure')return {score:get+item,reason:'得宝 '+get+'% · 线索 '+item+'%'};
+  if(!meet && direction==='balanced')return {score:get+person+item,reason:'得宝 '+get+'% · 线索 '+(Math.round((person+item)*10)/10)+'%'};
+  const reason='交涉 '+appeal+' · 遇贤 '+meet+'%';
+  return {score:direction==='talent'?talent+person:talent+get+person+item,reason};
 }
 export function investigateArea(game,city,actor,direction='balanced') {
   const {lists,weights}=searchDraw(game,city,actor,direction);

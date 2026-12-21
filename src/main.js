@@ -4,7 +4,7 @@ import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js'
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
 import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioExpansion.js';
-import {draftScenario,resetDraft,showDraft,showGallery,collectGallery,challengeRecord} from './jade/replay.js';
+import {draftScenario,resetDraft,showDraft,showGallery,collectGallery,challengeRecord,openingCities} from './jade/replay.js';
 import { difficultyOf } from './game/Difficulty.js';
 import { difficultyDock, openingChallenge, openingAssessment, showDifficulty, battleGrowth } from './jade/campaignDifficulty.js';
 import { officerPathsEntry, showOfficerPaths } from './jade/officerPaths.js';
@@ -46,7 +46,7 @@ import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible
 import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
 import {showSaga,sagaEnding,sagaButton} from './jade/saga.js';
 import {careerEntry,showCareer} from './jade/officerCareer.js';
-import {academySheet, officerStudySheet, studyEntry, studyDraft} from './jade/officerStudy.js';
+import {academySheet, officerStudySheet, studyEntry, studyDraft, editStudyDraft} from './jade/officerStudy.js';
 import { openingResolve, tacticCost, tacticSaving, advisorSaving, controlSaving, grades, researchFields, researchPath, researchPoints, researchProgress, researchUsed, researchRate, researchLimit, RESEARCH_STEP, setResearch, civilTalent, focusRoster, FOCUS_LIMIT, FOCUS_XP, commandOf, train } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
@@ -60,7 +60,7 @@ import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } f
 import { presentation, marchStepDuration } from './game/Presentation.js';
 import { showQuality, recoveryRows } from './jade/quality.js';
 import { checkpointHistory, checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
+import { effectiveCondition, preventsAction, TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -74,7 +74,7 @@ import { EXPEDITION_NEIGHBORS } from './game/MapData.js';
 import { insetTile } from './jade/battle/overview.js';
 import { playBattleCue } from './game/BattleEffects.js?v=jade2';
 import { activeBattleStatuses, battleStatusMarkup, battleStatusNames } from './game/BattleStatusArt.js';
-import { nextPlayer, executeAutoOrder, settleIdleGuards } from './game/BattleSimulation.js';
+import { nextPlayer, executeAutoOrder, settleIdleOrders } from './game/BattleSimulation.js';
 import { quickBattlePanel, startQuickBattle } from './jade/QuickBattle.js';
 import { planAutoBattleAction } from './game/AutoBattle.js?v=20261212-chronicle';
 import { attackScore, bestSkill } from './game/BattleActionScores.js';
@@ -87,10 +87,10 @@ import { audience,displaced,offers,rescueDraft,envoys,recoverOfficer } from './g
 import { parleyText,rescueList,rescueTerms } from './jade/CaptivityPanel.js';
 import { treasureBook, discoveryArchive, discoveryPanel, pursuitPreview, informantReply } from './jade/DiscoveryPanel.js';
 import { bestOfficerChance, COMBAT_ORDER_HINT, compareOfficerCombat, compareOfficerNames, compareOfficerTroops, generalCombatScore, induceBalance, rankOfficerOrder } from './game/OfficerRosterOrder.js';
-import { maxExecutingCount, nextOfficer, orderMetric, orderRow, rosterControls } from './jade/orderRoster.js';
+import { maxExecutingCount, nextOfficer, orderMetric, orderRow, rosterControls, needsInvestigator } from './jade/orderRoster.js';
 import { battleSkillInfo } from './game/BattleSkillInfo.js?v=20261212-recon-intel';
 import { syncMusic, musicEnabled, toggleMusic, suspendMusic, resumeMusic } from './game/Music.js';
-import { stopSelectionSound, playButtonSound, playUiSound, prepareBattleSounds, marchAudio, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261213-shanhe';
+import { stopSelectionSound, stopBattleSounds, playButtonSound, playUiSound, prepareBattleSounds, marchAudio, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261213-shanhe';
 import { isRiverTile } from './game/TerrainKinds.js';
 
 
@@ -401,7 +401,7 @@ function rulers() {
   const s = draftScenario(ui);
   const factions = s.rulers.map((name,index) => {
     const origin=ui.catalog.scenarios[ui.scenario].rulers[index];
-    const cities = s.cities.filter(c => c.owner === name);
+    const cities = openingCities(s,name);
     const generals = cities.flatMap(c => c.generals.filter(g => g.owner === name));
     const court = generals.filter(g => g.name !== name).sort((a,b) => b.force + b.intelligence - a.force - a.intelligence);
     const sum = prop => cities.reduce((n,c) => n + c[prop], 0);
@@ -731,7 +731,7 @@ function strategyOrderSummary(game, pending) {
   }
   if(pending.type==='investigate') {
     cost=pursuitPreview(game,city,pending);
-    if(names.length) names[0]='主办 '+names[0];
+    if(names.length) names[0]=(needsInvestigator(game,pending)?'协办 ':'主办 ')+names[0];
     if(names.length>1) names[1]='协办 '+names[1];
   }
   if (pending.type === 'recruit') {
@@ -2250,8 +2250,9 @@ function monthSupportPreview(support) {
 function monthDelegationPreview(plans) {
   if (!plans.length) return '';
   const count = orders => new Set(orders.flatMap(o=>o.personIds ?? [o.personId])).size;
-  const cost = plans.reduce((sum,p)=>sum+p.cost,0);
+  const cost = plans.reduce((sum,p)=>sum+p.cost+p.banquetCost,0);
   const idle = plans.reduce((sum,p)=>sum+p.idleNames.length,0);
+  const inactive = plans.reduce((sum,p)=>sum+p.inactiveNames.length,0);
   const issued = count(plans.flatMap(p=>p.issued));
   const pending = count(plans.flatMap(p=>p.orders));
   const cities = plans.map(plan => {
@@ -2266,26 +2267,29 @@ function monthDelegationPreview(plans) {
       groups.get(key).push(personName+(food ? ' → '+targetName+' '+fmt(food)+' 粮' : type==='recruit' && amount ? ' ＋'+fmt(amount)+' 兵' : targetName ? ' · '+targetName : ''));
     }
     const summary = [plan.issued.length && '已接令 '+count(plan.issued), plan.orders.length && '待托管 '+count(plan.orders),
-      plan.idleNames.length && '未接令 '+plan.idleNames.length].filter(Boolean).join(' · ') || '暂无政令';
+      plan.idleNames.length && '待命 '+plan.idleNames.length,
+      plan.inactiveNames.length && '休整 '+plan.inactiveNames.length].filter(Boolean).join(' · ') || '暂无政令';
     const warnings = [
       plan.untreated && '灾情尚未安排治理',
       plan.foodWarning && `下次收粮前后还需补 ${fmt(plan.shortage)} 粮`,
       plan.reliefReason,
       plan.levyReason && '未募兵 · '+plan.levyReason
     ].filter(Boolean).join(' · ');
-    if (plan.idleNames.length) groups.set('未接令',plan.idleNames);
+    if (plan.idleNames.length) groups.set('待命',plan.idleNames);
+    if (plan.inactiveNames.length) groups.set(plan.inactiveReason,plan.inactiveNames);
     const detail = [...groups].map(([label, people]) => `<li><b>${safe(label)}</b> ${safe(people.join('、'))}</li>`).join('');
     return `<div class="month-delegation-city"><details>
-      <summary><span><strong>${safe(plan.cityName)}${plan.civil ? ' · '+policies[plan.policy][0] : ''}</strong><small>${safe(summary)}</small></span>${plan.cost ? `<b>托管 ${fmt(plan.cost)} 金</b>` : ''}</summary>
-      ${detail ? `<ul>${detail}</ul>` : '<p>本城暂无可安排的政令。</p>'}
+      <summary><span><strong>${safe(plan.cityName)}${plan.civil ? ' · '+policies[plan.policy][0] : ''}</strong><small>${safe(summary)}</small></span>${plan.cost+plan.banquetCost ? `<b>托管 ${fmt(plan.cost+plan.banquetCost)} 金</b>` : ''}</summary>
+      ${plan.banquetCost ? `<p>其中政令 ${fmt(plan.cost)} 金，宴请 ${fmt(plan.banquetCost)} 金</p>` : ''}
       ${plan.balance != null ? `<p>各项支出后预计留 ${fmt(plan.balance)} 金</p>` : ''}
+      ${detail ? `<ul>${detail}</ul>` : '<p>本城暂无可安排的政令。</p>'}
       </details>
       ${warnings ? `<p class="month-delegation-warning">${safe(warnings)}</p>` : ''}
     </div>`;
   }).join('');
   return `<section class="month-delegation" aria-label="本月政令"><div class="month-delegation-heading"><strong>本月政令</strong>
-      <span>托管政令预计 ${fmt(cost)} 金</span></div>
-      <div class="month-order-counts">已接令 ${issued} 将 · 待托管 ${pending} 将 · 未接令 ${idle} 将</div>${cities}</section>`;
+      <span>托管合计 ${fmt(cost)} 金</span></div>
+      <div class="month-order-counts"><span>已接令 ${issued} 将</span><span>待托管 ${pending} 将</span><span>待命 ${idle} 将</span>${inactive?`<span>休整 ${inactive} 将</span>`:''}</div>${cities}</section>`;
 }
 
 function monthEndDialog(game,agenda) {
@@ -2694,6 +2698,8 @@ function toggleBattleDetailPanel(panelId, trigger, restoreFocus = false) {
 const alliedUnit=(battle,unit)=>unit?.side==='player' && battle.mode==='attack' &&
   battle.contingents && unit.originCityId===battle.contingents[1].cityId;
 
+const controlLimitText = '混乱与石阵合计最多连续错过两次行动，伤害照常结算。';
+
 function battleUnitDetail(game, battle, equipmentDisabled) {
   const unit = battleDetailUnit(battle);
   if (!unit) return `<section class="battle-unit-detail is-empty" aria-label="武将详情">
@@ -2715,6 +2721,12 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
     unit.acted ? '已行动' : unit.side === 'player' && canAct(unit) && '可行动'
   ].filter(Boolean);
   const states = [...fieldStatuses(battle,unit),...activeBattleStatuses(unit.status)];
+  if (battle.buildRules === 1) {
+    for (const state of states) if (preventsAction(state.key)) {
+      state.detail = SKILL_CONDITION_TEXT[state.key] + '。' +
+        (unit.missedActions === 1 ? '已错过一次行动，至多再错过一次。' : controlLimitText);
+    }
+  }
   return `<section class="battle-unit-detail battle-combatant-detail" data-side="${unit.side}" aria-label="武将详情" aria-live="polite">
     <span class="battle-detail-portrait" aria-hidden="true">${generalPortrait(unit, unit.side)}</span>
     <div class="battle-detail-head">
@@ -2800,6 +2812,8 @@ function skillInfoContent(skill, reason, caster) {
   const branch=awakening && activeBranch(caster);
   const { effects, conditions } = battleSkillInfo(skill.id, skill.level);
   const base = SKILLS[skill.id];
+  if (caster.buildRules === 1 && preventsAction(base.condition))
+    conditions.push(controlLimitText);
   const cost = tacticCost(caster, base);
   const refund = tacticRefund(caster, cost);
   const fire=fireSaving(caster,base);
@@ -2870,7 +2884,8 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       forecast.losses || !skill ? `${fmt(forecast.losses)} 兵` : '';
     const support = skill?.guards?'相邻时分担一半普攻伤害':({bridgeStand:'固守并反击',redCliffs:'下回合向相邻敌军蔓延'})[preview.skillId];
     const results = [impact, forecast.note, ...(forecast.awakening?.lines || []), support, forecast.landing && '穿至目标身后', cleansingArt(preview.skillId) && '救治并解除异常', ...forecast.secondary.map(h => safe(`${h.reason} · ${h.unit.name} −${fmt(h.losses)}${h.escaped?'（绝影脱险）':''}`)), forecast.supplyLoss && `损失 ${fmt(forecast.supplyLoss)} 粮`,
-      skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' : SKILL_CONDITION_TEXT[skill?.condition],
+      skill?.condition==='dread' ? (!forecast.defeated || forecast.additionalTargets>0) && '震慑一轮 · 定身降攻' :
+        skill && (skill.condition==='rout' || !forecast.defeated) && SKILL_CONDITION_TEXT[effectiveCondition(target,skill)],
       forecast.additionalTargets && (forecast.combinedHealing ? `共 ${forecast.additionalTargets+1} 队恢复 ${fmt(forecast.combinedHealing)} 兵` : forecast.combinedLoss ? `共 ${forecast.additionalTargets+1} 队损失 ${fmt(forecast.combinedLoss)} 兵` : `另波及 ${forecast.additionalTargets} 个目标`),
       (!skill || skill.resolveCost) && forecast.defeated && '目标将失能']
       .filter(Boolean);
@@ -3432,7 +3447,7 @@ function saveProgress() {
   clearTimeout(saveTimer);
   if (!ui.game || ui.game.state.practice || !['game','battle'].includes(ui.screen)) return;
   try {
-    checkpoint(playableSnapshot(),{automatic:true});
+    checkpoint(playableSnapshot(),{automatic:true,resumeCityId:ui.cityId});
     collectGallery(ui.game.state);
     saveWarning = false;
   } catch (error) {
@@ -3453,6 +3468,8 @@ window.bayeResume=resumeMusic;
 window.bayeSuspend=()=>{
   suspendMusic();
   stopSelectionSound();
+  if(ui.battleReplay)interruptReplay();
+  else stopBattleSounds();
   suspendRivalBattle();
   stopAutoBattle();
   if(quickOpen)leaveQuickBattle(false);
@@ -3701,7 +3718,7 @@ function loadSlot(slot,stamp) {
   ui.economyDraft = null;
   ui.pendingItem = null;
   ui.generalId = null;
-  ui.cityId = ui.game.ownedCities()[0]?.id ?? 0;
+  ui.cityId = save.resumeCityId ?? restored.ownedCities()[0]?.id ?? 0;
   ui.commandMenu = null;
   ui.pendingOrder = null;
   endMapOrder();
@@ -4122,12 +4139,30 @@ async function showBattleTurnNotice(side, day, previousWeather, weather) {
 }
 
 let skipReplay=false;
+// Keep a single button outside the rerendered map so a tap across two
+// consecutive cues still lands. Use the space of the disabled map controls.
+function positionReplaySkip(button){
+  const toolbar=app.querySelector('.battle-map-toolbar');
+  if(!toolbar)return;
+  const rect=toolbar.getBoundingClientRect();
+  button.style.right=Math.max(8,innerWidth-rect.right+8)+'px';
+  button.style.top=(rect.top+rect.bottom)/2+'px';
+}
+function interruptReplay(){
+  if(skipReplay)return;
+  skipReplay=true;
+  stopBattleSounds();
+  document.dispatchEvent(new Event('baye-skip'));
+}
 async function playBattleEffects(effects, targetCityId, quick = false, completedId = null) {
   skipReplay=false;
   const skip=document.createElement('button');
   skip.className='rq-skip';
   skip.textContent='跳过演出 ›';
-  skip.onclick=()=>{skipReplay=true;document.dispatchEvent(new Event('baye-skip'));skip.remove();};
+  skip.onclick=()=>{interruptReplay();skip.remove();};
+  const position=()=>positionReplaySkip(skip);
+  position();
+  window.addEventListener('resize',position);
   document.body.append(skip);
   try {
     for (const [index,effect] of effects.entries()) {
@@ -4153,6 +4188,7 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
     }
   } catch (error) { console.warn('战斗特效中断，显示最终战况', error); }
   finally {
+    window.removeEventListener('resize',position);
     skip.remove();
     const nextBattle = ui.game.battle;
     if (nextBattle?.turn > ui.battleReplay.turn) {
@@ -4331,8 +4367,8 @@ function runAutoBattleStep() {
       }
       return;
     }
-    if(plan.type==='wait' && battle.cityDefense && battle.mode==='defend') {
-      const last=settleIdleGuards(ui.game,plan);
+    if(plan.type==='wait' && battle.cityDefense && (battle.mode==='defend' || battle.buildRules===1)) {
+      const last=settleIdleOrders(ui.game,plan);
       ui.battleFocus=null;
       if(!scheduleEnemyTurnIfReady()) {
         selectBattleUnit(nextPlayer(battle,last)?.id,false);
@@ -4538,7 +4574,7 @@ app.addEventListener('click', event => {
       if(game)closePlayMenu(true);
       showDifficulty(app,{game,scenario:ui.screen==='rulers'?draftScenario(ui):ui.catalog.scenarios[ui.scenario],ruler:ui.screen==='rulers'&&ui.ruler?ui.setup?.king?.name||ui.ruler:null,
         onPeace:game && !ui.pendingOrder && !ui.commandMenu && !ui.mapOrderDraft ? ({cityId,ruler,key})=>{
-          pages.open(t,{cityId,commandMenu:'embassy',embassy:{ruler,profile:true,key,originLabel:'返回地图'}});
+          pages.open(t,{cityId,commandMenu:'embassy',embassy:{ruler,profile:true,directProfile:true,key,originLabel:'返回地图'}});
           render();
         }:null,
         id:ui.difficulty,safe,onChoose:id=>{
@@ -4568,7 +4604,7 @@ app.addEventListener('click', event => {
       ui.game=new GameModel(ui.catalog,ui.scenario,ui.ruler,ui.draftSeed,ui.difficulty,ui.setup);
       collectGallery(ui.game.state);
       pages.reset();
-      Object.assign(ui,{inquiryQuery:'',cityId:ui.game.ownedCities()[0]?.id ?? 0,report:null,worldReport:null,
+      Object.assign(ui,{inquiryQuery:'',cityId:openingCities(ui.game.state,ui.game.player)[0]?.id ?? 0,report:null,worldReport:null,
         pendingSiegeWorldReport:null,worldReportFromHistory:false,saveMenu:false,screen:'game'});
     }
     else if (a === 'open-saves' || a === 'save') {
@@ -4599,7 +4635,7 @@ app.addEventListener('click', event => {
         if (!ui.game) throw new Error('请先进入战局');
         if (listSlots()[slot - 1]?.save || listSlots()[slot - 1]?.error) ui.saveConfirm = { slot, mode: 'save' };
         else {
-          writeSlot(slot, playableSnapshot());
+          writeSlot(slot, playableSnapshot(),{resumeCityId:ui.cityId});
           playUiSound('save');
           ui.saveMenu = false;
           ui.toast = `战局已保存到存档 ${slot}。`;
@@ -4628,7 +4664,7 @@ app.addEventListener('click', event => {
       const { slot, mode } = ui.saveConfirm;
       if (mode === 'recover')return loadSlot(0,ui.saveConfirm.stamp);
       if (mode === 'load') return loadSlot(slot);
-      writeSlot(slot, playableSnapshot());
+      writeSlot(slot, playableSnapshot(),{resumeCityId:ui.cityId});
       playUiSound('save');
       ui.saveConfirm = null;
       ui.saveMenu = false;
@@ -4637,8 +4673,8 @@ app.addEventListener('click', event => {
     }
     else if (a === 'cancel-import') ui.importPreview = null;
     else if (a === 'confirm-import') {
-      const { slot, state } = ui.importPreview;
-      writeSlot(slot, state);
+      const { slot, state, resumeCityId } = ui.importPreview;
+      writeSlot(slot, state,{resumeCityId});
       ui.importPreview = null;
       ui.saveMenu = false;
       ui.toast = `战局已导入到存档 ${slot}。`;
@@ -4809,6 +4845,11 @@ app.addEventListener('click', event => {
       const cityId=ruler && ui.game.city(ui.cityId)?.owner===ruler ? ui.cityId : null;
       enterEmbassy(t,{tab:t.dataset.tab,ruler,profile:!!ruler,cityId});
     }
+    else if(a==='close-command' && ui.commandMenu==='embassy' && ui.embassy.directProfile) {
+      // A direct negotiation has no diplomacy overview underneath. The bottom
+      // Back button still returns to the draft for edits.
+      pages.back();
+    }
     else if((a.startsWith('embassy-') || a==='close-command') && ui.commandMenu==='embassy') {
       const result=diplomacyAction(ui.game,ui.game.city(ui.cityId),ui.embassy,a==='close-command'?{dataset:{action:'embassy-back'}}:t);
       if(result.back)pages.back();
@@ -4885,11 +4926,8 @@ app.addEventListener('click', event => {
     }
     else if(a==='study-choice' && ui.commandMenu==='lesson'){
       const {key,id}=t.dataset;
-      const choices=ui.studyDraft.choices;
       const g=ui.game.generals(ui.studyDraft.cityId).find(p=>p.id===ui.studyDraft.id);
-      if(choices[key]===id && g.studies?.[key])choices[key]=g.studies[key].id;
-      else if(choices[key]===id)delete choices[key];
-      else choices[key]=id;
+      editStudyDraft(ui.game,g,ui.studyDraft,key,id);
     }
     else if(a==='study-confirm' && ui.commandMenu==='lesson'){
       const {cityId,id,choices,origin}=ui.studyDraft;
@@ -5210,6 +5248,7 @@ app.addEventListener('click', event => {
       else if (ui.pendingOrder.type === 'battle' && selected.length >= MAX_BATTLE_GENERALS) throw new Error(`最多选择 ${MAX_BATTLE_GENERALS} 名出征武将`);
       else if(ui.pendingOrder.type==='surrender' && ui.game.state.ruleset==='baye2' && selected.length===2) throw Error('一次最多派两人劝降');
       else if(ui.pendingOrder.type==='investigate' && selected.length===2) throw Error('仅可加派一名协办');
+      else if(ui.pendingOrder.type==='investigate' && ui.game.state.ruleset==='baye2' && needsInvestigator(ui.game,ui.pendingOrder)) selected.unshift(id);
       else if (ui.pendingOrder.type === 'recruit') {
         const needed=levyOfficers(ui.game.city(ui.pendingOrder.cityId),ui.pendingOrder.recruitTotal);
         if(needed) selected.splice(needed-1,1,id);
@@ -5775,7 +5814,7 @@ app.addEventListener('change', event => {
         return;
       }
       const imported = parseImport(text);
-      ui.importPreview = { slot, state: imported.state };
+      ui.importPreview = { slot, state: imported.state, resumeCityId: imported.resumeCityId };
       ui.saveConfirm = null;
       render();
     }).catch(error => { ui.toast = `导入失败：${error.message}`; render(); });

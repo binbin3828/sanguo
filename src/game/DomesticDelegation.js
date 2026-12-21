@@ -1,4 +1,4 @@
-import { inquiryGain, leads, checkLead, searchReason } from './Discovery.js';
+import { inquiryGain, leads, checkLead, searchMerit, searchReason } from './Discovery.js';
 import { planRelief } from './Convoy.js';
 import { commandOf, civicBonus } from './Cultivation.js';
 import { governanceSettings, planLevy } from './Governance.js';
@@ -10,14 +10,34 @@ export const DOMESTIC_ROUTINE_ORDERS = ['farm', 'trade', 'search'];
 const MINIMUM_GOLD_RESERVE = 50;
 const developmentFields = { farm: 'farming', trade: 'commerce' };
 
+function unassigned(game,city){
+  return city.acted ? [] : game.generals(city.id)
+    .filter(person => !game.orderFor(person.id))
+    .sort((a, b) => game.intelligence(b) - game.intelligence(a) || compareOfficerNames(a, b))
+    .map(person => ({ person, stamina: person.stamina }));
+}
+
+// Disaster relief always runs first. The agenda can check that one order
+// without simulating every city's levy, convoy and development plans.
+function reliefSteward(game,city,rules,standby){
+  if(city.money<rules.govern.money)return;
+  const candidates=[...standby].reverse();
+  if(game.state.ruleset==='baye2')candidates.sort((a,b)=>commandOf(b.person)-commandOf(a.person));
+  const ready=candidates.find(member=>member.stamina>=rules.govern.stamina);
+  if(ready || city.money<BANQUET_COST+rules.govern.money)return ready;
+  return candidates.find(member=>!game.treatTargetReason(city,member.person));
+}
+
+export function delegatedSteward(game,city){
+  if(!city.domesticDelegation?.enabled || city.domesticDelegation.paused || !(city.calamity||city.famine))return;
+  return reliefSteward(game,city,game.rules,unassigned(game,city))?.person;
+}
+
 export function planDomesticDelegation(game, city, rules, settings = governanceSettings(city), committed = new Map()) {
   const civil = settings.enabled;
   let remaining = city.money;
   const orders = [];
-  const standby = city.acted ? [] : game.generals(city.id)
-    .filter(person => !game.orderFor(person.id))
-    .sort((a, b) => game.intelligence(b) - game.intelligence(a) || compareOfficerNames(a, b))
-    .map(person => ({ person, stamina: person.stamina }));
+  const standby = unassigned(game,city);
   const reserve = (type, member, cost) => {
     orders.push({ type, personId: member.person.id, personName: member.person.name, cost });
     remaining -= cost;
@@ -32,15 +52,10 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
   };
   const hadDisaster = civil && Boolean(city.calamity || city.famine);
   let untreated = hadDisaster;
-  if (untreated && remaining >= rules.govern.money) {
-    const inReverseRank = [...standby].reverse();
-    if(game.state.ruleset==='baye2')inReverseRank.sort((a,b)=>commandOf(b.person)-commandOf(a.person));
-    let steward = inReverseRank.find(member => member.stamina >= rules.govern.stamina);
-    if (!steward && remaining >= BANQUET_COST + rules.govern.money) {
-      steward = inReverseRank.find(member => !game.treatTargetReason(city, member.person));
-      if (steward) banquet(steward);
-    }
+  if (untreated) {
+    const steward=reliefSteward(game,city,rules,standby);
     if (steward) {
+      if(steward.stamina<rules.govern.stamina)banquet(steward);
       assign('govern', steward);
       untreated = false;
     }
@@ -102,9 +117,14 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
   if (civil && city.loyalty < 50) assignPriority('patrol');
   // An explicit treasure policy gets one search before preventive work and recruitment.
   // Keep disaster relief, food shortages, civic unrest, and existing investigations ahead.
+  const bestSearcher=members=>{
+    const scores=new Map(members.map(m=>[m,searchMerit(game,city,m.person,direction).score]));
+    return members.sort((a,b)=>scores.get(b)-scores.get(a) ||
+      game.intelligence(b.person)-game.intelligence(a.person) || compareOfficerNames(a.person,b.person))[0];
+  };
   const preferredSearcher=direction==='treasure' && canSearch && !untreated && !lowFood &&
     !assignedInvestigation && !orders.some(order=>order.type==='investigate') &&
-    standby.find(member=>member.stamina>=rules.search.stamina);
+    bestSearcher(standby.filter(member=>member.stamina>=rules.search.stamina));
   if(preferredSearcher) {
     assign('search',preferredSearcher);
     orders.at(-1).direction=direction;
@@ -112,13 +132,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
   }
   if (civil && !hadDisaster && city.disaster < (settings.policy === 'frontier' ? 65 : 40)) assignPriority('govern');
 
-  for (const member of standby) {
-    if (!civil || remaining < BANQUET_COST) break;
-    if(modern && !canDevelop('farm') && !canDevelop('trade') &&
-      (!canSearch || standby.some(m=>m.stamina>=rules.search.stamina))) break;
-    if (needsRest(member)) banquet(member);
-  }
-  if (game.state.ruleset === 'baye2') {
+  if (modern) {
     const {policy} = settings;
     let cursor = city.domesticDelegation?.cursor ?? city.councilCursor ?? 0;
 
@@ -152,27 +166,42 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
     };
     const cycle = cycles[policy];
     if(preferredSearcher) cursor=(cursor+1)%cycle.length;
-    const ready = standby.filter(m=>civil && m.stamina>=rules.search.stamina);
-    let idle = civil ? standby.length - ready.length : 0;
-    while (ready.length) {
+    // Keep an explicit search policy first. Otherwise try affordable work
+    // with current stamina before reserving both a banquet and the order.
+    const routineOrder=(types,rest=false)=>{
+      for(const type of types){
+        if(type==='search' ? !canSearch : !canDevelop(type))continue;
+        if(rest && remaining<BANQUET_COST+rules[type].money)continue;
+        const candidates=standby.filter(m=>rest?needsRest(m):m.stamina>=rules[type].stamina);
+        if(candidates.length)return {type,candidates};
+      }
+    };
+    const developmentScore=p=>game.developmentGain(p,5)+Math.min(civicBonus(p),100-city.loyalty)*3;
+    while (civil && standby.length) {
       const preferred = cycle[cursor];
-      const type = (preferred==='search' ? canSearch : canDevelop(preferred)) ? preferred :
-        canDevelop('farm') ? 'farm' : canDevelop('trade') ? 'trade' : canSearch ? 'search' : null;
-      if(!type) { idle+=ready.length; break; }
-      const score = p => type !== 'search' ? game.developmentGain(p,5)+Math.min(civicBonus(p),100-city.loyalty)*3 :
-        policy === 'talent' && !settings.treasures ? game.persuasion(p) : game.intelligence(p);
-      ready.sort((a,b)=>score(b.person)-score(a.person) || compareOfficerNames(a.person,b.person));
-      const member = ready.shift();
-      reserve(type,member,rules[type].money);
+      const types=[preferred,...DOMESTIC_ROUTINE_ORDERS.filter(type=>type!==preferred)];
+      const searchFirst=policy==='talent' && canSearch;
+      const order=(searchFirst && (routineOrder(['search']) || routineOrder(['search'],true))) ||
+        routineOrder(types) || routineOrder(types,true);
+      if(!order)break;
+      const {type,candidates}=order;
+      const member=type==='search'?bestSearcher(candidates):candidates.sort((a,b)=>
+        developmentScore(b.person)-developmentScore(a.person) || compareOfficerNames(a.person,b.person))[0];
+      if(member.stamina<rules[type].stamina)banquet(member);
+      assign(type,member);
       if (type !== 'search') recordDevelopment(type,member);
       else { canSearch=false; orders.at(-1).direction=direction; }
       cursor = (cursor+1)%cycle.length;
     }
     const cost = orders.reduce((sum,o)=>sum+o.cost,0);
-    return {cityId:city.id,cityName:city.name,orders,policy,civil,idle,untreated,cursor,cost,levyReason,
+    return {cityId:city.id,cityName:city.name,orders,policy,civil,idle:civil?standby.length:0,untreated,cursor,cost,levyReason,
       reliefReason,balance:city.money-cost,foodWarning:outlook.needed>0,shortage:outlook.needed};
   }
 
+  for (const member of standby) {
+    if (!civil || remaining < BANQUET_COST) break;
+    if (needsRest(member)) banquet(member);
+  }
   const routine = DOMESTIC_ROUTINE_ORDERS;
   let nextIndex = Math.max(0, routine.indexOf(city.domesticDelegation.nextDevelopment));
   const ready = standby.filter(member => member.stamina >= rules.search.stamina);

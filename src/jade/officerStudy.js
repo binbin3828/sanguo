@@ -16,14 +16,37 @@ export function studyDraft(game,g,cityId,origin){
   const current=Object.fromEntries(Object.entries(g.studies||{}).map(([key,v])=>[key,v.id]));
   const suggestion=recommend(g);
   // Focus officers see the recommendation but start with no provisional choice.
-  if(!g.focus)for(const key of missingStudies(g))if(!studyLock(game,g,key))current[key]=suggestion[key];
-  return {id:g.id,cityId,origin,choices:current};
+  const automatic=g.focus?[]:missingStudies(g).filter(key=>!studyLock(game,g,key));
+  for(const key of automatic)current[key]=suggestion[key];
+  return {id:g.id,cityId,origin,choices:current,automatic};
+}
+
+function suggestions(g,{choices,automatic}){
+  // A prefilled foundation is not a decision to abandon a civil specialty.
+  return recommend(g,{
+    foundation:automatic.includes('foundation')?undefined:choices.foundation,
+    mastery:automatic.includes('mastery')?undefined:choices.mastery
+  });
+}
+
+export function editStudyDraft(game,g,draft,key,id){
+  const lock=studyLock(game,g,key);
+  if(lock)throw Error(lock);
+  if(!Object.hasOwn(nodes[key].choices,id))throw Error('修习项目无效');
+  const {choices}=draft;
+  if(choices[key]!==id)choices[key]=id;
+  else if(g.studies?.[key])choices[key]=g.studies[key].id;
+  else delete choices[key];
+  // Also remember an explicit deselection when earlier choices change.
+  draft.automatic=draft.automatic.filter(k=>k!==key);
+  const next=suggestions(g,draft);
+  for(const k of draft.automatic)choices[k]=next[k];
 }
 
 export function officerStudySheet(game,draft,{commandSheet,generalPortrait,safe,backLabel}){
   const {cityId,id,choices,origin}=draft;
   const city=game.city(cityId),g=city.generals.find(p=>p.id===id);
-  const suggested=recommend(g);
+  const suggested=suggestions(g,draft);
   const {changes,before,after,returned}=studyPreview(game,g,choices);
   const deltas=Object.keys(before).filter(k=>before[k]!==after[k]).map(k=>
     `<span>${k} ${before[k]} → <b>${after[k]}</b></span>`).join('');

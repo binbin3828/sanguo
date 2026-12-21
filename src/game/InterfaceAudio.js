@@ -22,16 +22,31 @@ let context;
 let output;
 let lastPlayed = -Infinity;
 let selectionVoice,selectionSerial=0;
+const battleVoices=new Set();
+let battleSerial=0;
 const selectionClips=new Set(['sh-ui','sh-city','sh-officer']);
+function fadeVoice({source,gain,audio}){
+  const now=audio.currentTime;
+  try{
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0,now,.003);
+    source.stop(now+.014);
+  }catch{
+    // A device can close the context while the app is being suspended.
+    gain.disconnect();
+  }
+}
 export function stopSelectionSound(){
   selectionSerial++;
   if(!selectionVoice)return;
-  const {source,gain,audio}=selectionVoice;
+  fadeVoice(selectionVoice);
   selectionVoice=null;
-  const now=audio.currentTime;
-  gain.gain.cancelScheduledValues(now);
-  gain.gain.setTargetAtTime(0,now,.003);
-  source.stop(now+.014);
+}
+export function stopBattleSounds(){
+  // Invalidate samples that are still decoding as well as audible voices.
+  battleSerial++;
+  for(const voice of battleVoices)fadeVoice(voice);
+  battleVoices.clear();
 }
 const sampleBuffers = new Map();
 
@@ -43,7 +58,7 @@ export function updateSoundGain(){
 
 export function setSoundEffectsEnabled(enabled) {
   soundEnabled = enabled;
-  if(!enabled)stopSelectionSound();
+  if(!enabled){stopSelectionSound();stopBattleSounds();}
   updateSoundGain();
   if (enabled && globalThis.document?.body.classList.contains('battling')) prepareBattleSounds();
   try { globalThis.localStorage?.setItem(soundPreferenceKey, enabled ? 'on' : 'off'); }
@@ -100,6 +115,7 @@ function playSample(clip, volume, offset = 0, duration, selection=selectionClips
   const requestedAt = performance.now();
   if(selection)stopSelectionSound();
   const serial=selectionSerial;
+  const battle=battleClips.includes(clip),generation=battleSerial;
   try {
     const audio = audioContext();
     if (!audio) return;
@@ -108,7 +124,8 @@ function playSample(clip, volume, offset = 0, duration, selection=selectionClips
       if (!soundEnabled || document.hidden || performance.now() - requestedAt > (interfaceClips.has(clip) ? 500 : 150)) return;
       // A later tap supersedes a sound still waiting for decoding. Never
       // replay queued selections in a burst when a suspended context resumes.
-      if (!buffer || (selection && (serial!==selectionSerial || performance.now()-requestedAt>150))) return;
+      if (!buffer || (battle && generation!==battleSerial) ||
+        (selection && (serial!==selectionSerial || performance.now()-requestedAt>150))) return;
       const source = audio.createBufferSource();
       const gain = audio.createGain();
       gain.gain.value = volume;
@@ -120,13 +137,16 @@ function playSample(clip, volume, offset = 0, duration, selection=selectionClips
       source.buffer = buffer;
       source.connect(gain);
       gain.connect(output);
-      if(selection)selectionVoice={source,gain,audio};
+      const voice={source,gain,audio};
       source.onended = () => {
         if(selectionVoice?.source===source)selectionVoice=null;
+        if(battle)battleVoices.delete(voice);
         source.disconnect(); gain.disconnect();
       };
       if (duration == null) source.start(0, offset);
       else source.start(0, offset, duration);
+      if(selection)selectionVoice=voice;
+      if(battle)battleVoices.add(voice);
     }).catch(() => {});
   } catch {
     // Audio availability should never prevent an action from running.

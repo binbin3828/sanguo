@@ -3,13 +3,16 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const {archive,mount,root}=require('./apk-mount.cjs');
 const out=process.env.SCREEN || 'test-results/round56/ui';
-const url=process.env.GAME_URL || 'http://127.0.0.1:8080/';
+const zip=process.argv[2]?archive(process.argv[2]):null;
+const url=zip?root+'index.html':process.env.GAME_URL || 'http://127.0.0.1:8080/';
 const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争霸',expert:'乱世枭雄'};
 const scenarios=[
   [320,568,0,'曹操','novice'],[360,800,1,'张绣','standard'],[390,844,2,'刘备','veteran'],
   [430,932,3,'曹丕','expert'],[568,320,2,'刘备','expert'],[844,390,0,'公孙度','standard'],
-  [1280,800,3,'刘禅','veteran'],[375,812,1,'曹操','standard'],[393,852,3,'公孙康','novice']
+  [1280,800,3,'刘禅','veteran'],[375,812,1,'曹操','standard'],[393,852,3,'公孙康','novice'],
+  [360,740,0,'刘焉','standard'],[412,915,0,'张邈','novice'],[740,360,1,'张邈','standard']
 ];
 fs.mkdirSync(out,{recursive:true});
 async function exercise(browser,[width,height,scenario,ruler,id]){
@@ -52,6 +55,7 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     assert.deepEqual(errors,[]);
   };
   try{
+    if(zip)await mount(page,zip,errors);
     await page.goto(url);
     await action('new');
     const chooseLevel=async choice=>{
@@ -78,8 +82,8 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     assert.ok(await find('[data-action=start]').isDisabled());
     await tap('[data-ruler="'+ruler+'"]');
     const expected=await page.evaluate(async({scenario,ruler})=>{
-      const {loadCatalog}=await import('/src/game/GameData.js');
-      const {openingRisk}=await import('/src/game/Difficulty.js');
+      const {loadCatalog}=await import('./src/game/GameData.js');
+      const {openingRisk}=await import('./src/game/Difficulty.js');
       return openingRisk((await loadCatalog()).scenarios[scenario],ruler);
     },{scenario,ruler});
     assert.ok((await text('.df-open')).includes(expected.label));
@@ -116,12 +120,40 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     assert.equal(await page.locator('.df-sheet[open] [data-df-preview]').count(),0);
     assert.ok((await text('.df-sheet[open] .df-assessment p')).length>5);
     await shot('guide');
-    if(width===393){
+    if(['张邈','刘焉'].includes(ruler)){
+      assert.match(expected.advice,/空城/);
+      assert.equal(await page.locator('[data-df-peace]').count(),0);
+      const hint=await text('.df-sheet[open] .df-assessment p');
+      assert.match(hint,/空城/);
+      assert.doesNotMatch(hint,/求和|侦察|停战/);
+      await tap('[data-df-confirm]');
+    }else if(scenario===1 && ruler==='曹操'){
+      assert.match(await text('.df-sheet[open] .df-assessment p'),/2 家邻国/);
+      assert.match(await text('[data-df-peace]'),/与吕布议和/);
+      await tap('[data-df-peace]');
+      await action('embassy-dispatch');
+      assert.match(await text('.fo-letter'),/停战/);
+      await action('close-command');
+      await tap('.play-menu summary');
+      await action('open-difficulty');
+      assert.match(await text('.df-sheet[open] .df-assessment p'),/侦察.*空城/);
+      assert.doesNotMatch(await text('.df-sheet[open]'),/与吕布议和/);
+      await tap('[data-df-confirm]');
+    }else if(width===393){
       assert.match(await text('[data-df-peace]'),/议和/);
       await tap('[data-df-peace]');
       assert.equal(await text('[data-action=embassy-dispatch]'),'确认遣使');
       await shot('truce');
       await action('close-command');
+      assert.equal(await page.locator('.command-overlay').count(),0);
+      await tap('.play-menu summary');
+      await action('open-difficulty');
+      await tap('[data-df-peace]');
+      assert.equal(await text('[data-action=embassy-back]'),'返回修改');
+      await action('embassy-back');
+      assert.equal(await text('[data-action=embassy-back]'),'返回地图');
+      await back();
+      assert.equal(await page.locator('.command-overlay').count(),0);
     }else await tap('[data-df-confirm]');
     await tap('.play-menu summary');
     await action('save');
@@ -131,7 +163,7 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     assert.ok((await text('.save-slot-info')).includes(name));
     await shot('save');
     const slot=await page.evaluate(async()=>{
-      const {readSlot}=await import('/src/game/SaveStore.js');
+      const {readSlot}=await import('./src/game/SaveStore.js');
       const {difficulty,scenarioId,player,random}=readSlot(1).state;
       return {difficulty,scenarioId,player,random};
     });
@@ -153,7 +185,7 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
     await action('confirm-scenarios');
     assert.equal(await find('.df-dock').getAttribute('data-id'),'standard');
     const saved=await page.evaluate(async()=>{
-      const {readCheckpoint}=await import('/src/game/SaveStore.js');
+      const {readCheckpoint}=await import('./src/game/SaveStore.js');
       const {difficulty,random}=readCheckpoint().state;
       return {difficulty,random};
     });
@@ -172,12 +204,13 @@ async function report(browser,width,height){
   p.on('pageerror',e=>errors.push(e.message));
   p.setDefaultTimeout(8000);
   try{
+    if(zip)await mount(p,zip,errors);
     await p.goto(url);
     const growth=await p.evaluate(async()=>{
-      const {GameModel}=await import('/src/game/GameModel.js');
-      const {loadCatalog}=await import('/src/game/GameData.js');
-      const {checkpoint}=await import('/src/game/SaveStore.js');
-      const {createBattleRun}=await import('/src/game/BattleSimulation.js');
+      const {GameModel}=await import('./src/game/GameModel.js');
+      const {loadCatalog}=await import('./src/game/GameData.js');
+      const {checkpoint}=await import('./src/game/SaveStore.js');
+      const {createBattleRun}=await import('./src/game/BattleSimulation.js');
       const game=new GameModel(await loadCatalog(),2,'刘备',5601,'veteran');
       const home=game.cities.find(c=>c.name==='江夏'),city=game.cities.find(c=>c.name==='襄阳');
       const people=['赵云','关羽','张飞','诸葛亮'].map(name=>home.generals.find(g=>g.name===name));
@@ -223,5 +256,5 @@ async function report(browser,width,height){
       await exercise(browser,config);
       if([320,390,844].includes(config[0]))await report(browser,...config.slice(0,2));
     }
-  }finally{await browser.close();}
+  }finally{zip?.close();await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

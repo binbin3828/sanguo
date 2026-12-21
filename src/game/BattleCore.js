@@ -7,7 +7,7 @@ import {attackBondFactor,spellBond} from './OfficerBonds.js';
 import {activeBranch,mysticBoost,advisorBoost,attacksAlongCharge} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, cleansingArt, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
-import { capacity, tacticCost, loneDefense } from './Cultivation.js';
+import { capacity, tacticCost, loneDefense, DRIVE_BONUS, BASTION_GUARD } from './Cultivation.js';
 import { hasRelic, troopDamage } from './Relics.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
@@ -82,6 +82,20 @@ export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const alive = unit => Boolean(unit && unit.troops > 0 && !unit.status?.rout);
 export const actionBlocked = unit => Boolean(unit?.status?.stone || unit?.status?.confusion);
 export const canAct = unit => alive(unit) && !unit.acted && !actionBlocked(unit);
+export const MAX_MISSED_ACTIONS = 2;
+export const preventsAction = condition => condition === 'stone' || condition === 'confusion';
+export function effectiveCondition(unit, skill) {
+  return unit.missedActions >= MAX_MISSED_ACTIONS && preventsAction(skill.condition) ? null : skill.condition;
+}
+
+// Player orders are free-form. Enemies get one pass in order, so a later
+// ally cleansing a skipped enemy cannot give it back that action.
+export function countMissedAction(battle,unit) {
+  if (battle.buildRules !== 1) return;
+  if (alive(unit) && !unit.acted && actionBlocked(unit)) {
+    unit.missedActions = Math.min(MAX_MISSED_ACTIONS, (unit.missedActions || 0) + 1);
+  } else delete unit.missedActions;
+}
 export const tileAt = (battle, x, y) => battle.map?.tiles[y]?.[x] || null;
 export const occupantAt = (battle, x, y) => battle.units.find(unit => alive(unit) && unit.x === x && unit.y === y);
 
@@ -148,23 +162,30 @@ export function marchMountSaving(battle, unit, path) {
   }, 0);
 }
 
+// Step costs are small positive integers. FIFO buckets keep equal-cost
+// routes in the same order as a stable sort, including the two distinct
+// direction orders used for goal estimates and actual march paths.
+const fieldSteps = [[1,0],[-1,0],[0,1],[0,-1]];
+const marchSteps = [[0,-1],[0,1],[-1,0],[1,0]];
+
 // Reverse Dijkstra field lets AI judge a distant objective through bridges and mountain passes.
 export function distanceField(battle, unit, target) {
-  const keyOf = (x, y) => `${x},${y}`;
-  const costs = new Map([[keyOf(target.x, target.y), 0]]);
-  const pending = [{ x: target.x, y: target.y, cost: 0 }];
-  while (pending.length) {
-    pending.sort((a, b) => a.cost - b.cost);
-    const point = pending.shift();
-    if (point.cost !== costs.get(keyOf(point.x, point.y))) continue;
-    const cost = point.cost + movementCost(unit, tileAt(battle, point.x, point.y), battle);
-    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-      const x = point.x + dx, y = point.y + dy;
-      if (x < 0 || y < 0 || x >= battle.map.width || y >= battle.map.height) continue;
-      if (!tileAt(battle,x,y)) continue;
-      const next = keyOf(x, y);
-      if (cost >= (costs.get(next) ?? Infinity)) continue;
-      costs.set(next, cost); pending.push({ x, y, cost });
+  const costs = new Map([[key(target.x, target.y), 0]]);
+  const pending = [[target]];
+  for (let d=0; d<pending.length; d++) {
+    if (!pending[d]) continue;
+    for (const point of pending[d]) {
+      if (d !== costs.get(key(point.x,point.y))) continue;
+      const cost = d + movementCost(unit,tileAt(battle,point.x,point.y),battle);
+      if (!Number.isFinite(cost)) continue;
+      for (const [dx,dy] of fieldSteps) {
+        const x = point.x + dx, y = point.y + dy;
+        if (x < 0 || y < 0 || x >= battle.map.width || y >= battle.map.height || !tileAt(battle,x,y)) continue;
+        const next = key(x,y);
+        if (cost >= (costs.get(next) ?? Infinity)) continue;
+        costs.set(next,cost);
+        (pending[cost] ??= []).push({x,y});
+      }
     }
   }
   return costs;
@@ -196,38 +217,39 @@ export function reachableTiles(battle, unit) {
     } else {
       enemies.add(position);
       if (!unit.status?.ward) {
-        for (const [dx, dy] of [[0,-1],[0,1],[-1,0],[1,0]]) controlled.add(key(other.x + dx, other.y + dy));
+        for (const [dx,dy] of marchSteps) controlled.add(key(other.x + dx, other.y + dy));
       }
     }
   }
   const start = key(unit.x, unit.y);
-  const costs = new Map([[start, 0]]);
-  const previous = new Map();
-  const pending = [{ x: unit.x, y: unit.y, cost: 0 }];
-  while (pending.length) {
-    pending.sort((a, b) => a.cost - b.cost);
-    const current = pending.shift();
-    const position = key(current.x, current.y);
-    if (current.cost !== costs.get(position) || (current.cost > 0 && controlled.has(position))) continue;
-    for (const [dx, dy] of [[0,-1],[0,1],[-1,0],[1,0]]) {
-      const x = current.x + dx, y = current.y + dy;
-      const next = key(x, y);
-      if (enemies.has(next)) continue;
-      const cost = current.cost + movementCost(unit, tileAt(battle, x, y), battle);
-      if (cost > budget || cost >= (costs.get(next) ?? Infinity)) continue;
-      costs.set(next, cost); previous.set(next, position); pending.push({ x, y, cost });
+  const origin = {x:unit.x, y:unit.y, cost:0};
+  const routes = new Map([[start,origin]]);
+  const pending = [[origin]];
+  for (let d=0; d<pending.length; d++) {
+    if (!pending[d]) continue;
+    for (const current of pending[d]) {
+      const position = key(current.x,current.y);
+      if (routes.get(position) !== current || (d > 0 && controlled.has(position))) continue;
+      for (const [dx,dy] of marchSteps) {
+        const x = current.x + dx, y = current.y + dy;
+        const next = key(x,y);
+        if (enemies.has(next)) continue;
+        const cost = d + movementCost(unit,tileAt(battle,x,y),battle);
+        if (cost > budget || cost >= (routes.get(next)?.cost ?? Infinity)) continue;
+        const step = {x,y,cost,previous:current};
+        routes.set(next,step);
+        (pending[cost] ??= []).push(step);
+      }
     }
   }
-  return [...costs].filter(([position]) => position !== start && !allies.has(position)).map(([position, cost]) => {
+  const moves = [];
+  for (const [position, end] of routes) {
+    if (position === start || allies.has(position)) continue;
     const path = [];
-    for (let step = position; step; step = previous.get(step)) {
-      const [x, y] = step.split(',').map(Number);
-      path.push({ x, y });
-    }
-    path.reverse();
-    const { x, y } = path[path.length - 1];
-    return { x, y, cost, path };
-  });
+    for (let step=end; step; step=step.previous) path.push({x:step.x,y:step.y});
+    moves.push({x:end.x,y:end.y,cost:end.cost,path:path.reverse()});
+  }
+  return moves;
 }
 
 export function battleRangeRule(battle) {
@@ -423,6 +445,8 @@ export function skillTargetError(battle,unit,skillId,target) {
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';
   if (!skillAllowsTargetTerrain(skillId, tileAt(battle, target.x, target.y))) return '目标地形不适用';
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
+  if (skill.condition && !skill.power && !skill.supplies && !effectiveCondition(target,skill))
+    return '目标已连续两次无法行动，请改选其他敌军';
   if (skill.guards && (unit.guarding || target.guarding ||
       battle.units.some(u => alive(u) && (u.guarding === unit.id || u.guarding === target.id)))) return '不能重复或相互护卫';
   if (skillId==='riverSong' && (target.personId===null || !(target.mp<target.maxMp))) return '该部队无需恢复计谋点';
@@ -551,12 +575,12 @@ export function branchMultiplier(battle,source,target,notes){
   let factor=1;
   const apply=(value,text)=>{factor*=value;notes?.push(text);};
   const terrain=tileAt(battle,target.x,target.y);
-  if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply(1.12,'破锋');
+  if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply((100+DRIVE_BONUS)/100,'破锋');
   const guard=localGuard(target,terrain);
   if(guard)apply(1-guard/100,citySpecialty(target.fieldOrigin).title+'减伤 '+guard+'%');
   const defense=loneDefense(target);
   if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
-  if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply(.82,'背水');
+  if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply((100-BASTION_GUARD)/100,'背水');
   switch(source.branch){
     case 'lancer': if(attacksAlongCharge(source,target))apply(1.25,'重骑冲阵');break;
     case 'scout': if(isolated(battle,target))apply(1.1,'轻骑绕袭');break;
@@ -650,6 +674,7 @@ export function isolated(battle,target) {
 // remove a fixed-duration roar. A friendly cleansing spell still can.
 export function skillStatus(recipient,skillId) {
   const skill=BATTLE_SKILLS[skillId], previous=recipient.status || {};
+  if (skill.condition && !effectiveCondition(recipient,skill)) return previous;
   if(skill.resolveCost && skill.condition) return {...previous,[skill.condition]:1};
   if(cleansingArt(skillId)) return previous.ward?{ward:previous.ward}:{};
   if(skill.resolveCost || skillId==='surround') return previous;

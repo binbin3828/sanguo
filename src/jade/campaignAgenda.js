@@ -2,6 +2,7 @@ import { reinforcementPlan } from '../game/Reinforcement.js';
 import { grainWatch } from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
 import { isFront } from '../game/Governance.js';
+import { delegatedSteward } from '../game/DomesticDelegation.js';
 import { studyRoster } from '../game/OfficerStudy.js';
 import { foreignOffice, relation } from '../game/Diplomacy.js';
 import { monthIndex } from '../game/Recovery.js';
@@ -36,9 +37,10 @@ export function campaignAgenda(game) {
     if(watch.shortage || watch.defense)rows.push({
       key:'food:'+city.id,kind:'food',city,watch,urgent:watch.urgent,priority:watch.urgent?0:4
     });
-    if(city.calamity || city.famine)rows.push({
-      key:'disaster:'+city.id,kind:'disaster',city,urgent:true,priority:2
-    });
+    if(city.calamity || city.famine){
+      const steward=delegatedSteward(game,city);
+      rows.push({key:'disaster:'+city.id,kind:'disaster',city,steward,urgent:!steward,priority:steward?6:2});
+    }
   }
   if(game.state.diplomacy){
     for(const letter of foreignOffice(game,{publicOnly:true}).inbox){
@@ -133,11 +135,11 @@ export function supplyOrigins(game,target,executorReason) {
 }
 
 export function monthlyInstructions(game) {
-  const delegated = game.domesticDelegationPlans();
+  const delegated = new Map(game.domesticDelegationPlans().map(p=>[p.cityId,p]));
   const plans = [], support = [];
   let availableCount=0;
   for (const city of game.ownedCities()) {
-    const plan = delegated.find(p=>p.cityId===city.id);
+    const plan = delegated.get(city.id);
     const issued = game.orders.filter(o=>!o.ai && o.cityId===city.id);
     const orders = (plan?.orders || []).filter(o=>o.type!=='banquet');
     const banquets = (plan?.orders || []).filter(o=>o.type==='banquet');
@@ -145,14 +147,23 @@ export function monthlyInstructions(game) {
     if (troops.length || banquets.length) support.push({cityName:city.name,troops,banquets});
     const assigned = new Set(orders.map(o=>o.personId));
     const available = new Set(game.availableGenerals(city.id).map(p=>p.id));
-    for(const id of available) if(!assigned.has(id)) availableCount++;
-    const idleNames = game.generals(city.id).filter(p=>!game.orderFor(p.id) && !assigned.has(p.id))
-      .map(p=>available.has(p.id) ? p.name : p.name+(city.acted ? '（本月不可接令）' : '（体力不足）'));
-    if (plan || issued.length || idleNames.length) plans.push({
-      cityId:city.id, cityName:city.name, ...plan, issued, orders, idleNames,
-      cost:orders.reduce((sum,o)=>sum+o.cost,0)
+    const idleNames=[],inactiveNames=[];
+    for(const person of game.generals(city.id)){
+      if(game.orderFor(person.id) || assigned.has(person.id))continue;
+      (available.has(person.id)?idleNames:inactiveNames).push(person.name);
+    }
+    availableCount+=idleNames.length;
+    if (plan || issued.length || idleNames.length || inactiveNames.length) plans.push({
+      cityId:city.id, cityName:city.name, ...plan, issued, orders, idleNames, inactiveNames,
+      inactiveReason:city.acted?'本月不可接令':'体力不足',
+      cost:orders.reduce((sum,o)=>sum+o.cost,0),
+      banquetCost:banquets.reduce((sum,o)=>sum+o.cost,0)
     });
   }
+  // Keep order execution unchanged. In the review, surface unresolved
+  // shortages and disasters first, then interrupted relief routes.
+  const priority=p=>p.untreated||p.foodWarning?0:p.reliefReason?1:2;
+  plans.sort((a,b)=>priority(a)-priority(b));
   return {plans,support,availableCount};
 }
 

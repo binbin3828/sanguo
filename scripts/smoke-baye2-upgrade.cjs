@@ -21,7 +21,7 @@ async function readSaved(){
   const a=readSlot(1),b=readCheckpoint();
   return [a,b].map(({state:s,savedAt})=>({random:s.random,player:s.player,city:s.battle.toId,
     turn:s.battle.turn,rng:s.battle.rngState,units:s.battle.units.map(u=>[u.id,u.x,u.y,u.troops,u.moved,u.acted,u.mp]),
-    supplies:s.battle.supplies,version:s.battle.tactics?.version||0,savedAt}));
+    supplies:s.battle.supplies,tactics:s.battle.tactics??null,savedAt}));
 }
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
@@ -51,16 +51,17 @@ async function readSaved(){
     await tap('[data-action=load-slot][data-slot="0"]');
     await page.locator('.jade-war-canvas').waitFor();
     await act('tactic-map');
-    assert.equal(await page.locator('.ft-work').count(),0);
+    const tactics=before[1].tactics;
+    assert.equal(await page.locator('.ft-work').count(),tactics?.sites?.length||0);
     await tap('.ft-sheet [data-close]');
     await act('battle-more');await act('quick-open');await act('quick-start');
     await page.locator('.dispatch-report[open]').waitFor({timeout:35000});
-    assert.equal(await page.locator('.ft-review').count(),0);
+    assert.equal(await page.locator('.ft-review').count(),Number(!!tactics));
     assert.deepEqual((await page.evaluate(async()=>{
       const {readSlot}=await import('./src/game/SaveStore.js');
       return readSlot(1).state.battle.turn;
     })),1);
-    console.log('第 56 轮手动档及第 3 回合自动档保留。升级后续战至结算，未新增战中设施。');
+    console.log('手动档及第 3 回合自动档保留。升级后续战至结算，战中设施及战功册与原版规则相符。');
     await page.close();
 
     // Verify a second, cold browser context can actually use a backup of
@@ -80,7 +81,7 @@ async function readSaved(){
       const {exportSlot}=await import('./src/game/SaveStore.js');
       return exportSlot(1);
     });
-    const payload=JSON.parse(backup).state;
+    const {state:payload,resumeCityId}=JSON.parse(backup);
     assert.equal(payload.player,'张角');assert.equal(payload.scenarioId,5);
     assert.ok(assets.has('src/assets/jade/folio/replay-59.webp'));
     console.log('新档导出',backup.length);
@@ -90,14 +91,19 @@ async function readSaved(){
     const copy=await page.evaluate(async text=>{
       const {writeSlot,readSlot,parseImport}=await import('./src/game/SaveStore.js');
       if(readSlot(1))throw Error('目标设备并非空白');
-      writeSlot(1,parseImport(text).state);
-      return JSON.stringify(readSlot(1).state);
+      const {state,resumeCityId}=parseImport(text);
+      writeSlot(1,state,{resumeCityId});
+      return readSlot(1);
     },backup);
-    console.log('新档导入',copy.length);
-    assert.deepEqual(JSON.parse(copy),payload);
+    assert.deepEqual(copy.state,payload);
+    assert.equal(copy.resumeCityId,resumeCityId);
     await page.reload();
     await act('open-saves');await tap('.save-slot-actions[data-slot="1"] [data-action=load-slot]');
     await page.locator('.play-menu summary').waitFor();
+    if(resumeCityId!=null){
+      const city=payload.cities.find(c=>c.id===resumeCityId);
+      assert.equal(await page.locator('.map-city.selected').getAttribute('data-city'),city.name);
+    }
     await tap('.play-menu summary');await act('gallery59');
     assert.match(await page.locator('.rv-banner').innerText(),/黄巾|坛场/);
     await other.close();

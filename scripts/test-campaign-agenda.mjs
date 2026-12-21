@@ -352,6 +352,30 @@ test('重点培养只列可修习的待命将，多个节点合并，接令或�
   focused();
 });
 
+test('有实际托管人选的灾情保留在其他事项，缺粮、暂停、余金不足和手动抢令实时复核',()=>{
+  const game=start(),home=city(game,'晋阳');
+  home.food=0;home.calamity='flood';home.money=150;
+  game.setDomesticDelegation(home.id,true);
+  for(const g of game.generals(home.id))g.stamina=4;
+  const risk=()=>campaignAgenda(game).find(r=>r.city===home && r.kind==='disaster');
+  const plan=()=>game.domesticDelegationPlans().find(p=>p.cityId===home.id);
+  const before=structuredClone(game.state);
+  assert.equal(risk().urgent,false);
+  assert.equal(risk().steward.id,plan().orders.find(o=>o.type==='govern').personId);
+  assert.ok(campaignAgenda(game).some(r=>r.city===home && r.kind==='food' && r.urgent));
+  assert.deepEqual(game.state,before);
+  home.domesticDelegation.paused=true;
+  assert.equal(risk().urgent,true);
+  home.domesticDelegation.paused=false;
+  home.money=149;
+  assert.equal(risk().urgent,true);
+  home.money=150;
+  for(const g of game.generals(home.id))game.orders.push({type:'farm',cityId:home.id,personId:g.id,resolved:true});
+  assert.equal(risk().urgent,true);
+  assert.equal(plan().untreated,true);
+  assert.equal(monthlyInstructions(game).plans[0].cityId,home.id);
+});
+
 test('粮荒与灾害各一项，临期来信排在其间；答复、治理、补粮后逐项移除',()=>{
   const game=start(), home=city(game,'晋阳'), mail=letter(game,'孙权');
   home.food=0;
@@ -471,6 +495,7 @@ test('本月政令按人区分已派、托管和待命，补兵宴请另列且�
   assert.equal(p.issued.length,1);
   assert.deepEqual(p.orders,[duty]);
   assert.equal(p.cost,50);
+  assert.equal(p.banquetCost,30);
   assert.ok(p.idleNames.includes(e.name));
   for(const officer of [a,b,d]) assert.ok(!p.idleNames.includes(officer.name));
   assert.deepEqual(preview.support[0].banquets,[banquet]);

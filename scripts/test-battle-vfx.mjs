@@ -9,6 +9,60 @@ import {marchCue} from '../src/game/InterfaceAudio.js';
 import {actionCues} from '../src/game/ShanheAudio.js';
 import {riverStance} from '../src/game/BattleCore.js';
 
+test('跳过时取消待解码和已播放的战斗音效，不中断点选音，恢复后只播新动作',async t=>{
+  const started=[],stopped=[];
+  const originalFetch=globalThis.fetch;
+  t.after(()=>{
+    globalThis.fetch=originalFetch;
+    delete globalThis.document;
+    delete globalThis.AudioContext;
+  });
+  let finish;
+  const decoded=new Promise(resolve=>{finish=resolve;});
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)});
+  globalThis.document={hidden:false,body:{classList:{contains:()=>false}}};
+  globalThis.AudioContext=class{
+    state='running';
+    currentTime=1;
+    decodeAudioData(){return decoded;}
+    createGain(){return {connect(){},disconnect(){},gain:{
+      cancelScheduledValues(){},setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){}
+    }};}
+    createBufferSource(){return {
+      connect(){},disconnect(){},start(){started.push(this);},stop(){stopped.push(this);}
+    };}
+  };
+  const audio=await import('../src/game/InterfaceAudio.js?voice-test');
+  const hit=()=>audio.playBattleSkillSound('breakFormation','impact');
+  hit();
+  await flush();
+  audio.stopBattleSounds();
+  finish({});
+  await flush();
+  assert.equal(started.length,0);
+  hit();
+  audio.marchAudio('步兵',[false,true],120)(0);
+  audio.playUiSound('select');
+  await flush();
+  assert.equal(started.length,3);
+  audio.stopBattleSounds();
+  audio.stopBattleSounds();
+  assert.deepEqual(stopped,started.slice(0,2));
+  audio.stopSelectionSound();
+  assert.deepEqual(stopped,started);
+  hit();
+  await flush();
+  assert.equal(started.length,4);
+  started.at(-1).onended();
+  hit();
+  audio.setSoundEffectsEnabled(false);
+  audio.setSoundEffectsEnabled(true);
+  await flush();
+  assert.equal(started.length,4);
+  assert.equal(stopped.length,3);
+});
+
 test('河流和浅滩按兵种播放音效，桥面沿用陆地声', () => {
   for (const [armsType, sound] of Object.entries({
     水军:'row', 水兵:'row', 骑兵:'splashRide', 步兵:'wade', 弓兵:'wade', 极兵:'splashHeavy', 玄兵:'splashSpirit'

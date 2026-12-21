@@ -8,7 +8,7 @@ async function seed(pace){
   const {checkpoint}=await import('/src/game/SaveStore.js');
   const {setPresentation}=await import('/src/game/Presentation.js');
   const {tileAt}=await import('/src/game/BattleCore.js');
-  setPresentation({pace:pace==='interrupt'?'normal':pace});
+  setPresentation({pace:['interrupt','suspend','rotate'].includes(pace)?'normal':pace});
   const game=new GameModel(await loadCatalog(),2,'刘备',6012);
   const source=game.ownedCities().find(c=>game.generals(c.id).some(g=>g.name==='赵云'));
   const target=game.expeditionTargets(source).find(c=>c.owner&&game.battleDefenders(c).length);
@@ -101,11 +101,56 @@ async function run(browser,pace){
     await page.locator('[data-action=battle-skill-pick][data-id=dragonPass]').tap();
     await page.locator('[data-action=tile][data-x="'+x+'"][data-y="'+y+'"]').evaluate(el=>el.click());
     await page.locator('.battle-forecast').waitFor();
+    // Observe real Web Audio calls. The accelerated windup starts later in the same slice.
+    await page.evaluate(async()=>{
+      const {skillAudioCues,skillAudioSampleRate}=await import('/src/game/ShanheAudio.js');
+      const [,[release],[impact]]=skillAudioCues.breakFormation;
+      const log=window.skillPlayback=[];
+      const proto=AudioBufferSourceNode.prototype,{start,stop}=proto,voices=new WeakSet();
+      proto.start=function(...args){
+        const frame=Math.round(args[1]*skillAudioSampleRate);
+        if(frame>=release&&frame<=impact){
+          voices.add(this);
+          log.push(frame===impact?'impact':'release');
+        }
+        return start.apply(this,args);
+      };
+      proto.stop=function(...args){
+        if(voices.has(this))log.push('stop');
+        return stop.apply(this,args);
+      };
+      document.addEventListener('baye-skip',()=>log.push('skip'));
+    });
     await tap('battle-preview-confirm');
-    if(pace==='interrupt'){
-      await page.locator('.rq-skip').tap();
+    if(pace==='interrupt'||pace==='suspend'){
+      await page.waitForFunction(()=>window.skillPlayback.includes('release'));
+      if(pace==='interrupt')await page.locator('.rq-skip').tap();
+      else await page.evaluate(()=>window.bayeSuspend());
+    }else if(pace==='rotate'){
+      await page.locator('.battle-retreat-caption').waitFor();
+      for(const [width,height] of [[320,568],[844,390],[390,844]]){
+        await page.setViewportSize({width,height});
+        await page.waitForFunction(()=>{
+          const button=document.querySelector('.rq-skip');
+          const bar=document.querySelector('.battle-map-toolbar')?.getBoundingClientRect();
+          const map=document.querySelector('.battle-minimap-button')?.getBoundingClientRect();
+          if(!button||!bar||!map)return false;
+          const rect=button.getBoundingClientRect();
+          const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+          // The minimap has a zero rect when the whole battlefield is visible.
+          return rect.height>=40 && rect.right<=bar.right && (!map.width || rect.bottom<=map.top) &&
+            Math.abs(y-bar.top-bar.height/2)<1 && document.elementFromPoint(x,y)===button;
+        },null,{timeout:1200});
+      }
+      await page.locator('.rq-skip').evaluate(button=>{button.click();button.click();});
     }else if(pace==='skip')assert.equal(await page.locator('.rq-skip').count(),0);
     await page.locator('[data-action=battle-skill-open]:enabled').waitFor();
+    if(pace==='suspend')await page.evaluate(()=>window.bayeResume());
+    assert.equal(await page.locator('.rq-skip').count(),0);
+    const sounds=await page.evaluate(()=>window.skillPlayback);
+    if(['suspend','interrupt'].includes(pace))assert.deepEqual(sounds,['release','stop','skip']);
+    else if(pace==='rotate')assert.deepEqual(sounds,['release','impact','skip']);
+    else assert.deepEqual(sounds,pace==='skip'?[]:['release','impact']);
     const saved=await page.evaluate(async()=>{
       window.bayeSuspend();
       const {readCheckpoint}=await import('/src/game/SaveStore.js');
@@ -123,7 +168,7 @@ async function run(browser,pace){
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   try{
     await interruptMarch(browser);
-    for(const mode of ['interrupt','skip','fast','normal'])await run(browser,mode);
+    for(const mode of ['interrupt','suspend','rotate','skip','fast','normal'])await run(browser,mode);
   }
   finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

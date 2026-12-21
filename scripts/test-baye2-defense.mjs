@@ -1,4 +1,4 @@
-import {executeAutoOrder,settleIdleGuards} from '../src/game/BattleSimulation.js';
+import {executeAutoOrder,settleIdleOrders} from '../src/game/BattleSimulation.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel,battleFoodConsumption} from '../src/game/GameModel.js';
@@ -120,11 +120,11 @@ test('守军连续待机与逐将执行完全一致，不提前进入敌方回�
   const game=()=>Object.assign(Object.create(GameModel.prototype),{state:{battle:siege().battle}});
   const a=game(), b=game(), c=game();
   for(let i=0;i<2;i++)executeAutoOrder(a,planAutoBattleAction(a.battle));
-  const last=settleIdleGuards(b,planAutoBattleAction(b.battle),()=>0);
+  const last=settleIdleOrders(b,planAutoBattleAction(b.battle),()=>0);
   assert.equal(last,'player-1');
   assert.deepEqual(a.battle,b.battle);
   let n=0;
-  settleIdleGuards(c,planAutoBattleAction(c.battle),()=>n+=7);
+  settleIdleOrders(c,planAutoBattleAction(c.battle),()=>n+=7);
   assert.equal(c.battle.units[0].acted,true);
   assert.ok(!c.battle.units[1].acted);
   assert.equal(c.battle.turn,1);
@@ -135,7 +135,7 @@ test('守军待机合并遇到下一名武将可以攻击时停止',()=>{
   const [guard,wing,enemy]=g.battle.units;
   guard.moved=true;
   enemy.x=6;
-  settleIdleGuards(g,{type:'wait',unitId:guard.id},()=>0);
+  settleIdleOrders(g,{type:'wait',unitId:guard.id},()=>0);
   assert.ok(!wing.acted);
   assert.equal(planAutoBattleAction(g.battle).type,'attack');
 });
@@ -182,4 +182,25 @@ test('小队不因编制未满而频繁消耗援兵，重伤和满兵受控仍�
     wing.status={};
     assert.equal(choose(),null);
   }
+});
+
+test('攻城后排连续待机逐将回点，只合并同一阶段，计谋点、日志和下一道命令不变',()=>{
+  const {battle,leader}=siege('attack');
+  const ally={...leader,id:'player-1',personId:'player1',x:21,name:'后军',mp:49};
+  battle.buildRules=1;
+  battle.map.scene='city-front-v1';
+  leader.status={bind:1};
+  ally.status={bind:1};
+  battle.units.push(ally);
+  const game=()=>Object.assign(Object.create(GameModel.prototype),{state:{battle:structuredClone(battle)}});
+  const direct=game(),batched=game();
+  const first=planAutoBattleAction(battle);
+  assert.equal(first.type,'wait');
+  for(let i=0;i<2;i++)executeAutoOrder(direct,planAutoBattleAction(direct.battle));
+  const last=settleIdleOrders(batched,first,()=>0);
+  assert.equal(last,leader.id);
+  assert.equal(batched.battle.units.at(-1).mp,50);
+  assert.equal(batched.battle.turn,1);
+  assert.deepEqual(batched.battle,direct.battle);
+  assert.equal(planAutoBattleAction(batched.battle),null);
 });

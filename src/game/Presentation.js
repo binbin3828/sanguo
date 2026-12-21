@@ -2,6 +2,11 @@
 const key='sanguo-baye2-presentation';
 export const defaults=Object.freeze({quality:'full',pace:'normal',music:45,sound:100,intro:true});
 
+export function retreatReadingTime(line,fast){
+  const duration=Math.min(4000,Math.max(2050,770+Array.from(line).length*101));
+  return fast?Math.max(1400,Math.round(duration*.62)):duration;
+}
+
 // Keep short moves legible. Long manual paths settle in at most 720 ms.
 export function marchStepDuration(steps,{forced=false,replay=false,brisk=false,pace='normal'}={}){
   const extra=Math.max(0,steps-2);
