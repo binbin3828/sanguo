@@ -12,7 +12,7 @@
   --count-gap:clamp(3px,1.6vw,12px);
   display:flex; align-items:baseline; gap:var(--count-gap);
 }
-.cp-count { flex: none; color: var(--jade-ink); white-space: nowrap; font: 700 var(--count-size)/1.2 Georgia,var(--jade-body) }
+.cp-count { flex: none; color: var(--jade-ink); white-space: nowrap; font: 700 var(--count-size)/1.2 var(--jade-latin),var(--jade-body); font-variant-numeric: lining-nums tabular-nums }
 #app .play-header .cp-reign strong {
   font-size: min(clamp(23px,min(7.7vw,4.1dvh),38px),calc((97cqi - var(--count-size) * 4.4 - var(--count-gap)) / var(--jw-heading-chars)));
 }
@@ -51,7 +51,7 @@
 }
 #app .play-footer .strategy-footer-key b {
   min-width: 21px; padding: 3px 5px; color: #fff8db; background: var(--jade-red);
-  border-radius: 30px; font: 700 14px/1.1 Georgia,serif;
+  border-radius: 30px; font: 700 14px/1.1 var(--jade-numbers);
 }
 #app .play-footer .strategy-footer-key .jw-banner { width:clamp(20px,5.75vw,27px) }
 #app .play-footer .strategy-footer-key:has(b) .jw-banner { display: none }
@@ -145,6 +145,7 @@
 #app :is([data-command-group="world"],[data-command-group="city"],
   [data-command-group="donors"]) {
   --leaf-art:url("../assets/jade/edicts/realm.webp");
+  --leaf-ratio:1254 / 414;
 }
 #app :is([data-command-group="company"],[data-command-group="origins"],[data-command-group="raid-review"]) { --leaf-art:url("../assets/jade/edicts/commander.webp") }
 .cp-note, .cp-governor, .cp-world p, .cp-danger p, .cp-policy {
@@ -198,7 +199,7 @@
 #app .cp-strip div { display:grid; text-align:center; min-width:0; padding:0 2px; gap:2px; container-type:inline-size }
 #app .cp-strip div + div { border-left:var(--cp-line) }
 #app .cp-strip dt { color:var(--cp-wood); font:600 14px/1.2 var(--jade-body) }
-#app .cp-strip dd { color:var(--cp-ink); margin:0; font:700 min(23cqi,22px)/1.25 Georgia,var(--jade-body); font-variant-numeric:tabular-nums }
+#app .cp-strip dd { color:var(--cp-ink); margin:0; font:700 min(23cqi,22px)/1.25 var(--jade-latin),var(--jade-body); font-variant-numeric:tabular-nums }
 .cp-world p { color:var(--jade-ink); text-align:center; font-weight:600 }
 #app .cp-world-grid {
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
@@ -242,6 +243,20 @@
 #app .month-end-dialog .cp-entry { margin:0; padding:7px 4px; font-size:16px; min-height:48px }
 #app .month-end-dialog .cp-heading { font-size:21px }
 #app .month-end-dialog .cp-entry small { font-size:14px }
+#app .month-review-head {display:flex;align-items:center;justify-content:space-between;gap:6px}
+#app .month-review-head h3 {margin:0;color:var(--jade-ink);font:400 23px/1.25 var(--jade-font)}
+#app .month-review-head button {
+  display:flex;align-items:center;gap:7px;min-height:44px;padding:0 4px;
+  background:none;border:0;color:var(--jade-ink);font:700 14px var(--jade-body)
+}
+#app .month-review-head i {width:34px;padding:3px;border-radius:12px;background:#796e5c}
+#app .month-review-head i::before {content:'';display:block;width:14px;height:14px;border-radius:50%;background:#fff8e5}
+#app .month-review-head [aria-checked=true] i {background:#1a594b}
+#app .month-review-head [aria-checked=true] i::before {margin-left:auto}
+#app .month-urgent h4 {margin:0;color:#8e301e;font:700 16px/1.5 var(--jade-body)}
+#app .month-urgent .cp-entry .cp-action {color:#8e301e}
+#app .month-opportunities .cp-entry, #app .month-urgent .cp-entry {width:100%}
+#app .cp-entry.cp-upgrade {background:#d8e2ca88;padding-inline:8px}
 @media (max-height:660px) {
   #app .month-end-dialog[open] { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:8px }
   #app .month-end-dialog .month-end-head { padding-block:8px }
@@ -345,11 +360,11 @@
   #app :is(.edict-book,[data-command-group="city"]) .cp-switch span {font-size:12px}
   #app :is(.edict-book,[data-command-group="city"]) .cp-switch button:disabled {opacity:.38}
 }
-#app [data-command-group="intel"] {--leaf-art:url("../assets/jade/edicts/courier.webp")}
-#app [data-command-group="city"] .command-head::before {
-  mask-image:linear-gradient(90deg,transparent 24%,#000 85%),linear-gradient(black 70%,transparent);
-  mask-composite:intersect;
+#app [data-command-group="intel"] {
+  --leaf-art:url("../assets/jade/edicts/courier.webp");
+  --leaf-ratio:1254 / 414;
 }
+#app [data-command-group="city"] .command-head { --leaf-fade:65% }
 #app .cp-peace {
   margin:clamp(20px,10dvh,108px) auto 14px;
   display:grid; gap:10px; justify-items:center; text-align:center;
@@ -359,13 +374,10 @@
 #app .cp-peace strong {font:600 20px/1.4 var(--jade-body);color:var(--jade-ink)}
 #app .cp-peace span {border-top:var(--cp-line);padding:12px 3px 0}
 #app .month-end-dialog .month-end-head {
+  --leaf-art:url("../assets/jade/edicts/moon.webp");
+  --leaf-ratio:1254 / 414;
   position:relative; isolation:isolate; text-align:left;
   padding-inline:10px; background:none;
-}
-#app .month-end-dialog .month-end-head::before {
-  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:url("../assets/jade/edicts/moon.webp") right center / auto 100% no-repeat;
-  mask-image:linear-gradient(90deg,transparent 31%,#000 73%);
 }
 #app .month-end-dialog .month-end-dates {
   justify-content:flex-start; width:fit-content; padding:2px 5px;
@@ -376,10 +388,7 @@
 #app .jade-campaign .jw-scale {clip-path:var(--jade-cut);border-radius:0;background-color:#fff8e9ed}
 #app .play-city-dock .world-city-stats {background:var(--cp-sheen)}
 #app .play-city-dock .play-command-grid button::before {
-  background-blend-mode:multiply;
-  background-color:#f7efdf;
   filter:saturate(.8);
-  mix-blend-mode:normal;
 }
 #app .play-footer .strategy-footer-key b, #app .play-command-grid .envoy-count {
   border-radius:3px; box-shadow:inset 0 0 0 1px #a52e1d, inset 0 0 0 2px #ffdcae9c;

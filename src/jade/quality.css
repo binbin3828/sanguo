@@ -67,7 +67,7 @@
 #app .rq-sheet .rq-reset{width:100%;margin-top:10px;font-size:15px;background:#dfc6933b}
 .rq-guide{background:linear-gradient(#fff8eaca,#fff8eaca),url(../assets/jade/waves.svg) left bottom/cover no-repeat}
 .rq-progression{display:flex;gap:10px;align-items:center}
-#app .rq-sheet [data-step]{min-width:44px;border-radius:50%;font:600 17px/1.1 Georgia,serif}
+#app .rq-sheet [data-step]{min-width:44px;border-radius:50%;font:600 17px/1.1 var(--jade-numbers)}
 #app .rq-sheet [aria-current=step]{background:#a83b22;color:#fff4d8;border-color:#8c3b1d}
 #app .rq-sheet .rq-guide h2{font:400 32px/1.15 var(--jade-font);margin:18px 0 7px;color:var(--jade-ink)}
 #app .rq-sheet .rq-guide p{font-size:17px;line-height:1.6;min-height:5em;color:#40301e}

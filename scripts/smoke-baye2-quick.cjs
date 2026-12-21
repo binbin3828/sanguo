@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
    page.on('console',line=>{if(line.type()==='error')console.error(line.text().slice(0,200))});
    const tap=action=>page.locator('[data-action="'+action+'"]').first().tap();
    const shot=async label=>{
-     const overflow=await page.locator('.quick-battle,.quick-battle button,.battle-more-menu').evaluateAll(nodes=>
+     const overflow=await page.locator('.quick-battle,.quick-battle button,.battle-more-menu,.battle-playback button').evaluateAll(nodes=>
        nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
      assert.deepEqual(overflow,[]);
      if(process.env.SCREEN) await page.screenshot({path:'test-results/'+label+width+'.jpg'});
@@ -44,6 +44,45 @@ const assert=require('node:assert/strict');
    const open=async()=>{await tap('battle-more');await tap('quick-open')};
    await load();
    if(width!==430){
+     const bar=page.locator('.battle-playback');
+     const speed=rate=>bar.locator('[data-rate="'+rate+'"]');
+     const skip=bar.locator('[data-action=battle-skip]');
+     await page.evaluate(async()=> (await import('/src/game/Presentation.js')).setPresentation({pace:'skip'}));
+     await tap('battle-auto-toggle');
+     assert.equal(await speed(1).getAttribute('aria-pressed'),'true');
+     await shot('watch');
+     if(width===320) {
+       await page.setViewportSize({width:640,height:320});
+       await page.waitForFunction(()=>document.querySelector('.battle-playback').getBoundingClientRect().height>90);
+       await shot('watch-landscape');
+       assert.ok(await bar.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+       await page.setViewportSize({width:320,height:640});
+       await page.waitForFunction(()=>document.querySelector('.battle-playback').getBoundingClientRect().height<90);
+     }
+     await speed(2).tap();
+     assert.equal(await speed(2).getAttribute('aria-pressed'),'true');
+     await skip.tap();
+     assert.equal(await skip.getAttribute('aria-pressed'),'true');
+     assert.equal(await skip.innerText(),'恢复动画');
+     assert.match(await page.locator('.battle-instruction-text').innerText(),/已跳过动画/);
+     await shot('watch-skip');
+     await skip.tap();
+     assert.equal(await speed(2).getAttribute('aria-pressed'),'true');
+     assert.equal(await skip.innerText(),'跳过动画');
+     await skip.tap();
+     await tap('battle-quick');
+     await shot('watch-quick');
+     await page.locator('[data-action=quick-watch][data-rate="2"]').tap();
+     assert.equal(await speed(2).getAttribute('aria-pressed'),'true');
+     assert.equal(await skip.getAttribute('aria-pressed'),'false');
+     await skip.tap();
+     await tap('battle-auto-toggle');
+     assert.equal(await bar.count(),0);
+     assert.equal(await page.evaluate(()=>document.documentElement.dataset.pace),'skip');
+     await tap('battle-auto-toggle');
+     assert.equal(await speed(1).getAttribute('aria-pressed'),'true');
+     assert.equal(await skip.getAttribute('aria-pressed'),'false');
+     await tap('battle-auto-toggle');
      await open();
      await shot('quick');
      assert.ok(await page.evaluate(()=>window.bayeBack()));
@@ -59,7 +98,24 @@ const assert=require('node:assert/strict');
    assert.equal(await page.locator('.quick-battle').count(),0);
    await load();
    assert.equal(await page.locator('.quick-battle').count(),0);
-   await open();await tap('quick-start');
+   if(width===360){
+     await tap('battle-auto-toggle');
+     const speed2=page.locator('.battle-playback [data-rate="2"]');
+     await speed2.tap();
+     await tap('battle-skip');
+     const name=await page.locator('.battle-detail-name').innerText();
+     await page.waitForFunction(previous=>{
+       const current=document.querySelector('.battle-detail-name')?.innerText;
+       return current && current!==previous;
+     },name);
+     assert.equal(await page.locator('[data-action=battle-skip]').innerText(),'恢复动画');
+     await speed2.tap();
+     assert.equal(await speed2.getAttribute('aria-pressed'),'true');
+     await page.locator('.battle-end-turn').filter({hasText:'进行中'}).waitFor({state:'attached'});
+     await tap('battle-skip');
+     assert.equal(await page.locator('[data-action=battle-skip]').getAttribute('aria-pressed'),'true');
+     await tap('battle-quick');
+   } else {await open();await tap('quick-start');}
    console.log('开始快算',width,expected.actions,expected.slices);
    await page.locator('.battle-dispatch,.siege-dispatch').waitFor({timeout:20000});
    await shot('quick-result');

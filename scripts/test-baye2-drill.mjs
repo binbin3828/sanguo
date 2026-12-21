@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
 import {prepareOfficer,train} from '../src/game/Cultivation.js';
-import {armyName,armies,drillPreview,requiredSeal,trainArmy,trainRival,validateDrill} from '../src/game/ArmyTraining.js';
+import {armies,drillPreview,alternateArmies,switchUnlockedArmy,validateDrill} from '../src/game/ArmyTraining.js';
 import {skillLearningPath,movementBudget} from '../src/game/BattleCore.js';
 import {beginLedger,validateLedger} from '../src/game/TreasureLedger.js';
 
@@ -21,152 +21,126 @@ function fixture(){
   g.equipment=city.items.splice(0,2);
   game.state={ruleset:'baye2',year:208,month:1,cities:[city],player:'刘备',orders:[],messages:[],reports:[],goods};
   beginLedger(game.state);
-  return {game,g,city,plan:t=>drillPreview(game,city,g,t),apply:(t,id)=>trainArmy(game,0,g.id,t,id)};
+  return {game,g,city,plan:t=>drillPreview(game,city,g,t),apply:t=>switchUnlockedArmy(game,0,g.id,t)};
 }
 
-test('赵云转骑兵预览与实际能力一致，摘下冲突装备、保留专属技、经验、兵力和修习',()=>{
+test('普通兵种不能用钱互转，持有兵符也必须先赏赐给对应的武将',()=>{
+  const {game,city,g,apply}=fixture();
+  city.money=30000;
+  const before=structuredClone(game.state);
+  assert.deepEqual(alternateArmies(game.state,g),[]);
+  for(const type of armies)assert.throws(()=>apply(type),type==='弓兵'?/已是/:/未解锁/);
+  assert.throws(()=>apply('骑乘'),/无效/);
+  assert.deepEqual(game.state,before);
+  game.manageItem(0,g.id,'i5','give');
+  assert.deepEqual(alternateArmies(game.state,city.generals[1]),[]);
+  assert.throws(()=>switchUnlockedArmy(game,0,city.generals[1].id,'水军'),/未解锁/);
+});
+
+test('兵符预览与实战一致，退回冲突装备并保留专属战法、兵力和修习',()=>{
   const {game,city,g,plan,apply}=fixture();
   const before=structuredClone(game.state);
-  const p=plan('骑兵');
+  const p=plan('水军');
   assert.deepEqual(game.state,before);
-  assert.equal(p.error,'');
   assert.equal(p.before.force-p.after.force,3);
   assert.deepEqual(p.returned,['火药弹','诸葛连弩']);
-  assert.deepEqual(p.lost.map(s=>s.name),['飞矢','箭雨']);
-  assert.deepEqual(p.gained.map(s=>s.name),['践踏','冲锋']);
   assert.ok(p.after.skills.has('dragonPass'));
-  assert.equal(p.after.mask.flat().filter(Boolean).length,8);
-  assert.match(apply('骑兵').message,/已退回/);
-  assert.equal(city.money,50);
+  const report=game.manageItem(0,g.id,'i5','give');
+  assert.match(report.result,/水军.*火药弹、诸葛连弩/);
   assert.equal(g.equipment.length,0);
   assert.deepEqual(city.items.slice(-2).map(i=>[i.id,i.origin,i.found]),[['i0','赵云旧藏',true],['i1','赵云旧藏',true]]);
-  assert.deepEqual([g.stamina,g.loyalty,g.level,g.experience,g.troops,g.path],[75,86,12,26,1300,'vanguard']);
+  assert.deepEqual([g.stamina,g.loyalty,g.level,g.experience,g.troops,g.path],[75,94,12,26,1300,'vanguard']);
   assert.deepEqual(game.orders,[]);
-  assert.throws(()=>apply('步兵'),/本月/);
-  assert.equal(city.money,50);
   const u=game.battleUnits([g],'player',[{x:1,y:1}],'刘备')[0];
   assert.equal(movementBudget(u),p.after.move);
   assert.equal(u.force,p.after.force);
   assert.deepEqual(skillLearningPath(u),p.after.skills);
   validateDrill(game.state,g);
   validateLedger(game.state);
-  game.state.month++;
   train(game,0,g.id,'command');
-  apply('步兵');
-  assert.equal(city.money,0);
+  apply('弓兵');
+  assert.equal(city.money,100);
   assert.equal(g.path,'command');
   validateLedger(game.state);
 });
 
-test('兵符从实际府库扣一次，水兵同名兼容、回训无需再用兵符、忠诚不重复发放',()=>{
+test('同月免费来回切换，不增加忠诚、不重复消耗，支持多枚兵符和水兵别名',()=>{
   const {game,city,g,plan,apply}=fixture();
+  city.money=0;
   const token=city.items.find(i=>i.id==='i5');
   token.found=false;
-  assert.match(plan('水军').error,/缺少水战兵符/);
-  assert.throws(()=>apply('水军',token.id));
+  assert.throws(()=>game.manageItem(0,g.id,token.id,'give'));
   token.found=true;
-  assert.equal(plan('水军').token.id,'i5');
-  assert.throws(()=>apply('水军','i6'),/变化/);
-  assert.equal(g.loyalty,86);
-  const {report}=apply('水军','i5');
-  assert.match(report.result,/水军.*火药弹、诸葛连弩/);
-  assert.deepEqual([city.money,g.loyalty,g.armsType],[100,94,'水军']);
-  validateDrill(game.state,g);
-  validateLedger(game.state);
-  assert.equal(game.state.usedItems.length,1);
-  game.state.month++;
+  game.manageItem(0,g.id,token.id,'give');
   game.grantCityItem(city,g,'i3');
-  assert.deepEqual(plan('步兵').returned,['走舸']);
-  apply('步兵');
-  assert.ok(city.items.some(i=>i.id==='i3' && i.found));
-  game.state.month++;
-  assert.equal(requiredSeal(game.state,g,'水军'),null);
+  assert.deepEqual(plan('弓兵').returned,['走舸']);
   const loyalty=g.loyalty;
+  assert.match(apply('弓兵'),/走舸已退回/);
+  assert.ok(city.items.some(i=>i.id==='i3' && i.found));
+  assert.match(game.itemUseError(g,game.good('水战兵符')),/已解锁/);
   apply('水兵');
-  assert.deepEqual([g.armsType,city.money,g.loyalty],['水军',0,loyalty]);
+  apply('弓兵');
+  assert.deepEqual([g.armsType,city.money,g.loyalty],['弓兵',0,loyalty]);
+  assert.equal(game.state.usedItems.length,1);
+  assert.throws(()=>game.manageItem(0,g.id,'i6','give'),/本月/);
+  game.state.month++;
+  game.manageItem(0,g.id,'i6','give');
+  assert.deepEqual(alternateArmies(game.state,g),['弓兵','水军']);
+  game.grantCityItem(city,g,'i2');
+  g.force=60;
+  assert.match(apply('水军'),/骠骑玄铁枪/);
+  apply('极兵');
+  apply('弓兵');
+  assert.equal(game.state.usedItems.length,2);
+  assert.equal(city.money,0);
   validateDrill(game.state,g);
   validateLedger(game.state);
 });
 
-test('两种入口共用属性、行动和令牌限制，已转兵不重复消耗，原生水军可回训',()=>{
-  const {game,city,g,apply}=fixture();
+test('初次使用兵符保留属性要求，原生特殊兵种转回不需要兵符',()=>{
+  const {game,g,apply}=fixture();
   g.intelligence=84;
-  assert.throws(()=>apply('玄兵','i7'),/智力/);
-  assert.throws(()=>game.manageItem(0,g.id,'i7','give'),/智力/);
   g.force=65;
+  assert.throws(()=>game.manageItem(0,g.id,'i7','give'),/智力/);
   assert.throws(()=>game.manageItem(0,g.id,'i6','give'),/武力/);
-  g.force=100;
-  game.manageItem(0,g.id,'i6','give');
-  assert.equal(g.armsType,'极兵');
-  assert.throws(()=>game.manageItem(0,g.id,'i5','give'),/本月/);
-  game.state.month++;
-  game.grantCityItem(city,g,'i2');
-  assert.match(apply('步兵').message,/骠骑玄铁枪/);
+  assert.equal(game.state.usedItems,undefined);
+  g.armsType='玄兵';
+  game.manageItem(0,g.id,'i5','give');
+  apply('玄兵');
+  assert.equal(g.armsType,'玄兵');
+  assert.equal(game.state.usedItems.length,1);
+  validateDrill(game.state,g);
   validateLedger(game.state);
-  const native=fixture();
-  native.g.armsType='水兵';
-  native.city.items.push(...native.g.equipment.splice(0));
-  native.apply('骑兵');
-  native.game.state.month++;
-  native.apply('水军');
-  assert.equal(native.game.state.usedItems,undefined);
-  assert.equal(armyName(native.g.armsType),'水军');
-  validateDrill(native.game.state,native.g);
 });
 
-test('战斗中、跨月中、已接令、被俘、异主、金币不足或未知目标均无副作用',()=>{
+test('战斗、跨月、已接令、被俘、异主均不能切换，失败时不改变存档',()=>{
   for(const mutate of [
     ({game})=>game.state.battle={},({game})=>game.state.pendingMonth={},({game})=>game.state.rivalBattle={},
     ({game})=>game.state.orders.push({type:'battle',personIds:['g0']}),
     ({game})=>game.state.orders.push({type:'farm',personId:'g0'}),
-    ({g})=>g.status='captive',({g})=>g.owner='曹操',({city})=>city.owner='曹操',({city})=>city.money=49
+    ({g})=>g.status='captive',({g})=>g.owner='曹操',({city})=>city.owner='曹操'
   ]){
     const f=fixture();
+    f.game.manageItem(0,f.g.id,'i5','give');
     mutate(f);
     const before=structuredClone(f.game.state);
-    assert.throws(()=>f.apply('骑兵'));
+    assert.throws(()=>f.apply('弓兵'));
     assert.deepEqual(f.game.state,before);
   }
-  const f=fixture();
-  assert.throws(()=>f.apply('骑乘'));
-  assert.throws(()=>f.apply('弓兵'));
-  f.apply('骑兵');
-  validateDrill(f.game.state,f.g);
-  for(const bad of [{from:'象兵'},{to:'步兵'},{date:1e6},{returned:['赤兔']},{original:'骑将'}])
-    assert.throws(()=>validateDrill(f.game.state,{...f.g,drill:{...f.g.drill,...bad}}),/记录/);
 });
 
-test('敌方有余钱才为缺骑兵的部队转兵，保留适配装备，玩家托管永不自动转兵',()=>{
-  const {game,city,g}=fixture();
-  city.money=800;
-  const before=structuredClone(city);
-  trainRival(game,city);
-  assert.deepEqual(city,before);
-  game.state.player='曹操';
-  city.money=499;
-  trainRival(game,city);
-  assert.equal(city.money,499);
-  city.money=500;
-  trainRival(game,city);
-  assert.equal(g.armsType,'弓兵');
-  assert.equal(city.generals[2].armsType,'骑兵');
-  assert.equal(city.money,450);
-  assert.equal(game.state.messages.length,0);
-  for(const general of city.generals)validateDrill(game.state,general);
-  for(const type of armies)assert.equal(drillPreview(game,city,g,type).after.mask.length,7);
-});
-
-test('原生特殊兵种转回时不依赖兵符或装备临时提供的属性',()=>{
-  const {game,city,g,apply}=fixture();
-  g.armsType='玄兵';
-  g.intelligence=65;
+test('旧档保留当前兵种且可免费恢复原兵种，不再解锁付费路线',()=>{
+  const {game,g,city,apply}=fixture();
   city.items.push(...g.equipment.splice(0));
-  apply('骑兵');
-  game.state.month++;
-  apply('玄兵');
-  assert.equal(city.money,0);
-  assert.equal(g.armsType,'玄兵');
-  assert.equal(game.state.usedItems,undefined);
+  g.armsType='骑兵';
+  g.drill={date:2480,from:'弓兵',to:'骑兵',original:'弓兵',returned:[]};
   validateDrill(game.state,g);
-  validateLedger(game.state);
+  assert.deepEqual(alternateArmies(game.state,g),['弓兵']);
+  assert.equal(drillPreview(game,city,g,'弓兵').canReturn,false);
+  apply('弓兵');
+  assert.equal(city.money,100);
+  assert.throws(()=>apply('骑兵'),/未解锁/);
+  validateDrill(game.state,g);
+  for(const bad of [{from:'象兵'},{to:'步兵'},{date:1e6},{returned:['赤兔']},{original:'骑将'}])
+    assert.throws(()=>validateDrill(game.state,{...g,drill:{...g.drill,...bad}}),/记录/);
 });

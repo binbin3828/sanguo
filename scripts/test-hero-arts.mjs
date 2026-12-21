@@ -121,6 +121,8 @@ test('夏侯惇在旧战和新战正式读档后，均沿用部署时的战法�
   game.openAttackBattle(source,target,[caster],400,0);
   const read=g=>g.battle.units.find(u=>u.personId===caster.id);
   assert.equal(artId(read(reload(game.state))),'unbroken');
+  // This historical format predates both tactical command and officer builds.
+  delete game.battle.command;
   delete game.battle.buildRules;
   for(const u of game.battle.units){delete u.buildRules; delete u.fieldPath;}
   assert.equal(artId(read(reload(game.state))),'breakingRanks');

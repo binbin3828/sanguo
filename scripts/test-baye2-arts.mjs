@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
-import { newRound, resolveValue, takeHit, resolveAction } from '../src/game/BattleArts.js';
+import { newRound, resolveValue, takeHit, resolveAction, arts, artId } from '../src/game/BattleArts.js';
+import { isPhysical } from '../src/game/CombatRatings.js';
+import { officers } from '../src/game/OfficerDefinitions.js';
 import { attackDamage, skillDamage, skillStatus, reachableTiles, skillError, battleTroopCapacity, rangeCells, availableSkills } from '../src/game/BattleCore.js';
 import { bestSkill } from '../src/game/BattleActionScores.js';
 import { battleSkillInfo } from '../src/game/BattleSkillInfo.js';
@@ -19,6 +21,93 @@ function fixture(name='赵云', side='player') {
   game.beginBattleEffects();
   return {game,battle,a,b,c};
 }
+
+test('每门物理绝技都继承主动增伤、保留残兵伤害，普攻射程外不虚报普攻兵损',()=>{
+  const names=new Map(Object.keys(officers).map(name=>[artId({name,leadership:90}),name]));
+  for(const [id,skill] of Object.entries(arts)){
+    if(!isPhysical(id))continue;
+    const {game,battle,a,b}=fixture(names.get(id));
+    Object.assign(a,{buildRules:1,personId:1,level:25,initialTroops:a.troops,moved:true,moveDistance:3});
+    battle.buildRules=1;
+    b.troops=b.initialTroops=4000;
+    const center=Math.floor(skill.mask.length/2);
+    b.x=a.x+skill.mask[center].indexOf('1',center+1)-center;
+    assert.equal(skillError(battle,a,id,b),null,id);
+    const raw=skillDamage(battle,a,b,id);
+    a.equipmentNames=['赤兔'];
+    const enhanced=skillDamage(battle,a,b,id);
+    assert.ok(enhanced>raw,id);
+    const normal=game.battleStrikePreview(a,b);
+    const p=game.battleStrikePreview(a,b,id);
+    assert.equal(p.comparison.normalLoss,normal?.losses,id);
+    assert.equal(!!p.comparison.blocked,!normal,id);
+    assert.equal(p.losses,enhanced,id);
+    if(normal)assert.ok(p.losses>normal.losses,id);
+    if(id==='liangTyrant')assert.equal(p.supplyLoss,22);
+    a.troops=1;
+    assert.ok(skillDamage(battle,a,b,id)>=100,id);
+    assert.match(battleSkillInfo(id,12).conditions.join(''),/固定伤害/,id);
+  }
+});
+
+test('后期重骑冲锋逐项继承增伤一次，马超按四格封顶，低兵力下固定伤害仍可击溃',()=>{
+  for(const [name,id,scale,fixed] of [
+    ['吕布','peerless',1.5,200],['张飞','longRoar',1.15,150],['关羽','crescent',2,200],
+    ['赵云','dragonPass',1.7,200],['马超','ironRide',2.2,150]
+  ]){
+    const {game,battle,a,b}=fixture(name);
+    battle.buildRules=1;
+    Object.assign(a,{buildRules:1,level:25,fieldPath:'vanguard',mastery:'drive',armsType:'骑兵',
+      branch:'lancer',troops:4300,initialTroops:4300,moved:true,moveDistance:4,chargeDir:1,equipmentNames:['赤兔']});
+    Object.assign(b,{level:25,troops:4300,initialTroops:4300});
+    const normal=game.battleStrikePreview(a,b);
+    const art=game.battleStrikePreview(a,b,id);
+    assert.equal(art.losses,Math.round(normal.losses*scale)+fixed,name);
+    assert.equal(art.comparison.artTotal,art.losses,name);
+    if(id==='ironRide'){
+      a.moveDistance=8;
+      assert.equal(game.battleStrikePreview(a,b,id).losses,art.losses);
+    }
+    a.troops=1;
+    b.troops=100;
+    assert.equal(game.battleStrikePreview(a,b).defeated,false,name);
+    assert.equal(game.battleStrikePreview(a,b,id).defeated,true,name);
+  }
+});
+
+test('天下无双先击溃一队也按出手前的鏖战结算，预览分开计算方天画戟溅射',()=>{
+  const {game,battle,a,b}=fixture('吕布');
+  battle.buildRules=1;
+  Object.assign(a,{buildRules:1,level:25,equipmentNames:['方天画戟']});
+  const adjacent={...b,id:'enemy-1',x:1,y:3,status:{}};
+  const flank={...b,id:'enemy-2',x:2,y:3,status:{}};
+  battle.units.push(adjacent,flank);
+  b.troops=100;
+  const before=structuredClone(battle);
+  const p=game.battleStrikePreview(a,b,'peerless');
+  assert.deepEqual(battle,before);
+  assert.equal(p.comparison.normalLoss,100);
+  assert.equal(p.comparison.normalTotal,135);
+  assert.equal(p.comparison.artTotal,p.combinedLoss);
+  assert.equal(p.additionalTargets,2);
+  assert.equal(p.secondary.length,0);
+  game.battleSkill(a.id,'peerless',b.id);
+  assert.equal(b.troops,0);
+  assert.equal(2100-adjacent.troops,-p.nearby[0].change);
+  assert.equal(2100-flank.troops,-p.nearby[1].change);
+  assert.equal(a.resolve,0);
+});
+
+test('武器破防和战法破防取高值，非物理战法、普通计谋和反击不继承',()=>{
+  const {battle,a,b}=fixture('徐晃');
+  b.holding=true;
+  const art=skillDamage(battle,a,b,'axebreak');
+  const other=()=>[skillDamage(battle,a,b,'redCliffs'),skillDamage(battle,a,b,'onslaught'),attackDamage(battle,a,b,.25)];
+  const before=other();
+  a.equipmentNames=['青虹剑'];
+  assert.equal(skillDamage(battle,a,b,'axebreak'),art);
+  assert.deepEqual(other(),before);
+});
 
 test('战意从首回合28起，攻击四次充满，每轮最多计两次受击',()=>{
   const {a}=fixture();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { realCatalog } from './real-catalog.mjs';
 import { GameModel } from '../src/game/GameModel.js';
 import { levyQuota } from '../src/game/Governance.js';
-import { edictBook } from '../src/jade/edicts.js';
+import { cityTreasureCounts, edictBook } from '../src/jade/edicts.js';
 
 const catalog = await realCatalog();
 const chapterTitles = { domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交' };
@@ -105,6 +105,29 @@ test('发展上限、救灾、余额及月内寻访随战局刷新', () => {
   city.money = 1;
   assert.match(page('domestic'), /还差 49 金/);
   assert.match(page('personnel'), /还差 99 金/);
+});
+
+test('寻访已下令仍可入口追查。失效线索和未发现宝物不提醒，俘虏装备按件计', () => {
+  const {game,city,page}=scenario();
+  const owner=city.owner;
+  const talent={status:'free',id:'guest',name:'访客',equipment:[]};
+  const treasure={id:'book',name:'兵书',found:false};
+  city.generals.push(talent);
+  city.items=[treasure];
+  city.inquiries=[{kind:'talent',id:talent.id,owner},{kind:'treasure',id:treasure.id,owner}];
+  game.orders.push({cityId:city.id,type:'search'});
+  assert.match(page('domestic'),/is-priority" data-id="search" data-action="menu-order">[\s\S]*人物线索 1 条 · 宝物线索 1 条/);
+  assert.equal(cityTreasureCounts(city).total,0);
+  talent.status='captive';
+  talent.equipment=[{name:'剑'},{name:'马'}];
+  treasure.found=true;
+  assert.match(page('domestic'),/data-id="search" data-action="menu-order" disabled/);
+  assert.deepEqual(cityTreasureCounts(city),{stored:1,captured:2,total:3});
+  assert.match(page('personnel'),/库存 1 件 · 俘虏携带 2 件/);
+  talent.status='active';
+  talent.owner=owner;
+  city.items=[];
+  assert.equal(cityTreasureCounts(city).total,0);
 });
 
 test('兵额与金钱共同限制征兵；缺粮仍可查看出征地图', () => {

@@ -18,9 +18,10 @@ for(const [id,name] of names.entries()){
     const preview=read('previews/'+id+'.webp');
     assert.equal(preview.toString('ascii',8,12),'WEBP');
     const cam=cameraFor(map,390,520);
-    assert.equal(cam.plane.degrees,0);
-    for(let i=0;i<4;i++)cam.rotate();
-    assert.equal(cam.plane.degrees,0);
+    cam.view(cam.middle,cam.fit);
+    cam.resize(844,390);
+    assert.deepEqual(cam.matrix(48).slice(1,3),[0,0]);
+    assert.ok(cam.inOverview);
     if(name==='濮阳'){
       assert.equal(map.scene,'puyang-reedbeds-v1');
       const art=read('puyang.png');

@@ -104,28 +104,26 @@ function standard(brush,x,y,width,phase,allied) {
 
 export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const { floor, water, grid, scenery, labels } = layers;
-  const sheet = new PIXI.Sprite(atlas.from(ground));
-  sheet.texture.source.autoGenerateMipmaps = true;
   const profile = battleTerrainStyle(map.cityName, map.template) || battleTerrainStyle('',0);
   const reeds=isSiege(map);
   const scroll = atlas.panorama && (reeds ? reedbeds : atlas.scene ? cityScroll : hanRiver)(PIXI,atlas,layers,map);
-  const terrain = floor.addChild(new PIXI.Container());
+  const terrain = scroll ? null : floor.addChild(new PIXI.Container());
   const verge=atlas.verge ? floor.addChild(new PIXI.Sprite(atlas.from(atlas.verge))) : null;
   if(verge)verge.texture.source.autoGenerateMipmaps=true;
-  const trim = layers.banners.addChild(new PIXI.Container());
-  const rim = battleRim(PIXI,atlas,{floor:terrain, banners:trim},map,profile);
-  terrain.addChild(sheet);
-  const details=brushDetails(PIXI,atlas,terrain,map,month);
+  let sheet, rim, details;
+  if (terrain) {
+    const trim = layers.banners.addChild(new PIXI.Container());
+    rim = battleRim(PIXI,atlas,{floor:terrain, banners:trim},map,profile);
+    sheet = terrain.addChild(new PIXI.Sprite(atlas.from(ground)));
+    sheet.texture.source.autoGenerateMipmaps = true;
+    details = brushDetails(PIXI,atlas,terrain,map,month);
+  }
   const ripples = water.addChild(new PIXI.Graphics());
   const air = layers.banners.addChild(new PIXI.Graphics());
   const guides = grid.addChild(new PIXI.Graphics());
   const season = battleSeason(month);
   const runs = bridgeRuns(map);
-  const structures=fortifications(PIXI,atlas,map,runs);
-  const crossings=terrain.addChild(new PIXI.Container());
-  const foundation=terrain.addChild(new PIXI.Graphics());
-  // One backing texture per battle, below range overlays and unit sprites.
-  // Only camera bearing changes require repainting the masonry.
+  const foundation=terrain?.addChild(new PIXI.Graphics());
   const court=reeds?innerCourt(PIXI,atlas,floor,map.objective):null;
   const cover=cityCover(atlas);
   const streams = [], objects = [], sights = [], flags = [], dwellings = [], standards = [];
@@ -140,19 +138,17 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     sights.push({ p,pin,rod,rise,city });
   }
   function rebuild(plane) {
-    streams.length = objects.length = flags.length = sights.length = dwellings.length = standards.length = 0;
-    empty(scenery); empty(labels);
-    const v=plane.world(1,0),w=plane.world(0,1),cell=ground.width/map.width;
-    sheet.setFromMatrix(new PIXI.Matrix(v.x/cell,v.y/cell,w.x/cell,w.y/cell,0,0));
+    const v=plane.world(1,0),w=plane.world(0,1);
+    if(sheet){
+      const cell=ground.width/map.width;
+      sheet.setFromMatrix(new PIXI.Matrix(v.x/cell,v.y/cell,w.x/cell,w.y/cell,0,0));
+    }
     if(verge){
       const scale=map.width/atlas.verge.width;
       verge.setFromMatrix(new PIXI.Matrix(v.x*scale,v.y*scale,w.x*scale,w.y*scale,0,0));
     }
-    const painted=!!scroll && plane.degrees===0;
-    if(scroll)scroll.visible=painted;
-    terrain.visible=trim.visible=!painted;
     court?.align(plane);
-    if(painted)scroll.align(plane,standards);
+    if(scroll)scroll.align(plane,standards);
     else { details.align(plane); rim(plane); }
     guides.clear();
     if(reeds)drawPassages(guides,plane,map);
@@ -167,22 +163,21 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       }
       guides.stroke({color,width,alpha});
     }
-    empty(crossings);
-    foundation.clear();
-    if(!painted)structures(plane,crossings,objects,flags,standards);
-    // Complete the parapet between the eastern road and the garrison.
-    // Its footprint is blocked and must never look like a third entrance.
-    else if(reeds && map.cityName==='濮阳')structures(plane,crossings,objects,flags,standards,
-      (x,y,type)=>type==='wall'&&x===(map.court?.x??0)+9&&(y===4||y===5));
-    const shadow=scenery.addChild(new PIXI.Graphics());
+    // The Puyang painting needs two extra wall cells to close the parapet.
+    if(terrain || (reeds && map.cityName==='濮阳')){
+      const crossings=(terrain || floor).addChild(new PIXI.Container());
+      const structures=fortifications(PIXI,atlas,map,runs);
+      if(terrain)structures(plane,crossings,objects,flags,standards);
+      else structures(plane,crossings,objects,flags,standards,
+        (x,y,type)=>type==='wall'&&x===(map.court?.x??0)+9&&(y===4||y===5));
+    }
+    const shadow=terrain && scenery.addChild(new PIXI.Graphics());
     const seed=(map.cityName||'').codePointAt(0)||17;
-    const variant = new Int8Array(map.width*map.height).fill(-1);
+    const variant = terrain && new Int8Array(map.width*map.height).fill(-1);
     map.tiles.forEach((row,y)=>row.forEach((type,x)=>{
       const v=hue(x+seed,y),p=plane.at({x,y});
-      // In the rotated schematic keep the same shoreline and the same
-      // one-cell objective, even with the grid switched off.
       if(reeds && !type){
-        if(verge)return;
+        if(verge || scroll)return;
         foundation.poly(hull(plane.corner(x,y))).fill({color:0x172e27,alpha:.78});
         return;
       }
@@ -190,7 +185,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
         if (v>.32) streams.push({x:p.x+(hue(y,x)-.5)*25,y:p.y+(v-.65)*19,seed:v});
         return;
       }
-      if(painted){
+      if(scroll){
         if(type==='city'&&!reeds)landmark(map.cityName,p,112,true);
         return;
       }
@@ -256,14 +251,13 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
         if (!map.tiles[y]?.[x]) continue;
         const text=label==='争夺桥头'?'主桥':label==='上游侧渡'?'侧渡':label;
         if(map.tiles[y][x]==='gate') {
-          // Keep the route marker above both eaves and the two sentry flags
-          // even when the player rotates the entrance to run vertically.
+          // Keep the route marker above both eaves and the two sentry flags.
           const alongY=['gate','wall'].includes(map.tiles[y+1]?.[x]);
           const dx=alongY?0:1, dy=alongY?1:0;
           const half=map.tiles[y+dy]?.[x+dx]==='gate' ? .5 : 0;
           const postRise=plane.world(dx,dy).y*(1+half);
           landmark(text,plane.at(point(x+dx*half,y+dy*half)),Math.max(94,72+postRise));
-        } else if(map.scene===PUYANG&&painted) {
+        } else if(map.scene===PUYANG&&scroll) {
           const p=plane.at({x,y});
           const dx=map.tiles[y][x]==='bridge'?1:-1;
           const pin=labels.addChild(atlas.tag(text,'#fbe9bd','#442609',13));
@@ -278,10 +272,11 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   }
 
   function reveal(weather, bodies, cells) {
-    sheet.tint = tint[weather] ?? 0xffffff;
-    if(scroll)scroll.tint=sheet.tint;
-    if(verge)verge.tint=sheet.tint;
-    court?.reveal(sheet.tint,bodies,cells);
+    const tone=tint[weather] ?? 0xffffff;
+    if(scroll)scroll.tint=tone;
+    else sheet.tint=tone;
+    if(verge)verge.tint=tone;
+    court?.reveal(tone,bodies,cells);
     gust=weather==='风'?1.67:weather==='雨'?1.25:1;
     precipitation=weather==='雨'||weather==='冰雹';
     for (const {sprite,x,y,p,w,h,type,layout} of objects) {
@@ -303,13 +298,13 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   }
 
   function style(scale, showGrid, showLabels) {
-    if(terrain.visible)details.style(scale);
-    guides.alpha=scroll?.visible&&!reeds ? .52 : 1;
+    details?.style(scale);
+    guides.alpha=!!scroll&&!reeds ? .52 : 1;
     grid.visible=showGrid&&scale>.38;
     const s=clamp(.83,5,1/scale);
     for (const sight of sights) {
       const {p,pin,rod,rise,city,covered}=sight;
-      sight.enabled=(showLabels||city) && !covered && (scale>.44||city||scroll?.visible);
+      sight.enabled=(showLabels||city) && !covered && (scale>.44||city||!!scroll);
       if (!sight.enabled) continue;
       const dy=p.y-Math.max(rise,city?40*s:rise);
       xy(pin,point(p.x,dy));pin.scale.set(s/atlas.textScale);
@@ -331,8 +326,8 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
 
   function animate(time, camera) {
     ripples.clear();air.clear();
-    if(scroll?.visible)scroll.animate(time,gust,camera,precipitation);
-    if (camera.zoom<.34 && !scroll?.visible) return;
+    if(scroll)scroll.animate(time,gust,camera,precipitation);
+    if (camera.zoom<.34 && !scroll) return;
     const offset = camera.offset;
     for (const p of standards) {
       const x=p.x*camera.zoom+offset.x,y=p.y*camera.zoom+offset.y;

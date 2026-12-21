@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fixture, routes, pairs, simulate, rosters } from './balance/siege.mjs';
 import { executeAutoOrder } from '../src/game/BattleSimulation.js';
 import { planAutoBattleAction } from '../src/game/AutoBattle.js';
-import { canAttack, reachableTiles } from '../src/game/BattleCore.js';
+import { canAttack, makeBattleMap, reachableTiles } from '../src/game/BattleCore.js';
 import { defenseLine } from '../src/game/DefenseLine.js';
 import { assaultLeader, commanderScreen, holdOutpost, takeOpenCore } from '../src/game/SiegeTactics.js';
 import { EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
@@ -11,6 +11,16 @@ import { EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
 const road = {from:'小沛', to:'徐州'};
 const formation = (battle,side) => battle.units.filter(u => u.side === side);
 const at = (unit, x, y) => Object.assign(unit, {x,y});
+
+// These legacy helpers apply to ongoing battles opened before the gate
+// commander existed. Restore their exact original observation posts.
+function legacyPosts(options){
+  const game=fixture(options), b=game.battle;
+  delete b.command;
+  b.map=makeBattleMap(b.fromId,b.toId);
+  formation(b,b.mode==='attack'?'enemy':'player').forEach((u,i)=>Object.assign(u,b.map.defenderSpawns[i]));
+  return game;
+}
 test('对照阵容覆盖所有可出征来路，互换操作者不改变军队、粮草和布阵', () => {
   assert.equal(Object.keys(EXPEDITION_NEIGHBORS).length,38);
   assert.deepEqual(routes.map(r => r.from+'→'+r.to).sort(),
@@ -63,9 +73,9 @@ test('受缚、已移动、城核有人和旧战场均不触发抢占', () => {
   leader.moved=false; b.cityDefense=false;
   assert.equal(takeOpenCore(b,[leader]),undefined);
 });
-test('两种攻守视角前哨均能持守，短粮、敌近、失守或到第三天可撤防', () => {
+test('旧战场两种攻守视角前哨均能持守，短粮、敌近、失守或到第三天可撤防', () => {
   for(const mode of ['attack','defend']) {
-    const b=fixture({...road,mode}).battle;
+    const b=legacyPosts({...road,mode}).battle;
     const side=mode==='attack'?'enemy':'player';
     const [guard,outpost]=formation(b,side), invaders=b.units.filter(u=>u.side!==side);
     const hold=()=>Boolean(holdOutpost(b,outpost,defenseLine(b,side),invaders));
@@ -79,7 +89,7 @@ test('两种攻守视角前哨均能持守，短粮、敌近、失守或到第�
 });
 test('主将避开交叉火力，末段、孤军、可直接夺城均允许冲锋，合围两路各认主将', () => {
   for(const mode of ['attack','defend']) {
-    const game=fixture({...road,mode}), b=game.battle;
+    const game=legacyPosts({...road,mode}), b=game.battle;
     const side=mode==='attack'?'player':'enemy';
     const [leader,...other]=formation(b,side), foes=b.units.filter(u=>u.side!==side);
     at(leader,6,5);
@@ -161,9 +171,9 @@ test('五条长途来路独立前移，其余来路和合围另一翼保留原�
   }
 });
 
-test('双渡口守军守桥到第五天，遇敌仍可提前行动，其他方向沿用原时机', () => {
+test('旧战场双渡口守军守桥到第五天，遇敌仍可提前行动，其他方向沿用原时机', () => {
   for(const [from,to] of [['建业','寿春'],['庐江','柴桑']]){
-    const b=fixture({from,to}).battle;
+    const b=legacyPosts({from,to}).battle;
     const invaders=formation(b,'player'), post=formation(b,'enemy')[1];
     const watch=()=>!!holdOutpost(b,post,defenseLine(b,'enemy'),invaders);
     b.turn=5; assert.ok(watch());

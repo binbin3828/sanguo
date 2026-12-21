@@ -34,7 +34,7 @@ export function friend(battle,u,b,radius){
   return battle.units.find(p=>p.side===u.side && p.name!==u.name && b.names.includes(p.name) && ready(p) && gap(u,p)<=radius);
 }
 
-export function attackBondFactor(battle,u,target,notes,onBond){
+export function attackBondFactor(battle,u,target,notes,onBond,offenseOnly=false){
   if(!battle.bondRules || !present(u) || !present(target) || target.side===u.side)return 1;
   let factor=1;
   for(const b of bondsFor(u.name)){
@@ -49,6 +49,7 @@ export function attackBondFactor(battle,u,target,notes,onBond){
     notes?.push(b.title);
     onBond?.(b.id,u,p);
   }
+  if(offenseOnly)return factor;
   for(const b of bondsFor(target.name)){
     const reduction=b.id==='guards'?12:b.id==='guan'?10:b.id==='south'?8:
       b.id==='hefei' && defending(battle,target.side)?10:0;

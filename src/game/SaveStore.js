@@ -153,7 +153,9 @@ function normalizeState(snapshot) {
         if(capturedAt!==undefined && (general.status!=='captive' || !Number.isInteger(capturedAt) || capturedAt<0 || capturedAt>now))
           throw Error('被俘时间损坏');
         if(parley!==undefined && (general.status!=='captive' || !parley || typeof parley.owner!=='string' ||
-          ![8,16,24].includes(parley.will) || !Number.isInteger(parley.retry) || parley.retry<0 || parley.retry>now+2))
+          ![8,16,24].includes(parley.will) || !Number.isInteger(parley.retry) || parley.retry<0 || parley.retry>now+2 ||
+          (parley.failedAt!==undefined && (!Number.isInteger(parley.failedAt) || parley.failedAt<0 ||
+            parley.failedAt>now || parley.retry!==parley.failedAt+1))))
           throw Error('招降记录损坏');
       }
       personIds.add(general.id);

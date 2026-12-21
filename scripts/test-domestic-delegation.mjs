@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GameModel } from '../src/game/GameModel.js';
+import { monthAudienceEntries } from '../src/game/MonthAudience.js';
 
 const ruler = '刘禅';
 const officer = (id, intelligence, stamina = 100) => ({
@@ -49,6 +50,13 @@ test('托管预览只安排本城待命武将，先治灾再宴请，并自动�
   assert.equal(game.city(0).calamity, undefined);
   assert.equal(game.city(0).generals.find(person => person.id === '疲劳武将').stamina, 51);
   assert.deepEqual(world.reports.map(report => report.type), ['govern', '宴请', 'farm', 'search', 'search', 'search']);
+  const shown = monthAudienceEntries(world,game,type=>type).flat();
+  assert.ok(shown.some(shot=>shot.type==='farm'));
+  assert.ok(!shown.some(shot=>shot.type==='宴请'));
+  const archive = monthAudienceEntries(world,game,type=>type,{history:true}).flat();
+  const banquet = archive.find(shot=>shot.type==='宴请');
+  assert.equal(banquet.speaker,'疲劳武将');
+  assert.equal(banquet.line,world.reports[1].resultDetail.dialogue);
 });
 
 test('没人能治灾时允许动用留存金币，并在城中金币不足时标出未接令武将', () => {

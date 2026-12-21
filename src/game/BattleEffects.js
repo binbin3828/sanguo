@@ -4,7 +4,7 @@ import { attackChoreography, attackPose, paintAttackFrames } from './BattleAttac
 
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
 import { battleStatusNames } from './BattleStatusArt.js';
-import { retreatReadingTime } from './Presentation.js';
+import { playbackClock, retreatReadingTime } from './Presentation.js';
 import { cameraKick, cueClock, effectSurface, impactPower } from '../jade/battle/impact.js';
 import { waterImpact } from '../jade/battle/water.js';
 
@@ -258,9 +258,10 @@ function fadeRetreatingOfficer({ tile, figure }, progress, heading, cell, reduce
   figure.style.filter = `saturate(${1 - .48 * progress})`;
 }
 
-function runTimeline(length, speed, contact, power, draw) {
+function runTimeline(length, speed, contact, power, rate, draw) {
   return new Promise((resolve, reject) => {
     const clock = cueClock(length, speed, contact, power);
+    const elapsed = playbackClock(rate);
     let handle = 0, last;
     const finish = error => {
       cancelAnimationFrame(handle);
@@ -273,7 +274,7 @@ function runTimeline(length, speed, contact, power, draw) {
     const onSkip = () => finish();
     document.addEventListener('baye-skip', onSkip);
     const tick = now => {
-      const { time, impactAge } = clock(now);
+      const { time, impactAge } = clock(elapsed(now));
       const delta = last == null ? 0 : now - last;
       last = now;
       try { draw(time, impactAge, delta); } catch (error) { finish(error); return; }
@@ -285,7 +286,7 @@ function runTimeline(length, speed, contact, power, draw) {
   });
 }
 
-export async function playBattleCue({ grid, viewport, effect, impacts, quick, onImpact, onExperience, onPromotion, onRetreatLine }) {
+export async function playBattleCue({ grid, viewport, effect, impacts, quick, rate, onImpact, onExperience, onPromotion, onRetreatLine }) {
   if (!grid || !viewport || document.hidden) {
     onImpact();
     onExperience?.();
@@ -322,7 +323,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
   const power = reduced ? 0 : impactPower(effect, entries, attack, cue);
   const promotion = effect.promotion;
   const experience = effect.experience?.gained;
-  const fast=document.documentElement.dataset.pace==='fast';
+  const fast=!rate && document.documentElement.dataset.pace==='fast';
   const speed = fast ? .5 : quick ? (attack?.counter ? .58 : cue ? .59 : .64) : 1;
   // The timeline itself runs faster. Keep standard text legible in automatic
   // battles and shorten it only when the player explicitly selects fast pace.
@@ -429,7 +430,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, on
       : experience ? experienceEnd : departures.length ? nextRetreatStart : contact;
     const labelEnd = Math.max(contact, ...labels.map(({ start = contact, duration = impactLabelDuration }) => start + duration));
     let lastPaint, cleared = false, settled = false;
-    await runTimeline(Math.max(contact + normalTail, feedbackEnd, labelEnd), speed, contact, power, (time, impactAge, delta) => {
+    await runTimeline(Math.max(contact + normalTail, feedbackEnd, labelEnd), speed, contact, power, rate, (time, impactAge, delta) => {
       span.sample(delta);
       if (span.width !== viewport.clientWidth || span.height !== viewport.clientHeight) {
         span.resize();

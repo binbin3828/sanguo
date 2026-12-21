@@ -51,7 +51,7 @@ test('四剧本各 38 城地名、城略、独立印记、说明和数值一一�
   assert.equal(specialtyEffect({name:'假城'},'food'),0);
 });
 
-test('真实月末仅按最终在职驻地、现兵种结算，AI 与玩家同额，水兵旧名兼容',()=>{
+test('真实月末按最终在职驻地、现兵种结算城池加成，AI 与玩家同额，水兵旧名兼容',()=>{
   const game=start('孙权');
   game.runAI=()=>{};
   const samples=[['建业','水军',3,4],['江夏','水兵',4,0],['长沙','弓兵',4,0],
@@ -59,7 +59,8 @@ test('真实月末仅按最终在职驻地、现兵种结算，AI 与玩家同�
     ['晋阳','步兵',2,0],['长安','弓兵',0,7],['濮阳','步兵',0,4],['柴桑','水军',2,0]];
   const roster=samples.map(([name,type,xp,stamina])=>{
     const g=army(game,name)[0];
-    Object.assign(g,{stamina:30,level:1,experience:0,armsType:type,equipment:[],focus:false});
+    // Isolate city benefits from the separate AI training bonus below level 12.
+    Object.assign(g,{stamina:30,level:12,experience:0,armsType:type,equipment:[],focus:false});
     return [g,xp,stamina,name];
   });
   game.endMonth();

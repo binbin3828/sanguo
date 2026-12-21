@@ -89,7 +89,7 @@
 .op-stats>div {display:flex;align-items:center;justify-content:center;gap:6px;color:#ffebc0;line-height:1.05}
 .op-stats>div+div {border-left:1px solid #efdc9452}
 .op-stats dt {color:#e5ca8d;font-size:15px}
-.op-stats dd {font:bold 19px/1.1 Georgia,serif}
+.op-stats dd {font:bold 19px/1.1 var(--jade-numbers)}
 .op-sheet nav {
   grid-area:nav;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:50px;
   padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
@@ -162,6 +162,7 @@
 .op-school {margin-top:7px}
 .op-school b {color:var(--op-green)}
 .op-tools {margin-top:10px}
+.op-tools button:only-child {grid-column:1/-1}
 .op-slot {
   display:flex;align-items:center;gap:6px;padding:6px 4px;min-height:60px;
   background:#b8833510;border:1px solid var(--op-line);border-radius:2px;line-height:1.3;

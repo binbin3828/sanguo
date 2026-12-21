@@ -1,4 +1,5 @@
 import { isSiege } from '../../game/SiegeScene.js';
+import { playbackClock } from '../../game/Presentation.js';
 import { stronghold } from './puyang.js';
 import {fieldCells,fieldCenter,fieldStatuses} from '../../game/Formations.js';
 import { alive, battleTroopCapacity, riverStance } from '../../game/BattleCore.js?v=20261212-joint-defense';
@@ -65,7 +66,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   const entries = [];
   const moveTiles=new Map();
   let ring, pointer, targetRings, terrainInspect, currentBattle, core;
-  const painted=()=>isSiege(currentBattle.map) && camera.plane.degrees===0;
+  const painted=()=>isSiege(currentBattle.map);
 
   function spriteFor(entry, stance) {
     const {sprite,unit}=entry;
@@ -394,7 +395,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     }
   }
 
-  async function march(unit,path,ms,view,onDraw,onStep) {
+  async function march(unit,path,ms,view,onDraw,onStep,rate) {
     const entry=entries.find(e=>e.unit.id===unit.id);
     if(!entry||!path||path.length<2)return;
     const {node,label,sprite}=entry;
@@ -419,7 +420,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     let frame,finish;
     const onVisibility=()=>{if(document.hidden)finish();};
     try {
-      const start=performance.now();
+      const elapsed=playbackClock(rate);
       await new Promise((resolve,reject)=>{
         finish=()=>resolve();
         document.addEventListener('baye-skip',finish);
@@ -427,7 +428,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
         function step(now) {
           if(!view.isConnected||document.hidden) return resolve();
           try {
-            const amount=clamp(0,path.length-1,(now-start)/ms);
+            const amount=clamp(0,path.length-1,elapsed(now)/ms);
             const index=Math.min(path.length-2,Math.floor(amount)), phase=amount-index;
             const a=xyPath[index],b=xyPath[index+1];
             // One hoof beat per tile, with the last fraction absorbing the

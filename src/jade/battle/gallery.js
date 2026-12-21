@@ -1,6 +1,7 @@
 import { buildFrontMap, campaignFronts } from '../../game/BattleFronts.js';
 import { CITY_POSITIONS, expeditionApproach } from '../../game/MapData.js';
 import { frontArt } from './frontArt.js';
+import { difficulties } from '../../game/Difficulty.js';
 
 const provinces=[
   ['北地','西凉 北平 襄平 安定 晋阳 平原 南皮 北海 天水 河内'],
@@ -141,7 +142,7 @@ function miniature(rows) {
     Object.entries(paths).map(([t,d])=>'<path shape-rendering="crispEdges" fill="'+ink[t]+'" d="'+d+'"/>').join('')+core+'</svg>';
 }
 
-export function battleGallery(name='徐州',pair=null) {
+export function battleGallery(name='徐州',pair=null,difficulty='standard') {
   const active=provinces.find(group=>group.cities.includes(name));
   const city=campaignFronts[name];
   const roads=Object.entries(city.roads);
@@ -165,6 +166,10 @@ export function battleGallery(name='徐州',pair=null) {
           ${[['scroll','画卷'],['terrain','战术图']].map(([value,label])=>`<label><input type="radio" name="front-view" value="${value}" ${view===value?'checked':''}><span>${label}</span></label>`).join('')}
         </div>
       </div>
+      <div class="front-difficulty" role="group" aria-label="演练难度">
+        ${difficulties.map(level=>`<button data-action="front-difficulty" data-id="${level.id}" aria-pressed="${difficulty===level.id}">${level.name}</button>`).join('')}
+      </div>
+      <p class="front-difficulty-note">${difficulties.find(d=>d.id===difficulty).features[2]}</p>
       <div class="front-choices"><small>${roads.length} 条来路</small>
       ${roads.length>1?`<div class="front-mode">
         <button data-action="front-mode" data-mode="solo" aria-pressed="${!pair}">单路进攻</button>

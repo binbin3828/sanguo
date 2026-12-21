@@ -98,15 +98,26 @@ export function splitLevy(total,count) {
   return Array.from({length:count},(_,i)=>10*(Math.floor(lots/count)+(i<lots%count?1:0)));
 }
 
+function levyPerOfficer(city) {
+  return Math.floor(city.loyalty * 2) * 10;
+}
+
 export function levyOfficers(city,total) {
-  const capacity = Math.floor(city.loyalty * 2) * 10;
+  const capacity = levyPerOfficer(city);
   return capacity > 0 && Number.isSafeInteger(total) && total > 0 ? Math.ceil(total / capacity) : 0;
 }
 
+export function recruitLimits(city,count=1) {
+  const quota = levyQuota(city);
+  const perOfficer = levyPerOfficer(city);
+  const officers = perOfficer * Math.max(0,count);
+  const funds = Math.floor(city.money) * 10;
+  const max = Math.min(officers, funds, quota.remaining);
+  return { quota, perOfficer, officers, funds, max };
+}
+
 export function maxRecruitAmount(city,count=1) {
-  const officers=Math.max(0,count);
-  const total=Math.min(Math.floor(city.loyalty*2)*10*officers,Math.floor(city.money)*10,levyQuota(city).remaining);
-  return total;
+  return recruitLimits(city,count).max;
 }
 
 // Population represents a monthly pool, not a permanent loss. An occupation

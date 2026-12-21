@@ -177,7 +177,12 @@ async function exercise(browser) {
         await tap('[data-lens=danger]');
         await page.waitForTimeout(2400);
         await tap('[data-lens=tools]');
-        await tap('[data-lens=rotate]');
+        assert.deepEqual(await page.locator('.jade-camera button').evaluateAll(buttons=>buttons.map(b=>b.dataset.lens)),
+          ['plus','minus','overview','home']);
+        await tap('[data-lens=plus]');
+        await tap('[data-lens=minus]');
+        await tap('[data-lens=overview]');
+        await tap('[data-lens=home]');
         await tap('[data-lens=tools]');
         await page.waitForTimeout(2600);
         await tap('[data-lens=danger]');

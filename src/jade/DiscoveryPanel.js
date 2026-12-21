@@ -30,7 +30,7 @@ function entry(game,city,lead,index,canIssue=true) {
   const story=legendOf(lead);
   const title=city.name+' · '+lead.name+'　'+(scholar?'访贤':itemTier(lead.name));
   const can=game.availableGenerals(city.id,'investigate').some(g=>!checkLead(game,city,lead,g));
-  const controls=canIssue && !assigned && can ? button('pursue-treasure',index,track?'另派人选':'去追查','data-city="'+city.id+'"'):'';
+  const controls=canIssue && !assigned && can && !city.acted ? button('pursue-treasure',index,track?'另派人选':'去追查','data-city="'+city.id+'"'):'';
   const mode=track?.paused?'resume':'pause';
   return '<section class="inquiry-entry"><strong>'+safe(title)+'</strong><span>'+lead.progress+' / 100</span>'+
     '<progress max="100" value="'+lead.progress+'"></progress><p>'+safe(disclosure(game,city,lead))+'</p>'+
@@ -63,13 +63,14 @@ export function discoveryPanel(game,city,pending) {
   const [meet,person,get,item,event,other]=chances || [];
   const bonus=person && game.localBenefit(city,'talentLead') || item && game.localBenefit(city,'treasureLead');
   const note=bonus?safe(city.name)+(game.localBenefit(city,'talentLead')?'的人物':'的宝物')+'线索权重已加 '+bonus+'。':'';
-  return '<div class="inquiry"><div class="realm-options">'+Object.entries(directions).map(([id,[label]])=>
+  const known=list.length ? '<div class="local-inquiries"><h3>本城线索 · '+list.length+' 条</h3>'+
+    list.map((l,i)=>entry(game,city,l,i)).join('')+'</div><h3>寻访新消息</h3>' : '';
+  return '<div class="inquiry">'+known+'<div class="realm-options">'+Object.entries(directions).map(([id,[label]])=>
     button('search-direction',id,label,toggle(id===direction))).join('')+'</div>'+
     (reason?'<p class="blocked">'+safe(reason)+'</p>':'<p>每城每月一次。连续两次未得本方向新发现，下次必得线索。</p>')+
     (chances && !reason?'<details><summary>寻访机缘</summary><p>遇贤 '+meet+'% · 人物线索 '+person+'%<br>得宝 '+get+'% · 宝物线索 '+item+'%<br>奇遇 '+event+'% · 零星收获或无消息 '+other+'%</p>'+
     '<small>'+note+(actor?'按'+safe(actor.name)+'出访估算。':'选将前不计须伯乐亲访的相遇与得宝。')+
-    '月末以本城可访对象为准，遇贤后还须说服对方。</small></details>':'')+
-    list.map((l,i)=>entry(game,city,l,i)).join('')+'</div>';
+    '月末以本城可访对象为准，遇贤后还须说服对方。</small></details>':'')+'</div>';
 }
 
 export function pursuitPreview(game,city,pending) {

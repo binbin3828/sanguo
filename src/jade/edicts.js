@@ -1,9 +1,8 @@
 import {administrationBonus} from '../game/Cultivation.js';
 import { levyQuota } from '../game/Governance.js';
-import { searchReason } from '../game/Discovery.js';
+import { checkLead, leads, searchReason } from '../game/Discovery.js';
 import { audience, displaced } from '../game/Captivity.js';
-import { missingStudies } from '../game/OfficerStudy.js';
-import { marchDestinations, stationedOfficers } from './campaignAgenda.js';
+import { availableReinforcements, foodRisk, marchDestinations, personnelReview, stationedOfficers } from './campaignAgenda.js';
 import { chapters as CHAPTERS, orderName } from './campaignLabels.js';
 import { BANQUET_COST, BANQUET_STAMINA } from '../game/DomesticDelegation.js?v=20261212-delegation-rest';
 
@@ -49,6 +48,22 @@ function resources(game, city, group) {
   }
 }
 
+export function cityTreasureCounts(city) {
+  const stored = city.items.filter(item => item.found).length;
+  const captured = city.generals.reduce((n,person) =>
+    n + (person.status === 'captive' ? person.equipment.length : 0), 0);
+  return { stored, captured, total: stored + captured };
+}
+
+function captiveWait(game,captives) {
+  const delayed=captives.map(p=>audience(game,p)).filter(a=>a.availableAt!=null);
+  if(!delayed.length)return {detail:'本月已安排劝降',date:'待结算'};
+  const next=Math.min(...delayed.map(a=>a.availableAt));
+  const year=Math.floor((next-1)/12);
+  const month=(next-1)%12+1;
+  return {detail:'本月劝降未成',date:`${year===game.state.year?'下月':'明年'}（${month} 月）可再劝`};
+}
+
 function actions(game, city, group, options) {
   const { executorReason, exchangeLimit, knownDiplomacyTargets } = options;
   const rules = game.rules || options.rules;
@@ -82,6 +97,13 @@ function actions(game, city, group, options) {
       funds(rules.scout.money) || executor('scout')
   });
   if (group === 'domestic') {
+    const grain=modern && foodRisk(game,city);
+    const known = modern ? leads(city) : [];
+    const people = known.filter(lead => lead.kind === 'talent').length;
+    const clues = [people && `人物线索 ${people} 条`, known.length > people && `宝物线索 ${known.length-people} 条`].filter(Boolean);
+    const assigned = known.length && game.treasureInvestigator(city);
+    const ready = known.length && !assigned && !city.acted && game.availableGenerals(city.id, 'investigate')
+      .some(person => known.some(lead => !checkLead(game,city,lead,person)));
     const routes = game.transportTargets(city.id).length;
     const relief = city.calamity || city.famine;
     const development = (key, name, room, extra) => order(key, room > 0 ? `${name}还可增 ${fmt(room)}${extra}` : `提升${name}`, room <= 0 && `${name}已满`);
@@ -94,32 +116,39 @@ function actions(game, city, group, options) {
       relief ? order('govern', city.famine ? '急需解除饥荒' : '急需平息灾情', '', { highlight: true }) :
         development('govern', '防灾', 100 - city.disaster, bonus('disaster', '治理额外')),
       section('物资调度'),
-      entry('exchange', `每粮买 ${game.grainPrice(city,'buy')} 金，卖 ${game.grainPrice(city,'sell')} 金`, {
-        action: 'open-economy', blocked: executor('exchange') || (!exchangeLimit(city,'buy') && !exchangeLimit(city,'sell') && '无可交易资源')
+      entry('exchange', (grain.gap ? `缺 ${fmt(grain.gap)} 粮 · ` : '')+`每粮买 ${game.grainPrice(city,'buy')} 金，卖 ${game.grainPrice(city,'sell')} 金`, {
+        action: 'open-economy', highlight:!!grain.gap, blocked: executor('exchange') || (!exchangeLimit(city,'buy') && !exchangeLimit(city,'sell') && '无可交易资源')
       }),
       entry('transport', `可运往 ${routes} 座己城`, {
         action: 'open-economy', blocked: !routes ? '无可达城池' : executor('transport') || (![city.food, city.money, city.troops].some(Boolean) && '无可送物资')
       }),
       section('人才与宝物'),
-      order('search', modern ? '每城每月一次，月末回报' : '本城寻访，月末回报', modern && searchReason(game, city), { wide: true })
+      // A monthly search and a follow-up investigation use separate orders.
+      known.length ? entry('search', clues.join(' · '), {
+        wide:true, highlight:true, label:rules.search.label, rule:null, cost:assigned ? '本月追查中' : ready ? '可追查' : '查看线索'
+      }) : order('search', modern ? '每城每月一次，月末回报' : '本城寻访，月末回报', modern && searchReason(game, city), { wide: true })
     ];
   }
   if (group === 'personnel') {
+    const {stored,captured,total} = cityTreasureCounts(city);
+    const holdings = [stored && `库存 ${stored} 件`, captured && `俘虏携带 ${captured} 件`].filter(Boolean);
     const people = game.generals(city.id);
     const canTreat = people.some(person => !game.treatTargetReason(city, person));
-    const captives = city.generals.filter(g => g.status === 'captive');
-    const willing = captives.filter(g => !modern || !audience(game, g).reason);
+    const {captives,willing,count,chance,promotions,students}=personnelReview(game,city);
+    const wait=modern && captives.length && !willing.length ? captiveWait(game,captives) : null;
     const canDispose = ['banish', 'execute'].some(kind => game.disposalTargets(city.id, kind).length);
     return [
       section('武将管理'),
-      entry('officers', `本城驻将 ${stationedOfficers(game,city).length} 人`, { action: 'city-tab', label: '武将名册' }),
+      entry('officers', promotions.length ? `可进阶 ${promotions.length} 将` : `本城驻将 ${stationedOfficers(game,city).length} 人`, { action: 'city-tab', label: '武将名册', highlight:promotions.length }),
       entry('move', '转城，月末抵达', { action: 'start-map-order', blocked: !game.transportTargets(city.id).length ? '无可达城池' : executor('move') }),
-      entry('study', `待培养 ${people.filter(g => missingStudies(g).length).length} 将`, { action: 'city-study', label: '武将培养' }),
-      entry('items', '赏赐或没收道具', { action: 'open-command', label: '道具管理' }),
+      entry('study', `可培养 ${students.length} 将`, { action: 'city-study', label: '武将培养', highlight:students.length }),
+      entry('items', holdings.join(' · ') || '赏赐或没收道具', { action: 'open-command', label: '道具管理', highlight:total>0 }),
       entry('treat-people', `体力 +${modern ? BANQUET_STAMINA : 50}，臣将忠诚 +1`, { action: 'open-command', label: '宴请武将',
         blocked: funds(BANQUET_COST) || (!canTreat && '无可宴请武将'), cost: `每人 ${BANQUET_COST} 金` }),
-      entry('captives', modern ? '最多两将依次劝降' : '多将依次劝降', { action: 'open-command', label: '招降俘虏',
-        blocked: !captives.length ? '无俘虏' : !willing.length ? '俘虏暂不见客' : executor('surrender'), cost: `每将 ${rules.surrender.stamina} 体力` }),
+      entry('captives', wait ? wait.detail : captives.length ? `可劝降 ${count}/${captives.length} 人` : modern ? '最多两将依次劝降' : '多将依次劝降', {
+        action: 'open-command', label: '招降俘虏', highlight:count,
+        blocked: !captives.length ? '无俘虏' : wait?.date || (!willing.length ? '本月已安排劝降' : executor('surrender')),
+        cost: count ? `单将最高 ${chance}%` : `每将 ${rules.surrender.stamina} 体力` }),
       section('特殊处置'),
       entry('disposal', '流放俘虏或待命臣将。处斩仅限俘虏，无法撤销', {
         action: 'open-disposal', label: '流放与处斩', wide: true, caution: true, blocked: !canDispose && '无可处置对象'
@@ -127,6 +156,8 @@ function actions(game, city, group, options) {
     ];
   }
   if (group === 'military') {
+    const assigned=availableReinforcements(game,city);
+    const grain=modern && foodRisk(game,city);
     const neighbors = marchDestinations(game,city);
     const ready = game.availableGenerals(city.id, 'battle').length;
     // Keep the map accessible even when no troops are ready. It offers a
@@ -141,13 +172,13 @@ function actions(game, city, group, options) {
       section('整军备战'),
       scout(),
       order('recruit', `单将上限 ${fmt(max)} 兵${bonus('levy', '月兵额', '%')}`, city.loyalty < 1 ? '民忠不足' : quota < 10 ? '本月兵额已尽' : funds(1), { cost: '10 兵 1 金' }),
-      entry('distribution', '手动或智能配兵', {
-        label: '分配兵力', action: 'open-command', blocked: !stationedOfficers(game,city).length && '无在城武将'
+      entry('distribution', assigned ? `可补 ${fmt(assigned)} 兵` : '手动或智能配兵', {
+        label: '分配兵力', action: 'open-command', highlight:assigned, blocked: !stationedOfficers(game,city).length && '无在城武将'
       }),
       entry('company', `已存 ${Object.keys(game.state.companies || {}).length} 支编队`, { action: 'company-open', label: '常用编队' }),
       section('行军补给'),
       entry('orders', `本城已派 ${marches.length} 路`, { action: 'city-tab', label: '出征部队' }),
-      entry('supply', '跨城调运粮草', { action: 'front-supply', label: '前线补给' }),
+      entry('supply', grain.defense ? `守城缺 ${fmt(grain.gap)} 粮` : '跨城调运粮草', { action: 'front-supply', label: '前线补给', highlight:grain.defense }),
       section('特殊军令'),
       order('raid', '月末得金粮，每次本城民忠、农业、商业减半', '', { caution: true, wide: true })
     ];
@@ -163,6 +194,7 @@ function actions(game, city, group, options) {
   };
   const office = game.state.diplomacy;
   const letters = office?.inbox.length || 0;
+  const lost = modern ? displaced(game).length : 0;
   const embassy = (label, detail, tab) => office && entry('embassy', detail, { action: 'open-embassy', label, tab, highlight: tab === 'inbox' && letters });
   return [
     section('诸侯往来'),
@@ -177,8 +209,8 @@ function actions(game, city, group, options) {
     diplomacy('counterespionage', '劝敌太守自立'),
     scout(true),
     modern && section('俘虏交涉'),
-    modern && entry('rescue', `换俘或赎回旧部 · 被俘 ${displaced(game).length} 人`, {
-      action: 'open-command', label: '换俘赎将', wide: true, cost: `${rules.surrender.stamina} 体力`
+    modern && entry('rescue', `换俘或赎回旧部 · 被俘 ${lost} 人`, {
+      action: 'open-command', label: '换俘赎将', wide: true, highlight:lost, cost: `${rules.surrender.stamina} 体力`
     })
   ];
 }

@@ -41,7 +41,7 @@ function muster(game, city, participants, size) {
   return ranks;
 }
 
-export function frontPractice(catalog, name, origin, otherOrigin) {
+export function frontPractice(catalog, name, origin, otherOrigin, difficulty='standard') {
   if (!Object.hasOwn(campaignFronts, name)) throw new Error('未知演练战场');
   const roads = campaignFronts[name].roads;
   const preferred = name === '濮阳' ? '南皮' : showcaseRoutes[name]?.from;
@@ -64,7 +64,7 @@ export function frontPractice(catalog, name, origin, otherOrigin) {
     .filter(s => s.cities[fromId]?.owner && garrison(s.cities[fromId]).length && s.cities[toId])
     .sort((a, b) => strength(b) - strength(a))[0];
   if (!scenario) throw new Error(from + '无可演练的剧本');
-  const game = new GameModel(catalog, scenario.id, scenario.cities[fromId].owner);
+  const game = new GameModel(catalog, scenario.id, scenario.cities[fromId].owner,undefined,difficulty);
   game.state.practice = true;
   const source = game.city(fromId), target = game.city(toId);
   if (!target.owner || target.owner === source.owner) {

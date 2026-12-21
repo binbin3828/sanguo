@@ -3,9 +3,18 @@ import assert from 'node:assert/strict';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
 import {readCheckpoint,checkpoint,checkpointHistory,writeSlot,readSlot,exportSlot,parseImport} from '../src/game/SaveStore.js';
-import {presentation,defaults,setPresentation,normalizePresentation,marchStepDuration,retreatReadingTime} from '../src/game/Presentation.js';
+import {presentation,defaults,setPresentation,normalizePresentation,marchStepDuration,retreatReadingTime,playbackClock} from '../src/game/Presentation.js';
 
 const data=await realCatalog();
+test('自动战斗中途切换倍速只改变后续帧，不回退也不跳过已有进度',()=>{
+  let rate=1;
+  const time=playbackClock(()=>rate,100);
+  assert.equal(time(200),100);
+  rate=2;
+  assert.equal(time(300),300);
+  rate=1;
+  assert.equal(time(400),400);
+});
 test('退场台词的标准阅读时长不变，加速仍留足短句时间',()=>{
   for(const [length,normal,fast] of [[2,2050,1400],[20,2790,1730],[45,4000,2480]]){
     const line='破'.repeat(length);

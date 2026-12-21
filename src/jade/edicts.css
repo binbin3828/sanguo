@@ -69,28 +69,44 @@
   padding-inline: 3.8%;
   height: clamp(88px, min(28cqw,13dvh), 145px);
 }
-.edict-book header::before {
+/* Anchor the fade to the illustration, not to the variable-width sheet.
+   A pale crop of its landscape continues underneath the title. */
+:where(.edict-book > header, .strategy-command-sheet > .command-head, .strategy-order-head, .month-end-head)::before,
+:where(.edict-book > header, .strategy-command-sheet > .command-head, .strategy-order-head, .month-end-head)::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
   pointer-events: none;
-  background: var(--leaf-art) right center / auto 100% no-repeat;
-  mask-image: linear-gradient(to right, transparent 27%, black 56%);
+  mask-composite: intersect;
 }
-.edict-book[data-chapter="diplomacy"] header::before {
-  mask-image: linear-gradient(to right, transparent 25%, black 48%);
+:where(.edict-book > header, .strategy-command-sheet > .command-head, .strategy-order-head, .month-end-head)::before {
+  z-index: -1;
+  left: auto;
+  height: 100%;
+  aspect-ratio: var(--leaf-ratio, 1024 / 380);
+  background: var(--leaf-art) right center / auto 100% no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #0005 10%, #000 var(--leaf-fade, 29%)),
+    var(--leaf-bottom, linear-gradient(black, black));
+}
+:where(.edict-book > header, .strategy-command-sheet > .command-head, .strategy-order-head, .month-end-head)::after {
+  z-index: -2;
+  background: var(--leaf-art) left 32% / 240% auto no-repeat;
+  mask-image: linear-gradient(90deg, #0003, #0006 38%, transparent 73%),
+    var(--leaf-bottom, linear-gradient(black, black));
 }
 .edict-book h2 {
   margin: 0;
-  font: 400 clamp(27px, 9.4cqw, 50px)/1 var(--leaf-title);
+  font: 400 clamp(27px, min(9.4cqw, 6.5dvh), 50px)/1 var(--leaf-title);
   white-space: nowrap;
 }
 .edict-book header > b { justify-self: start; font-size: 18px; text-shadow: 0 0 4px var(--leaf-bg) }
 /* Short landscape layouts retain the one-line switcher. */
 @media (max-height:500px) {
   .edict-book header {flex-direction:row; justify-content:space-between; align-items:center; height:48px}
-  .edict-book header::before {background-position:48% center; mask-image:linear-gradient(90deg,transparent 22%,black 43%,transparent 68%)}
+  .edict-book > header::before {
+    left: 48%; right: auto; transform: translateX(-50%);
+    mask-image: linear-gradient(90deg, transparent, #000 29% 83%, transparent);
+  }
 }
 .edict-book :is(.edict-actions, footer) button {
   background: transparent;
@@ -125,7 +141,7 @@
 .edict-resources dt { color: var(--leaf-dim); font-size: clamp(13px, 3.6cqw, 17px); line-height: 1.2 }
 .edict-resources dd {
   margin: 0;
-  font: 700 clamp(18px, 6cqw, 29px)/1.12 "Times New Roman", serif;
+  font: 700 clamp(18px, 6cqw, 29px)/1.12 var(--jade-numbers);
   font-variant-numeric: lining-nums tabular-nums;
 }
 .edict-resources dd.long { font-size: clamp(16px, 5cqw, 24px) }
@@ -214,6 +230,12 @@
   box-shadow:inset 3px 0 #215847; background:linear-gradient(100deg,#d6e4cc,#e7ecd987);
 }
 .edict-action.is-priority strong {color:var(--leaf-green)}
+.edict-book .edict-actions .is-priority:is([data-id="govern"],[data-id="exchange"],[data-id="supply"],[data-id="rescue"]) {
+  background:#f3dbbe94;box-shadow:inset 3px 0 #9a3c21;border-color:#ac542b73;
+}
+.edict-action.is-priority:is([data-id="govern"],[data-id="exchange"],[data-id="supply"],[data-id="rescue"]) strong {color:#8b2e1a}
+.edict-action.is-priority:is([data-id="items"],[data-id="search"]) .edict-detail,
+#app .command-entry .item-reminder {color:#90361c; font-style:normal; font-weight:700}
 .edict-action.is-priority.is-wide strong {font:400 clamp(22px,6.3cqw,31px)/1.15 var(--leaf-title)}
 .edict-book .edict-actions .is-caution {background:none; border-color:#ac422545}
 .edict-action.is-caution strong {color:#922c1b}
@@ -344,20 +366,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  --leaf-bottom: linear-gradient(black 70%, transparent);
   height: clamp(74px, min(26cqw, 12dvh), 139px);
   min-height: 0;
   padding: 1% 3.8% 2.5%;
   border: 0;
   color: var(--leaf-ink);
-}
-:is(.strategy-command-sheet .command-head, .strategy-order-head)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--leaf-art) right top / auto 100% no-repeat;
-  mask-image: linear-gradient(to right, transparent 32%, black 58%), linear-gradient(black 70%, transparent);
-  mask-composite: intersect;
 }
 #app :is(.strategy-command-sheet .command-head, .strategy-order-head) > div {
   display: flex;
@@ -414,9 +428,9 @@
   gap: .2em;
   font-size: clamp(14px, 4cqw, 19px);
 }
-.edict-development b { font: 700 1.37em/1.1 "Times New Roman", serif }
-.edict-development small { font: 400 1em "Times New Roman", serif; color: var(--leaf-dim) }
-.edict-development em { font: 700 1em "Times New Roman", var(--leaf-type); color: #13594b }
+.edict-development b { font: 700 1.37em/1.1 var(--jade-numbers) }
+.edict-development small { font: 400 1em var(--jade-numbers); color: var(--leaf-dim) }
+.edict-development em { font: 700 1em var(--jade-latin), var(--leaf-type); color: #13594b }
 .edict-meter {
   position: relative;
   height: 6px;
@@ -476,6 +490,10 @@
 }
 @media (max-height: 660px) {
   #app :is(.strategy-command-sheet .command-head, .strategy-order-head) { height: 64px }
+  :is(.strategy-command-sheet > .command-head, .strategy-order-head)::before {
+    right: 32px;
+    mask-image: linear-gradient(90deg, transparent, #000 30% 77%, transparent), var(--leaf-bottom);
+  }
   #app :is(.strategy-command-dock, .strategy-order-dock) { padding-block: 5px calc(5px + env(safe-area-inset-bottom)) }
   #app .strategy-order-summary { margin-bottom: 4px }
 }
@@ -497,7 +515,6 @@
   --roll-ink: #302319;
   --roll-label: #624d35;
   --roll-line: #997c4b5e;
-  --roll-number: "Times New Roman", serif;
   gap: 3px;
   font-family: var(--jade-body);
   font-synthesis: weight;
@@ -511,15 +528,15 @@
 }
 #app .officer-roster-heading strong {
   color: var(--roll-ink);
-  font: 400 clamp(20px, 6cqw, 28px)/1.13 Brush, KaiTi, serif;
+  font: 400 clamp(20px, 6cqw, 28px)/1.13 JadeDigits, Brush, KaiTi, serif;
 }
 #app .officer-roster-heading small {
   color: var(--roll-label);
-  font: 600 clamp(12px, 3.75cqw, 16px)/1.2 KaiTi, serif;
+  font: 600 clamp(12px, 3.75cqw, 16px)/1.2 JadeDigits, KaiTi, serif;
 }
 #app .officer-roster .order-rank-heading {
   padding: .55em 1.5%;
-  font: bold clamp(14px, 4cqw, 18px) KaiTi, serif;
+  font: bold clamp(14px, 4cqw, 18px) JadeDigits, KaiTi, serif;
   color: var(--roll-label);
   border-bottom: 1px solid var(--roll-line);
 }
@@ -552,7 +569,7 @@
 #app .officer-roster-name { font-weight: bold }
 #app .officer-roster-identity .general-level-tag {
   color: #73461a;
-  font-family: var(--roll-number);
+  font-family: var(--jade-numbers);
   font-weight: bold;
   background: #fff8e343;
   border: 1px solid #a07843a6;
@@ -610,7 +627,7 @@
 #app .officer-roster-stats { color: var(--roll-label) }
 #app .officer-roster-stats :is(b,.officer-roster-limit) {
   color: var(--roll-ink);
-  font-family: var(--roll-number);
+  font-family: var(--jade-numbers);
 }
 #app .officer-roster-row:disabled .officer-roster-stats :is(b,.officer-roster-limit) { color: var(--roll-label) }
 #app .officer-roster-limit { color: var(--roll-label) }
@@ -653,7 +670,7 @@
   #app .officer-roster-row[data-troop-state] { --action-size: 43px }
   #app .officer-roster-row[data-troop-state] .officer-roster-fill-badge {
     padding-inline: 1px;
-    font-family: "Times New Roman", var(--jade-body);
+    font-family: var(--jade-latin), var(--jade-body);
   }
 }
 
@@ -710,7 +727,7 @@
   column-gap: 3px;
 }
 #app .command-stats .meter strong {
-  font: 700 1.15em/1.2 "Times New Roman", serif;
+  font: 700 1.15em/1.2 var(--jade-numbers);
   color: var(--leaf-ink);
 }
 #app .command-stats .meter small { color: var(--leaf-dim); font-size: .9em }
@@ -801,7 +818,7 @@
 #app .general-profile .general-attributes > div:nth-child(even) { border-left: 1px solid var(--leaf-stroke) }
 #app .general-attributes span { flex-basis: 100%; font-size: clamp(12px, 3.35cqw, 15px) }
 #app .general-attributes small { font-size: clamp(14px, 3.75cqw, 16px); color: var(--leaf-ink) }
-#app .general-attributes strong { color: #134c42; font: bold clamp(22px, 6.1cqw, 29px)/1 "Times New Roman", serif }
+#app .general-attributes strong { color: #134c42; font: bold clamp(22px, 6.1cqw, 29px)/1 var(--jade-numbers) }
 #app .general-profile .general-movement {
   padding: .55em .35em;
   border-block: 1px solid var(--leaf-stroke);
@@ -883,7 +900,7 @@
 }
 #app :is(.strategy-recruit, .strategy-distribution-body) label strong {
   color: var(--leaf-green);
-  font: bold 1.24em "Times New Roman", var(--leaf-type);
+  font: bold 1.24em var(--jade-latin), var(--leaf-type);
 }
 #app :is(.strategy-recruit, .strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead) button {
   border: 1px solid #ac8852;
@@ -908,7 +925,7 @@
   color: var(--leaf-dim);
   font-size: .88em;
 }
-#app .strategy-recruit small.recruit-funds-warning, #app .battle-cargo-preview.is-invalid {
+#app .strategy-recruit .recruit-limit, #app .battle-cargo-preview.is-invalid {
   color: #9c3617;
   font-weight: bold;
 }
@@ -925,7 +942,7 @@
 #app .exchange-slider::-moz-range-thumb { background: #215948 }
 #app .economy-form button.selected small { color: #f6dfba }
 #app .exchange-quantity { font-size: 1em }
-#app .exchange-quantity strong { color: var(--leaf-green); font-family: "Times New Roman", serif }
+#app .exchange-quantity strong { color: var(--leaf-green); font-family: var(--jade-numbers) }
 #app .exchange-quantity small { font-size: .51em }
 #app .economy-preview {
   background: #c3934613;
@@ -1063,7 +1080,7 @@
   font: 500 clamp(13px, 3.6cqw, 16px)/1.35 var(--jade-body);
 }
 #app .dispatch-report:not(.month-dispatch) strong {
-  font-family: "Times New Roman", var(--jade-body);
+  font-family: var(--jade-latin), var(--jade-body);
 }
 #app .dispatch-report .battle-dispatch-losses > div { --dispatch-loss: #23564e }
 #app .dispatch-report .battle-dispatch-losses > div[data-side="player"] { --dispatch-loss: #a84e2f }
@@ -1171,7 +1188,7 @@
 }
 #scout-dialogue b {
   color: #135749;
-  font: bold 1.1em/1 "Times New Roman", serif;
+  font: bold 1.1em/1 var(--jade-numbers);
   white-space: nowrap;
 }
 .scout-intel { padding-inline: 3% }
@@ -1213,7 +1230,7 @@
 }
 #app .scout-ledger dd {
   color: var(--dispatch-ink);
-  font: bold clamp(18px, 5.3cqw, 25px)/1.16 "Times New Roman", serif;
+  font: bold clamp(18px, 5.3cqw, 25px)/1.16 var(--jade-numbers);
 }
 #app .scout-report.dispatch-report .dispatch-report-footer {
   background: none;
@@ -1282,10 +1299,10 @@
 #app .ledger-scout .officer-roster-row:last-child { border-bottom:0 }
 #app .ledger-scout .officer-roster-stat:nth-child(3) { display:none }
 #app .ledger-scout .officer-roster-stats { grid-template-columns:repeat(3,minmax(0,1fr)) minmax(7.2em,2.25fr) }
-#app .ledger-numbers dd { font-family:Georgia, "Times New Roman", serif }
+#app .ledger-numbers dd { font-family:var(--jade-numbers) }
 
 /* Officer study, portrait width */
-#app .study-tier { font: bold .52em serif; vertical-align:middle; border:1px solid; padding:.1em .35em; color:#32624c }
+#app .study-tier { font: bold .52em JadeDigits,serif; vertical-align:middle; border:1px solid; padding:.1em .35em; color:#32624c }
 #app .study-tier.t0 {color:#9a3024}
 #app .study-tier.t1 {color:#965a10}
 #app .study-tier.t2 {color:#724779}
@@ -1298,7 +1315,7 @@
 #app .study-stats,#app .study-paths {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:4px;margin:10px 0}
 #app .study-stats span {font-size:14px;color:#694622;border-right:1px solid var(--leaf-stroke)}
 #app .study-stats span:last-child {border:0}
-#app .study-stats b {display:block;font: bold 24px Georgia,serif;color:#134c42}
+#app .study-stats b {display:block;font: bold 24px var(--jade-numbers);color:#134c42}
 #app .study-paths small {display:block;font-size:12px;white-space:nowrap}
 #app .study p {margin:4px 0 0;line-height:1.45;font-size:13px}
 
@@ -1308,7 +1325,7 @@
 #app .drill-entry strong {font:400 21px var(--leaf-title)}
 #app .drill-entry p {font-size:14px;color:#674428;margin:6px 0}
 #app .drill {color:var(--leaf-ink);font-size:15px;line-height:1.5}
-#app .drill-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#app .drill-choices {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 #app .drill-choices button {display:grid;justify-items:center;align-content:center;padding:5px 0;min-height:58px;
   border:1px solid #95653490;background:#fbefd56e;color:#1c493f}
 #app .drill-choices .army-label {display:inline-flex;gap:4px;align-items:center;font:700 17px var(--leaf-type);color:inherit}
@@ -1578,10 +1595,6 @@
     grid-template-rows:auto minmax(0,1fr);
   }
   #app .expedition-sheet:has(.march-briefing) .strategy-order-head { grid-column:1/-1 }
-  #app .expedition-sheet:has(.march-briefing) .strategy-order-head::before {
-    background-position:right -43.8cqw; background-size:50% 87.5cqw;
-    mask-image:linear-gradient(to right,transparent 50%,black 70%),linear-gradient(black 70%,transparent);
-  }
   #app .expedition-sheet:has(.march-briefing) .strategy-order-scroll { container-type:inline-size }
   #app .expedition-sheet:has(.march-briefing) .expedition-dock {
     container-type:inline-size;
@@ -1638,7 +1651,7 @@
   align-items:center;color:var(--roll-label);font-size:clamp(13px,3.6cqw,16px);
 }
 #app .three-stats.has-second-item-on-stats .roster-primary {grid-template-columns:repeat(3,minmax(0,1fr)) auto}
-#app .three-stats .roster-primary b {font:bold clamp(15px,4.3cqw,19px)/1.2 var(--roll-number);color:#174f43;text-align:center}
+#app .three-stats .roster-primary b {font:bold clamp(15px,4.3cqw,19px)/1.2 var(--jade-numbers);color:#174f43;text-align:center}
 #app .officer-roster-row.three-stats .officer-roster-stats {
   grid-row:3;grid-template-columns:minmax(94px,1.9fr) 1fr 1fr;font-size:clamp(12px,3.4cqw,15px);
 }
@@ -1656,7 +1669,7 @@
 #app .roster-focus {
   grid-area:1/1/3/2;place-self:start end;z-index:3;pointer-events:none;
   margin:-3px -2px 0 0;background:#643617;color:#ffe091;border:1px solid #ffdb8d;
-  border-radius:50%;width:18px;height:18px;text-align:center;font:700 13px/16px serif;
+  border-radius:50%;width:18px;height:18px;text-align:center;font:700 13px/16px var(--jade-numbers);
 }
 #app .can-promote .roster-focus {place-self:center end}
 
@@ -1668,6 +1681,6 @@
 #app .study-paths progress { width:84%; height:6px; accent-color:#a46526 }
 
 #app .combat-ratings {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;gap:2px;padding:6px 0;background:#ad8a4914;color:#674828;font:13px/1.5 var(--leaf-type)}
-#app .combat-ratings b {font:bold 16px Georgia,serif;color:#164f45}
+#app .combat-ratings b {font:bold 16px var(--jade-numbers);color:#164f45}
 #app .battle-side .combat-ratings {grid-column:1/-1;margin:4px 0}
 @media(max-width:350px){#app .combat-ratings b {display:block}}

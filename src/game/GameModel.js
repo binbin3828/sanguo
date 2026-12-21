@@ -1,19 +1,21 @@
-import { usesRatings, isControlTactic } from './CombatRatings.js';
+import { usesRatings, isControlTactic, isPhysical } from './CombatRatings.js';
 import {induceBalance} from './Envoy.js';
 import {reconcileDiplomacy} from './Treaties.js';
 import {canvassChance, canvassReason, projectedContact, forgetContact, alienationLoss, alienationReason, noteLoss, knownDefender, rememberScout, usesContacts, contactReason} from './Envoy.js';
 import { difficultyOf } from './Difficulty.js';
+import { commanded, openCommand, deployCommand, updateFront, validateCommand, recordManeuver } from './SiegeCommand.js';
+import { deploymentOrder, siegeOrder } from './SiegeOrders.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
 import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
 import { studyPartners,aidPartners } from './SagaGoals.js';
 import {campaignOpening,restoredOpening,validateReplay,battleDeath,chapterTick,closeWinter,timeExpired} from './ScenarioExpansion.js';
-import { settleCampaignGrowth, monthlyDrill, validateGrowth } from './CampaignGrowth.js';
+import { settleCampaignGrowth, monthlyCivicExperience, rivalTrainingExperience, validateGrowth } from './CampaignGrowth.js';
 import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor } from './OfficerTraits.js';
 import {artOutcome} from './ArtTactics.js';
 import { citySpecialty, specialtyEffect, garrisonBenefits } from './CitySpecialties.js';
 import { borderWatch, fireSaving, musterLocalUnits, validateLocalUnits } from './CityService.js';
 import { activeBranch, promoteRivals, chargeDirection, advisorBoost, mysticBoost } from './ArmyBranches.js';
-import { isArcherWeapon, equipmentRestriction, sealError, switchArmy, trainRival } from './ArmyTraining.js';
+import { isArcherWeapon, equipmentRestriction, sealError, switchArmy } from './ArmyTraining.js';
 import { isFormation, makeField, advanceFields, beneficiaries, counterField, spendField, fieldCenter } from './Formations.js';
 import { resolveRivalBattle } from './RivalBattle.js';
 import { alliedColumns, battleContingents, defenseLimit, siegeFormation, assignDefenseGroups, returnAlliedColumn, validateAlliedBattle } from './AlliedArmies.js';
@@ -75,7 +77,9 @@ function returnRestrictedEquipment(general, city) {
 function battlePreview(battle, seed) {
   const preview = Object.create(GameModel.prototype);
   const units = battle.units.map(unit => ({ ...unit, status: { ...unit.status } }));
-  preview.state = { cities: [], battle: { ...battle, ...trialTactics(battle), units, supplies: { ...battle.supplies }, rngState: seed, log: [] } };
+  preview.state = { cities: [], battle: { ...battle, ...trialTactics(battle),
+    ...(battle.command?{command:{...battle.command,posts:{...battle.command.posts}}}:{}),
+    units, supplies: { ...battle.supplies }, rngState: seed, log: [] } };
   preview.finishBattle = winner => {
     preview.winner = winner;
     preview.state.battle = null;
@@ -382,6 +386,7 @@ export class GameModel {
     validateGrowth(game.state);
     validateSaga(game.state);
     validateTactics(game.state);
+    validateCommand(game.state);
     game.state.version = 8;
     return game;
   }
@@ -1956,7 +1961,6 @@ export class GameModel {
         const order=this.orderFor(general.id);
         const local=this.state.ruleset==='baye2'?garrisonBenefits(city,general,order):{stamina:0,experience:0};
         const rested = this.state.ruleset==='baye2' && !order && !general.foughtThisMonth;
-        const drill=monthlyDrill(this.state,general,order);
         const staminaRecovery = local.stamina + (this.state.ruleset==='baye2' ? (rested ? 20 : 8) : 4) +
           (general.equipment.some(item => item.name === '青囊书') ? 4 : 0);
         delete general.foughtThisMonth;
@@ -1967,7 +1971,9 @@ export class GameModel {
         }
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
-        const monthlyExperience = drill + local.experience + (studying.has(general.id)?4:0) + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) + (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+        const monthlyExperience = monthlyCivicExperience(this.state,general) + rivalTrainingExperience(this,general) +
+          local.experience + (studying.has(general.id)?4:0) + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) +
+          (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
@@ -2247,7 +2253,6 @@ export class GameModel {
       conductDiplomacy(this,events);
       for(const city of this.cities){
         studyRivals(this,city);
-        trainRival(this,city);
         promoteRivals(this,city);
       }
       return runRivalCouncil(this,events,battleFoodConsumption,MAX_BATTLE_GENERALS);
@@ -2455,7 +2460,6 @@ export class GameModel {
       units: [...playerUnits, ...enemyUnits],
       message: `进攻${target.name}·${map.name}。夺取城池核心，或击溃守军。`
     };
-    faceStartingFormations(this.battle);
     openTactics(this.battle);
     musterLocalUnits(this,this.battle);
     this.battle.weather = nextWeather(this.battle);
@@ -2466,6 +2470,8 @@ export class GameModel {
       this.battleLog(`${lead.ruler}携粮 ${lead.food}，${ally.ruler}携粮 ${ally.food} 合围。攻下${target.name}归${lead.ruler}，盟军携余粮归建。`);
     }
     if (defenders.length && enemySupply) {
+      openCommand(this);
+      faceStartingFormations(this.battle);
       this.logOpeningRelics();
       openBonds(this.battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     }
@@ -2522,6 +2528,7 @@ export class GameModel {
     musterLocalUnits(this,this.battle);
     this.battle.weather = nextWeather(this.battle);
     this.battle.forecast = nextWeather(this.battle);
+    openCommand(this);
     if (!this.battleDefenders(target).length) this.finishBattle('enemy', '城内无可出战守军');
     else if (!playerSupply) this.finishBattle('enemy', '我军粮草耗尽');
     else if (!enemySupply) this.finishBattle('player', '敌军粮草耗尽');
@@ -2545,6 +2552,7 @@ export class GameModel {
     assignDefenseGroups(defenders,battle.map);
     musterLocalUnits(this,battle,defenders);
     battle.units.unshift(...defenders);
+    deployCommand(this,battle.deployment.recommend);
     faceStartingFormations(battle);
     battle.tactic = battle.deployment.tactic || 'steady';
     if(battle.deployment.delegate===true) battle.delegate=true;
@@ -2775,7 +2783,17 @@ export class GameModel {
     const nearby=others.map((u,i)=>({name:u.name,change:skill.target==='ally'
       ?Math.max(0,Math.min(recoveryLimit(u)-u.troops,skillDamage(battle,attacker,u,skillId)))
       :-(otherHits[i]?.losses||0)}));
-    return { nearby, counterUnit:chance?strike.responder.name:null, cost, refund:tacticRefund(attacker,cost), awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss:counterHit?.losses ?? 0,
+    let comparison;
+    if (skill?.resolveCost && isPhysical(skillId)) {
+      const blocked = attackError(battle,attacker,target);
+      const normal = blocked ? null : strikePlan(battle,attacker,target);
+      comparison = {
+        blocked, normalLoss:normal?.hit.losses,
+        normalTotal:normal && normal.hit.losses + normal.secondary.reduce((sum,h)=>sum+h.losses,0),
+        artTotal:skill.area ? combinedLoss : losses
+      };
+    }
+    return { nearby, comparison, counterUnit:chance?strike.responder.name:null, cost, refund:tacticRefund(attacker,cost), awakening, losses, healing, supplyLoss, additionalTargets, combinedLoss, combinedHealing, field, secondary, landing, push, note, defeated: skill?.condition === 'rout' || !alive(defender), chance, counterLoss:counterHit?.losses ?? 0,
       success };
   }
 
@@ -2790,6 +2808,7 @@ export class GameModel {
   battleAttack(unit, target, multiplier = 1) {
     const error = attackError(this.battle, unit, target);
     if (error) throw new Error(error);
+    if (unit.previous) recordManeuver(this,unit,unit.previous);
     const strike = strikePlan(this.battle,unit,target,multiplier,battleStoryRecorder(this.state));
     const {damage,hit,secondary} = strike;
     const assist=hit.losses && supportFor(this.battle,unit,'inspire');
@@ -2848,13 +2867,18 @@ export class GameModel {
     if (error) throw new Error(error);
     const skill = SKILLS[skillId];
     if (skill.target !== 'none' && !target) throw new Error('请选择计谋目标');
+    if (unit.previous) recordManeuver(this,unit,unit.previous);
     if (target) unit.facing = battleFacing(unit, target);
     const affected = skillRecipients(battle,unit,skillId,target);
     const effect = this.battleEffects ? { type: 'cast', skillId: skill.cue || skillId, skillName: skill.name,
       ...(skill.resolveCost ? {artId:skillId,hero:unit.name} : {}),
       from: { x: unit.x, y: unit.y }, to: target ? { x: target.x, y: target.y } : { x: unit.x, y: unit.y },
       impacts: [] } : null;
-    const artPower = skill.resolveCost ? skillDamage(battle,unit,target,skillId) : 0;
+    // A first kill must not remove brawl, isolation or a formation for later hits.
+    // Use the same pre-cast board as the preview and both automated planners.
+    const physicalHits = skill.resolveCost && isPhysical(skillId)
+      ? new Map(affected.map(u => [u, skillDamage(battle,unit,u,skillId)])) : null;
+    const artPower = skill.resolveCost ? physicalHits?.get(target) ?? skillDamage(battle,unit,target,skillId) : 0;
     const artDamage = skill.resolveCost && skill.target === 'enemy' ? tacticHit(target,skill,artPower).losses : artPower;
     const push = skillId==='crescent' ? knockback(battle,unit,target,artDamage) : null;
     const surrounding = skillId === 'surround' ? surroundAttackers(battle, unit, target) : [];
@@ -2946,7 +2970,7 @@ export class GameModel {
       if(boost)this.battleLog(unit.name+' · '+fieldStudy[fieldPath(unit)][0]+'，'+skill.name+'效果提高 '+boost+'%。');
       for (const recipient of affected) {
         const before = recipient.troops;
-        const power = skillDamage(battle, unit, recipient, skillId);
+        const power = physicalHits?.get(recipient) ?? skillDamage(battle, unit, recipient, skillId);
         const impact = skill.target === 'enemy' ? tacticHit(recipient,skill,power) : null;
         // Ordinary skills replace the recipient's condition. Surround is a chain of attacks.
         const cleansed = skill.target === 'ally' && (!skill.resolveCost || cleansingArt(skillId)) && disabledBy(recipient);
@@ -3008,6 +3032,9 @@ export class GameModel {
           effect.impacts.push(hit);
         }
       }
+      if (battle.command && skill.resolveCost && skill.target==='enemy' && affected.length>=2) {
+        highlight(battle,unit.name+'施展'+skill.name+'，同时命中 '+affected.length+' 队。');
+      }
       if (skillId === 'dragonPass') {
         const destination = passDestination(unit,target);
         Object.assign(unit,destination,{moved:true,previous:null});
@@ -3048,6 +3075,7 @@ export class GameModel {
   battleWait(unitId) {
     const unit = this.battle?.units.find(item => item.id === unitId && item.side === 'player' && alive(item));
     if (!canAct(unit)) throw new Error('请选择尚未下令的我军');
+    if (unit.previous) recordManeuver(this,unit,unit.previous);
     unit.acted = true;
     if (this.battle.rangeRule !== 'modern') unit.mp = Math.min(unit.maxMp, unit.mp + 1);
     this.battleLog(`${unit.name}待机整队。`);
@@ -3074,6 +3102,14 @@ export class GameModel {
   }
 
   moveEnemy(battle, enemy, players, movementFields = new Map()) {
+    if(commanded(battle)){
+      const order=siegeOrder(battle,enemy,players);
+      if(order.type!=='move')return order;
+      const from={x:enemy.x,y:enemy.y};
+      this.applyEnemyMove(battle,enemy,order);
+      recordManeuver(this,enemy,from);
+      return order.follow;
+    }
     if (pinned(enemy) || tileAt(battle, enemy.x, enemy.y) === 'city') return;
     const objective = battle.map.objective;
     const guardsCore = enemy.defenseGroup === 0;
@@ -3141,6 +3177,10 @@ export class GameModel {
       return a.pathLength - b.pathLength;
     })[0].point;
     if (best === enemy) return;
+    this.applyEnemyMove(battle,enemy,best);
+  }
+
+  applyEnemyMove(battle,enemy,best) {
     if (this.battleEffects) this.battleEffects.push({ type: 'move', unitId: enemy.id, path: best.path });
     enemy.chargeDir = chargeDirection(enemy,best.path);
     enemy.moveDistance = distance(enemy, best);
@@ -3150,7 +3190,12 @@ export class GameModel {
     if (mountSaving) this.battleLog(`${enemy.name}骑乘的卢，节省 ${mountSaving} 点移动力。`);
   }
 
-  tryEnemySkill(battle, enemy, attackTarget) {
+  tryEnemySkill(battle, enemy, attackTarget, order) {
+    if(order){
+      if(order.type!=='skill')return false;
+      this.battleSkillForSide(enemy.id,order.skillId,order.targetId,'enemy');
+      return true;
+    }
     const skill = bestSkill(battle, enemy);
     if (!skill || (attackTarget && skill.score <= attackScore(battle, enemy, attackTarget) * ENEMY_SKILL_ATTACK_THRESHOLD)) return false;
     this.battleSkillForSide(enemy.id, skill.skillId, skill.targetId, 'enemy');
@@ -3250,9 +3295,12 @@ export class GameModel {
     resolveSites(this,'player');
     this.beginCombatSide('enemy');
     if (!this.battle) return;
+    if (battle.mode==='attack') updateFront(this);
     const objective = battle.map.objective;
-    const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
-    if (battle.mode === 'defend' && campaignSiege(battle)) {
+    let enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
+    if(commanded(battle)){
+      enemies=deploymentOrder(battle,enemies,battle.units.filter(u=>u.side==='player'&&alive(u)));
+    }else if (battle.mode === 'defend' && campaignSiege(battle)) {
       enemies.sort((a,b) => Number(a.id==='enemy-0') - Number(b.id==='enemy-0'));
     }
     for (const enemy of enemies) {
@@ -3260,13 +3308,14 @@ export class GameModel {
       if (!canAct(enemy)) continue;
       const players = battle.units.filter(unit => unit.side === 'player' && alive(unit));
       if (!players.length) break;
-      this.moveEnemy(battle, enemy, players, movementFields);
+      const order=this.moveEnemy(battle, enemy, players, movementFields);
       if (battle.mode === 'defend' && enemy.x === objective.x && enemy.y === objective.y) {
         this.finishBattle('enemy', '敌军攻占城池核心');
         return;
       }
-      const target = this.enemyAttackTarget(battle, enemy, players)?.unit;
-      if (battle.rangeRule !== 'modern' && this.tryEnemySkill(battle, enemy, target)) {
+      const target = order?.type==='attack'?players.find(p=>p.id===order.targetId):
+        this.enemyAttackTarget(battle, enemy, players)?.unit;
+      if (battle.rangeRule !== 'modern' && this.tryEnemySkill(battle, enemy, target, order)) {
         if (!this.battle) return;
         if (battle.mode === 'defend' && enemy.x === objective.x && enemy.y === objective.y) {
           this.finishBattle('enemy','敌军攻占城池核心');
@@ -3347,6 +3396,7 @@ export class GameModel {
     battle.forecast = nextWeather(battle);
     this.beginCombatSide('player');
     if (!this.battle) return;
+    if (battle.mode==='defend') updateFront(this);
     this.battleLog(`第 ${battle.turn} 回合，天气${battle.weather}。我军可以行动。`);
   }
 

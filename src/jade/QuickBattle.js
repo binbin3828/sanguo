@@ -18,13 +18,15 @@ export function quickBattlePanel(battle,cityName,running) {
     '<div class="quick-forces"><span>我军兵力<b data-quick="player">'+stats.player+'</b></span><i>对阵</i><span>敌军兵力<b data-quick="enemy">'+stats.enemy+'</b></span></div>'+
     '<p>'+(running?'正在逐回合推演，可随时接管。':'从当前局面继续自动作战，略过动画。伤亡、俘虏与粮耗照常结算，仅限此战。')+'</p>'+
     '<div class="order-dialog-actions">'+(running?
-      '<button class="button primary" data-action="quick-stop">接管战斗</button>':
+      '<button class="button quiet" data-action="quick-watch" data-rate="1">自动 1×</button>'+
+      '<button class="button quiet" data-action="quick-watch" data-rate="2">自动 2×</button>'+
+      '<button class="button primary" data-action="quick-stop" aria-label="接管战斗">接管</button>':
       '<button class="button quiet" data-action="quick-stop">返回战场</button><button class="button primary" data-action="quick-start">开始快算</button>')+
     '</div></section></div>';
 }
 
 // Keep the board mounted, refresh only the small dispatch until control returns.
-export function startQuickBattle({game,selectedId,root,onEnd,onError}) {
+export function startQuickBattle({game,selectedId,root,onEnd,onError,delay=0}) {
   const run=createBattleRun(game,selectedId);
   let frame=null,stopped=false;
   function tick(){
@@ -39,11 +41,12 @@ export function startQuickBattle({game,selectedId,root,onEnd,onError}) {
       frame=requestAnimationFrame(tick);
     } catch(error) { onError(error); }
   }
-  frame=requestAnimationFrame(tick);
+  const timer=setTimeout(()=>{frame=requestAnimationFrame(tick);},delay);
   return {
     get selectedId(){return run.selectedId},
     stop(){
       stopped=true;
+      clearTimeout(timer);
       cancelAnimationFrame(frame);
       return run.selectedId;
     }

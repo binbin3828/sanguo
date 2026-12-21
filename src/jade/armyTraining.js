@@ -3,7 +3,7 @@ import {combatRatings} from '../game/CombatRatings.js';
 import {commandOf} from '../game/Cultivation.js';
 import {arts, artId, ART_LEVEL} from '../game/BattleArts.js';
 import {activeBranch,armyTitle,branches,branchOptions,branchError,BRANCH_LEVEL} from '../game/ArmyBranches.js';
-import {branchPreview,armies,armyName,drillPreview,drillPrice,requiredSeal,equipmentBattlePreview} from '../game/ArmyTraining.js';
+import {branchPreview,alternateArmies,armyName,drillPreview,switchError,equipmentBattlePreview} from '../game/ArmyTraining.js';
 
 const roles={
   步兵:'贴身作战，八面迎敌，近身克制弓兵。',
@@ -49,7 +49,7 @@ export function equipmentBattleChanges(game,city,officer,equipped){
     ${diagrams?'<p class="drill-key">金色为自身，绿色为可攻击格</p>':''}</div>`:'';
 }
 
-export function drillChanges(plan,safe){
+function drillChanges(plan,safe){
   const {before,after,returned,lost,gained,future}=plan;
   const delta=(name,key)=>before[key]!==after[key]?`<span>${name} ${before[key]} → ${after[key]}</span>`:'';
   const stats=delta('武力','force')+delta('智力','intelligence');
@@ -63,37 +63,44 @@ export function drillChanges(plan,safe){
   </dl>`;
 }
 
-export function drillSheet(game,city,g,chosen,{commandSheet,armyLabel,safe}){
-  const plan=drillPreview(game,city,g,chosen);
-  const {type,from,before,after,token,seal,error}=plan;
-  const choices=armies.map(t=>{
-    const need=requiredSeal(game.state,g,t);
-    const price=t===from?'当前兵种':need||drillPrice+' 金';
-    return `<button data-action="drill-select" data-type="${t}" aria-pressed="${type===t}" ${t===from?'disabled':''}>
-      ${armyLabel(t)}<small>${price}</small></button>`;
-  }).join('');
-  const loyalty=game.loyaltyAfterItemGrant(city,g);
-  const fee=seal?'消耗'+seal+(loyalty===g.loyalty?'':'，忠诚 '+g.loyalty+' → '+loyalty):
-    '本城金钱 '+city.money+' → '+(city.money-drillPrice);
-  const body=`<div class="drill">
-    <div class="drill-choices">${choices}</div>
-    <p class="drill-role">${roles[type]}</p>
+function armyComparison(plan,safe){
+  const {from,type,before,after}=plan;
+  return `${plan.canReturn?'':`<p class="drill-warn">当前${from}由旧版训练获得，切换后无法再转回${from}。</p>`}
     <div class="drill-compare">
       <div>${mask(before.mask,from+'平原原地普攻范围')}<strong>${before.title}</strong><small>移动 ${before.move}</small></div>
       <span aria-hidden="true">→</span>
       <div>${mask(after.mask,type+'平原原地普攻范围')}<strong>${after.title}</strong><small>移动 ${after.move}</small></div>
     </div>
     <p class="drill-key">平原原地普攻范围 · 金色为自身</p>
-    ${drillChanges(plan,safe)}
-    <p class="drill-cost ${error?'drill-warn':''}" role="status">${safe(error||fee)}</p>
-    <p>每月可转一次，不占武将令。保留等级、兵力和专属战法。原兵种及已学兵种可花 50 金转回。</p>
+    ${drillChanges(plan,safe)}`;
+}
+
+export function sealPreview(plan,safe){
+  return `<div class="drill loadout-battle">
+    <p class="drill-role">永久解锁${plan.type}，可免费切回原兵种</p>
+    ${armyComparison(plan,safe)}</div>`;
+}
+
+export function switchArmySheet(game,city,g,chosen,{commandSheet,armyLabel,safe}){
+  const options=alternateArmies(game.state,g);
+  const plan=drillPreview(game,city,g,chosen);
+  const {type,after}=plan;
+  const error=switchError(game,g,type);
+  const choices=options.map(t=>`<button data-action="drill-select" data-type="${t}" aria-pressed="${type===t}">
+    ${armyLabel(t)}<small>${t===g.drill?.original?'原兵种':'兵符解锁'}</small></button>`).join('');
+  const body=`<div class="drill">
+    ${options.length>1?`<div class="drill-choices">${choices}</div>`:''}
+    <p class="drill-role">${roles[type]}</p>
+    ${armyComparison(plan,safe)}
+    <p class="drill-cost ${error?'drill-warn':''}" role="status">${safe(error||'免费切换 · 不消耗兵符和武将令')}</p>
+    <p>保留等级、兵力、专属战法和各兵种的进阶路线。未接令时可在原兵种与兵符解锁的兵种之间反复切换。</p>
   </div>`;
-  const primary=`<button class="button primary" data-action="drill-confirm" data-type="${type}" data-token="${safe(token?.id||'')}" ${error?'disabled':''}>${token?'使用'+seal:'转为'+type}</button>`;
-  return commandSheet(city,'转兵训练',body,{group:'drill',subtitle:g.name+' · '+city.name+' '+city.money+' 金',
+  const primary=`<button class="button primary" data-action="drill-confirm" data-type="${type}" ${error?'disabled':''}>切换为${after.title}</button>`;
+  return commandSheet(city,'切换兵种',body,{group:'drill',subtitle:g.name+' · '+armyTitle(g)+' · LV.'+g.level,
     backAction:'drill-back',backLabel:'返回武将',primary});
 }
 
-export function promotionSheet(game,city,g,chosen,commandSheet){
+export function promotionSheet(game,city,g,chosen,commandSheet,backLabel='返回武将'){
   const options=branchOptions(g.armsType);
   const type=armyName(g.armsType);
   const terrain=type==='水军'?'水面':'平原';
@@ -121,14 +128,13 @@ export function promotionSheet(game,city,g,chosen,commandSheet){
   </div>`;
   const primary=`<button class="button primary" data-action="branch-confirm" data-id="${chosen}" ${error?'disabled':''}>选定${branches[chosen].name}</button>`;
   return commandSheet(city,'兵种进阶',body,{group:'promotion',subtitle:g.name+' · '+armyTitle(g)+' · LV.'+g.level,
-    backAction:'drill-back',backLabel:'返回武将',primary});
+    backAction:'drill-back',backLabel,primary});
 }
 
-export function drillEntry(g,safe){
-  const d=g.drill, current=branches[activeBranch(g)];
+export function drillEntry(state,g){
+  const options=alternateArmies(state,g),current=branches[activeBranch(g)];
   return `<div class="drill-entry">
     <button data-action="branch-open"><strong>兵种进阶</strong><span>${current?current.name+' · '+current.title:g.level>=BRANCH_LEVEL?'可进阶':'10 级解锁'}　›</span></button>
-    <button data-action="drill-open"><strong>转兵训练</strong><span>${armyName(g.armsType)}　›</span></button>
-    ${d?`<p>${Math.floor((d.date-1)/12)} 年 ${(d.date-1)%12+1} 月　${safe(d.from)} → ${safe(d.to)}${d.returned.length?' · 已退库 '+safe(d.returned.join('、')):''}</p>`:''}
+    ${options.length?`<button data-action="drill-open"><strong>切换兵种</strong><span>${options.length===1?options[0]:options.length+' 种可选'}　›</span></button>`:''}
   </div>`;
 }

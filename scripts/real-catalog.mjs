@@ -6,7 +6,8 @@ import { loadCatalog } from '../src/game/GameData.js';
 // let the game's loader construct every scenario, officer, item and city.
 export async function realCatalog() {
   const path = fileURLToPath(new URL('../data/dat.xml', import.meta.url));
-  const root = JSON.parse(execFileSync('python3', ['-c', `
+  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  const root = JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', `
 import json, sys, xml.etree.ElementTree as ET
 def node(element):
     return [element.tag, element.attrib, list(map(node, element))]

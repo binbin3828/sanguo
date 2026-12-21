@@ -20,8 +20,6 @@ export function reedbeds(PIXI,atlas,layers,map) {
   sheet.position.set(-x*sx,-y*sy);
   sheet.scale.set(sx,sy);
   return {
-    get visible(){return sheet.visible;},
-    set visible(value){sheet.visible=value;},
     set tint(value){sheet.tint=value;},
     align(plane,standards){
       // Pennant sockets exist only in the two original paintings.

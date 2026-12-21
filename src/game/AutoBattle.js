@@ -1,4 +1,6 @@
 import { screenValue } from './OfficerTraits.js';
+import { commanded } from './SiegeCommand.js';
+import { deploymentOrder, siegeOrder } from './SiegeOrders.js';
 import {chargeDirection} from './ArmyBranches.js';
 import {siegeMarchField} from './SiegeMarch.js';
 import { siteScore, upkeep } from './FieldTactics.js';
@@ -194,6 +196,12 @@ export function planAutoBattleAction(battle, preferredId = null) {
   const capture=takeOpenCore(battle,players);
   if(capture)return capture;
   const preferred = players.find(unit => unit.id === preferredId && unit.moved);
+  if(commanded(battle)){
+    const unit=preferred||deploymentOrder(battle,players,enemies)[0];
+    const order=siegeOrder(battle,unit,enemies);
+    return battle.mode==='attack' && players.length===1 && assaultLeader(battle,unit)
+      ? protectSiegeLeader(battle,unit,enemies,order) : order;
+  }
   if(preferred && battle.mode==='defend') return planUnit(battle,preferred,enemies);
   const line=defenseLine(battle,'player');
   const cover=coverCore(battle,line,players);

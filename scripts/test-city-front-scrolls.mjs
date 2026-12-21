@@ -170,7 +170,7 @@ test('旧档、异版地形、错位、越界和不匹配的画卷退回真实�
   }), /尺寸/);
 });
 
-test('主画面与俯瞰同用一张画卷，转向时显示真实地形，复位恢复画卷', async t => {
+test('缩放、全图与复位保留同一张画卷，不重绘小地图底图', async t => {
   const draws = canvasRecorder(t);
   const map = battle('成都', '云南', '巴郡'), parts = partsFor(map);
   const panorama = await frontArt(map, name => parts.find(p => p.name === name));
@@ -180,14 +180,18 @@ test('主画面与俯瞰同用一张画卷，转向时显示真实地形，复�
     terrain: Array.from({ length: 12 }, () => ({ source: { resource: {} }, frame: {} })) };
   const overview = mapInset(map, ground, atlas);
   const root = { style: { setProperty() {} }, querySelectorAll: () => [] };
-  for (let i = 0; i < 5; i++) {
-    draws.length = 0;
-    overview.layout(root, camera);
-    if (i % 4 === 0) assert.deepEqual(draws[0], [panorama, ...frontRect(map), 0, 0, map.width, map.height]);
-    else assert.equal(draws[0][0], ground);
-    assert.equal(draws[1][0], verge);
-    camera.rotate();
-  }
+  draws.length = 0;
+  overview.layout(root, camera);
+  assert.deepEqual(draws[0], [panorama, ...frontRect(map), 0, 0, map.width, map.height]);
+  assert.equal(draws[1][0], verge);
+  draws.length = 0;
+  camera.zoomAt({x:100,y:100},1.22);
+  overview.layout(root, camera);
+  camera.view(camera.middle,camera.fit);
+  overview.layout(root, camera);
+  camera.openReedbeds(map.attackerSpawns[0]);
+  overview.layout(root, camera);
+  assert.equal(draws.length,0);
   const flags = [];
   const sprite = { texture: { source: {} }, position: { set() {} }, scale: { set() {} } };
   const sheet = reedbeds({ Sprite: class {} }, atlas, { floor: { addChild: () => sprite } }, map);

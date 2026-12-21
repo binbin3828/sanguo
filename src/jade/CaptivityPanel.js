@@ -4,7 +4,7 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 export function parleyText(game,person) {
   const {motive,will}=audience(game,person);
   return '<div class="inquiry"><strong>'+esc(person.name)+' · '+motive+' · 意愿 '+will+'/24</strong>'+
-    '<small>交涉能力影响劝降。全员未成，意愿加 8，隔月可再劝。</small></div>';
+    '<small>被俘当月即可劝降。若本次未成，意愿加 8（上限 24），下月可再劝。</small></div>';
 }
 
 export function rescueList(game,city) {

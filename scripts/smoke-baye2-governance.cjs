@@ -119,14 +119,24 @@ const assert = require('node:assert/strict');
       // 190 年安定的兵额受人口限制。完整走一遍选将、扣费、读档与额度用尽。
       await page.reload();
       await page.locator('[data-action=load-slot]').first().waitFor();
-      const anding=await page.evaluate(async()=>{
+      const prepareAnding=(money,oneReady=false)=>page.evaluate(async ({money,oneReady})=>{
         const {loadCatalog}=await import('/src/game/GameData.js');
         const {GameModel}=await import('/src/game/GameModel.js');
         const {checkpoint}=await import('/src/game/SaveStore.js');
         const game=new GameModel(await loadCatalog(),0,'马腾',5901);
+        const city=game.ownedCities().find(c=>c.name==='安定');
+        if(money!=null) city.money=money;
+        if(oneReady) {
+          city.loyalty=40;
+          const [governor,other]=game.generals(city.id);
+          city.governor=governor.name;
+          governor.leadership=90;
+          other.stamina=0;
+        }
         checkpoint(game.state);
-        return game.ownedCities().find(c=>c.name==='安定').id;
-      });
+        return city.id;
+      },{money,oneReady});
+      const anding=await prepareAnding(10);
       const openMilitary=async()=>{
         await page.reload();
         await page.locator('[data-action=load-slot][data-slot="0"]').tap();
@@ -137,9 +147,32 @@ const assert = require('node:assert/strict');
       const recruit=page.locator('.edict-book [data-action=menu-order][data-id=recruit]');
       await recruit.tap();
       const input=page.locator('[data-recruit-input]');
+      const panel=page.locator('.strategy-recruit');
+      const limit=panel.locator('.recruit-limit');
+      assert.equal(await input.getAttribute('max'),'100');
+      assert.match(await panel.innerText(),/本城金钱 10 金/);
+      assert.match(await panel.innerText(),/本月可募 910 兵/);
+      assert.equal(await limit.innerText(),'受本城金钱限制，最多征 100 兵');
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      if(process.env.SCREEN) await page.screenshot({path:'test-results/recruit-money-'+width+'.png'});
+      await prepareAnding(91);
+      await openMilitary();
+      await recruit.tap();
+      assert.match(await limit.innerText(),/本城金钱.*月兵额.*人口/);
+      await prepareAnding(107,true);
+      await openMilitary();
+      await recruit.tap();
+      assert.equal(await input.getAttribute('max'),'800');
+      assert.match(await limit.innerText(),/民忠与可用武将数/);
+      assert.doesNotMatch(await panel.innerText(),/换人/);
+      await prepareAnding();
+      await openMilitary();
+      await recruit.tap();
       assert.equal(await input.getAttribute('max'),'910');
       assert.equal(await input.inputValue(),'910');
-      assert.match(await page.locator('.strategy-recruit').innerText(),/本月可募 910 兵（受人口限制）/);
+      assert.match(await panel.innerText(),/本城金钱 107 金/);
+      assert.match(await limit.innerText(),/本月兵额受人口限制/);
+      assert.doesNotMatch(await limit.innerText(),/金钱/);
       await page.locator('.order-person-list [data-action=choose-general]:enabled').first().tap();
       assert.match(await page.locator('.strategy-order-dock').innerText(),/共征 910 兵 · 花费 91 金 · 12 体力/);
       await tap('submit-order');

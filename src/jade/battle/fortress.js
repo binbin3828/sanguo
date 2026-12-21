@@ -82,13 +82,12 @@ function wall(ink,plane,mask,seed) {
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const corners=plane.corner(-.5,-.5);
   const top=corners.map(p=>lift(p,18));
-  const lit=plane.degrees<45?2:1;
   const center=point(0,-18);
   const edge=i=>!(mask & (1<<i));
   for(const i of [1,2])if(edge(i)) {
     const a=corners[i],b=corners[i+1];
     fill([a,b,add(b,point(4,6)),add(a,point(4,6))],'#33271952');
-    face(ink,a,b,lit===i,rand);
+    face(ink,a,b,i===2,rand);
   }
   fill(top,'#887b64','#6c6550',.66);
   const p=(u,v)=>lift(plane.world(u-.5,v-.5),18);

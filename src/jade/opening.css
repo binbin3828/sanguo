@@ -1,6 +1,6 @@
 /* The title and chapter sheets share a painting, paper texture and brass edge. */
 .jade-welcome,.jade-opening {
-  --cover-font:Brush, KaiTi, 'Kaiti SC', serif;
+  --cover-font:JadeDigits,Brush, KaiTi, 'Kaiti SC', serif;
   isolation:isolate; position:relative; width:min(100%, 624px, 75dvh); min-width:min(100%,360px);
   margin:auto; height:100vh; height:100dvh; overflow:hidden;
   color:#2f2418; background:var(--jade-paper) var(--jade-grain);
@@ -73,7 +73,7 @@
 .jade-tale:before {content:"";position:absolute;inset:1px;z-index:-1;clip-path:var(--jade-cut);--corner:7px;
  background:linear-gradient(90deg,#fbf2dfcf,#fcf2ddcf 34%,#fcf2dd6b 43%,transparent 58%),var(--painting,url(../assets/jade/tales.webp)) center var(--row,50%)/var(--size,100% 403%) no-repeat}
 .jade-tale span,.jade-tale small {font-size:clamp(12px,3.7vw,18px);font-weight:bold;color:#523d29}
-.jade-tale span b {font:700 1.36em Georgia,serif;color:#8c2913}
+.jade-tale span b {font:700 1.36em var(--jade-numbers);color:#8c2913}
 .jade-tale strong{font:clamp(24px,7.8vw,43px)/1.15 var(--cover-font);margin:.13em 0 .23em}
 .jade-tale[data-id="8"] strong{font-size:clamp(23px,7.15vw,41px)}
 .jade-tale em{display:inline-block;vertical-align:middle;color:#982f1a;border:1px solid;border-radius:3px;padding:1px 4px;font:700 .9em/1.15 var(--jade-body);letter-spacing:.08em}
@@ -103,7 +103,7 @@
 .jade-faction-stats{display:flex;text-align:center;border-block:1px solid #a67f4b9c;align-items:center;padding:clamp(7px,1.13dvh,14px) 0}
 .jade-faction-stats div{flex:1;display:grid;gap:3px;color:#674a2c;font-weight:700;font-size:clamp(13px,1.76dvh,17px)}
 .jade-faction-stats div+div{border-left:1px solid #9a713e55}
-.jade-faction-stats dd{font:700 clamp(15px,2.24dvh,23px)/1.1 Georgia,serif;color:var(--ink)}
+.jade-faction-stats dd{font:700 clamp(15px,2.24dvh,23px)/1.1 var(--jade-numbers);color:var(--ink)}
 .jade-lord-count{display:flex;align-items:baseline;gap:12px;min-height:clamp(38px,5.8dvh,62px);padding-top:1.45dvh;font-weight:700;font-size:14px;color:#795537}
 .jade-lord-count h2{font:clamp(20px,2.7vh,30px)/1.2 var(--cover-font);color:var(--ink)}
 .jade-lords .jade-scroll{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;gap:clamp(10px,1.45vh,20px) 3%;padding:1px 3px}

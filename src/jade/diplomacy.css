@@ -269,7 +269,7 @@
 #app .fo-ruler strong {font:clamp(22px,6cqw,30px)/1.15 var(--leaf-title)}
 #app .fo-ruler .fo-badge {margin-left:6px}
 #app .fo-ratings {display:flex;align-items:baseline;gap:1.2em;margin-top:4px;color:#684320}
-#app .fo-ratings b {font:700 1.25em/1.1 Georgia,serif;color:var(--jade)}
+#app .fo-ratings b {font:700 1.25em/1.1 var(--jade-numbers);color:var(--jade)}
 #app .fo-ratings b.negative {color:var(--cinnabar)}
 #app .fo .fo-style {padding:8px 0 0;color:var(--leaf-dim);line-height:1.6}
 #app .fo-style b {color:var(--jade)}

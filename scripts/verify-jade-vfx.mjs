@@ -110,7 +110,6 @@ async function capture({ id, armsType, fail, quick, counter, reduced, real, prof
   const grid = document.querySelector('.battle-grid');
   const layer = viewport.jadeLayer;
   if (!layer) throw Error('Pixi battlefield unavailable');
-  if (layer.camera.plane.degrees>45) document.querySelector('button[data-lens=rotate]').click();
   const middle = {x:(effect.from.x+effect.to.x)/2,y:(effect.from.y+effect.to.y)/2};
   layer.camera.view(middle,scale);
   layer.camera.frame([effect.from,effect.to,...impacts.map(i=>i.to)]);

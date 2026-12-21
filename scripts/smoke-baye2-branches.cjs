@@ -51,7 +51,16 @@ const assert=require('node:assert/strict');
      await shot('archer');
      assert.match(await page.locator('.drill').innerText(),/神射兵/);
      assert.ok(await page.evaluate(()=>window.bayeBack()));
-     await tap('drill-open');await tap('drill-confirm');
+     assert.equal(await page.locator('[data-action=drill-open]').count(),0);
+     // Use a separate cavalry fixture to test cavalry promotions and battle effects.
+     await page.evaluate(async()=>{
+       const {checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');
+       const {state}=readCheckpoint();
+       state.cities.flatMap(c=>c.generals).find(p=>p.name==='赵云').armsType='骑兵';
+       checkpoint(state);
+     });
+     await load();
+     await open();
      await tap('branch-open');
      await page.locator('[data-action=branch-select][data-id=scout]').tap();
      assert.match(await page.locator('.drill-school').innerText(),/轻骑兵[\s\S]*轻行/);

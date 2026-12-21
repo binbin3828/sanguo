@@ -304,18 +304,26 @@ const WALL_BLOCKED_SKILLS = new Set([
 ]);
 
 export function skillRangeContains(battle, unit, skillId, target) {
+  return skillRangeError(battle, unit, skillId, target) === null;
+}
+
+function skillRangeError(battle, unit, skillId, target) {
   const skill = BATTLE_SKILLS[skillId];
-  if (!skill || !unit || !target || skill.target === 'none') return false;
-  if (tileAt(battle, target.x, target.y) === 'wall') return false;
-  if ((WALL_BLOCKED_SKILLS.has(skillId) || skill.throughWall===false) && wallBlocks(battle, unit, target)) return false;
-  if ((skillId === 'redCliffs' || skillId==='eightGates' || skillId==='tenVictories') && wallBlocks(battle,unit,target)) return false;
-  if (unit.buildRules && (skillId==='trap' || skillId==='volley' && armyIndex(unit)===WATER_ARMY) && wallBlocks(battle,unit,target))return false;
+  if (!skill || !unit || !target || skill.target === 'none' ||
+      !maskContains(skill.mask || SKILL_MASKS[skillId], unit, target)) return '目标不在施展范围';
+  const blockedByWalls = WALL_BLOCKED_SKILLS.has(skillId) || skill.throughWall === false ||
+    ['redCliffs','eightGates','tenVictories'].includes(skillId) ||
+    (unit.buildRules && (skillId === 'trap' || skillId === 'volley' && armyIndex(unit) === WATER_ARMY));
+  if (tileAt(battle, target.x, target.y) === 'wall' || (blockedByWalls && wallBlocks(battle, unit, target)))
+    return '城墙阻挡';
   if (skillId === 'dragonPass') {
     const landing = passDestination(unit,target);
     const blocked = point => [null,'wall','river','ford'].includes(tileAt(battle,point.x,point.y));
-    if (blocked(unit) || blocked(target) || blocked(landing) || occupantAt(battle,landing.x,landing.y)) return false;
+    if (blocked(unit) || blocked(target)) return '穿阵须在陆地';
+    if (blocked(landing)) return '敌后无落脚地';
+    if (occupantAt(battle,landing.x,landing.y)) return '敌后落点被占';
   }
-  return maskContains(skill.mask || SKILL_MASKS[skillId], unit, target);
+  return null;
 }
 
 // Traverse cell boundaries. A diagonal can pass an open corner, but not two touching walls.
@@ -406,7 +414,9 @@ export function availableSkills(battle, unit) {
   }));
 }
 
-function castingError(battle,unit,skillId,level) {
+// Callers scanning several legal origins can reuse the learned level, but
+// must recheck casting terrain, adjacent support and targets at each origin.
+export function castingError(battle,unit,skillId,level) {
   const skill = BATTLE_SKILLS[skillId];
   if (!skill || !level) return '此武将未习得该计谋';
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
@@ -438,10 +448,12 @@ export function skillError(battle,unit,skillId,target=null) {
 export {isControlTactic};
 
 // Use only after the caster has passed the same checks at this position.
-export function skillTargetError(battle,unit,skillId,target) {
+export function skillTargetError(battle,unit,skillId,target,explainRange=false) {
   const skill=BATTLE_SKILLS[skillId];
   if (skill.target === 'none' || !target) return null;
-  if (!alive(target) || !skillRangeContains(battle, unit, skillId, target)) return '目标不在施展范围';
+  if (!alive(target)) return explainRange ? '目标已退场' : '目标不在施展范围';
+  const rangeError = skillRangeError(battle,unit,skillId,target);
+  if (rangeError) return explainRange ? rangeError : '目标不在施展范围';
   if ((skill.target === 'ally') !== (unit.side === target.side)) return '目标阵营不符';
   if (!skillAllowsTargetTerrain(skillId, tileAt(battle, target.x, target.y))) return '目标地形不适用';
   if (!skill.targetArmy[armyIndex(target)]) return '目标兵种不适用';
@@ -569,18 +581,19 @@ export function heartMirrorReady(unit) {
   return !unit.heartMirrorUsed && unit.equipmentNames?.includes('护心镜');
 }
 
-// These modifiers apply only to a direct normal strike. Counters and spells
-// still use attackDamage. The preview gets labels from this exact calculation.
-export function branchMultiplier(battle,source,target,notes){
+// Physical arts inherit offensive growth, but not defenses exclusive to normal attacks.
+export function branchMultiplier(battle,source,target,notes,offenseOnly=false){
   let factor=1;
   const apply=(value,text)=>{factor*=value;notes?.push(text);};
   const terrain=tileAt(battle,target.x,target.y);
   if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply((100+DRIVE_BONUS)/100,'破锋');
-  const guard=localGuard(target,terrain);
-  if(guard)apply(1-guard/100,citySpecialty(target.fieldOrigin).title+'减伤 '+guard+'%');
-  const defense=loneDefense(target);
-  if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
-  if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply((100-BASTION_GUARD)/100,'背水');
+  if(!offenseOnly){
+    const guard=localGuard(target,terrain);
+    if(guard)apply(1-guard/100,citySpecialty(target.fieldOrigin).title+'减伤 '+guard+'%');
+    const defense=loneDefense(target);
+    if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
+    if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply((100-BASTION_GUARD)/100,'背水');
+  }
   switch(source.branch){
     case 'lancer': if(attacksAlongCharge(source,target))apply(1.25,'重骑冲阵');break;
     case 'scout': if(isolated(battle,target))apply(1.1,'轻骑绕袭');break;
@@ -589,6 +602,7 @@ export function branchMultiplier(battle,source,target,notes){
     case 'marine': if(!isRiverTile(terrain))apply(1.15,'锦帆抢滩');break;
     case 'siege': apply(terrain==='city'||terrain==='gate'?1.3:1.05,'破阵攻坚');break;
   }
+  if(offenseOnly)return factor;
   if(target.exposed)apply(1.3,'裸战易伤');
   if(target.branch==='shield' && ['bridge','ford','gate','city'].includes(terrain))apply(.75,'重盾据险');
   if(target.branch==='pike' && source.armsType==='骑兵')apply(.75,'长枪拒马');
@@ -599,20 +613,23 @@ export function branchMultiplier(battle,source,target,notes){
 }
 
 export function normalAttackDamage(battle, source, target, multiplier = 1, notes, onBond) {
-  multiplier *= traitFactor(battle,source,target,notes);
-  multiplier *= branchMultiplier(battle, source, target, notes);
-  multiplier *= attackBondFactor(battle, source, target, notes, onBond);
+  return directDamage(battle,source,target,{multiplier,notes,onBond});
+}
+
+function directDamage(battle, source, target, {multiplier=1, notes, onBond, art=false, ignoreCover=false, defenseFactor=1}) {
+  multiplier *= traitFactor(battle,source,target,notes,art);
+  multiplier *= branchMultiplier(battle, source, target, notes,art);
+  multiplier *= attackBondFactor(battle, source, target, notes, onBond,art);
   const gear = source.leadership == null ? null : source.equipmentNames;
   let weaponBonus = 0;
-  let defenseFactor = 1;
   if (gear?.includes('青虹剑')) {
-    defenseFactor = .8;
+    defenseFactor = Math.min(defenseFactor,.8);
     notes?.push('青虹剑破防');
   } else if (gear?.includes('三尖刀') && distance(source, target) === 1) {
     const opposite = passDestination(source, target);
     const ally = occupantAt(battle, opposite.x, opposite.y);
     if (ally?.side === source.side && ally.id !== source.id && canAttack(battle, ally, target)) {
-      defenseFactor = .85;
+      defenseFactor = Math.min(defenseFactor,.85);
       notes?.push('三尖刀夹击破防');
     }
   }
@@ -629,6 +646,7 @@ export function normalAttackDamage(battle, source, target, multiplier = 1, notes
     multiplier *= 1.12;
     notes?.push('爪黄飞电冲锋');
   }
+  if (art) return attackDamage(battle,source,target,multiplier * (1 + weaponBonus),ignoreCover,defenseFactor);
   const defending = target.side === (battle.mode === 'defend' ? 'player' : 'enemy');
   if (defending && hasRelic(target, '墨子') && ['city', 'gate'].includes(tileAt(battle, target.x, target.y))) {
     multiplier *= .85;
@@ -688,30 +706,37 @@ export function tacticHit(target, skill, damage) {
   return troopDamage(target, damage);
 }
 
+// One offensive strike per recipient. No extra weapon hits, marks, guard or counters.
+// Add each art's flat damage after scaling so low troop counts still have a finisher.
+function artStrike(battle,source,target,scale,ignoreCover=false,defenseFactor=1) {
+  const base = directDamage(battle,source,target,{art:true,ignoreCover,defenseFactor});
+  return Math.round(base * scale);
+}
+
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
-  if(BATTLE_SKILLS[skillId].hero)amount=heroPower(battle,source,target,skillId,amount,attackDamage);
+  if(BATTLE_SKILLS[skillId].hero)amount=heroPower(battle,source,target,skillId,amount,artStrike);
   if (skillId==='riverRaid') {
     const afloat=[source,target].some(u=>isRiverTile(tileAt(battle,u.x,u.y)));
-    return attackDamage(battle,source,target,afloat?2.35:1.35)+160;
+    return artStrike(battle,source,target,afloat?2.35:1.35)+160;
   }
-  if(skillId==='tigerFury')return attackDamage(battle,source,target,2.65)+220;
-  if(skillId==='qilin')return attackDamage(battle,source,target,1.5)+135+(source.mp*2<=source.maxMp?350:0);
+  if(skillId==='tigerFury')return artStrike(battle,source,target,2.65)+220;
+  if(skillId==='qilin')return artStrike(battle,source,target,1.5)+135+(source.mp*2<=source.maxMp?350:0);
   if(skillId==='mountainRaid'){
     const flank=source.moved && ['mountain','forest'].includes(tileAt(battle,source.x,source.y));
-    return attackDamage(battle,source,target,flank?2.15:1.35,flank)+190;
+    return artStrike(battle,source,target,flank?2.15:1.35,flank)+190;
   }
-  if(skillId==='swallow')return attackDamage(battle,source,target,chargeLength(source)>=2?2.1:1.4)+140;
-  if(skillId==='ridingBow')return attackDamage(battle,source,target,1.25)+140;
-  if(skillId==='flameBlades')return attackDamage(battle,source,target,.95)+115;
+  if(skillId==='swallow')return artStrike(battle,source,target,chargeLength(source)>=2?2.1:1.4)+140;
+  if(skillId==='ridingBow')return artStrike(battle,source,target,1.25)+140;
+  if(skillId==='flameBlades')return artStrike(battle,source,target,1.1)+115;
   if (skillId==='benevolence' && target.troops<=battleTroopCapacity(target)*.4) amount=900;
-  if (skillId === 'breakingRanks') return attackDamage(battle,source,target,1.35) + 120;
-  if (skillId === 'crescent') return attackDamage(battle,source,target,2) + 200;
-  if (skillId === 'longRoar') return attackDamage(battle,source,target,.75) + 90;
-  if (skillId === 'peerless') return attackDamage(battle,source,target,1.35) + 140;
-  if (skillId === 'ironRide') return attackDamage(battle,source,target,1.15+.35*chargeLength(source)) + 120;
-  if (skillId === 'eagleEye') return attackDamage(battle,source,target,1.85,true) + 200;
-  if (skillId === 'loneHunt') return attackDamage(battle,source,target,isolated(battle,target)?2.4:1.2) + 130;
-  if (skillId === 'dragonPass') return attackDamage(battle,source,target,1.8) + 240;
+  if (skillId === 'breakingRanks') return artStrike(battle,source,target,1.35) + 120;
+  if (skillId === 'crescent') return artStrike(battle,source,target,2) + 200;
+  if (skillId === 'longRoar') return artStrike(battle,source,target,1.15) + 150;
+  if (skillId === 'peerless') return artStrike(battle,source,target,1.5) + 200;
+  if (skillId === 'ironRide') return artStrike(battle,source,target,(14+2*chargeLength(source))/10) + 150;
+  if (skillId === 'eagleEye') return artStrike(battle,source,target,1.85,true) + 200;
+  if (skillId === 'loneHunt') return artStrike(battle,source,target,isolated(battle,target)?2.4:1.2) + 130;
+  if (skillId === 'dragonPass') return artStrike(battle,source,target,1.7) + 200;
   if (skillId === 'surround') {
     return surroundAttackers(battle, source, target).reduce((total, unit) => total + surroundDamage(battle, unit, target), 0);
   }

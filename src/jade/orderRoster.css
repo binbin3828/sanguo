@@ -60,7 +60,7 @@
   color: #ffefd0;
   width: 18px;
   height: 18px;
-  font: bold 13px/1 serif;
+  font: bold 13px/1 var(--jade-numbers);
 }
 #app .strategy-order-sheet:has(.order-roster) .strategy-sheet-actions button { min-height: 48px }
 #app .strategy-order-sheet:has(.order-roster) .strategy-order-summary > div:first-child {

@@ -1,5 +1,33 @@
 # 38 城战斗平衡复测
 
+## 四档守城与玩家自动作战
+
+[守城 AI 实测](../../docs/战场平衡/守城AI实测.md)使用下列命令。直接核对归档时无需跑完整战局。生成演练与长局样本需要 Python 3，Windows 默认使用 `python`，其余系统使用 `python3`，可通过 `PYTHON` 指定路径。
+
+```sh
+node scripts/balance/siege-report.mjs --check
+node --test scripts/test-siege-command.mjs scripts/test-siege-balance.mjs scripts/test-siege-commander.mjs
+node scripts/balance/formations.mjs --check
+```
+
+从仓库根目录运行，先准备临时输出目录 `tmp`。参数依次为输出文件、难度、场景、来路范围、战斗种子和工作线程数。所有场景都调用游戏的自动作战与战斗结算判定。标准化样本只拦截战役归属结算，演练场景另核实真实战报。
+
+```sh
+node scripts/balance/siege-matrix.mjs tmp/main.json all even,advantage,weak,defense,lone,elite all 17 6
+node scripts/balance/siege-matrix.mjs tmp/drill.json all practice all 1709 3
+node scripts/balance/siege-matrix.mjs tmp/blind.json all even,advantage,elite solo 89471 4
+node scripts/balance/campaign.mjs tmp/after all 6 3 180 paired
+node scripts/balance/formations.mjs
+```
+
+- 难度可用 `all` 或逗号分隔的 `novice,standard,veteran,expert`。来路范围有全部 `all`、单路 `solo`、八座样本城的单路 `sample` 和海上出发的 `sea`。
+- `even` 为均势，`advantage` 为攻方每将 1,500 兵，`weak` 为攻方 950 对守方 1,400，`defense` 为玩家自动守城，`lone` 为守方只剩一将，`elite` 为五名满级骑将单路攻城，`practice` 由真实演练选将。`navy` 可额外复测偏水军的进攻阵容。
+- 长局脚本按已存在的文件续跑。比较不同版本时请分开输出目录。原始对照使用调整前的布阵与行动规则，历史进行中战斗沿用这套行为。
+- `formations.mjs` 重算静态地图中的开局和首次交战，保留逐城地形文字。网页可直接离线打开。
+- 启动游戏服务后，将 `GAME_URL` 指向本机地址。已安装 Playwright 和 Chrome 的环境可以运行 `node scripts/smoke-baye2-siege.cjs` 和 `node scripts/smoke-baye2-quick.cjs`，检查手机交互与快算一致性。脚本使用一次性浏览器上下文。
+
+## 第 52 轮历史样本
+
 [逐路结果和压缩样本](../../docs/战场平衡/README.md)保留第 52 轮的固定样本，可从仓库根目录用 Node.js 22 或更新版本复核。真实武将演练另需 Python 3 标准库读取剧本 XML。
 
 ```sh

@@ -11,11 +11,12 @@ export function audience(game, captive) {
   const now=monthIndex(game.state);
   const memory=captive.parley?.owner===city?.owner ? captive.parley : null;
   const allied=!!captive.formerOwner && game.cities.some(c=>c.owner===captive.formerOwner);
-  const waiting=allied && now<(captive.capturedAt??-2)+2;
-  const reason=waiting ? '尚盼旧主来救，'+months(captive.capturedAt+2)+' 可再劝'
-    : memory?.retry>now ? '暂不见客，'+months(memory.retry)+' 可再劝' : '';
+  // Old saves only recorded retry, two months after the failed attempt.
+  const failedAt=memory && (memory.failedAt ?? memory.retry-2);
+  const availableAt=failedAt===now ? now+1 : null;
+  const reason=availableAt ? '本月劝降未成，'+months(availableAt)+' 可再劝' : '';
   const motive=!allied?'旧主已失势':captive.loyalty>=85?'忠于旧主':city?.calamity||city?.famine?'忧心城中困境':'尚在观望';
-  return {reason,will:memory?.will||0,motive,allied,city};
+  return {reason,will:memory?.will||0,motive,allied,city,availableAt};
 }
 
 export function parleyChance(game, envoy, captive) {
@@ -32,8 +33,9 @@ export function parleyChance(game, envoy, captive) {
 // One unsuccessful audience per batch. Every envoy sees the same odds quoted before dispatch.
 export function decline(game,captive) {
   const {city,will,motive}=audience(game,captive);
-  const retry=monthIndex(game.state)+2;
-  captive.parley={owner:city.owner,will:Math.min(maxWill,will+8),retry};
+  const failedAt=monthIndex(game.state);
+  const retry=failedAt+1;
+  captive.parley={owner:city.owner,will:Math.min(maxWill,will+8),failedAt,retry};
   return motive+'，意愿 '+captive.parley.will+'/'+maxWill+'，'+months(retry)+' 可再劝。';
 }
 

@@ -14,32 +14,24 @@ export const dragThreshold = event => event.pointerType==='touch' ? 8 : 5;
 const rim = 70;
 
 // A linear map allows the HTML tile buttons, GPU ground and Canvas effects
-// to share the same coordinate system at every zoom and bearing.
-export function projection(width, height, degrees) {
-  const angle = degrees * Math.PI / 180;
-  const sin = Math.sin(angle), cos = Math.cos(angle);
-  const world = (x, y) => point(TILE_SIZE * (cos * x - sin * y), TILE_SIZE * (sin * x + cos * y));
+// to share the same north-up coordinate system at every zoom.
+export function projection(width, height) {
+  const world = (x, y) => point(TILE_SIZE * x, TILE_SIZE * y);
   const at = ({ x, y }) => world(x + .5, y + .5);
-  const inverse = ({ x, y }) => point(x * cos / TILE_SIZE + y * sin / TILE_SIZE - .5,
-    y * cos / TILE_SIZE - x * sin / TILE_SIZE - .5);
+  const inverse = ({ x, y }) => point(x / TILE_SIZE - .5, y / TILE_SIZE - .5);
   const corner = (x, y) => [world(x,y), world(x+1,y), world(x+1,y+1), world(x,y+1)];
-  const bounds = point(TILE_SIZE * (width * Math.abs(cos) + height * Math.abs(sin)),
-    TILE_SIZE * (width * Math.abs(sin) + height * Math.abs(cos)));
-  return { at, world, inverse, corner, bounds, degrees };
+  return { at, world, inverse, corner, bounds: world(width, height) };
 }
 
 export function cameraFor(map, width, height) {
   const { width: columns, height: rows } = map;
   const middle = point((columns - 1) / 2, (rows - 1) / 2);
-  // A manual pan, zoom or rotation replaces center. Only reframe on resize
+  // A manual pan or zoom replaces center. Only reframe on resize
   // while the player is still looking at the original composition.
   let openingCenter, openingAnchor, focusedCenter, focusedTile;
-  // Align the longer map axis with the available view. A narrow north-south
-  // pass should open along the phone, as a broad river does in landscape.
-  const turn = (columns >= rows) !== (width / height > 1.24);
   const cam = {
     width, height, middle, center: middle, zoom: 1,
-    plane: projection(columns, rows, isSiege(map) || ['han-river-v1','city-scroll-v1'].includes(map.scene) ? 0 : turn ? 66 : 19),
+    plane: projection(columns, rows),
     get fit() {
       return Math.min((cam.width - 14) / (cam.plane.bounds.x + rim * 2),
         (cam.height - 18) / (cam.plane.bounds.y + rim * 2));
@@ -53,7 +45,6 @@ export function cameraFor(map, width, height) {
       return clamp(40,landscape?72:46,side)/TILE_SIZE;
     },
     openReedbeds(anchor) {
-      if(cam.plane.degrees!==0)cam.plane=projection(columns,rows,0);
       const z=cam.opening, cell=TILE_SIZE*z;
       const home=map.fronts?.find(f=>anchor.y>=f.y && anchor.y<f.y+f.height &&
         anchor.x>=f.x && anchor.x<f.x+f.width);
@@ -98,7 +89,7 @@ export function cameraFor(map, width, height) {
     pan(p,gesture=false) {
       // At full zoom out the board should not be dragged off the viewport.
       const room = clamp(0, 1, (cam.zoom - cam.fit) / .36);
-      if(isSiege(map) && cam.plane.degrees===0 && !gesture){
+      if(isSiege(map) && !gesture){
         const reachX=Math.max(0,(columns-cam.width/(TILE_SIZE*cam.zoom))/2);
         const reachY=Math.max(0,(rows-cam.height/(TILE_SIZE*cam.zoom))/2);
         // A few hill forts have the keep directly behind the north wall.
@@ -152,12 +143,6 @@ export function cameraFor(map, width, height) {
       cam.view(anchor, z);
       focusedCenter=cam.center;
       focusedTile=p;
-    },
-    rotate() {
-      const a = cam.plane.degrees;
-      const overview = cam.inOverview;
-      cam.plane = projection(columns, rows, a > 50 ? 35 : a > 26 ? 19 : a > 5 ? 0 : 66);
-      cam.view(cam.center, overview ? cam.fit : cam.zoom);
     },
     resize(w,h) {
       const overview = cam.inOverview;

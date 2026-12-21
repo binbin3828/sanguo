@@ -5,7 +5,6 @@ import { BATTLE_SKILLS, skillLearningPath, movementBudget, battleMovementBudget,
 
 export const armies=['步兵','骑兵','弓兵','水军','极兵','玄兵'];
 export const armyName=normalizeArmy;
-export const drillPrice=50;
 const month=state=>state.year*12+state.month;
 const seals={水军:'水战兵符',极兵:'铁骑兵符',玄兵:'太玄兵符'};
 export const isArcherWeapon = name => name === '诸葛连弩' || name === '火药弹';
@@ -17,15 +16,19 @@ export function equipmentRestriction(name, armsType) {
   return '';
 }
 
-export function requiredSeal(state,g,type){
-  const seal=seals[type];
-  if(!seal || armyName(g.armsType)===type || g.drill?.original===type)return null;
-  return state.usedItems?.some(i=>i.name===seal && i.recipient===g.name)?null:seal;
+// A paid change in an old save is still playable, but only the original
+// class and the officer's own consumed seals are permanent choices.
+function unlockedArmies(state,g){
+  const original=armyName(g.drill?.original || g.armsType);
+  return [original,...Object.keys(seals).filter(type=>type!==original &&
+    state.usedItems?.some(i=>i.name===seals[type] && i.recipient===g.name))];
+}
+
+export function alternateArmies(state,g){
+  return unlockedArmies(state,g).filter(type=>type!==armyName(g.armsType));
 }
 
 function requirements(game,g,type){
-  // Attribute gates belong to first use of a seal, never to returning to a learned class.
-  if(!requiredSeal(game.state,g,type))return '';
   if(type==='极兵' && game.force(g)<90)return '需要武力至少 90';
   if(type==='玄兵' && game.intelligence(g)<90)return '需要智力至少 90';
   return '';
@@ -38,7 +41,6 @@ function lock(game,g,type){
   if(s.ruleset!=='baye2'||s.battle||s.rivalBattle||s.winner||s.succession||s.pendingMonth && g.owner===s.player)
     return '当前无法转兵';
   if(g.status!=='active'||!g.owner)return '仅在职武将可转兵';
-  if(g.drill?.date===month(s))return '本月已转兵，下月可再调整';
   const order=game.orderFor(g.id);
   if(order && !order.resolved)return '本月已接令，下月可转兵';
   return '';
@@ -46,8 +48,14 @@ function lock(game,g,type){
 
 export function sealError(game,g,good){
   const type=armyName(good.armyType);
-  return lock(game,g,type) || requirements(game,g,type) ||
-    (requiredSeal(game.state,g,type)!==good.name?'已习得该兵种，可在武将详情转兵':'');
+  const error=lock(game,g,type);
+  if(error)return error;
+  if(seals[type]!==good.name)return '兵符与兵种不符';
+  if(unlockedArmies(game.state,g).includes(type))return '已解锁，可在武将详情免费切换兵种';
+  const {year,month,usedItems}=game.state;
+  if(usedItems?.some(i=>i.recipient===g.name && i.date===year+'年'+month+'月' && Object.values(seals).includes(i.name)))
+    return '本月已使用兵符，下月可再使用';
+  return requirements(game,g,type);
 }
 
 function conflicts(g,type){
@@ -111,24 +119,26 @@ export function drillPreview(game,city,g,type){
   const from=armyName(g.armsType);
   type=armyName(type);
   if(!armies.includes(type))throw Error('兵种无效');
-  const seal=requiredSeal(game.state,g,type);
-  const token=seal && city.items.find(i=>i.found && i.name===seal);
   const before=projection(game,city,g,from), after=projection(game,city,g,type);
   const skills=(table,other,unlocked)=>[...table].filter(([id,level])=>
     level<=(unlocked?g.level:25) && (other.get(id)??Infinity)>(unlocked?g.level:25))
     .map(([id,level])=>({name:BATTLE_SKILLS[id].name,level}));
   const lost=skills(before.skills,after.skills,true);
   const gained=skills(after.skills,before.skills,true);
-  const future=skills(after.skills,before.skills,false).filter(s=>s.level>g.level);
-  const error=lock(game,g,type) || requirements(game,g,type) || (seal?
-    (!token?'本城缺少'+seal:game.itemUseError(g,game.good(token.name))):
-    city.money<drillPrice?'金币不足，还需 '+(drillPrice-city.money)+' 金':'');
-  return {from,type,seal,token,error,before,after,lost,gained,future,returned:conflicts(g,type).map(i=>i.name)};
+  const future=skills(after.skills,before.skills,false).filter(s=>s.level>g.level).sort((a,b)=>a.level-b.level);
+  return {from,type,before,after,lost,gained,future,canReturn:unlockedArmies(game.state,g).includes(from),
+    returned:conflicts(g,type).map(i=>i.name)};
 }
 
-// Called only after the command or the exact inventory instance has been checked.
+export function switchError(game,g,type){
+  return lock(game,g,type) || (unlockedArmies(game.state,g).includes(type)?'':'该武将尚未解锁此兵种');
+}
+
+// The item path records the consumed seal before activating the new class.
 export function switchArmy(game,city,g,type){
   type=armyName(type);
+  const error=switchError(game,g,type);
+  if(error)throw Error(error);
   const from=armyName(g.armsType);
   const removed=conflicts(g,type);
   g.equipment=g.equipment.filter(item=>!removed.includes(item));
@@ -145,36 +155,11 @@ export function switchArmy(game,city,g,type){
   return text;
 }
 
-function payForDrill(game,city,g,type){
-  const error=lock(game,g,type)||requirements(game,g,type);
-  if(error)throw Error(error);
-  if(requiredSeal(game.state,g,type))throw Error('须先使用兵符');
-  if(city.money<drillPrice)throw Error('金币不足');
-  city.money-=drillPrice;
-  return switchArmy(game,city,g,type);
-}
-
-export function trainArmy(game,cityId,id,type,expectedToken=null){
+export function switchUnlockedArmy(game,cityId,id,type){
   const city=game.city(cityId);
   const g=city?.generals.find(p=>p.id===id);
   if(!g || !game.player || city.owner!==game.player || g.owner!==game.player)throw Error('请选择本城武将');
-  const plan=drillPreview(game,city,g,type);
-  if(plan.error)throw Error(plan.error);
-  if((plan.token?.id??null)!==expectedToken)throw Error('兵符已变化，请重新确认');
-  if(plan.token)return {report:game.manageItem(cityId,id,expectedToken,'give')};
-  return {message:payForDrill(game,city,g,plan.type)};
-}
-
-// Rival rulers can train one suitable cavalry officer in an affluent city.
-// They never strip gear or trade a specialist for a basic class.
-export function trainRival(game,city){
-  if(!city.owner || city.owner===game.player || city.food<300 || city.money<500 || city.calamity || city.famine || city.acted)return;
-  const roster=game.generals(city.id);
-  if(roster.length<3 || roster.some(g=>g.armsType==='骑兵'))return;
-  const best=roster.filter(g=>['步兵','弓兵'].includes(g.armsType) && game.force(g)>=90 &&
-    !lock(game,g,'骑兵') && !conflicts(g,'骑兵').length)
-    .sort((a,b)=>game.force(b)-game.force(a))[0];
-  if(best)payForDrill(game,city,best,'骑兵');
+  return switchArmy(game,city,g,type);
 }
 
 export function validateDrill(state,g){

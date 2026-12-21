@@ -21,33 +21,30 @@ test('濮阳 · 放大后内城名牌让开相邻武将，靠近屏幕边缘仍�
   assert.equal(courtBadgeX(318,170,320,[]),231);
 });
 
-test('濮阳 · 内城台基只占核心格，四个视角均不裁掉屋脊与角楼',()=>{
+test('濮阳 · 内城台基只占核心格，正视图不裁掉屋脊与角楼',()=>{
   const camera=cameraFor(map,390,550);
-  for(let i=0;i<4;i++){
-    let height=0;
-    const points=[];
-    const record=(x,y)=>points.push({x,y:y+height});
-    const ctx={
-      beginPath(){},closePath(){},fill(){},stroke(){},
-      moveTo:record,lineTo:record,arc:record,
-      createLinearGradient(){return {addColorStop(){}};},
-      save(){},translate(x,y){height+=y;},restore(){height=0;}
-    };
-    const {plane}=camera;
-    paintInnerCourt(ctx,plane);
-    // Keep the front-facing single roof close to a mounted guard's height.
-    if(plane.degrees===0)assert.ok(Math.min(...points.map(p=>p.y))>=-51);
-    for(const p of points){
-      assert.ok(Math.abs(p.x)<52&&p.y>-84&&p.y<36);
-    }
-    // The first face is the foot of the courtyard, relative to the guard.
-    const centre=plane.at(map.objective);
-    assert.equal(points.slice(0,4).length,4);
-    for(const p of points.slice(0,4)){
-      const cell=plane.inverse({x:p.x+centre.x,y:p.y+centre.y});
-      assert.equal(map.tiles[Math.round(cell.y)][Math.round(cell.x)],'city');
-    }
-    camera.rotate();
+  let height=0;
+  const points=[];
+  const record=(x,y)=>points.push({x,y:y+height});
+  const ctx={
+    beginPath(){},closePath(){},fill(){},stroke(){},
+    moveTo:record,lineTo:record,arc:record,
+    createLinearGradient(){return {addColorStop(){}};},
+    save(){},translate(x,y){height+=y;},restore(){height=0;}
+  };
+  const {plane}=camera;
+  paintInnerCourt(ctx,plane);
+  // Keep the front-facing single roof close to a mounted guard's height.
+  assert.ok(Math.min(...points.map(p=>p.y))>=-51);
+  for(const p of points){
+    assert.ok(Math.abs(p.x)<52&&p.y>-84&&p.y<36);
+  }
+  // The first face is the foot of the courtyard, relative to the guard.
+  const centre=plane.at(map.objective);
+  assert.equal(points.slice(0,4).length,4);
+  for(const p of points.slice(0,4)){
+    const cell=plane.inverse({x:p.x+centre.x,y:p.y+centre.y});
+    assert.equal(map.tiles[Math.round(cell.y)][Math.round(cell.x)],'city');
   }
 });
 
@@ -122,9 +119,9 @@ test('濮阳 · 横竖屏切换重排开场，手动平移保留落点，核心�
   cam.pan({x:5,y:8});
   cam.resize(320,295);
   assert.equal(cam.center.y,8);
-  cam.rotate();
+  cam.view(cam.middle,cam.fit);
   cam.openReedbeds(main);
-  assert.equal(cam.plane.degrees,0);
+  assert.equal(cam.zoom,cam.opening);
   cam.resize(390,550);
   assert.ok(cam.project(main).y<550-24);
   cam.focus(map.objective);

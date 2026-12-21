@@ -72,7 +72,7 @@ function paintTerrain(background,map,ground,atlas,plane,board) {
     paintInnerCourt(c,plane);
     c.restore();
   };
-  if (atlas.panorama && plane.degrees===0) {
+  if (atlas.panorama) {
     if(isSiege(map))c.drawImage(atlas.panorama,...puyangRect(map),0,0,map.width,map.height);
     else c.drawImage(atlas.panorama,0,0,map.width,map.height);
     if(atlas.verge)c.drawImage(atlas.verge,0,0,map.width,map.height);

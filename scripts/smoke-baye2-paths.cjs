@@ -210,10 +210,7 @@ async function exercise(browser,width,height) {
     await button('drill-back');
     await open();
     await tab('path');
-    await go('drill');
-    await p.locator('.drill-choices').waitFor();
-    await button('drill-back');
-    await open();
+    assert.equal(await p.locator('[data-op-go=drill]').count(),0);
     await go('study');
     await p.locator('.lesson').waitFor();
     await back();
@@ -288,7 +285,7 @@ async function exercise(browser,width,height) {
       console.log('320 宽独立名册核对四剧本 339 人的头像、特性、战法和排版，未改写战局');
     }
     assert.deepEqual(errors,[]);
-    console.log(width+' × '+height+' 将略、同阵、战法、进阶、转兵、修习、五向改修、两槽试装、确认与重载通过');
+    console.log(width+' × '+height+' 将略、同阵、战法、进阶、修习、五向改修、两槽试装、确认与重载通过');
   }finally{await p.close();}
 }
 

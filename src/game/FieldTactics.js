@@ -53,6 +53,7 @@ export function highlight(b,text) {
   if(events.length>24)events.splice(1,1);
 }
 export function recordImpact(b,u,v,before,kind,condition) {
+  if(b?.command && u && v.side!==u.side && (v.troops<before || condition))b.command.lastContact=b.turn;
   if(!recording(b))return;
   const delta=before-Math.max(0,v.troops);
   if(delta>0){

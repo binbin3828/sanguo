@@ -3,7 +3,10 @@ import { grainWatch } from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
 import { isFront } from '../game/Governance.js';
 import { delegatedSteward } from '../game/DomesticDelegation.js';
-import { studyRoster } from '../game/OfficerStudy.js';
+import { studyRoster, missingStudies, studyLock } from '../game/OfficerStudy.js';
+import { activeBranch, branchOptions, branchError, BRANCH_LEVEL } from '../game/ArmyBranches.js';
+import { audience, displaced, offers } from '../game/Captivity.js';
+import { leads, checkLead } from '../game/Discovery.js';
 import { foreignOffice, relation } from '../game/Diplomacy.js';
 import { monthIndex } from '../game/Recovery.js';
 import { campaignFronts } from '../game/BattleFronts.js';
@@ -68,6 +71,73 @@ export function affiliation(game,city) {
 // absent from the garrison. Use this count everywhere the UI says 驻将.
 export function stationedOfficers(game,city) {
   return game.generals(city.id).filter(g=>!game.onExpedition(g.id));
+}
+
+export function canPromote(game,g) {
+  return g.owner===game.player && g.level>=BRANCH_LEVEL && !activeBranch(g) &&
+    !branchError(game,g,branchOptions(g.armsType)[0]);
+}
+
+export function captiveDelay(game,person) {
+  return (game.state.ruleset==='baye2' && audience(game,person).reason) ||
+    (game.orders.some(o=>o.type==='surrender' && o.targetId===person.id && !o.resolved) ? '已有待结算的招降政令' : '');
+}
+
+export function personnelReview(game,city) {
+  const people=stationedOfficers(game,city);
+  const promotions=people.filter(g=>canPromote(game,g));
+  const students=people.filter(g=>missingStudies(g).some(key=>!studyLock(game,g,key)));
+  const captives=city.generals.filter(g=>g.status==='captive');
+  const willing=captives.filter(g=>!captiveDelay(game,g));
+  const officers=willing.length && !city.acted ? game.availableGenerals(city.id,'surrender') : [];
+  const count=officers.length ? willing.length : 0;
+  const chance=count ? Math.max(...willing.map(p=>Math.max(...officers.map(g=>game.surrenderChance(g,p))))) : 0;
+  return {promotions,students,captives,willing,count,chance};
+}
+
+export function availableReinforcements(game,city) {
+  return city.troops>0 ? game.distributionPlan(city.id).assigned : 0;
+}
+
+// Expensive cross-city checks run only in the month review. Keep the existing
+// urgent ledger and group routine opportunities by city, not by officer.
+export function monthOpportunities(game,preferredId) {
+  if(game.state.ruleset!=='baye2')return [];
+  const tasks=[];
+  const cities=game.ownedCities().slice().sort((a,b)=>Number(b.id===preferredId)-Number(a.id===preferredId));
+  const add=(city,kind,title,detail,action,person=null)=>{
+    tasks.push({city,kind,title,detail,action,person,key:kind+':'+city.id+(person?':'+person.id:'')});
+  };
+  const lost=displaced(game);
+  if(lost.length){
+    const sources=cities.filter(c=>game.availableGenerals(c.id,'surrender').length);
+    const ready=sources.find(c=>lost.some(p=>offers(game,c,p).some(o=>!o.reason)));
+    const city=ready || sources[0] || cities[0];
+    if(city)add(city,'rescue',`我方被俘 ${lost.length} 人`,
+      ready?`从${city.name}派使，归将留在本城`:sources.length?'暂不满足交换条件':'暂无待命使者',ready?'去迎回':'查条件');
+  }
+  for(const city of cities){
+    const {promotions,students,captives,count,chance}=personnelReview(game,city);
+    if(count)add(city,'captives',`可劝降 ${count} 人`,`在押 ${captives.length} 人 · 单将最高 ${chance}%`,'去招降');
+    const assigned=availableReinforcements(game,city);
+    const planned=assigned ? reinforcementPlan(game,city).reduce((sum,r)=>sum+r.amount,0) : 0;
+    if(assigned>planned)add(city,'distribution',`可补 ${assigned.toLocaleString('zh-CN')} 兵`,
+      planned ? `已安排自动补兵 ${planned.toLocaleString('zh-CN')} 人` : `后备兵 ${city.troops.toLocaleString('zh-CN')} 人`,'去配兵');
+    if(promotions.length)add(city,'promotion',`${promotions.length} 将可进阶`,`${promotions[0].name} · 选择兵种路线`,'去进阶',promotions[0]);
+    if(students.length)add(city,'academy',`${students.length} 将可培养`,students.slice(0,3).map(g=>g.name).join('、')+(students.length>3?'等':''),'去培养');
+    const known=leads(city);
+    if(!city.acted && known.length && !game.treasureInvestigator(city)){
+      const actors=game.availableGenerals(city.id,'investigate');
+      const ready=known.filter(l=>actors.some(g=>!checkLead(game,city,l,g)));
+      if(ready.length)add(city,'search',`可追查 ${ready.length} 条线索`,ready[0].name+' · 每城每月可追查一条','去寻访');
+    }
+    const stored=city.items.filter(item=>item.found && game.awardableItem(city.id,item.id)).length;
+    const gear=captives.reduce((n,p)=>n+(game.orderFor(p.id)?0:p.equipment.length),0);
+    if(!city.acted && (stored || gear))add(city,'items','宝物待安排',
+      [stored && `可赏赐 ${stored} 件`,gear && `俘虏携带 ${gear} 件`].filter(Boolean).join(' · '),'看道具');
+  }
+  // Numerous reserve garrisons should not bury rarer decisions.
+  return tasks.sort((a,b)=>Number(a.kind==='distribution')-Number(b.kind==='distribution'));
 }
 
 export const cityFilters = {

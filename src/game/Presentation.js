@@ -2,6 +2,17 @@
 const key='sanguo-baye2-presentation';
 export const defaults=Object.freeze({quality:'full',pace:'normal',music:45,sound:100,intro:true});
 
+// Scale only new frames so switching speed never rewinds a march or a hit.
+export function playbackClock(rate, start = performance.now()) {
+  let last = start, elapsed = 0;
+  return now => {
+    const next = Math.max(last, now);
+    elapsed += (next - last) * (rate ? rate() : 1);
+    last = next;
+    return elapsed;
+  };
+}
+
 export function retreatReadingTime(line,fast){
   const duration=Math.min(4000,Math.max(2050,770+Array.from(line).length*101));
   return fast?Math.max(1400,Math.round(duration*.62)):duration;

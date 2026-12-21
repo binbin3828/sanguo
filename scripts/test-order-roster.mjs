@@ -190,7 +190,6 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
         const captive = g.generals(rival.id).find(p=>p.name!=='曹操');
         g.captureGeneral(captive);
         g.stationExpedition(rival,city,[captive]);
-        captive.capturedAt -= 2;
         checkpoint(g.state);
         return ranked[0].general.id;
       });

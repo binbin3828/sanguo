@@ -71,6 +71,9 @@
 #app .inquiry-entry {border-block-start:1px solid #99724380;padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px}
 #app .inquiry-entry > :not(strong,span) {grid-column:1/-1}
 #app .inquiry-entry strong {color:#214f45}
+#app .inquiry h3 {font-size:1.05em; margin:4px 0 6px; color:#82341c}
+#app .local-inquiries {background:#d6e4cc70; padding:6px 9px; margin-bottom:12px; border-left:3px solid #215847}
+#app .local-inquiries button[data-action="pursue-treasure"] {background:#18483f; color:#fff2d4; font-weight:700}
 #app .inquiry-entry progress {display:block; width:100%; height:6px; margin-top:3px; accent-color:#225b4e}
 #app .inquiry-tools {display:flex;gap:6px;margin-top:6px}
 #app .inquiry-tools button {flex:1}

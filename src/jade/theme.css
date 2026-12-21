@@ -1,11 +1,26 @@
 @font-face{font-family:Brush;src:url(../assets/jade/brush.woff2) format("woff2");font-display:swap}
+/* Match embedded figures to the counters without changing Chinese or Latin lettering. */
+@font-face {
+  font-family: JadeDigits;
+  src: local("Arial"), local("ArialMT"), local("Roboto Regular"), local("Roboto-Regular");
+  font-weight: 400;
+  unicode-range: U+0025, U+002B-003A;
+}
+@font-face {
+  font-family: JadeDigits;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold");
+  font-weight: 700;
+  unicode-range: U+0025, U+002B-003A;
+}
 :root{--jade-ink:#193e36;--jade-gold:#ae7a37;--jade-red:#a83422;--jade-paper:#fbf3df}
 .jade-item-picture{display:inline-block;flex:none;width:2em;height:2em;aspect-ratio:1;vertical-align:middle}
 .general-arm-frame.jade-portrait{display:inline-block;aspect-ratio:1;background-color:#f8eacb;box-shadow:inset 0 0 0 1px #99743c;overflow:hidden}
 .officer-roster-item-icon .jade-item-picture{width:100%;height:100%}
 :root {
- --jade-body:KaiTi,"Kaiti SC","STKaiti","Noto Serif CJK SC","Songti SC","SimSun",serif;
- --jade-font:Brush,KaiTi,"Kaiti SC",serif;
+ --jade-latin:Arial,Roboto;
+ --jade-numbers:var(--jade-latin),system-ui,sans-serif;
+ --jade-body:JadeDigits,KaiTi,"Kaiti SC","STKaiti","Noto Serif CJK SC","Songti SC","SimSun",serif;
+ --jade-font:JadeDigits,Brush,KaiTi,"Kaiti SC",serif;
  --jade-brass:#9e713e;
  --jade-wave:url(../assets/jade/waves.svg);
  --ink:#2c231a;
@@ -116,7 +131,7 @@ button:focus-visible{outline:2px solid #c17944;outline-offset:-3px}
 #app .campaign-ending h1 {font:clamp(40px,11.6vw,58px)/1.17 var(--jade-font);color:var(--jade-ink);letter-spacing:.05em}
 #app .campaign-ending-outcome p{margin-top:6px;color:var(--ending-ink);font-size:16px}
 #app .campaign-ending .chronicle-headline-stats>div{text-align:center;padding-inline:3px}
-#app .chronicle-headline-stats strong{font:700 clamp(22px,6.9vw,32px) Georgia,serif}
+#app .chronicle-headline-stats strong{font:700 clamp(22px,6.9vw,32px) var(--jade-numbers)}
 #app .chronicle-headline-stats dd{white-space:nowrap}
 #app .chronicle-headline-stats dt{font-weight:700;font-size:15px}
 #app .chronicle-section h2{font-size:26px}

@@ -386,7 +386,7 @@ test('三尖刀需正对的友军仍可攻击，夹击与青虹剑只取较强�
   assert.ok(battle.log.some(entry => /三尖刀夹击破防/.test(entry.text)));
 });
 
-test('青虹剑只降低普攻防御项，护心镜、固守与反击仍按原规则结算', () => {
+test('青虹剑对普攻和物理绝技破防，护心镜、固守与反击仍按原规则结算', () => {
   const {game,source,target} = weaponBattle();
   game.battle.map.tiles[target.y][target.x] = 'bridge';
   const base = game.battleStrikePreview(source,target).losses;
@@ -395,10 +395,13 @@ test('青虹剑只降低普攻防御项，护心镜、固守与反击仍按原�
   const pierced = game.battleStrikePreview(source,target).losses;
   assert.ok(pierced > base);
   assert.equal(pierced, attackDamage(game.battle,source,target,1,false,.8));
-  assert.equal(skillDamage(game.battle,source,target,'dragonPass'), skill);
+  const piercedArt = skillDamage(game.battle,source,target,'dragonPass');
+  assert.ok(piercedArt > skill);
+  assert.equal(piercedArt, Math.round(pierced * 1.7) + 200);
   target.equipmentNames = ['护心镜'];
   target.holding = true;
   const preview = game.battleStrikePreview(source,target);
+  assert.equal(skillDamage(game.battle,source,target,'dragonPass'),piercedArt);
   assert.equal(preview.losses, Math.ceil(Math.ceil(pierced * 2 / 3) / 2));
   assert.equal(preview.chance, 1);
   target.equipmentNames.push('青虹剑');

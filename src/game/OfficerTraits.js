@@ -158,16 +158,16 @@ export function supportFor(b,ally,kind) {
   return best;
 }
 
-export function traitFactor(b,s,t,notes) {
+export function traitFactor(b,s,t,notes,offenseOnly=false) {
   if(!b.buildRules || s.side===t.side)return 1;
   const d=gap(s,t);
   let factor=1;
   const apply=(value,name)=>{factor*=1+value/100;notes?.push(name+(value>0?' +':' −')+Math.abs(value)+'%');};
   for(const entry of traitsFor(s))if(entry.kind==='attack' && martialReady(entry.id,b,s,t,d))apply(strength(s,entry),entry.name);
-  for(const entry of traitsFor(t))if(entry.kind==='guard' && martialReady(entry.id,b,s,t,d))apply(-strength(t,entry),entry.name);
+  if(!offenseOnly)for(const entry of traitsFor(t))if(entry.kind==='guard' && martialReady(entry.id,b,s,t,d))apply(-strength(t,entry),entry.name);
   if(fieldPath(s)==='vanguard' && s.moved && s.moveDistance>=2)
     apply(s.branch==='lancer'||equipped(s,'赤兔')||equipped(s,'爪黄飞电')?10:6,'破阵突击');
-  const shout=supportFor(b,s,'inspire'),guard=supportFor(b,t,'cover');
+  const shout=supportFor(b,s,'inspire'),guard=!offenseOnly && supportFor(b,t,'cover');
   if(shout)apply(shout.value,shout.unit.name+'·'+shout.name);
   if(guard)apply(-guard.value,guard.unit.name+'·'+guard.name);
   return factor;

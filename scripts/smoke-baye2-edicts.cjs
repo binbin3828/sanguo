@@ -35,7 +35,6 @@ async function fixture(known) {
     return person;
   };
   const prisoner = capture(enemy, home);
-  prisoner.capturedAt -= 2; // Already willing to receive envoys.
   const missing = capture(home, enemy);
   game.generals(home.id)[0].stamina = 60;
   if (known) game.recordCityIntel(enemy);

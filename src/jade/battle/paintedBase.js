@@ -45,8 +45,6 @@ export function paintedBase(PIXI,atlas,layers,map){
   }
   return {
     root,markCrossings,
-    set visible(v){root.visible=paths.visible=v;},
-    get visible(){return root.visible;},
     set tint(v){sheet.tint=v;}
   };
 }

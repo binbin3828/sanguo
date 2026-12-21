@@ -12,6 +12,8 @@ const known=g=>g && g.tier!=null && g.tier===(officers[g.name]?.[0]??expansionTi
 const eligible=g=>known(g) && g.status==='active' && g.owner && g.level<MAX_GENERAL_LEVEL;
 const xpPerLevel=100;
 const fieldLimit=72;
+// Reports saved before the balance change can show 200 XP and two promotions.
+const maxRecordedAward=200;
 
 export function settleCampaignGrowth(game,winner,reason,retreated){
   const s=game.state,b=s.battle,out=[];
@@ -28,9 +30,8 @@ export function settleCampaignGrowth(game,winner,reason,retreated){
     const core=winner===u.side && reason==='攻占城池核心' && u.x===b.map.objective.x && u.y===b.map.objective.y;
     const points=Math.min(fieldLimit,(u.fieldPractice||0)+(u.supportTurn?36:0)+(core?36:0));
     if(!points)continue;
-    // An undefended remnant cannot fund an entire promotion. Neither a win
-    // nor a superior force gets an extra multiplier. Veterans slow at 20.
-    const base=128+points;
+    // Keep the original contribution scale for battles saved in progress.
+    const base=12+points/2;
     const scale=Math.min(1,opposition[u.side]/400);
     const earned=Math.floor(base*scale*(g.level>=AWAKEN_LEVEL?.25:1));
     const amount=Math.min(earned,(MAX_GENERAL_LEVEL-g.level)*xpPerLevel-(g.experience||0));
@@ -48,14 +49,15 @@ export function settleCampaignGrowth(game,winner,reason,retreated){
   return out;
 }
 
-// Reward effective civic work and the first three monthly reviews following
-// action. Do not turn empty orders, repeated commands or inactivity into XP.
-export function monthlyDrill(s,g){
-  if(!formal(s) || !eligible(g))return 0;
-  const now=monthIndex(s),age=now-g.reviewMonth;
-  const field=age>=0 && age<=2?36:0;
-  const civic=g.civicPracticeMonth===now?16:0;
-  return Math.floor(Math.max(field,civic)*(g.level>=AWAKEN_LEVEL?.25:1));
+export function monthlyCivicExperience(s,g){
+  if(!formal(s) || !eligible(g) || g.civicPracticeMonth!==monthIndex(s))return 0;
+  return g.level>=AWAKEN_LEVEL ? 4 : 16;
+}
+
+export function rivalTrainingExperience(game,g){
+  const s=game.state;
+  if(!formal(s) || g.owner===s.player || g.level>=12 || !eligible(g))return 0;
+  return g.tier===0 || g.tier===1 || game.force(g)>=109 ? 16 : 6;
 }
 
 export function validateGrowth(s){
@@ -84,7 +86,7 @@ export function validateGrowth(s){
       new Set(rows.map(row=>row?.name)).size!==rows.length ||
       rows.some(r=>!r || !recognized(s,r.name) || !Number.isInteger(r.from) || !Number.isInteger(r.to) ||
         r.from<1 || r.from>=MAX_GENERAL_LEVEL || r.to<r.from || r.to>MAX_GENERAL_LEVEL || r.to-r.from>2 ||
-        !Number.isInteger(r.amount) || r.amount<1 || r.amount>128+fieldLimit ||
+        !Number.isInteger(r.amount) || r.amount<1 || r.amount>maxRecordedAward ||
         r.to-r.from<Math.floor(r.amount/xpPerLevel) || r.to-r.from>Math.ceil(r.amount/xpPerLevel))))
     throw Error('战报历练记录损坏');
 }

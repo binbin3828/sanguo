@@ -5,6 +5,7 @@ import { loadoutOptions, loadoutReason, loadoutWishlist, recommendLoadout } from
 import { disciplines, grades } from '../game/Cultivation.js';
 import { nodes, studyStats, studyLabel, recommend } from '../game/OfficerStudy.js';
 import { activeBranch, armyTitle, branches, branchOptions, BRANCH_LEVEL } from '../game/ArmyBranches.js';
+import { alternateArmies } from '../game/ArmyTraining.js';
 import { artId, arts, awakenings, ART_LEVEL, AWAKEN_LEVEL } from '../game/BattleArts.js';
 import { schoolText } from '../game/ArtTactics.js';
 import { relicRank } from '../game/Relics.js';
@@ -95,7 +96,7 @@ function pathDetail(game,city,g,plan,selected) {
     ${title('武将培养')}<ol class="op-nodes">${steps.join('')}</ol>
     ${title(armyTitle(g)+' · 兵种进阶',activeBranch(g)?'已进阶':g.level<BRANCH_LEVEL?BRANCH_LEVEL+' 级解锁':'可进阶')}
     ${branchOptions(g.armsType).map(id=>`<p class="op-school"><b>${id===activeBranch(g)?'现役 · ':''}${safe(branches[id].name)}</b>　${safe(schoolText(id))}</p>`).join('')}
-    <div class="op-tools">${action('branch','查看进阶')}${action('drill','转兵训练')}</div>`;
+    <div class="op-tools">${action('branch','查看进阶')}${alternateArmies(game.state,g).length?action('drill','切换兵种'):''}</div>`;
 }
 
 const sameGear=(a,b)=>a && b && a.item.id===b.item.id && a.replace?.id===b.replace?.id;
@@ -198,7 +199,7 @@ export function showOfficerPaths(app,game,city,id,helpers) {
       }
       paper.innerHTML=gearDetail(game,city,g,plans,choice,recommended,helpers);
       controls=choice?action('profile','武将详情')+action('award','核对赏赐',true):
-        action('profile','武将详情')+action('drill','转兵训练',true);
+        action('profile','武将详情')+action('branch','查看进阶',true);
     }
     if(tab==='team')paper.innerHTML=teamDetail(game,city,g,plan,generalPortrait);
     find('footer').innerHTML=controls;

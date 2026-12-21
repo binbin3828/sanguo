@@ -125,7 +125,7 @@ export function atmosphere(PIXI, atlas, root, base, map, month) {
       const size=410+pick(i+41)*820;
       s.width=size;s.height=size*.55;
       s.position.set(anchor.x+(wrap(i*.271+seed+time*.002*windSpeed)-.5)*3050,anchor.y+(pick(i+16)-.5)*2010);
-      s.rotation=cam.plane.degrees*.006-.59;
+      s.rotation=-.59;
       s.alpha=(.12+.12*pick(i+seed))*brightness;
     }
     for (let i=0;i<firelight.length;i++){

@@ -1,5 +1,5 @@
 import {attributeGuide, sortRoster, rosterHint} from './officerGrade.js';
-import { affiliation, cityFilters, citySequence, foodRisk, marchesTo, stationedOfficers, supplyOrigins, marchOrigins } from './campaignAgenda.js';
+import { affiliation, canPromote, cityFilters, citySequence, foodRisk, marchesTo, stationedOfficers, supplyOrigins, marchOrigins } from './campaignAgenda.js';
 import { cityAtlasDetail } from './cityAtlas.js';
 import { cityOrderBook } from './cityOrders.js';
 import { campaignHint } from './orderStories.js';
@@ -56,14 +56,18 @@ function roster(game,city,filter,view){
   const ready=game.availableGenerals(city.id);
   const captives=city.generals.filter(g=>g.status==='captive');
   const shown={all,ready,captives}[filter];
-  const people=sortRoster(game,shown).map(person=>officerRow(game,person,{
+  const sorted=sortRoster(game,shown);
+  const promotions=filter==='all' ? sorted.filter(g=>canPromote(game,g)) : [];
+  const people=sorted.map(person=>officerRow(game,person,{
     action:filter==='captives'?undefined:'view-general'
   })).join('');
   const filters=tabs('officer-filter',filter,{all:'驻将 '+all.length,ready:'待命 '+ready.length,captives:'俘虏 '+captives.length},'本城武将');
   const actions=filter==='captives'
     ?link('招降俘虏','open-command','captives',captives.length?'':'暂无俘虏')+link('流放与处斩','open-disposal')
     :link('道具管理','open-command','items')+link('武将培养','city-study')+link('分配兵力','open-command','distribution');
-  return filters+`<div class="cp-tools">${actions}</div>`+
+  const upgrade=promotions.length ? row(`兵种可进阶 · ${promotions.length} 将`,promotions.map(g=>g.name).join('、'),
+    'promote-ready',promotions[0].id,'','','cp-upgrade','去进阶') : '';
+  return filters+upgrade+`<div class="cp-tools">${actions}</div>`+
     (filter!=='captives' && shown.length && game.state.ruleset==='baye2' ? attributeGuide() : '')+
     (filter==='all' && away ? row(`出征中 ${away} 将`,'查看本城出征令','city-tab','orders') : '')+
     (officerRoster(people,{all:'驻城武将',ready:'待命武将',captives:'在押俘虏'}[filter],{hint:rosterHint})||
@@ -190,6 +194,10 @@ function worldOverview(game,city){
     tile('战役图鉴','战局 · 武将宝物','gallery','gallery59','','aria-haspopup="dialog"')+'</nav>'+
     heading('我方城池 · '+cities.length)+cities.map(c=>
       row(c.name,`待命 ${game.availableCount(c.id)} 将 · ${fmt(game.totalTroops(c))} 兵 · ${fmt(c.food)} 粮`,'inspect-city',c.id)).join('');
+}
+
+export function opportunityRows(tasks) {
+  return tasks.map(t=>row(t.city.name+' · '+t.title,t.detail,'month-task',t.key,'','','',t.action)).join('');
 }
 
 export function agendaTitle(task){

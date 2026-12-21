@@ -38,8 +38,7 @@ function objectiveBonus(battle,source,target,damage) {
   return Math.min(340,damage*1.3);
 }
 
-export function attackScore(battle, unit, target) {
-  const strike = strikePlan(battle,unit,target);
+export function attackScore(battle, unit, target, strike = strikePlan(battle,unit,target)) {
   const damage = strike.hit.losses;
   const counter = strike.chance ? attackDamage(battle,strike.responder,unit,.25) : 0;
   const reply = troopDamage(unit, counter);
@@ -70,7 +69,7 @@ export function worthRescuing(battle,unit,id,recipients) {
 }
 
 // Compare expected benefit with a normal attack; avoid spending MP on scouting or random weather.
-export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = false } = {}) {
+export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = false, targetValue } = {}) {
   let best = null;
   for (const skill of availableSkills(battle, unit)) {
     if (signatureOnly && !skill.resolveCost) continue;
@@ -114,6 +113,7 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
           const damage = tacticHit(recipient, skill, power).losses;
           benefit += damage + (damage >= recipient.troops ? 85 : 0) +
             objectiveBonus(battle,unit,recipient,skill.condition==='rout'?recipient.troops:damage);
+          if(targetValue)benefit+=targetValue(recipient,skill.condition==='rout'?recipient.troops:damage);
           if (effectiveCondition(recipient,skill) && damage<recipient.troops && !recipient.status?.[skill.condition]) {
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
@@ -129,7 +129,12 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
         const power = skillDamage(battle,unit,target,skill.id);
         benefit+=artOutcome(battle,unit,skill.id,target,skill.target === 'enemy' ? tacticHit(target,skill,power).losses : power)?.score || 0;
       }
-      if (skill.supplies) benefit += Math.min(battle.supplies?.[target.side] || 0, skillDamage(battle, unit, target, skill.id, skill.supplies)) * .12;
+      if (skill.supplies) {
+        const known=battle.command && unit.side!==target.side
+          ? (unit.side==='player'?battle.enemySupplyIntel?.amount:undefined) ?? Infinity
+          : battle.supplies?.[target.side] || 0;
+        benefit += Math.min(known,skillDamage(battle,unit,target,skill.id,skill.supplies))*.12;
+      }
       const chance = skillSuccessChance(unit, target, skill.id);
       const expectedCost = skill.cost - chance * tacticRefund(unit, skill.cost);
       const score = benefit * chance - expectedCost * 2;

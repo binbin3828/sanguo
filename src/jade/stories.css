@@ -16,6 +16,10 @@
 .is-reply .story-scene:after{transform:scaleX(-1)}
 .story-caption{display:flex;justify-content:space-between;align-items:center;gap:9px;padding:12px 17px;color:#fff7dc;letter-spacing:.04em;font:700 16px/1.4 var(--jade-body);text-shadow:0 1px 3px #07140c,0 1px 6px #10221b}
 .story-date{font-size:14px;white-space:nowrap}
+.story-scroll[data-order-type="宴请"] .story-caption{
+ position:relative;z-index:1;padding:9px 12px;gap:5px;
+ background:linear-gradient(#10241f9c,transparent);
+}
 .story-bust{position:absolute;bottom:-1px;left:0;height:83%;aspect-ratio:1;mask-image:linear-gradient(0deg,transparent,#000 12%);overflow:hidden}
 .story-scroll.is-reply .story-bust{left:auto;right:0}
 #app .story-scroll .story-bust .general-arm-frame{
@@ -38,7 +42,7 @@
 #app .story-scroll .story-result{font:700 15px/1.55 var(--jade-body);color:#88521e;padding:1px 0 7px;overflow-wrap:anywhere;white-space:pre-line}
 .story-gains{display:flex;flex-wrap:wrap;gap:5px 15px;padding-block:9px 4px;border-top:var(--jade-border);font:700 clamp(14px,4.2cqw,17px)/1.45 var(--jade-body);color:#57472e}
 .story-gains span{white-space:nowrap}
-.story-gains b{font-family:Georgia,var(--jade-body);color:#155441}
+.story-gains b{font-family:var(--jade-latin),var(--jade-body);color:#155441}
 .story-gains b[data-loss]{color:var(--jade-red)}
 #app .story-scroll .story-choices{position:relative;display:flex;align-items:center;gap:9px;flex:none;padding:6px clamp(12px,4.4cqw,20px) 11px;background:transparent}
 #app .story-choices button{
@@ -48,8 +52,9 @@
 #app .story-choices .aud-rewind{font:normal 32px/1 Georgia;margin-left:-10px}
 #app .story-choices button:disabled{opacity:.34;cursor:default}
 #app .story-choices button:not(:disabled):active{transform:translateY(1px);filter:brightness(.8)}
-#app .story-choices .story-index{color:#775533;font:700 14px Georgia,serif;white-space:nowrap}
+#app .story-choices .story-index{color:#775533;font:700 14px var(--jade-numbers);white-space:nowrap}
 #app .story-choices .aud-auto[aria-pressed=true]{color:#a43116}
+#app .story-choices .story-skip{color:#903f20;white-space:nowrap}
 #app .story-choices .aud-next{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;margin-left:auto;color:#164f41;font:23px/1 var(--jade-font)}
 #app .story-choices .aud-next:after{content:"";border:6px solid transparent;border-left:8px solid #a7361c;border-right:none;animation:story-forward 1.45s ease-in-out infinite}
 #app .story-choices :is(.story-distribute,.story-award){color:#9a3418;font-size:17px}
@@ -67,8 +72,11 @@
  #app .story-scroll .story-choices button{font-size:16px}
 }
 @container(max-width:350px){
+ .story-scroll[data-order-type="宴请"] .story-caption{font-size:14px;letter-spacing:0;padding:7px 10px}
+ .story-scroll[data-order-type="宴请"] .story-date{font-size:13px}
  #app .story-scroll .story-choices{gap:5px;padding-inline:12px}
  #app .story-choices .aud-next{font-size:19px}
+ #app .story-choices:has(.story-skip:not([hidden])) .aud-auto{display:none}
 }
 
 .story-prop:not(:empty){position:absolute;bottom:7%;right:6%;width:min(26cqw,15dvh);aspect-ratio:1;display:grid;place-items:center;background:radial-gradient(closest-side,#fffade,#fff1c7b0 68%,transparent)}

@@ -76,14 +76,16 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    assert.equal(await potential.locator('button:disabled').count(),5);
    await potential.locator('summary').tap();
    assert.match(await potential.innerText(),/主办追查/);
-   await tap('command-back');await tap('drill-open');await tap('drill-confirm');
+   await tap('command-back');
+   assert.equal(await page.locator('[data-action=drill-open]').count(),0);
+   assert.equal(await page.locator('[data-action=branch-open]').count(),1);
    await page.reload();
    assert.match(await page.locator('[data-action=load-slot][data-slot="0"]').innerText(),/诸侯争霸/);
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
    await tap('open-command','city');
    await tap('city-tab','officers');
    await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
-   assert.match(await page.locator('.general-profile-head').innerText(),/骑兵/);
+   assert.match(await page.locator('.general-profile-head').innerText(),/弓兵/);
    await page.reload();
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
    await tap('open-map-panel','food');
@@ -129,7 +131,7 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    for (const name of ['campaign.css','campaignAgenda.js','campaignPanels.js','campaignNavigation.js',
       'orderRoster.css','orderRoster.js','worldLayers.js'])assert.ok(assets.has('src/jade/'+name),name);
    assert.deepEqual(errors,[]);
-   console.log('包内四档难度、开局与续玩、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、转兵、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内四档难度、开局与续玩、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、兵种进阶入口、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e.message);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

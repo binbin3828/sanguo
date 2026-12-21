@@ -59,7 +59,8 @@ const cases=[
           const forecast=g.battleStrikePreview(a,d,id);
           if(!forecast || forecast.defeated)continue;
           checkpoint(g.state);
-          return {name,id,n,m,x:d.x,y:d.y,d:d.id,loss:forecast.losses,push:forecast.push,total:forecast.combinedLoss,city:target.name};
+          return {name,id,n,m,x:d.x,y:d.y,d:d.id,loss:forecast.losses,push:forecast.push,total:forecast.combinedLoss,city:target.name,
+            normal:g.battleStrikePreview(a,d)?.losses};
         }
       }
       throw Error(name+'无可用场景');
@@ -82,6 +83,13 @@ const cases=[
     await page.locator('[data-action=tile][data-x="'+scene.x+'"][data-y="'+scene.y+'"]').evaluate(el=>el.click());
     const panel=page.locator('.battle-forecast');
     assert.ok((await panel.innerText()).includes(note),name+' '+await panel.innerText());
+    const comparison=panel.locator('.art-damage');
+    const cells=await comparison.locator('tbody tr').evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.innerText.replaceAll(',',''))));
+    assert.equal(cells[1][1],String(scene.loss));
+    assert.ok(cells[1][2].endsWith(String(scene.total || scene.loss)));
+    if(scene.normal==null)assert.match(cells[0][1],/范围/);
+    else assert.equal(cells[0][1],String(scene.normal));
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator('.jade-viewport').waitFor();
     if(process.env.SCREEN)await page.screenshot({path:'test-results/'+id+'-preview.jpg'});

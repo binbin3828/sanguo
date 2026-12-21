@@ -124,10 +124,10 @@ export function heroHold(b,u,t,id) {
   }
 }
 
-export function heroPower(b,u,t,id,amount,attackDamage) {
+export function heroPower(b,u,t,id,amount,artStrike) {
   // Martial arts use the actual battlefield damage model, including branch
   // match-ups, weather-independent cover, troop count and active formations.
-  const hit=(scale,ignoreCover=false,defense=1)=>attackDamage(b,u,t,scale,ignoreCover,defense)+amount;
+  const hit=(scale,ignoreCover=false,defense=1)=>artStrike(b,u,t,scale,ignoreCover,defense)+amount;
   switch(id) {
     case 'valleyAmbush':return rough(b,u) || charge(u)?hit(2.02,true):hit(1.4);
     case 'swordScholar':return surrounded(b,t)?760:amount;
@@ -139,12 +139,12 @@ export function heroPower(b,u,t,id,amount,attackDamage) {
     case 'shiftingLine':return hit(1.26);
     case 'royalSupport':return fort(b,t)?680:amount;
     case 'siegePlot':return ['mountain','camp','gate'].includes(ground(b,t))?710:amount;
-    case 'loneRider':return hit(charge(u) && !backers(b,u,u).length?1.36:.91);
+    case 'loneRider':return hit(charge(u) && !backers(b,u,u).length?1.36:1.1);
     case 'coffinOath':return (t.troops>u.troops?hit(1.85,false,.84):hit(1.47))+(t.armsType==='骑兵'?150:0);
     case 'littleConqueror':return hit(charge(u)?1.94:1.35);
     case 'riverTiger':return hit(1.28+Math.min(3,surrounded(b,u))*.36);
     case 'whiteCoats':return isWaterway(ground(b,u))?735:amount;
-    case 'twinBows':return hit(u.moved ? .84 : 1.1,ground(b,u)==='mountain');
+    case 'twinBows':return hit(u.moved ? 1.1 : 1.3,ground(b,u)==='mountain');
     case 'riverRelief':return isRiverTile(ground(b,t))?610:amount;
     case 'linkedForts':return ['bridge','ford','gate'].includes(ground(b,t))?760:amount;
     case 'crossRiver':return backers(b,u,t).length?amount:1020;
@@ -152,7 +152,7 @@ export function heroPower(b,u,t,id,amount,attackDamage) {
     case 'mistArts':return ['风','雨','冰雹'].includes(b.weather)?430:amount;
     case 'clearMirror':return t.armsType==='玄兵'?amount+250:amount;
     case 'whiteHorse':return hit(u.armsType==='骑兵' && u.moved?1.68:1.16);
-    case 'breakerCamp':return fort(b,t)?hit(1.26,true,.86):hit(.87);
+    case 'breakerCamp':return fort(b,t)?hit(1.26,true,.86):hit(1.1);
     case 'rebelNet':return backers(b,u,t).some(v=>u.x+v.x===2*t.x && u.y+v.y===2*t.y)?850:amount;
     case 'southernKing':return hit(rough(b,u)?1.34:1.05);
     case 'fourProvinces':return formed(b,u)?660:amount;

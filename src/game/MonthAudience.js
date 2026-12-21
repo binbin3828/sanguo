@@ -118,9 +118,12 @@ function disasterShot(event, game, variation) {
     line: chooseDialogue(DISASTER_DIALOGUE[kind], variation) };
 }
 
-export function monthAudienceEntries(world, game, orderLabel) {
+export function monthAudienceEntries(world, game, orderLabel, {history = false} = {}) {
   const month = Number(world.month) || 0;
-  const reports = tellOrders(world.reports || [], game, orderLabel, month);
+  // Manual banquets are immediate. Only delegated banquets enter the monthly
+  // queue. Keep their receipts and dialogue available when reading the archive.
+  const orders = world.reports || [];
+  const reports = tellOrders(history ? orders : orders.filter(r => r?.type !== '宴请'), game, orderLabel, month);
   const tuition=(world.events||[]).filter(e=>e.type==='tuition' && validMemories([e.memory]) && !e.memory.turn)
     .map(e=>storyShots(e.memory));
   return [...reports, ...tuition, ...monthDisasters(world, game.player).map((event, index) => [disasterShot(event, game, month + index)]),
@@ -147,6 +150,7 @@ export function monthAudienceDialog() {
       <button type="button" class="aud-rewind" data-action="previous-world-report" data-month-previous aria-label="上一幕">‹</button>
       <span class="story-index" data-month-position></span>
       <button type="button" class="aud-auto" data-action="toggle-world-playback">连播</button>
+      <button type="button" class="story-skip" data-action="skip-banquet" hidden>全部跳过</button>
       <button type="button" class="story-distribute" data-action="recruit-report-distribute" hidden>分配兵力</button>
       <button type="button" class="story-award" data-action="inquiry-award" data-world-award="true" hidden>去赏赐</button>
       <button type="button" class="aud-next" data-month-next autofocus></button>
@@ -194,7 +198,7 @@ function writeMetrics(target, metrics) {
 }
 
 export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume, memory, immediate = false }) {
-  const entries = memory ? [storyShots(memory)] : immediate ? tellOrders(world.items, game, orderLabel, game.state.month) : monthAudienceEntries(world, game, orderLabel);
+  const entries = memory ? [storyShots(memory)] : immediate ? tellOrders(world.items, game, orderLabel, game.state.month) : monthAudienceEntries(world, game, orderLabel, {history});
   const scenes = entries.flatMap((entry, entryIndex) => entry.map((shot, part) => ({ ...shot, entryIndex, part })));
   if (!scenes.length) scenes.push({speaker:'主簿', kind:'行营', line:immediate ? '主公，事情已办妥。' : '主公，各城来信已看过，本月无事。'});
   const pick = name => dialog.querySelector('.story-' + name);
@@ -209,8 +213,11 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
   const heardRewards = same ? resume.heardRewards : new Set();
   let index = same ? Math.min(resume.index, scenes.length - 1) : 0;
   let timer, running = same ? resume.running : !immediate && !history && monthAutoplay();
-  pick('date').textContent = history ? world.year + ' 年 ' + world.month + ' 月' : '';
   const single = scenes.length === 1;
+  const batchBanquet = immediate && world.kind === 'banquet' && !single;
+  const skip = pick('skip');
+  pick('date').textContent = history ? world.year + ' 年 ' + world.month + ' 月' :
+    batchBanquet ? `共 ${world.items.length} 人 · ${world.spent.toLocaleString('zh-CN')} 金` : '';
   dialog.classList.toggle('is-series', !single);
   prev.hidden = auto.hidden = pick('index').hidden = single;
   const updateAuto = () => {
@@ -263,6 +270,7 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     }
     paper.scrollTop = 0;
     prev.disabled = index === 0;
+    skip.hidden = !batchBanquet || last;
     if (last) next.textContent = memory ? '返回' : immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回奏报' : '进入下月';
     else next.textContent = '继续';
     next.dataset.action = last ? (immediate ? 'close-report' : 'close-world-report') : 'next-world-report';
@@ -303,6 +311,12 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     show(true);
   };
   next.onclick = event => { event.stopPropagation(); playButtonSound(next); advance(); };
+  if (batchBanquet) skip.onclick = event => {
+    event.stopPropagation();
+    clearTimeout(timer);
+    playButtonSound(skip);
+    onClose();
+  };
   pick('scene').onclick = () => next.click();
   auto.onclick = event => {
     event.stopPropagation();

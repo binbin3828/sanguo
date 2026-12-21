@@ -23,19 +23,24 @@ function muster(name,owner,roster,troops,n,level,ability){
   }));
   return {name,id,owner,generals,food:2500,troops:0};
 }
-export function fixture({from,to,flank,mode='attack',att='均',def='均',seed=17,at=1000,dt=1000,n=6,level=4,ability=80}){
+export function fixture({from,to,flank,mode='attack',att='均',def='均',seed=17,at=1000,dt=1000,n=6,level=4,ability=80,
+  difficulty='standard',columnSize=flank?4:n,guardSize=flank?8:n,prepare,recommend=true}){
   const game=Object.create(GameModel.prototype);
-  const source=muster(from,'攻',att,at,flank?4:n,level,ability);
-  const target=muster(to,'守',def,dt,flank?8:n,level,ability);
+  const source=muster(from,'攻',att,at,columnSize,level,ability);
+  const target=muster(to,'守',def,dt,guardSize,level,ability);
   const armies=[source];
-  if(flank)armies.push(muster(flank,'攻',att,at,4,level,ability));
-  game.state={ruleset:'baye2',cities:[...armies,target],orders:[],goods:[],player:mode==='attack'?'攻':'守'};
+  if(flank)armies.push(muster(flank,mode==='defend'?'盟':'攻',att,at,columnSize,level,ability));
+  prepare?.(armies,target);
+  game.state={ruleset:'baye2',difficulty,cities:[...armies,target],orders:[],goods:[],player:mode==='attack'?'攻':'守'};
   game.roll=()=>seed;
   if(mode==='attack'){
     game.openJointAttackBattle(target,armies.map(source=>({source,attackers:source.generals})),2500,0);
   }else{
-    if(flank)throw Error('守城模式不支持双路');
-    game.startDefenseBattle(source,target,source.generals,2500);
+    // Two real enemy contingents open a combined deployment for the player.
+    const columns=flank?armies.map(source=>({source,attackers:source.generals,
+      order:{owner:source.owner,cargo:{food:1250,money:0}}})):null;
+    game.startDefenseBattle(source,target,source.generals,2500,columns);
+    if(game.battle.command)game.battle.deployment.recommend=recommend;
     game.deployDefenders(target.generals.map(g=>g.id));
   }
   const b=game.battle;

@@ -1,7 +1,7 @@
 import { presentation } from '../../game/Presentation.js';
 import { isSiege } from '../../game/SiegeScene.js';
 import { drawWorks } from './works.js';
-import { terrainHold, enemyCoverage, drawCoverage } from './puyang.js';
+import { terrainHold, enemyCoverage, drawCoverage, puyangRect } from './puyang.js';
 import { loadPixi } from '../pixi.js';
 import { observeSize } from '../webview.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
@@ -22,7 +22,7 @@ const conceal = (element, hidden) => { if (element) element.hidden=hidden; };
 
 
 function cameraUI(state, view) {
-  const {camera,army,refresh,redraw} = state;
+  const {camera,army,redraw} = state;
   const shell = view.closest('.battle-shell');
   const frame = view.closest('.battle-map-frame');
   const tray=document.createElement('div');
@@ -31,10 +31,9 @@ function cameraUI(state, view) {
   tray.setAttribute('aria-label','战场视角');
   tray.innerHTML='<button data-lens="plus" aria-label="放大战场">＋</button>'+
     '<button data-lens="minus" aria-label="缩小战场">−</button>'+
-    '<button data-lens="rotate" aria-label="旋转战图" title="切换战场视角">'+
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M17 10 21 6l2 5M7 14l-4 4-2-5M3 17a10 10 0 0 0 18-4M21 7A10 10 0 0 0 3 11"/><path d="m6 12 6-4 6 4-6 4z"/></svg></button>'+
     '<button data-lens="overview" aria-label="俯瞰全境" title="俯瞰全境">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M6 12l6-4 6 4-6 4z"/></svg></button>';
+  tray.insertAdjacentHTML('beforeend','<button type="button" data-lens="home" aria-label="恢复开场视角" title="恢复开场视角">复位</button>');
   const hint=document.createElement('div');
   hint.className='jade-overview-hint';
   hint.textContent=state.map.width+' × '+state.map.height+'　点图放大';
@@ -45,7 +44,6 @@ function cameraUI(state, view) {
     terrainHold(view,state);
     tray.id='puyang-camera';
     tray.hidden=true;
-    tray.insertAdjacentHTML('beforeend','<button type="button" data-lens="home" aria-label="恢复开场视角" title="恢复开场视角">复位</button>');
     note.insertAdjacentHTML('beforeend','<button type="button" data-lens="danger" aria-label="显示敌军原地及移动后普攻范围" aria-pressed="'+!!state.danger+'">敌势</button>');
     const key=document.createElement('div');
     key.className='reed-threat-key';
@@ -61,8 +59,7 @@ function cameraUI(state, view) {
       event.currentTarget.click();
     }
   },{signal});
-  // Keep one tab stop for the board. Arrow keys follow the nearest screen
-  // axis of the projection, not a fixed assumption about which way is north.
+  // Keep one tab stop for the board. Arrow keys follow the grid.
   const tiles=state.tiles;
   const focused=view.querySelector('.tile:focus');
   let tab=focused||view.querySelector('.tile.selected,.tile.player')||tiles[0];
@@ -71,7 +68,9 @@ function cameraUI(state, view) {
     if(tab)tab.tabIndex=-1;
     tab=tile;tab.tabIndex=0;
     const q=point(+tile.dataset.x,+tile.dataset.y);
-    camera.frame([q]);
+    // Restoring keyboard focus after loading must not undo the opening frame.
+    const p=camera.project(q);
+    if(camera.inOverview || p.x<24 || p.x>camera.width-24 || p.y<38 || p.y>camera.height-24)camera.frame([q]);
     state.keyFocus.clear().poly(hull(camera.plane.corner(q.x,q.y))).stroke({color:0x432605,width:6})
       .poly(hull(camera.plane.corner(q.x,q.y))).stroke({color:0xffec69,width:3});
     redraw();
@@ -81,8 +80,7 @@ function cameraUI(state, view) {
     if(!vector||!event.target.matches('.tile'))return;
     event.preventDefault();
     if(state.casting||state.marching)return;
-    const [a,b]=vector;
-    const [dx,dy]=camera.plane.degrees>45?[b,-a]:[a,b];
+    const [dx,dy]=vector;
     const x=+event.target.dataset.x+dx,y=+event.target.dataset.y+dy;
     if(x<0||x>=state.map.width||y<0||y>=state.map.height)return;
     const next=tiles[y*state.map.width+x];
@@ -103,11 +101,9 @@ function cameraUI(state, view) {
       state.labelLayout=state.lastZoom=null;
     }
     if(key==='plus'||key==='minus')camera.zoomAt(point(camera.width/2,camera.height/2),key==='plus'?1.22:1/1.22);
-    if(key==='rotate'||key==='home'){
-      if(key==='rotate')camera.rotate();
-      else camera.openReedbeds(state.anchor());
-      state.world.rebuild(camera.plane);
-      refresh();
+    if(key==='home'){
+      state.saved=null;
+      state.resetView();
     }
     if(key==='names')state.names=(state.names+1)%3;
     if(key==='grid')state.grid=!state.grid;
@@ -201,13 +197,12 @@ async function initialize(view,battle,month) {
   const surface=renderer.init({...options, preference:'webgl'}).catch(async () => {
     await renderer.init({...options,preference:'canvas'});
   });
-  const [loaded,ready,painted]=await Promise.allSettled([textureJob,surface,prepareGround(map,month)]);
+  const [loaded,ready]=await Promise.allSettled([textureJob,surface]);
   if(ready.status==='rejected'){
     if(loaded.status==='fulfilled')loaded.value.dispose();
     throw ready.reason;
   }
   if(loaded.status==='rejected'){renderer.destroy(true);throw loaded.reason;}
-  if(painted.status==='rejected'){renderer.destroy(true);loaded.value.dispose();throw painted.reason;}
   const atlas=loaded.value;
   const stage=renderer.stage.addChild(new PIXI.Container());
   const layers = {};
@@ -216,12 +211,13 @@ async function initialize(view,battle,month) {
   }
   renderer.canvas.className='jade-war-canvas';
   renderer.canvas.setAttribute('aria-hidden','true');
-  const ground=painted.value;
   const dangerLayer=isSiege(map)?layers.shade.addChild(new PIXI.Graphics()):null;
   const worksLayer=isSiege(map)?layers.works.addChild(new PIXI.Graphics()):null;
   let threats;
-  let world,army,sky,inset;
+  let world,army,sky,inset,ground;
   try {
+    // Only missing artwork and incompatible old maps need procedural terrain.
+    if(!atlas.panorama)ground=await prepareGround(map,month);
     inset=mapInset(map,ground,atlas);
     sky=atmosphere(PIXI,atlas,renderer.stage,layers.shade,map,month);
     world=landscape(PIXI,atlas,layers,map,month,ground,battle.mode==='defend');
@@ -243,6 +239,26 @@ async function initialize(view,battle,month) {
     },
     keyFocus:layers.fx.addChild(new PIXI.Graphics()),
     anchor(){return state.battle.units.find(u=>u.side==='player'&&alive(u))||map.objective;},
+    resetView(opening=true){
+      const selected=state.anchor();
+      const focal=interpolate(selected,map.objective,camera.width/camera.height>1.24?.5:.23);
+      const shift=point(0,camera.height*.045/camera.scale);
+      camera.view(camera.plane.inverse(delta(camera.plane.at(focal),shift)),camera.scale);
+      camera.frame([selected]);
+      if(opening && isSiege(map)){
+        camera.openReedbeds(selected);
+      } else if(opening && atlas.panorama){
+        // Include the first approach without letting touches shrink too far.
+        const z=Math.max(.64,Math.min(.9,camera.height/(TILE_SIZE*16)));
+        const half=camera.height/(2*TILE_SIZE*z);
+        const center=interpolate(selected,map.objective,.16);
+        const halfWidth=camera.width/(2*TILE_SIZE*z);
+        center.x=halfWidth*2>map.width?camera.middle.x:Math.min(map.width-halfWidth-.5,Math.max(halfWidth-.5,center.x));
+        center.y=Math.min(map.height-half-.5,Math.max(half-.5,center.y));
+        camera.view(center,z);
+        camera.frame([selected]);
+      }
+    },
     cameraForCue:{
       get cell(){return camera.zoom*48;},
       project(p){return camera.project(p);},
@@ -250,9 +266,9 @@ async function initialize(view,battle,month) {
       pose(playing,effect){state.casting=playing;army.pose(effect);dirty=true;},
       impact(){army.impact();dirty=true;}
     },
-    async march(unit,path,ms,onStep) {
+    async march(unit,path,ms,onStep,rate) {
       state.marching=true;
-      try {await army.march(unit,path,ms,state.view,redraw,onStep);}
+      try {await army.march(unit,path,ms,state.view,redraw,onStep,rate);}
       finally {state.marching=false;}
     },
     refreshWeather(){
@@ -283,7 +299,7 @@ async function initialize(view,battle,month) {
       // Measure stationary HUD elements only on layout or visibility changes.
       // A pan can then move the map labels without reading back DOM layout.
       const wide=z<(isSiege(map) ? .38 : .47);
-      const display = (camera.inOverview ? 'overview' : wide ? 'wide' : 'near')+camera.plane.degrees+$(shell,'.battle-minimap-button').hidden;
+      const display = (camera.inOverview ? 'overview' : wide ? 'wide' : 'near')+$(shell,'.battle-minimap-button').hidden;
       if (state.labelLayout!==display) {
         inset.layout(shell,camera);
         const origin=state.view.getBoundingClientRect();
@@ -293,7 +309,7 @@ async function initialize(view,battle,month) {
         conceal(hint,!(camera.inOverview||wide));
         if(camera.inOverview){
           // Keep the full map scale. Move the controls only if their normal
-          // position would cover a corner relief on this bearing.
+          // position would cover a corner relief.
           const corners=[[0,0],[map.width,0],[map.width,map.height],[0,map.height]]
             .map(([x,y])=>camera.project(point(x-.5,y-.5)));
           const gap=70*z;
@@ -338,7 +354,7 @@ async function initialize(view,battle,month) {
     if(still&&dirty)world.animate(0,camera);
     if (tick) {
       last=time;
-      if(camera.zoom>=.34 || (atlas.panorama && camera.plane.degrees===0)) {
+      if(camera.zoom>=.34 || atlas.panorama) {
         world.animate(time,camera);
         if(camera.zoom>=.34)army.idle(time);
         dirty=true;
@@ -355,7 +371,7 @@ async function initialize(view,battle,month) {
     detach();
     renderer.destroy(true,{children:true});
     atlas.dispose();
-    ground.width=ground.height=0;
+    if(ground)ground.width=ground.height=0;
   }
   function attach({viewport,battle,focus,busy,drawLegend}) {
     detach();
@@ -388,23 +404,7 @@ async function initialize(view,battle,month) {
     state.previewShift=null;
     if(initial){
       const selected=state.anchor();
-      const focal=interpolate(selected,map.objective,camera.width/camera.height>1.24?.5:.23);
-      const shift=point(0,camera.height*.045/camera.zoom);
-      camera.view(camera.plane.inverse(delta(camera.plane.at(focal),shift)),camera.scale);
-      camera.frame([selected]);
-      if(isSiege(map) && !busy && battle.turn===1 && !battle.units.some(u=>u.moved||u.acted)){
-        camera.openReedbeds(selected);
-      } else if(atlas.panorama && !busy && !battle.units.some(u=>u.moved||u.acted) && battle.turn===1){
-        // Include the first approach without letting touches shrink too far.
-        const z=Math.max(.64,Math.min(.9,camera.height/(TILE_SIZE*16)));
-        const half=camera.height/(2*TILE_SIZE*z);
-        const center=interpolate(selected,map.objective,.16);
-        const halfWidth=camera.width/(2*TILE_SIZE*z);
-        center.x=halfWidth*2>map.width?camera.middle.x:Math.min(map.width-halfWidth-.5,Math.max(halfWidth-.5,center.x));
-        center.y=Math.min(map.height-half-.5,Math.max(half-.5,center.y));
-        camera.view(center,z);
-        camera.frame([selected]);
-      }
+      state.resetView(!busy && battle.turn===1 && !battle.units.some(u=>u.moved||u.acted));
       // A commander may switch to the second route while artwork loads.
       // Honour that explicit focus after computing the default opening frame.
       if(focus&&(focus.x!==selected.x||focus.y!==selected.y))camera.focus(focus);
@@ -432,7 +432,11 @@ async function initialize(view,battle,month) {
       }
     }
     refresh();redraw();
-    if($(state.shell,'[data-terrain-legend]')){drawLegend(ground,map);inset.legend(state.shell);}
+    if($(state.shell,'[data-terrain-legend]')){
+      const rect=atlas.panorama && isSiege(map) ? puyangRect(map) : undefined;
+      drawLegend(atlas.panorama || ground,map,rect);
+      inset.legend(state.shell);
+    }
     resize=observeSize(viewport,resizeScene);
     frame(performance.now());
   }

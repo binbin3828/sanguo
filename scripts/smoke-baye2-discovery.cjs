@@ -42,8 +42,13 @@ const assert=require('node:assert/strict');
    });
    await page.reload();
    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+   assert.match(await page.locator('.play-command-grid [data-id=domestic] .city-reminder').innerText(),/线索1/);
+   await shot('clue-map');
    await tap('open-command','domestic');
+   assert.match(await page.locator('.edict-action.is-priority[data-id=search]').innerText(),/寻访[\s\S]*宝物线索 1 条/);
+   await shot('clue-domestic');
    await tap('menu-order','search');
+   await page.locator('.local-inquiries [data-action=pursue-treasure]').first().waitFor();
    await tap('search-direction','talent');
    await shot('visit');
    await tap('pursue-treasure');
@@ -170,6 +175,33 @@ const assert=require('node:assert/strict');
    assert.doesNotMatch(await answer.innerText(),/关羽|小沛/);
    assert.equal(await page.locator('[data-action=review-confiscate-item]').count(),0);
    await shot('stale-treasure-lead');
+   const inspectItems=async(slot,action,expected)=>{
+     await page.reload();
+     if(slot){
+       await tap('open-saves');
+       await page.locator('.save-slot-actions[data-slot="'+slot+'"] [data-action=load-slot]').tap();
+     }else await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+     await page.locator('.map-city:visible').filter({hasText:'徐州'}).first().tap();
+     // A newly captured officer can now be approached immediately. The
+     // higher-priority parley badge and item details must coexist.
+     const badge=await page.locator('.play-command-grid [data-id=personnel] .city-reminder').innerText();
+     assert.match(badge,/^(招降|宝物)\d+$/);
+     await shot('treasure-map');
+     await tap('open-command','personnel');
+     if(badge.startsWith('招降'))await page.locator('.edict-action.is-priority[data-id=captives]:enabled').waitFor();
+     const items=page.locator('.edict-action.is-priority[data-id=items]');
+     assert.match(await items.innerText(),expected);
+     await shot('treasure-'+action);
+     await items.tap();
+     const target=page.locator('.command-entry[data-id="'+action+'"]');
+     assert.match(await target.innerText(),expected);
+     await shot('item-'+action);
+     if(action==='confiscate'){
+       await target.tap();
+       await page.locator('[data-action=review-confiscate-item][data-id="'+originalId+'"]').waitFor();
+     }
+   };
+   await inspectItems(3,'confiscate',/俘虏携带 \d+ 件/);
    await ask(3);
    assert.match(await answer.innerText(),/徐州 · 关羽携带，可没收/);
    await tap('review-confiscate-item',originalId);
@@ -183,6 +215,7 @@ const assert=require('node:assert/strict');
      return state?.scenarioId===1 && state.cities.some(city=>city.name==='徐州' &&
        city.items.some(item=>item.id===id && item.found && item.recovered?.includes('关羽')));
    }),originalId);
+   await inspectItems(0,'give',/库存 \d+ 件/);
    await ask(0);
    assert.match(await answer.innerText(),/徐州 · 可赏赐/);
    await tap('open-command','treasure-book');

@@ -7,8 +7,8 @@
   --jw-tone: #8b622e;
   --jw-line: #99754061;
   --jw-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='172' height='172'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.38' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='172' height='172' opacity='.17' filter='url(%23noise)'/%3E%3C/svg%3E");
-  --jw-font: 'KaiTi','Kaiti SC',STKaiti,SimSun,serif;
-  --jw-heading: Brush,var(--jw-font);
+  --jw-font: JadeDigits,'KaiTi','Kaiti SC',STKaiti,SimSun,serif;
+  --jw-heading: JadeDigits,Brush,var(--jw-font);
   --jw-side: clamp(10px,3.6vw,22px);
   --jw-bar: clamp(56px,8.8dvh,92px);
   --jw-action: clamp(38px,5.6dvh,58px);
@@ -65,7 +65,7 @@
 }
 .jade-campaign.play-shell .play-header .brand small {
   width: max-content; white-space: nowrap; max-width: 100%; margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--jw-line);
-  font: 600 clamp(12px,3.36vw,16px)/1.12 var(--jw-font); color: #48321c;
+  font: 600 clamp(12px,3.36vw,16px)/1.12 var(--jade-latin),var(--jw-font); font-variant-numeric: lining-nums tabular-nums; color: #48321c;
 }
 .jw-menu { display: grid; grid-template-columns: repeat(2,44px); align-items: center; flex: none }
 .jade-campaign .jw-menu .play-icon-button,
@@ -380,15 +380,14 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 .jade-campaign .world-city-stat span { font: 600 clamp(12px,3.35vw,16px)/1.16 var(--jw-font) }
 .jade-campaign .world-city-stat b {
   --jw-value: clamp(16px,min(5.25vw,2.7dvh),25px);
-  font: 700 var(--jw-value)/1.17 Georgia,'Times New Roman',serif;
-  color: var(--jw-text); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.025em;
+  font: 700 var(--jw-value)/1.17 var(--jade-numbers);
+  color: var(--jw-text); font-variant-numeric: lining-nums tabular-nums; letter-spacing: normal;
   white-space: nowrap;
 }
 .jade-campaign .world-city-stat.is-urgent b,
 .jade-campaign .world-city-food-warning { color: var(--jade-red) }
-.jade-campaign .world-city-stat b.jw-number { font-size: min(var(--jw-value), calc(139cqi / var(--jw-digits))) }
-.jade-campaign .world-city-stat b.jw-huge {
-  font-family: 'Times New Roman',serif; font-size: min(var(--jw-value), calc(182cqi / var(--jw-digits)));
+.jade-campaign .world-city-stat b:is(.jw-number,.jw-huge) {
+  font-size: min(var(--jw-value), calc(158cqi / var(--jw-digits)));
 }
 .jade-campaign .world-city-hints.world-city-owned-hints {
   gap: 0 clamp(5px,2.3vw,14px); margin: 0; border-top-color: var(--jw-line);
@@ -398,7 +397,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   color: var(--jw-text); min-height: clamp(31px,4.5dvh,46px); padding-inline: 1px;
 }
 .jade-campaign .world-city-owned-hints > button + button { border: 0 }
-.jade-campaign .world-city-hints b { font-family: Georgia,serif; color: #32230f }
+.jade-campaign .world-city-hints b { font-family: var(--jade-numbers); font-variant-numeric: lining-nums tabular-nums; color: #32230f }
 .jade-campaign .world-city-stat b.jw-hidden { color: #7a695a; letter-spacing: .2em }
 .jade-campaign .world-city-foreign {
   color: var(--jw-wood); padding: 0; min-height: clamp(31px,4.5dvh,46px); font-weight: 600;
@@ -449,7 +448,9 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   content: ''; position: static; z-index: auto; display: block; clip-path: none;
   width: min(64%,clamp(38px,6.4dvh,64px)); aspect-ratio: 1;
   background: url('../assets/jade/edicts/seals.webp') var(--stamp) 0 / 400% 400% no-repeat;
-  mix-blend-mode: multiply;
+  /* The mask covers only the first row of the opaque 4x4 sheet. */
+  -webkit-mask: url('../assets/jade/edicts/ministries-mask.png') var(--stamp) 0 / 400% 100% no-repeat;
+  mask: url('../assets/jade/edicts/ministries-mask.png') var(--stamp) 0 / 400% 100% no-repeat;
 }
 .jade-campaign .play-command-grid [data-id="domestic"] { --stamp: 0% }
 .jade-campaign .play-command-grid [data-id="personnel"] { --stamp: 33.3333% }
@@ -481,7 +482,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   mix-blend-mode: multiply;
 }
 .jade-campaign .strategy-footer-key b {
-  color: var(--jade-red); font: bold 13px/1.1 Georgia,serif; letter-spacing: -.04em;
+  color: var(--jade-red); font: bold 13px/1.1 var(--jade-numbers); letter-spacing: -.04em;
 }
 .jade-campaign .strategy-footer-key:has(b) .jw-banner { width: 24px }
 .jade-campaign .play-footer .play-end-month.campaign-primary-key {
@@ -630,7 +631,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
     color: #fff8e6; font-size: clamp(13px, 1.23vw, 16px); font-weight: 600;
     clip-path: var(--campaign-cut-corners); padding: 4px; margin-right: 3px;
   }
-  .jade-campaign .jw-guide b { font: 700 clamp(14px, 1.49vw, 19px)/1.1 Georgia, serif }
+  .jade-campaign .jw-guide b { font: 700 clamp(14px, 1.49vw, 19px)/1.1 var(--jade-numbers) }
   .jade-campaign .jw-guide .ours { background: #922b18 }
   .jade-campaign .jw-guide .hostile { background: #123535 }
   .jade-campaign .jw-guide .neutral { background: #694f2b }
@@ -643,9 +644,16 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   .jade-campaign .world-city-stat:nth-child(3) { padding-inline-start: 0 }
   .jade-campaign .world-city-stat:nth-child(3)::before { display: none }
 }
-.jade-campaign .play-command-grid .envoy-count {
+.jade-campaign .play-command-grid :is(.envoy-count,.city-reminder) {
   position:absolute; top:3%; right:12%; padding:0 4px; min-width:18px;
   color:#fff9df; background:#a23424; border:1px solid #ffebbb;
   border-radius:16px; font:700 12px/16px system-ui; text-shadow:none;
   box-shadow:0 1px 3px #4d231d55;
+}
+.jade-campaign .play-command-grid .city-reminder {
+  right:3%; top:0; white-space:nowrap; padding-inline:4px;
+  font:700 11px/16px var(--jade-body); -webkit-text-stroke:0;
+}
+.jade-campaign .play-command-grid .city-reminder.is-opportunity {
+  background:#85500e;color:#fff6df;border-color:#ffdf92;
 }
