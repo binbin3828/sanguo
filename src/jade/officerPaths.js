@@ -1,4 +1,5 @@
 import { officerPlan } from '../game/OfficerPaths.js';
+import { equipmentRatingChanges } from './armyTraining.js';
 import { liveTraitText } from '../game/OfficerTraits.js';
 import { loadoutOptions, loadoutReason, loadoutWishlist, recommendLoadout } from '../game/LoadoutCouncil.js';
 import { disciplines, grades } from '../game/Cultivation.js';
@@ -116,6 +117,7 @@ function gearDetail(game,city,g,plans,choice,recommended,{itemPicture,equipmentE
   const options=items.map(item=>`<option value="${safe(item.id)}" ${item===choice.item?'selected':''}>${safe(item.name)}${item===recommended?.item?' · 推荐':''}</option>`);
   const variants=plans.filter(p=>p.item===choice.item);
   const best=sameGear(choice,recommended);
+  const changes=[...choice.changes,...equipmentRatingChanges(game,g,choice.after)];
   return `${current}
     <div class="op-compare-head">${title('府库试装')}<select aria-label="选择试装宝物" data-op-item>${options.join('')}</select></div>
     ${choice.replace?`<div class="op-replace" role="group" aria-label="选择退库装备">${variants.map(p=>
@@ -124,7 +126,7 @@ function gearDetail(game,city,g,plans,choice,recommended,{itemPicture,equipmentE
       <h5>${itemPicture(choice.item.name)}${safe(choice.item.name)}<small>${best?'推荐':choice.score<=0?'可选搭配':'适配'}</small></h5>
       <p>${effects(choice.item)}</p>
       ${choice.replace?`<p class="op-down">移除${safe(choice.replace.name)}　${effects(choice.replace)}</p>`:''}
-      <div class="op-changes">${choice.changes.map(t=>`<span>${safe(t)}</span>`).join('')}</div>
+      <div class="op-changes">${changes.map(t=>`<span>${safe(t)}</span>`).join('')}</div>
       <p class="op-note">${safe(!recommended&&choice.score<=0?loadoutReason(game,city,g,plans):choice.reason)}</p>
     </div>
     ${descriptions?`<details><summary>现有装备效果</summary>${descriptions}</details>`:''}${advice}`;

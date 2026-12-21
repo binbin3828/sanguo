@@ -198,6 +198,8 @@ function diplomacyScene(r, scene, seed, ruler) {
     case 'induce':
       opening = name + '，何苦再让两地百姓受战乱之苦？不如罢兵归顺。';
       reply = success ? '我愿献上所辖城池，携众将一同归顺。' : '我还有城池可守，岂能就此归降？';
+      // 复看时只读当时结算的实力比，不能用本月势力重新估算。
+      if (!success && d.summary?.includes('综合实力对比')) scene.result = d.summary;
       break;
     case 'alienate':
       opening = name + '将军，你在外奔波，后方可有人替你在主公面前说句公道话？';
@@ -323,14 +325,43 @@ function reportScene(r, game, orderLabel, seed) {
   return [{ ...scene, line }];
 }
 
-// Preserve order, combining routine supply deliveries at the first successful convoy.
+// 只合并连续、同月的普通回报。保留逐将明细，异常和奖励始终单独呈现。
+function routineKey(r, game) {
+  if (!r || acknowledged(r) || r.cityId == null || !r.year || !r.month || !r.personName) return;
+  const d = heard(r);
+  if (d.reply || d.dialogue || d.nextStep || d.joinedName || d.itemName) return;
+  if (r.type === 'search' && d.status === 'empty' && !d.metrics?.length &&
+      game.city(r.cityId)?.name && ['此行暂无新消息。','寻访未有所获。'].includes(textOf(r))) return 'search';
+  if (r.type === 'move' && d.status === 'success' && destinationId(r) != null &&
+      d.metrics?.length === 1 && d.metrics[0].label === '随行兵力' &&
+      Number.isSafeInteger(d.metrics[0].value)) {
+    const destination = game.city(destinationId(r))?.name;
+    const summary = '已抵达' + destination + '。';
+    if (!destination || ![summary, summary+'随行 '+d.metrics[0].value+' 兵。'].includes(textOf(r))) return;
+    return 'move-' + r.cityId + '-' + destinationId(r);
+  }
+}
+
+function routineBatch(batch, scene, game) {
+  if (scene.type === 'search') {
+    const list=batch.map(r=>(game.city(r.cityId)?.name || '') + ' ' + r.personName);
+    return {...scene,speaker:'传令官',personId:null,place:'',
+      line:batch.length+' 名武将寻访归来，暂无新消息。',result:list.join('、')};
+  }
+  const troops=r=>heard(r).metrics[0].value;
+  return {...scene,line:'我等 '+batch.length+' 将已抵达'+scene.place+'，随时听候调遣。',
+    result:batch.map(r=>r.personName+' '+troops(r).toLocaleString('zh-CN')+' 兵').join('、'),
+    metrics:[metric('随行兵力',batch.reduce((sum,r)=>sum+troops(r),0),'兵')]};
+}
+
 export function tellOrders(reports, game, orderLabel, month = 0) {
   const entries = [], batches = new Map();
   // Pool routine deliveries while preserving each exceptional outcome and the full ledger.
   const convoys=(reports||[]).filter(r=>r?.type==='transport' && heard(r).frontSupply && heard(r).status==='success');
   let pooled=false;
   const convoyTotal=convoys.reduce((n,r)=>n+heard(r).arrived,0);
-  for (const r of reports || []) {
+  for (let i=0;i<reports?.length;i++) {
+    const r=reports[i];
     if (!r) continue;
     if(convoys.length>1 && convoys.includes(r)){
       if(!pooled)entries.push([{type:'transport',speaker:'粮官',kind:'前线补给',
@@ -340,6 +371,15 @@ export function tellOrders(reports, game, orderLabel, month = 0) {
       continue;
     }
     const entry = reportScene(r, game, orderLabel, month + entries.length);
+    const group=routineKey(r,game);
+    if (group) {
+      const start=i;
+      while (reports[i+1]?.year===r.year && reports[i+1]?.month===r.month && routineKey(reports[i+1],game)===group) i++;
+      if (i>start) {
+        entries.push([routineBatch(reports.slice(start,i+1),entry[0],game)]);
+        continue;
+      }
+    }
     const result = heard(r);
     if (!acknowledged(r) && result.status === 'success' && entry.length) {
       if (result.joinedName) entry.at(-1).reward = 'join';

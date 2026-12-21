@@ -43,6 +43,7 @@ const assert=require('node:assert/strict');
    await shot('parley');
    await page.locator('[data-action=menu-surrender-target]:enabled').first().tap();
    const people=page.locator('[data-action=choose-general]:enabled');
+   assert.match(await people.first().innerText(),/交涉 \d+.*招降 \d+%/);
    await people.first().tap();await people.nth(1).tap();
    assert.match(await page.locator('.strategy-order-summary').innerText(),/预计成功率.*%/);
    await shot('ambassadors');

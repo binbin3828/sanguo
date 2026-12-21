@@ -1,4 +1,6 @@
 import {schoolText} from '../game/ArtTactics.js';
+import {combatRatings} from '../game/CombatRatings.js';
+import {commandOf} from '../game/Cultivation.js';
 import {arts, artId, ART_LEVEL} from '../game/BattleArts.js';
 import {activeBranch,armyTitle,branches,branchOptions,branchError,BRANCH_LEVEL} from '../game/ArmyBranches.js';
 import {branchPreview,armies,armyName,drillPreview,drillPrice,requiredSeal,equipmentBattlePreview} from '../game/ArmyTraining.js';
@@ -18,6 +20,14 @@ function mask(cells,label){
     row.map((hit,x)=>x===3 && y===3?'<b></b>':hit?'<i></i>':'<span></span>')).join('')}</div>`;
 }
 
+// 赏赐和试装均按整套装备算差值，避免把道具标称加成当成实战增量。
+export function equipmentRatingChanges(game,officer,equipped){
+  const values=g=>combatRatings({leadership:commandOf(g),force:game.force(g),intelligence:game.intelligence(g)});
+  const before=values(officer),after=values(equipped);
+  return Object.keys(before).filter(key=>before[key]!==after[key])
+    .map(key=>key+' '+before[key]+' → '+after[key]);
+}
+
 export function equipmentBattleChanges(game,city,officer,equipped){
   const before=equipmentBattlePreview(game,city,officer);
   const after=equipmentBattlePreview(game,city,equipped);
@@ -34,7 +44,8 @@ export function equipmentBattleChanges(game,city,officer,equipped){
       (movedChanged?compare('moved','平原移动后普攻范围'):'')
     : stationaryChanged?compare('stationary','平原普攻范围'):'';
   const movement=delta('plainMove','平原移动力')+delta('riverMove','水面起步移动力');
-  return movement||diagrams?`<div class="drill loadout-battle">${movement}${diagrams}
+  const ratings=equipmentRatingChanges(game,officer,equipped);
+  return ratings.length||movement||diagrams?`<div class="drill loadout-battle">${ratings.length?'<p>'+ratings.join(' · ')+'</p>':''}${movement}${diagrams}
     ${diagrams?'<p class="drill-key">金色为自身，绿色为可攻击格</p>':''}</div>`:'';
 }
 

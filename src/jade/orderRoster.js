@@ -80,6 +80,7 @@ export function orderMetric(game, draft, row, hint) {
   const stamina = `体 ${g.stamina}`;
   const combat = `综合 ${generalCombatScore(game, g)}`;
   const iq = `智 ${game.intelligence(g)}`;
+  const envoy = () => game.state.ruleset==='baye2' ? '交涉 '+game.persuasion(g) : iq;
   switch (type) {
     case 'govern': case 'patrol': {
       if(game.state.ruleset!=='baye2')break;
@@ -107,17 +108,18 @@ export function orderMetric(game, draft, row, hint) {
     }
     case 'surrender': {
       const captive = city.generals.find(p => p.id === targetId && p.status === 'captive');
-      return `${iq}　${stamina}　招降 ${captive ? game.surrenderChance(g,captive)+'%' : '未知'}`;
+      return `${envoy()}　${stamina}　招降 ${captive ? game.surrenderChance(g,captive)+'%' : '未知'}`;
     }
     case 'alienate':
+      if(hint?.includes('情报不足'))return `${envoy()}　${stamina}　情报不足`;
       if(game.state.ruleset==='baye2')return reason;
       return `${iq}　${stamina}　成功率 ${score}%`;
     case 'canvass':
-      if(hint!=='按预计成功率')return `${iq}　${stamina}　情报不足`;
-      if(game.state.ruleset==='baye2')return `交涉 ${game.persuasion(g)}　${stamina}　${row.projected?'前令后':''}成功率 ${score}%`;
-      return `${iq}　${stamina}　成功率 ${score}%`;
-    case 'counterespionage': case 'induce':
-      return `${hint==='按交涉能力（情报不足）'?'交涉 '+score:iq}　${stamina}　${hint === '按预计成功率' ? score>0 && score<1?'成功率低于 1%':`成功率 ${score}%` : '情报不足'}`;
+    case 'counterespionage': case 'induce': {
+      if(hint!=='按预计成功率')return `${envoy()}　${stamina}　情报不足`;
+      const chance=score>0 && score<1?'成功率低于 1%':`成功率 ${score}%`;
+      return `${envoy()}　${stamina}　${row.projected?'前令后':''}${chance}`;
+    }
     case 'raid': return `武智 ${score}　金 +${score*2}　粮 +${score*5}`;
   }
   return `${stamina}　${combat}`;

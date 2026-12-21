@@ -199,6 +199,54 @@ test('月末照用游戏过滤，旧档只有文字仍可看，寻访未获不�
   assert.equal(tell(g,[{type:'canvass',result:old}])[0][0].line,old);
 });
 
+test('只汇总同月相邻的普通寻访和同路抵达，保留各将去向兵数及中间的异常和宝物',()=>{
+  const g=fixture();
+  const empty=(cityId,personName)=>({cityId,personName,year:225,month:1,type:'search',
+    result:'此行暂无新消息。',resultDetail:{status:'empty',label:'无所得'}});
+  const arrival=(personName,value)=>({cityId:0,destinationId:1,personName,year:225,month:1,type:'move',
+    result:'已抵达汉中。',resultDetail:{status:'success',metrics:[{label:'随行兵力',value,unit:'兵'}]}});
+  const treasure={...empty(0,'赵云'),result:'寻得六韬，已入成都道具库。',
+    resultDetail:{status:'success',itemName:'六韬',itemId:'book'}};
+  const redirect=arrival('黄忠',400);
+  redirect.resultDetail.status='warning';
+  redirect.result='目标城易主，改往成都。';
+  const reports=[empty(0,'张飞'),empty(1,'关羽'),treasure,empty(0,'马超'),
+    {...empty(1,'魏延'),month:2},arrival('赵云',650),arrival('诸葛亮',900),redirect,
+    arrival('黄月英',200),{...arrival('刘备',700),destinationId:0}];
+  const snapshot=structuredClone(reports);
+  const entries=tell(g,reports).flat();
+  assert.equal(entries.length,8);
+  assert.match(entries[0].result,/成都 张飞、汉中 关羽/);
+  assert.deepEqual(entries[1].award,{cityId:0,itemId:'book'});
+  assert.equal(entries[2].speaker,'马超');
+  assert.equal(entries[3].speaker,'魏延');
+  assert.match(entries[4].result,/赵云 650 兵、诸葛亮 900 兵/);
+  assert.equal(numbers(entries[4]).随行兵力,1550);
+  assert.match(entries[5].line,/改赴成都/);
+  assert.equal(entries[6].speaker,'黄月英');
+  assert.equal(entries[7].speaker,'刘备');
+  assert.deepEqual(tell(g,reports).flat(),entries);
+  assert.deepEqual(reports,snapshot);
+});
+
+test('移动两将按实际回报合并抵达，领命与存档逐人明细仍分开',()=>{
+  const g=fixture();
+  const dest=g.city(1);
+  dest.owner=g.player;
+  dest.generals=[];
+  g.adjacent=c=>c.id===0?[dest]:[];
+  const pending=g.issueOrders(0,'move',['关羽','张飞'],{targetId:dest.id});
+  assert.equal(tell(g,pending).length,2);
+  const reports=g.resolveOrders();
+  assert.equal(reports.length,2);
+  const snapshot=JSON.stringify(g.state);
+  const entries=tell(g,reports);
+  assert.equal(entries.length,1);
+  assert.equal(entries[0][0].place,'汉中');
+  assert.equal(numbers(entries[0][0]).随行兵力,200);
+  assert.equal(JSON.stringify(g.state),snapshot);
+});
+
 test('招降与招揽当面劝说，答复之前不泄露成败，君主亲往不称我家主公', () => {
   for (const name of ['诸葛亮','刘备']) {
     for (const type of ['surrender','canvass']) {

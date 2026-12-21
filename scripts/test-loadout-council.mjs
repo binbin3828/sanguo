@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
-import {armies,equipmentRestriction,equipmentBattlePreview} from '../src/game/ArmyTraining.js';
+import {armies,equipmentRestriction,equipmentBattlePreview,officerMovement} from '../src/game/ArmyTraining.js';
+import {equipmentRatingChanges,equipmentBattleChanges} from '../src/jade/armyTraining.js';
+import {combatRatings} from '../src/game/CombatRatings.js';
 import {promoteRivals,activeBranch} from '../src/game/ArmyBranches.js';
 import {loadoutOptions,recommendLoadout,loadoutReason,compareLoadouts,loadoutWishlist} from '../src/game/LoadoutCouncil.js';
 import {perspective,awardRivalEquipment} from '../src/game/RivalCouncil.js';
@@ -30,6 +32,27 @@ function reload(game) {
   const parsed=parseImport(JSON.stringify({format:'sanguo-baye2-save',formatVersion:2,savedAt:1,state:game.state}));
   return GameModel.restore(parsed.state,catalog);
 }
+
+test('武将详情显示实际坐骑增量及水面起步，试装和确认均采用整套装备的战场四维',()=>{
+  const {game,city,g}=fixture({gear:['赤兔','双股剑'],vault:['方天画戟']});
+  g.branches={骑兵:'scout'};
+  g.research={command:24,vanguard:36};
+  const before=structuredClone(game.state);
+  assert.deepEqual(officerMovement(game,city,g),{plainMove:8,riverMove:null,mountGain:2});
+  const plan=compareLoadouts(game,city,g,city.items[0]).find(p=>p.replace.name==='双股剑');
+  const preview=equipmentRatingChanges(game,g,plan.after);
+  const review=equipmentBattleChanges(game,city,g,plan.after);
+  assert.ok(preview.length>0 && preview.every(line=>review.includes(line)));
+  assert.deepEqual(game.state,before);
+  const ratings=()=>combatRatings(game.battleUnits([g],'player',[{x:0,y:0}],city.owner)[0]);
+  const a=ratings();
+  game.manageItem(city.id,g.id,plan.item.id,'give',plan.replace.id);
+  const b=ratings();
+  assert.deepEqual(preview,Object.keys(a).filter(k=>a[k]!==b[k]).map(k=>k+' '+a[k]+' → '+b[k]));
+  const navy=fixture({army:'水军',gear:['走舸']});
+  navy.g.branches={水军:'marine'};
+  assert.deepEqual(officerMovement(navy.game,navy.city,navy.g),{plainMove:5,riverMove:8,mountGain:0});
+});
 
 test('四剧本开局实物均符合限制，读取推荐不改变存档、随机流或未发现物品',()=>{
   for(const scenario of catalog.scenarios) {

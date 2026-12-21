@@ -46,10 +46,35 @@ const assert=require('node:assert/strict');
           const {campaignArchive}=await import('/src/game/CampaignChronicle.js');
           const g=new GameModel(await loadCatalog(),2,'刘备',208);
           for(const o of campaignArchive()[0].officers)g.state.chronicle.officers[o.id].career=o.career;
+          const city=g.ownedCities()[0],from=g.cities.find(c=>c.name==='襄阳');
+          const date={year:207,month:12};
+          const reports=['张飞','周仓'].map(personName=>({...date,personName,cityId:city.id,type:'search',
+            result:'此行暂无新消息。',resultDetail:{status:'empty',label:'无所得'}}));
+          for(const [personName,value] of [['赵云',720],['关羽',830]])reports.push({...date,personName,
+            cityId:from.id,destinationId:city.id,type:'move',result:'已抵达'+city.name+'。随行 '+value+' 兵。',
+            resultDetail:{status:'success',metrics:[{label:'随行兵力',value,unit:'兵'}]}});
+          g.worldHistory.push({...date,reports,events:[]});
           checkpoint(g.state);
         });
         await page.reload();
         await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+        await tap('open-command','intel');
+        await tap('intel-tab','history');
+        const savedMonth=page.locator('[data-action=open-world-report][data-id="0"]');
+        assert.match(await savedMonth.innerText(),/政令 4/);
+        await savedMonth.tap();
+        const month=page.locator('.month-dispatch[open]');
+        assert.equal(await month.locator('.story-index').innerText(),'1 / 2');
+        assert.match(await month.locator('.story-result').innerText(),/张飞.*周仓/);
+        await month.locator('.aud-next').tap();
+        assert.match(await month.locator('.story-result').innerText(),/赵云 720 兵、关羽 830 兵/);
+        assert.match(await month.locator('.story-gains').innerText(),/1,?550/);
+        assert.ok(await month.locator('.story-paper').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+        await month.locator('.aud-rewind').tap();
+        assert.equal(await month.locator('.story-index').innerText(),'1 / 2');
+        assert.ok(await page.evaluate(()=>window.bayeBack()));
+        assert.match(await savedMonth.innerText(),/政令 4/);
+        await tap('close-command');
         await tap('open-command','city');
         await tap('city-tab','officers');
         for(const who of id){
@@ -94,7 +119,7 @@ const assert=require('node:assert/strict');
         assert.match(await page.locator('.memory-replay .story-words').innerText(),/面旗/);
         await page.keyboard.press('Escape');
         assert.ok(await saved.isVisible());
-        console.log(width,'战报、双人生涯、同袍回看、连播、返回与纪事通过');
+        console.log(width,'月报四令两幕、回看、战报、双人生涯、连播、返回与纪事通过');
       }finally{console.log(errors);await page.close();assert.deepEqual(errors,[])}
     }
   }finally{await browser.close()}

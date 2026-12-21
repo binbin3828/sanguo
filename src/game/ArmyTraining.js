@@ -61,13 +61,26 @@ const river={...plain,map:{tiles:Array.from({length:9},()=>Array(9).fill('river'
 const rangeMask=(board,unit)=>Array.from({length:7},(_,row)=>Array.from({length:7},(_,col)=>
   attackRangeContains(board,unit,{x:col+1,y:row+1})));
 
+function movementPreview(unit){
+  return {
+    plainMove:battleMovementBudget(plain,unit),
+    riverMove:unit.armsType==='水军'?battleMovementBudget(river,unit):null
+  };
+}
+
+// 武将详情只需移动数值，不必为每次打开详情推演两张普攻范围图。
+export function officerMovement(game,city,officer){
+  const [unit]=game.battleUnits([officer],'player',[{x:4,y:4}],city.owner);
+  const moves=movementPreview(unit);
+  return {...moves,mountGain:moves.plainMove-movementBudget(unit,0)};
+}
+
 export function equipmentBattlePreview(game,city,officer){
   const [unit]=game.battleUnits([officer],'player',[{x:4,y:4}],city.owner);
   return {
     stationary:rangeMask(plain,unit),
     moved:rangeMask(plain,{...unit,moved:true}),
-    plainMove:battleMovementBudget(plain,unit),
-    riverMove:unit.armsType==='水军'?battleMovementBudget(river,unit):null
+    ...movementPreview(unit)
   };
 }
 

@@ -21,7 +21,7 @@ import { isSiege } from './game/SiegeScene.js';
 import {schoolText} from './game/ArtTactics.js';
 import {armyTitle,branches,activeBranch,branchOptions,branchError,BRANCH_LEVEL,promoteArmy} from './game/ArmyBranches.js';
 import { promotionSheet,drillSheet, drillChanges, drillEntry, equipmentBattleChanges } from './jade/armyTraining.js';
-import { trainArmy, drillPreview, armyName } from './game/ArmyTraining.js';
+import { trainArmy, drillPreview, armyName, officerMovement } from './game/ArmyTraining.js';
 import { counterField, spendField, fieldsAt, fieldCells, fieldStatuses, formations, isFormation, makeField } from './game/Formations.js';
 import { showRivalBattle, suspendRivalBattle } from './jade/RivalInterlude.js';
 import { companies, tactics, companyRoll, saveCompany } from './game/Companies.js';
@@ -60,7 +60,7 @@ import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } f
 import { presentation, marchStepDuration } from './game/Presentation.js';
 import { showQuality, recoveryRows } from './jade/quality.js';
 import { checkpointHistory, checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { TERRAIN, MAX_BATTLE_GENERALS, movementBudget, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
+import { TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -1554,7 +1554,7 @@ function generalProfile(game, city, general, learning) {
   const {stamina,experience}=garrisonBenefits(city,general,game.orderFor(general.id));
   const training=[experience && general.level<MAX_GENERAL_LEVEL && '经验 +'+experience,
     stamina && '体力恢复 +'+stamina].filter(Boolean).join(' · ');
-  const speedBonus = game.itemBonus(general, 'speed');
+  const {plainMove,riverMove,mountGain}=officerMovement(game,city,general);
   const assigned = game.orderFor(general.id);
   const equipment = [0, 1].map(index => {
     const item = general.equipment[index];
@@ -1588,7 +1588,7 @@ function generalProfile(game, city, general, learning) {
       <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `${assigned.resolved?'已执行':'已接令'} · ${safe(reportTypeLabel(assigned.type))}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
       <div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div>
     </div>
-    <div class="general-movement">战场移动力 ${movementBudget(general, speedBonus)}${speedBonus ? ` · 坐骑加成 +${speedBonus}` : ''}</div>
+    <div class="general-movement">平原移动力 ${plainMove}${mountGain ? `（含坐骑 +${mountGain}）` : ''}${riverMove!=null && riverMove!==plainMove ? ` · 水面起步 ${riverMove}` : ''}</div>
     <div class="general-experience">
       <div><strong>战场经验</strong><span>${level >= MAX_GENERAL_LEVEL ? '等级已满' : `${general.experience || 0} / 100`}</span></div>
       <progress max="100" value="${level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress>
@@ -1734,12 +1734,14 @@ function commandDialog(game,agenda) {
     const targets = knownDiplomacyTargets(game, type);
     const forces=type==='induce' && game.state.ruleset==='baye2'?diplomaticForces(game):null;
     const guide=forces?'<div class="strategy-order-instructions"><p>综合实力对比达到 <strong>60 ∶ 40</strong> 即可派使。若劝降成功，对方全境及在城武将归顺。</p><p>我方 ∶ 对方 · 兵力 50%　城池 30%　金、粮各 10%</p></div>':'';
-    body = guide+(type === 'induce' ? targets.map(({ owner }) => {
+    const rows=type === 'induce' ? targets.map(({ owner }) => {
       const {theirs,reason,comparison}=induceBalance(game,owner,null,forces);
       if(forces)return `<button class="command-entry" data-action="diplomacy-target" data-id="${safe(owner)}" data-target-owner="${safe(owner)}" data-target-name="${safe(owner)}" ${reason?'disabled':''}><span><strong>${safe(owner)} · ${theirs} 城</strong><small>${safe(comparison)} · ${safe(reason || '可派使')}</small></span><b aria-hidden="true">›</b></button>`;
       return `<button class="command-entry" data-action="diplomacy-target" data-id="${safe(owner)}" data-target-owner="${safe(owner)}" data-target-name="${safe(owner)}"><span><strong>${safe(owner)}</strong><small>辖城 ${theirs} 座 · ${safe(reason || '已达城数条件')}</small></span><b aria-hidden="true">›</b></button>`;
     }).join('')
-      : diplomacyOfficerRoster(game, city.id, type, targets)) || '<p class="command-empty">暂无本月目标情报，可先侦察敌城。</p>';
+      : targets.length && diplomacyOfficerRoster(game, city.id, type, targets);
+    const empty=type==='induce'?'暂无可劝降的势力。':usesContacts(game,type)?'暂无已知敌将，可先侦察敌城。':'暂无本月目标情报，可先侦察敌城。';
+    body=guide+(rows || '<p class="command-empty">'+empty+'</p>');
   }
   else if (group === 'general' || group === 'general-skill' || group === 'drill' || group==='promotion') {
     const general = city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');

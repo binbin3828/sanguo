@@ -68,6 +68,13 @@ async function run(browser, width) {
     await swap(fixture.bow,fixture.navy.person);
     const review = page.locator('.give-item-review');
     const grids = review.locator('.drill-range');
+    // 两件武器同为武力 +3，换下三略才会引起实际攻防变化。
+    assert.doesNotMatch(await review.innerText(),/物攻 \d+ → \d+/);
+    await review.getByRole('button',{name:'换下三略'}).tap();
+    assert.match(await review.innerText(),/物攻 \d+ → \d+/);
+    assert.match(await review.innerText(),/谋攻 \d+ → \d+/);
+    assert.ok(await review.locator('.loadout-battle').evaluate(el => el.scrollWidth <= el.clientWidth+1));
+    await tap('choose-equipment-replacement',fixture.bow.outgoing);
     assert.equal(await grids.count(),2);
     assert.match(await grids.first().getAttribute('aria-label'),/平原普攻范围/);
     assert.equal(await grids.nth(0).locator('i').count(),8);

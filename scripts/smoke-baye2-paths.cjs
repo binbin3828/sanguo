@@ -48,6 +48,7 @@ async function prepare() {
   const {checkpoint}=await import('/src/game/SaveStore.js');
   const {validateLedger}=await import('/src/game/TreasureLedger.js');
   const {loadoutOptions,recommendLoadout}=await import('/src/game/LoadoutCouncil.js');
+  const {combatRatings}=await import('/src/game/CombatRatings.js');
   const {officerPlan}=await import('/src/game/OfficerPaths.js');
   const {liveTraitText}=await import('/src/game/OfficerTraits.js');
   const game=new GameModel(await loadCatalog(),2,'刘备',208);
@@ -69,11 +70,18 @@ async function prepare() {
   // run after the real UI changes direction and recalculates effective force.
   g.path='vanguard';
   const best=recommendLoadout(game,city,g);
+  const ratings=p=>combatRatings(game.battleUnits([p],'player',[{x:1,y:1}],city.owner)[0]);
+  const original=ratings(g);
   return {id:g.id,name:g.name,cityId:city.id,before:g.troops,reserve:city.troops,
     after:game.maxTroops(g),loyalty:g.loyalty,paths:plan.paths,traits:plan.traits.map(t=>liveTraitText(t,g)),busy:busy.id,
     roster:officers.map(p=>({id:p.id,name:p.name,traits:officerPlan(game,city,p).traits.map(t=>t.name)})),
     partner:plan.partners[0].person.name,
-    awards:loadoutOptions(game,city,g).map(p=>({id:p.item.id,replace:p.replace.id,changes:p.changes})),
+    awards:loadoutOptions(game,city,g).map(p=>{
+      const after=ratings(p.after);
+      const deltas=Object.keys(original).filter(key=>original[key]!==after[key])
+        .map(key=>key+' '+original[key]+' → '+after[key]);
+      return {id:p.item.id,replace:p.replace.id,changes:[...p.changes,...deltas]};
+    }),
     best:{id:best.item.id,replace:best.replace.id,name:best.item.name}};
 }
 
@@ -219,7 +227,8 @@ async function exercise(browser,width,height) {
     await tap('[data-op-path=vanguard]');
     await shot('path');
     await go('ask');
-    assert.ok((await copy()).includes((test.before-test.after)+' 兵'));
+    assert.equal(test.before,test.after,'切换战术流派不改变带兵上限');
+    assert.match(await copy(),/切换只改变战场特效，长期研修进度保留/);
     await shot('confirmation');
     await go('cancel');
     await back();

@@ -7,8 +7,25 @@ import {strengthBalance,diplomaticForces,induceBalance,knownContacts,knownDefend
 import {isProtected} from '../src/game/Treaties.js';
 import {perspective} from '../src/game/RivalCouncil.js';
 import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
+import {orderMetric} from '../src/jade/orderRoster.js';
 
 const catalog=await realCatalog();
+test('招降、招揽、策反与劝降按实际交涉值显示使者能力，情报不足时不伪造成功率',()=>{
+  const {game,home,actors}=setup();
+  const general=actors.find(g=>game.persuasion(g)!==game.intelligence(g));
+  assert.ok(general);
+  const row={general,available:true,score:.45};
+  const expected='交涉 '+game.persuasion(general);
+  assert.ok(orderMetric(game,{cityId:home.id,type:'surrender'},row).startsWith(expected));
+  assert.match(orderMetric(game,{cityId:home.id,type:'alienate'},row,'按交涉能力（情报不足）'),/交涉 .*情报不足/);
+  for (const type of ['canvass','counterespionage','induce']) {
+    const show=hint=>orderMetric(game,{cityId:home.id,type},row,hint);
+    assert.ok(show('按预计成功率').startsWith(expected));
+    assert.match(show('按预计成功率'),/成功率低于 1%/);
+    assert.ok(show('按交涉能力（情报不足）').startsWith(expected));
+    assert.doesNotMatch(show('按交涉能力（情报不足）'),/%/);
+  }
+});
 function setup(){
   const game=new GameModel(catalog,2,'刘备',5901);
   const home=game.ownedCities()[0];

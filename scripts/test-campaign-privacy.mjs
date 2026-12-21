@@ -85,6 +85,21 @@ function orderBeforeSetback(g) {
   return order;
 }
 
+test('劝降遭拒时只在答复后展示月末实力比，回放不泄露君主位置且不按现状重算',()=>{
+  const g=start('曹操');
+  g.rollDiplomacy=()=>false;
+  demand(g,'刘备');
+  const [report]=g.resolveOrders();
+  const summary=report.resultDetail.summary;
+  assert.match(summary,/综合实力对比/);
+  const [opening,answer]=replay(g,report);
+  assert.equal(opening.result,'');
+  assert.equal(answer.result,summary);
+  assert.doesNotMatch(JSON.stringify([opening,answer]),/江夏/);
+  city(g,'江夏').troops+=20000;
+  assert.equal(replay(g,report)[1].result,summary);
+});
+
 test('未侦察劝降：未达标不扣令，月末失去资格不暴露君主位置',()=>{
   const g=start();
   const before=structuredClone(g.state);
