@@ -1,3 +1,4 @@
+import { TILE_SIZE } from './projection.js';
 import { localGuard } from '../../game/CityService.js';
 import { frontRect, paintedFront } from './frontArt.js';
 import {siteAt,works} from '../../game/FieldTactics.js';
@@ -15,7 +16,7 @@ export function reedbeds(PIXI,atlas,layers,map) {
   const sheet=layers.floor.addChild(new PIXI.Sprite(atlas.from(atlas.panorama)));
   sheet.texture.source.autoGenerateMipmaps=true;
   const [x,y,w,h]=puyangRect(map);
-  const sx=map.width*62/w,sy=map.height*45/h;
+  const sx=map.width*TILE_SIZE/w,sy=map.height*TILE_SIZE/h;
   sheet.position.set(-x*sx,-y*sy);
   sheet.scale.set(sx,sy);
   return {
@@ -85,11 +86,11 @@ export function stronghold(PIXI,atlas,layers,battle,living,plane) {
   root.position.set(x,y);
   const trim=pins.addChild(new PIXI.Graphics());
   const u=plane.world(1,0),v=plane.world(0,1);
-  trim.setFromMatrix(new PIXI.Matrix(u.x/62,u.y/62,v.x/45,v.y/45,x,y));
+  trim.setFromMatrix(new PIXI.Matrix(u.x/TILE_SIZE,u.y/TILE_SIZE,v.x/TILE_SIZE,v.y/TILE_SIZE,x,y));
   // These four corners survive unit art, a missing garrison and a hidden grid.
   for(const a of [-1,1])for(const b of [-1,1]){
     for(const [width,color] of [[6,0xa94c00],[4.5,0xffbd0a],[2.1,0xfffcbd]]){
-      trim.moveTo(18*a,20*b).lineTo(29*a,20*b).lineTo(29*a,10*b).stroke({color,width});
+      trim.moveTo(18*a,29*b).lineTo(29*a,29*b).lineTo(29*a,18*b).stroke({color,width});
     }
   }
   const badge=root.addChild(new PIXI.Container());

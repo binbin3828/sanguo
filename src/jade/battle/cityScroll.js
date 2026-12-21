@@ -1,3 +1,4 @@
+import { TILE_SIZE } from './projection.js';
 import { cloudTexture } from './atmosphere.js';
 import { paintedBase } from './paintedBase.js';
 
@@ -43,7 +44,7 @@ export function cityScroll(PIXI,atlas,layers,map) {
   const base=paintedBase(PIXI,atlas,layers,map);
   const {root}=base;
   // Coordinates in this container are measured in painted world pixels.
-  const w=map.width*62, h=map.height*45;
+  const w=map.width*TILE_SIZE, h=map.height*TILE_SIZE;
   const world=root.addChild(new PIXI.Container());
   const wakes=world.addChild(new PIXI.Graphics());
   const fleet=[];
@@ -60,7 +61,7 @@ export function cityScroll(PIXI,atlas,layers,map) {
   }
   const peaks=[],woods=[],homes=[],camps=[],banks=[],gates=[];
   map.tiles.forEach((row,y)=>row.forEach((k,x)=>{
-    const p={x:(x+.5)*62,y:(y+.5)*45};
+    const p={x:(x+.5)*TILE_SIZE,y:(y+.5)*TILE_SIZE};
     if(k==='forest')woods.push(p);
     if(k==='mountain')peaks.push(p);
     if(k==='village')homes.push(p);
@@ -108,7 +109,7 @@ export function cityScroll(PIXI,atlas,layers,map) {
     for(const [i,{course:r,ship,width}] of fleet.entries()){
       const f=wrap(t/(29+i*8+r.n)+.33+i*.27);
       const a=1+(r.n-3)*f;
-      const x=(r.x+.5+a*r.dx)*62, y=(r.y+.5+a*r.dy)*45;
+      const x=(r.x+.5+a*r.dx)*TILE_SIZE, y=(r.y+.5+a*r.dy)*TILE_SIZE;
       ship.visible=visible(x,y);
       if(!ship.visible)continue;
       const opacity=Math.min(1,12*f,(1-f)*12);

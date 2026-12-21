@@ -8,8 +8,7 @@ export const scale = (p, amount) => point(p.x * amount, p.y * amount);
 export const interpolate = (p, q, amount) => add(p, scale(delta(q, p), amount));
 export const clamp = (min, max, v) => Math.max(min, Math.min(max, v));
 
-const tileWidth = 62;
-const tileHeight = 45;
+export const TILE_SIZE = 62;
 // The gilded corner reliefs reach up to 70 world pixels outside the tiles.
 const rim = 70;
 
@@ -18,13 +17,13 @@ const rim = 70;
 export function projection(width, height, degrees) {
   const angle = degrees * Math.PI / 180;
   const sin = Math.sin(angle), cos = Math.cos(angle);
-  const world = (x, y) => point(tileWidth * (cos * x - sin * y), tileHeight * (sin * x + cos * y));
+  const world = (x, y) => point(TILE_SIZE * (cos * x - sin * y), TILE_SIZE * (sin * x + cos * y));
   const at = ({ x, y }) => world(x + .5, y + .5);
-  const inverse = ({ x, y }) => point(x * cos / tileWidth + y * sin / tileHeight - .5,
-    y * cos / tileHeight - x * sin / tileWidth - .5);
+  const inverse = ({ x, y }) => point(x * cos / TILE_SIZE + y * sin / TILE_SIZE - .5,
+    y * cos / TILE_SIZE - x * sin / TILE_SIZE - .5);
   const corner = (x, y) => [world(x,y), world(x+1,y), world(x+1,y+1), world(x,y+1)];
-  const bounds = point(tileWidth * (width * Math.abs(cos) + height * Math.abs(sin)),
-    tileHeight * (width * Math.abs(sin) + height * Math.abs(cos)));
+  const bounds = point(TILE_SIZE * (width * Math.abs(cos) + height * Math.abs(sin)),
+    TILE_SIZE * (width * Math.abs(sin) + height * Math.abs(cos)));
   return { at, world, inverse, corner, bounds, degrees };
 }
 
@@ -45,37 +44,30 @@ export function cameraFor(map, width, height) {
         (cam.height - 18) / (cam.plane.bounds.y + rim * 2));
     },
     get opening() {
-      if(map.scene===FRONTS){
-        const across=cam.width/(map.court.width*62);
-        if(cam.width/cam.height>1.24)return clamp(.51,1.15,across);
-        const z=clamp(.49,1.25,Math.min(across,cam.height/((rows-3)*45)));
-        // On regular portrait screens allow the longer valleys to fit from
-        // the commander's feet to the defence plaque. Keep a readable lower
-        // bound for short phones, where the Core shortcut takes over.
-        if(cam.height<510||map.fronts.length>1)return z;
-        const span=Math.max(1,map.attackerSpawns[0].y-map.objective.y);
-        return Math.min(z,Math.max(.4,(cam.height-100)/(span*45)));
-      }
-      return clamp(.51,1.35,Math.min(cam.width/654,cam.height/822));
+      if(!isSiege(map))return cam.scale;
+      const across=cam.width/((map.court?.width??columns)*TILE_SIZE);
+      const z=clamp(.49,cam.width/cam.height>1.24?1.15:1.25,across);
+      // 能看清出发点和城防牌时尽量同屏。长路线按城宽取景，保留点选面积。
+      const span=Math.max(1,map.attackerSpawns[0].y-map.objective.y);
+      const both=(cam.height-106)/(span*TILE_SIZE);
+      return both>=.49 && !(map.fronts?.length>1) ? Math.min(z,both) : z;
     },
     openReedbeds(anchor) {
       if(cam.plane.degrees!==0)cam.plane=projection(columns,rows,0);
       const z=cam.opening;
       // A short viewport cannot fit the garrison, both crossings and the
       // southern formation together. Keep the active unit inside the frame.
-      const reach=Math.max(0,cam.height/2-(map.scene===FRONTS?36:48))/(45*z);
-      const distance=Math.max(1,Math.abs(anchor.y-map.objective.y));
-      const marginX=Math.max(0,cam.width/2-48)/(62*z);
+      const cell=TILE_SIZE*z;
+      const longRoute=(anchor.y-map.objective.y)*cell>cam.height-106+1e-6;
+      const margin=longRoute?Math.min(cam.height*.32,2.2*cell):36;
+      const reach=Math.max(0,cam.height/2-margin)/cell;
+      const marginX=Math.max(0,cam.width/2-48)/(TILE_SIZE*z);
       // On a pincer, show the selected army's approach instead of the
       // divider. The other army is one tap away on the route switch.
       const home=map.fronts?.find(f=>anchor.y>=f.y && anchor.x>=f.x && anchor.x<f.x+f.width);
       const centerX=home ? home.x+(home.width-1)/2 : middle.x;
-      const p=map.scene===FRONTS
-        ? point(clamp(anchor.x-marginX,anchor.x+marginX,centerX),
-            clamp(anchor.y-reach,anchor.y+reach,(anchor.y+map.objective.y)/2-14/(45*z)))
-        : cam.height<z*800
-        ? interpolate(anchor,map.objective,Math.min(.26,reach/distance))
-        : point(middle.x,9);
+      const p=point(clamp(anchor.x-marginX,anchor.x+marginX,centerX),
+        clamp(anchor.y-reach,anchor.y+reach,(anchor.y+map.objective.y)/2-16/(TILE_SIZE*z)));
       cam.view(p,z);
       openingAnchor=anchor;
       openingCenter=cam.center;
@@ -100,12 +92,12 @@ export function cameraFor(map, width, height) {
       // At full zoom out the board should not be dragged off the viewport.
       const room = clamp(0, 1, (cam.zoom - cam.fit) / .36);
       if(isSiege(map) && cam.plane.degrees===0 && !gesture){
-        const reachX=Math.max(0,(columns-cam.width/(62*cam.zoom))/2);
-        const reachY=Math.max(0,(rows-cam.height/(45*cam.zoom))/2);
+        const reachX=Math.max(0,(columns-cam.width/(TILE_SIZE*cam.zoom))/2);
+        const reachY=Math.max(0,(rows-cam.height/(TILE_SIZE*cam.zoom))/2);
         // A few hill forts have the keep directly behind the north wall.
         // Allow its name and defence value to clear the top of the viewport.
         const headroom=map.scene===FRONTS && !cam.inOverview
-          ? Math.max(0,(Math.max(72*cam.zoom,43)+18)/(45*cam.zoom)-map.objective.y-.5) : 0;
+          ? Math.max(0,(Math.max(72*cam.zoom,43)+18)/(TILE_SIZE*cam.zoom)-map.objective.y-.5) : 0;
         cam.center=point(middle.x+clamp(-reachX,reachX,p.x-middle.x),
           middle.y+clamp(-reachY-headroom,reachY,p.y-middle.y));
         return;

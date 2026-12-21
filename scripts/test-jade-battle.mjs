@@ -22,6 +22,10 @@ function checkPlane(camera, map) {
   // Screen-space centres of the HTML tile buttons, transformed exactly as
   // in .jade-viewport, must land on the same pixels as their GPU sprites.
   const [a,b,c,d,e,f] = camera.matrix(48);
+  const side=62*camera.zoom;
+  assert.ok(Math.abs(48*Math.hypot(a,b)-side)<epsilon);
+  assert.ok(Math.abs(48*Math.hypot(c,d)-side)<epsilon);
+  assert.ok(Math.abs(a*c+b*d)<epsilon);
   for (let y=0; y<map.height; y++) {
     for (let x=0; x<map.width; x++) {
       const X = 48*(x+.5), Y = 48*(y+.5);

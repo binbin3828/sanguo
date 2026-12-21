@@ -268,6 +268,11 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       }
       addUnit(battle,unit,tile,p,busy);
     }
+    const active=entries.find(e=>e.selected);
+    if(active){
+      pieces.setChildIndex(active.node,pieces.children.length-1);
+      signs.setChildIndex(active.label,signs.children.length-1);
+    }
     core=isSiege(battle.map)?stronghold(PIXI,atlas,layers,battle,living,camera.plane):null;
   }
 
@@ -291,11 +296,10 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
         entry.hp.x=0;
         const stacked=entries.some(e=>e.unit.x===unit.x&&e.unit.y===unit.y-1);
         if(stacked||onCore){
-          entry.hp.y=(unit.isRuler?65:55)+10;
-          node.scale.set(onCore?.8:.84);
+          entry.hp.y=(unit.isRuler?65:55)+8;
         }
         label.visible=!onCore&&!camera.inOverview&&(names===2||inspected||target||selected);
-        entry.labelOffset=stacked?19:unit.isRuler?-83:-73;
+        entry.labelOffset=stacked?26:unit.isRuler?-83:-73;
         label.y=node.y+entry.labelOffset;
         label.scale.set(clamp(.78,1.65,.89/z)/atlas.textScale);
       }
@@ -470,6 +474,9 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     // overhangs them. Outside that area, the full model/label accepts taps.
     const cell=camera.unproject(q);
     const nearest=point(Math.round(cell.x),Math.round(cell.y));
+    // 整个占位格优先，邻格伸过来的武器、名牌和城防牌不能截走点击。
+    const occupant=entries.find(e=>e.unit.x===nearest.x&&e.unit.y===nearest.y);
+    if(occupant)return occupant.tile;
     const dot=camera.project(nearest),z=camera.zoom;
     if(Math.hypot(dot.x-q.x,dot.y-q.y)<10*z)return null;
     for(let i=entries.length-1;i>=0;i--){

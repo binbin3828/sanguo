@@ -1,6 +1,6 @@
 // One reusable atlas per battlefield. Geometry is painted when the viewing
 // angle changes; there are no per-brick display objects or per-frame uploads.
-import { point, add, interpolate as mix } from './projection.js';
+import { TILE_SIZE, point, add, interpolate as mix } from './projection.js';
 
 const lift=(p,h)=>point(p.x,p.y-h);
 const border='#3c362d', gold='#f6ca79', pine='#213e3e';
@@ -233,7 +233,12 @@ function tower(ink,plane,alongY,corner=false,keep=false) {
 
 // A single courtyard. Ground coordinates stay inside the objective, while
 // the height of the hall projects above it like the other city gates.
-export function paintInnerCourt(ctx,plane) {
+export function paintInnerCourt(ctx,board) {
+  // 台基插画保留原有的透视深度，避免旋转后屋檐和台阶超出纹理。
+  const plane={world(x,y){
+    const p=board.world(x,y);
+    return point(p.x,p.y*45/TILE_SIZE);
+  }};
   const ink=inks(ctx);
   const {line,fill,wash,dot}=ink;
   const at=(x,y,h=0)=>lift(plane.world(x,y),h);

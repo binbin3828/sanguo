@@ -5,7 +5,7 @@ import { terrainHold, enemyCoverage, drawCoverage } from './puyang.js';
 import { loadPixi } from '../pixi.js';
 import { observeSize } from '../webview.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
-import { cameraFor, add, delta, interpolate, point, scale } from './projection.js';
+import { TILE_SIZE, cameraFor, add, delta, interpolate, point, scale } from './projection.js';
 import { prepareGround } from './ground.js';
 import { landscape, hull } from './landscape.js';
 import { armyLayers } from './units.js';
@@ -161,12 +161,12 @@ function cameraUI(state, view) {
       redraw();
       return;
     }
-    if(army.hitCore(p)){
+    const tile=army.hit(p);
+    if(!tile && army.hitCore(p)){
       event.preventDefault();event.stopPropagation();
       $(shell,'[data-action=battle-focus-city]').click();
       return;
     }
-    const tile=army.hit(p);
     if (tile && tile!==event.target.closest('.tile')) {
       event.preventDefault();event.stopPropagation();tile.click();
     }
@@ -395,10 +395,10 @@ async function initialize(view,battle,month) {
         camera.openReedbeds(selected);
       } else if(atlas.panorama && !busy && !battle.units.some(u=>u.moved||u.acted) && battle.turn===1){
         // Include the first approach without letting touches shrink too far.
-        const z=Math.max(.64,Math.min(.9,camera.height/(45*16)));
-        const half=camera.height/(90*z);
+        const z=Math.max(.64,Math.min(.9,camera.height/(TILE_SIZE*16)));
+        const half=camera.height/(2*TILE_SIZE*z);
         const center=interpolate(selected,map.objective,.16);
-        const halfWidth=camera.width/(124*z);
+        const halfWidth=camera.width/(2*TILE_SIZE*z);
         center.x=halfWidth*2>map.width?camera.middle.x:Math.min(map.width-halfWidth-.5,Math.max(halfWidth-.5,center.x));
         center.y=Math.min(map.height-half-.5,Math.max(half-.5,center.y));
         camera.view(center,z);
