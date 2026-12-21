@@ -33,8 +33,9 @@ export function marchReview(game,city,target,ids,food){
   // A vacant city may have to defend immediately. Bring a short siege ration
   // and three months of upkeep without relying on its undisclosed stocks.
   const occupation=Math.max(10,minRounds*cost+3*Math.floor(troops/100)+1);
-  const desired=target.owner?Math.max(1,30*cost+1-supportFood):occupation;
-  const suggested=Math.min(spare,desired);
+  // 结粮后归零会断粮，满三十回合需多留一粮。留守不足只提示，不削减出征默认量。
+  const desired=Math.max(target.owner?1:occupation,30*cost+1-supportFood);
+  const suggested=Math.min(city.food,desired);
   const carried=food??suggested;
   const rounds=cost?Math.min(30,Math.floor((carried+supportFood)/cost)):30;
   const risks=[];
@@ -69,7 +70,7 @@ export function recommendMarch(game,city,target){
   const ids=party.map(p=>p.id);
   if(!ids.length)return {reason:'暂无合适阵容，建议先整军'};
   const review=marchReview(game,city,target,ids);
-  if(!review.suggested)return {reason:'本城缺粮，建议先补粮'};
+  if(city.food<=review.homeFood)return {reason:'本城缺粮，建议先补粮'};
   return {ids,food:review.suggested,review};
 }
 
@@ -91,7 +92,7 @@ export function supportingMarch(game,city,target,lead){
     if(!plan.ids)continue;
     const troops=lead.review.combined+plan.review.combined;
     const cost=battleFoodConsumption(troops);
-    const food=Math.min(source.food-plan.review.homeFood,Math.max(1,cost*30+1-lead.food));
+    const food=Math.min(source.food,Math.max(1,cost*30+1-lead.food));
     const rounds=cost?Math.min(30,Math.floor((lead.food+food)/cost)):30;
     const score=troops*Math.min(1,rounds/minRounds);
     if(!best || score>best.score)best={source,ids:plan.ids,food,home:plan.review.home,

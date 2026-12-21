@@ -491,6 +491,22 @@ test('合围按两路兵力合计耗粮，扣除友军已带粮草，已出征�
   assert.match(recommendMarch(g,c,t).reason,/分兵/);
 });
 
+test('出征默认携带三十回合军粮，库存不足时按现有量，手动选择不被覆盖',()=>{
+  const g=campaign(),c=g.city(0),t=g.city(2);
+  const ids=['甲','乙'];
+  const full=30*battleFoodConsumption(200)+1;
+  c.food=full;
+  assert.equal(marchReview(g,c,t,ids).suggested,full);
+  assert.equal(recommendMarch(g,c,t).food,full);
+  c.food=47;
+  const low=marchReview(g,c,t,ids);
+  assert.equal(low.suggested,47);
+  assert.ok(low.risks.includes('本城恐断粮'));
+  assert.equal(marchReview(g,c,t,ids,14).rounds,2);
+  c.food=0;
+  assert.equal(marchReview(g,c,t,ids).suggested,0);
+});
+
 test('缺粮时提醒，不自动抽空粮仓，无主城只派轻兵',()=>{
   const g=campaign(),c=g.city(0),t=g.city(2);
   c.food=1;
