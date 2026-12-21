@@ -33,6 +33,7 @@ import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { validateFields, validateResolve, cleansingArt, ART_LEVEL, AWAKEN_LEVEL, artId, resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
 import { reinforce } from './Reinforcement.js';
+import { distributeForMarch } from './MarchDistribution.js';
 import { studyRivals } from './OfficerStudy.js';
 import { FOCUS_XP, openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, developmentAbility, civilTalent, administrationBonus, advanceResearch } from './Cultivation.js';
 import { openingResolveBonus, tacticRefund, troopDamage } from './Relics.js';
@@ -977,11 +978,11 @@ export class GameModel {
     const order = this.orderFor(personId);
     return order?.type === 'battle' && !order.resolved;
   }
-  availableGenerals(cityId, type = 'farm') {
+  availableGenerals(cityId, type = 'farm', roster = this.generals(cityId)) {
     const city = this.city(cityId);
     if (!city || !city.owner || city.acted) return [];
     const stamina = this.rules[type]?.stamina ?? 8;
-    return this.generals(cityId).filter(general => !this.orderFor(general.id) && general.stamina >= stamina && (type !== 'battle' || general.troops > 0));
+    return roster.filter(general => !this.orderFor(general.id) && general.stamina >= stamina && (type !== 'battle' || general.troops > 0));
   }
   rankedGenerals(cityId, type, options = {}) {
     const city = this.city(cityId);
@@ -1089,7 +1090,7 @@ export class GameModel {
     return { before, after: amount, reserve: city.troops };
   }
 
-  distributionPlan(cityId) {
+  distributionPlan(cityId, march) {
     const city = this.city(cityId);
     if (city?.owner !== this.player) return { rows: [], assigned: 0, count: 0, transferred: 0, reserve: 0 };
     const rows = this.generals(cityId).map(person => ({
@@ -1099,6 +1100,7 @@ export class GameModel {
       onExpedition: this.onExpedition(person.id),
       amount: 0
     })).sort((a, b) => compareOfficerCombat(this, a.person, b.person));
+    if (march && this.state.ruleset==='baye2') return distributeForMarch(this,city,rows,march);
     const stationed = rows.filter(row => !row.onExpedition);
     let reserve = city.troops;
     let transferred = 0;
@@ -1126,10 +1128,10 @@ export class GameModel {
     return { rows, assigned: city.troops - reserve + transferred, count, transferred, reserve };
   }
 
-  distributeAll(cityId) {
+  distributeAll(cityId, march) {
     const city = this.city(cityId);
     if (!city || city.owner !== this.player || this.battle || this.state.winner) throw new Error('当前无法在该城分配兵力');
-    const { rows, assigned, count, transferred, reserve } = this.distributionPlan(cityId);
+    const { rows, assigned, count, transferred, reserve } = this.distributionPlan(cityId,march);
     if (assigned) {
       for (const { person, amount } of rows) person.troops += amount;
       city.troops = reserve;

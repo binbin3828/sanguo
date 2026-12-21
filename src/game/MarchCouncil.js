@@ -11,10 +11,13 @@ export function marchFoodWarning(rounds){
 
 // Plan only from our orders, visible ownership and the last scout's snapshot.
 // A city's reserve pool cannot take the field without a serving officer.
-function situation(game,city,target){
-  const guards=game.battleDefenders(city);
+export function marchGuard(game,city,troops){
   const exposed=game.ownedCities().length===1 || game.expeditionTargets(city).filter(t=>t.owner).length>1;
-  const keep=Math.ceil(sum(guards)*(exposed?0.25:0.15));
+  return {exposed,keep:Math.ceil(troops*(exposed?0.25:0.15))};
+}
+
+function situation(game,city,target,guards=game.battleDefenders(city)){
+  const {exposed,keep}=marchGuard(game,city,sum(guards));
   const columns=target.owner?game.orders.filter(o=>o.type==='battle' && !o.resolved && !o.ai &&
     o.owner===game.player && o.targetId===target.id):[];
   const support=columns.flatMap(o=>game.expeditionAttackers(game.city(o.cityId),o));
@@ -24,8 +27,8 @@ function situation(game,city,target){
   return {guards,keep,support,supportFood,intel,age,exposed};
 }
 
-export function marchReview(game,city,target,ids,food){
-  const {guards,keep,support,supportFood,intel,age,exposed}=situation(game,city,target);
+export function marchReview(game,city,target,ids,food,projected){
+  const {guards,keep,support,supportFood,intel,age,exposed}=situation(game,city,target,projected);
   const team=guards.filter(g=>ids.includes(g.id));
   const troops=sum(team),home=sum(guards)-troops,remaining=guards.length-team.length;
   const combined=troops+sum(support);
@@ -60,10 +63,10 @@ export function marchReview(game,city,target,ids,food){
   return {intel,age,home,remaining,combined,joined:!!support.length,rounds,risks,suggested,homeFood,keep};
 }
 
-export function recommendMarch(game,city,target){
-  const {guards,keep,intel,age,support}=situation(game,city,target);
+export function recommendMarch(game,city,target,projected){
+  const {guards,keep,intel,age,support}=situation(game,city,target,projected);
   if(guards.length<2)return {reason:'仅一将带兵，建议先分兵留守'};
-  const candidates=game.availableGenerals(city.id,'battle')
+  const candidates=game.availableGenerals(city.id,'battle',projected)
     .filter(p=>city.tracking?.paused || city.tracking?.actor!==p.id);
   const defenders=age===0 ? intel.defenders.filter(p=>p.troops>0) : [];
   // A stale report still appears in the briefing, but is not a counter-pick.
@@ -74,8 +77,8 @@ export function recommendMarch(game,city,target){
   });
   const ids=party.map(p=>p.id);
   if(!ids.length)return {reason:'暂无合适阵容，建议先整军'};
-  const review=marchReview(game,city,target,ids);
-  if(city.food<=review.homeFood)return {reason:'本城缺粮，建议先补粮'};
+  const review=marchReview(game,city,target,ids,undefined,guards);
+  if(city.food<=review.homeFood)return {reason:'本城缺粮，建议先补粮',foodLimited:true};
   return {ids,food:review.suggested,review};
 }
 
@@ -120,33 +123,40 @@ function readiness(plan,reinforcements){
   return troops*100>=intel.totalTroops*advantage;
 }
 
+export function marchVerdict(game,city,target,plan,support=supportingMarch(game,city,target,plan)){
+  const intel=game.cityIntel(target);
+  const current=!!game.currentCityIntel(target);
+  const joined=!!plan.review?.joined;
+  const sent=game.orders.some(o=>o.type==='battle' && !o.resolved && o.owner===game.player && o.targetId===target.id);
+  let action,label,priority;
+  if(!target.owner && sent)[action,label,priority]=['hold','已派兵进驻',8];
+  else if(!plan.ids)[action,label,priority]=['hold',plan.reason,7];
+  else if(plan.review.risks.includes('无人守城') || plan.review.risks.includes('留守薄弱'))
+    [action,label,priority]=['hold','先留兵',5];
+  else if(plan.review.risks.includes('本城恐断粮') || plan.review.risks.includes('守城粮少'))
+    [action,label,priority]=['hold','先补粮',5];
+  else if(!target.owner)[action,label,priority]=['occupy','可进驻',0];
+  else if(!support && plan.review.rounds>=minRounds && plan.review.risks.includes('孤军出战'))
+    [action,label,priority]=['hold','先分兵',6];
+  else if(readiness(plan))[action,label,priority]=['attack',joined?'可增援':'兵力占优',1];
+  else if(support && readiness(plan,support))[action,label,priority]=['joint','建议合围',2];
+  else if(!current && Math.max(support?.rounds??0,plan.review.rounds)>=minRounds){
+    const recent=plan.review.age!==null && plan.review.age<=2;
+    const scout=marchScout(game,city,target,plan.ids);
+    if(recent && intel.totalTroops>(support?.troops??plan.review.combined)*1.2)
+      [action,label,priority]=['hold','旧报兵多',5];
+    else if(!scout)[action,label,priority]=['hold',city.money<game.rules.scout.money?'侦察缺金':'无闲将侦察',6];
+    else [action,label,priority]=['scout',intel?'建议复查':'建议侦察',3];
+  }else if((support?.rounds??plan.review.rounds)<minRounds)[action,label,priority]=['hold','先补粮',5];
+  else [action,label,priority]=['hold','先增兵',5];
+  return {target,plan,intel,current,support,action,label,priority};
+}
+
 export function marchTargets(game,city){
   const choices=game.expeditionTargets(city).map(target=>{
     const plan=recommendMarch(game,city,target);
-    const intel=game.cityIntel(target);
-    const current=!!game.currentCityIntel(target);
-    const joined=!!plan.review?.joined;
-    const support=supportingMarch(game,city,target,plan);
     const hostileRoads=game.adjacent(target).filter(t=>t.owner && t.owner!==game.player && !isProtected(game,game.player,t.owner)).length;
-    const sent=game.orders.some(o=>o.type==='battle' && !o.resolved && o.owner===game.player && o.targetId===target.id);
-    let action,label,priority;
-    if(!target.owner && sent)[action,label,priority]=['hold','已派兵进驻',8];
-    else if(!plan.ids)[action,label,priority]=['hold',plan.reason,7];
-    else if(!target.owner)[action,label,priority]=['occupy','可进驻',0];
-    else if(readiness(plan))[action,label,priority]=['attack',joined?'可增援':'兵力占优',1];
-    else if(readiness(plan,support))[action,label,priority]=['joint','建议合围',2];
-    else if(!current && Math.max(support?.rounds??0,plan.review.rounds)>=minRounds){
-      const recent=plan.review.age!==null && plan.review.age<=2;
-      const canFight=support || !plan.review.risks.includes('孤军出战');
-      const scout=marchScout(game,city,target,plan.ids);
-      if(!canFight)[action,label,priority]=['hold','先分兵',6];
-      else if(recent && intel.totalTroops>(support?.troops??plan.review.combined)*1.2)
-        [action,label,priority]=['hold','旧报兵多',5];
-      else if(!scout)[action,label,priority]=['hold',city.money<game.rules.scout.money?'侦察缺金':'无闲将侦察',6];
-      else [action,label,priority]=['scout',intel?'建议复查':'建议侦察',3];
-    }else if((support?.rounds??plan.review.rounds)<minRounds)[action,label,priority]=['hold','先补粮',5];
-    else [action,label,priority]=['hold','先增兵',5];
-    return {target,plan,intel,current,support,hostileRoads,action,label,priority};
+    return {...marchVerdict(game,city,target,plan),hostileRoads};
   });
   // Rotate reconnaissance before revisiting the same road. Recent reports of
   // a strong garrison are poor uses of another order when other roads are open.
