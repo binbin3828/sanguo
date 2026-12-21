@@ -498,6 +498,15 @@ test('出征默认携带三十回合军粮，库存不足时按现有量，手�
   c.food=full;
   assert.equal(marchReview(g,c,t,ids).suggested,full);
   assert.equal(recommendMarch(g,c,t).food,full);
+  const cost=battleFoodConsumption(200);
+  for(const days of [13,14,20,29,30]){
+    c.food=days*cost;
+    const review=marchReview(g,c,t,ids);
+    assert.equal(review.rounds,days);
+    assert.equal(review.risks.includes('军粮偏少'),days<14);
+    assert.equal(review.risks.includes('军粮不足 30 回合'),days>=14 && days<30);
+    assert.equal(review.suggested,c.food);
+  }
   c.food=47;
   const low=marchReview(g,c,t,ids);
   assert.equal(low.suggested,47);

@@ -3,9 +3,21 @@ import assert from 'node:assert/strict';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
 import {readCheckpoint,checkpoint,checkpointHistory,writeSlot,readSlot,exportSlot,parseImport} from '../src/game/SaveStore.js';
-import {presentation,defaults,setPresentation,normalizePresentation} from '../src/game/Presentation.js';
+import {presentation,defaults,setPresentation,normalizePresentation,marchStepDuration} from '../src/game/Presentation.js';
 
 const data=await realCatalog();
+test('行军沿用短程节拍，长程压缩到 720 毫秒，回放、击退和倍速分别计算',()=>{
+  for(let steps=1;steps<=8;steps++){
+    const ms=marchStepDuration(steps);
+    if(steps<=4)assert.equal(ms,165);
+    assert.ok(ms*steps<=720 && ms>=90);
+    assert.equal(marchStepDuration(steps,{pace:'fast'}),ms/2);
+    assert.equal(marchStepDuration(steps,{pace:'skip'}),0);
+    assert.equal(marchStepDuration(steps,{forced:true,brisk:true}),110);
+  }
+  assert.equal(marchStepDuration(2,{replay:true}),147);
+  assert.equal(marchStepDuration(8,{replay:true,brisk:true}),58);
+});
 const fresh=seed=>new GameModel(data,0,'曹操',seed).state;
 const keys=['sanguo-baye2-auto-0','sanguo-baye2-auto-1'];
 function storage(){

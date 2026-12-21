@@ -416,9 +416,14 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     trail.stroke({color:0xe6a547,width:3.5}).stroke({color:0xfff0ae,width:1.4});
     for(const p of xyPath)trail.circle(p.x,p.y,3.4).fill(0xffea9e).stroke({color:0x714921,width:1.4});
     if(ring)ring.visible=false;
+    let frame,finish;
+    const onVisibility=()=>{if(document.hidden)finish();};
     try {
       const start=performance.now();
       await new Promise((resolve,reject)=>{
+        finish=()=>resolve();
+        document.addEventListener('baye-skip',finish);
+        document.addEventListener('visibilitychange',onVisibility);
         function step(now) {
           if(!view.isConnected||document.hidden) return resolve();
           try {
@@ -461,12 +466,15 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
             const dy=screen.y-clamp(86,camera.height-48,screen.y);
             if(dx||dy)camera.pan(camera.plane.inverse(add(camera.plane.at(camera.center),point(dx/camera.zoom,dy/camera.zoom))));
             onDraw();
-            if (amount>=path.length-1)resolve();else requestAnimationFrame(step);
+            if (amount>=path.length-1)resolve();else frame=requestAnimationFrame(step);
           } catch(error) { reject(error); }
         }
-        requestAnimationFrame(step);
+        frame=requestAnimationFrame(step);
       });
     } finally {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('baye-skip',finish);
+      document.removeEventListener('visibilitychange',onVisibility);
       entry.walking=false;
       sprite.y=sprite.rotation=entry.aboard.y=0;
       entry.oar.rotation=entry.aboard.rotation=0;

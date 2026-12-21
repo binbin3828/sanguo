@@ -35,6 +35,54 @@ async function seed(pace){
   throw Error('未找到穿阵位置');
 }
 
+async function interruptMarch(browser){
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(/交互失败|中断|绘制失败/.test(m.text()))errors.push(m.text());});
+  try{
+    await page.goto(url);
+    const expected=await page.evaluate(async()=>{
+      const {loadCatalog}=await import('/src/game/GameData.js');
+      const {GameModel}=await import('/src/game/GameModel.js');
+      const {checkpoint}=await import('/src/game/SaveStore.js');
+      const game=new GameModel(await loadCatalog(),0,'袁绍',6012);
+      const source=game.ownedCities().find(c=>c.name==='南皮');
+      const target=game.expeditionTargets(source).find(c=>c.name==='濮阳');
+      game.openAttackBattle(source,target,game.generals(source.id).filter(g=>g.troops).slice(0,3),500,0);
+      checkpoint(game.state);
+      game.beginBattleEffects();
+      game.endBattleTurn();
+      const first=game.takeBattleEffects()[0];
+      if(first?.type!=='move'||first.path.length<4)throw Error('首队须行军至少三格');
+      return JSON.parse(JSON.stringify(game.battle));
+    });
+    await page.reload();
+    await page.locator('[data-action=load-slot]').first().tap();
+    await page.locator('.jade-war-canvas').waitFor();
+    await page.locator('[data-action=battle-turn]').tap();
+    const result=await page.waitForFunction(()=>{
+      const layer=document.querySelector('.jade-viewport')?.jadeLayer;
+      if(!layer?.marching)return false;
+      document.querySelector('.rq-skip').click();
+      // The skip should release the march before another animation frame is required.
+      return new Promise(resolve=>setTimeout(()=>resolve({walking:layer.marching}),0));
+    },null,{timeout:10000});
+    assert.equal((await result.jsonValue()).walking,false);
+    await page.locator('[data-action=battle-turn]:enabled').waitFor();
+    const actual=await page.evaluate(async()=>{
+      const {readCheckpoint}=await import('/src/game/SaveStore.js');
+      window.bayeSuspend();
+      const b=readCheckpoint().state.battle;
+      delete b.resumeUnitId;
+      return b;
+    });
+    assert.deepEqual(actual,expected);
+    assert.deepEqual(errors,[]);
+    console.log('首队行军中跳过，立即释放动画，全部敌军位置、换日、随机流及存档一致');
+  }finally{await page.close();}
+}
+
 async function run(browser,pace){
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(14000);
@@ -73,6 +121,9 @@ async function run(browser,pace){
 }
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
-  try{for(const mode of ['interrupt','skip','fast','normal'])await run(browser,mode);}
+  try{
+    await interruptMarch(browser);
+    for(const mode of ['interrupt','skip','fast','normal'])await run(browser,mode);
+  }
   finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

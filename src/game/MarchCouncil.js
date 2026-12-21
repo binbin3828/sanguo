@@ -4,6 +4,10 @@ import {battleFoodConsumption,MAX_BATTLE_GENERALS} from './BattleCore.js';
 
 const sum=team=>team.reduce((n,g)=>n+g.troops,0);
 const minRounds=14;
+export function marchFoodWarning(rounds){
+  if(rounds<minRounds)return '军粮偏少';
+  return rounds<30?'军粮不足 30 回合':'';
+}
 
 // Plan only from our orders, visible ownership and the last scout's snapshot.
 // A city's reserve pool cannot take the field without a serving officer.
@@ -46,7 +50,8 @@ export function marchReview(game,city,target,ids,food){
     else if(carried>spare)risks.push('守城粮少');
     if(!target.owner && carried<occupation)risks.push('进驻粮少');
     if(target.owner){
-      if(rounds<minRounds)risks.push('军粮偏少');
+      const warning=marchFoodWarning(rounds);
+      if(warning)risks.push(warning);
       if(team.length+support.length===1)risks.push('孤军出战');
       if(age===0 && combined<intel.totalTroops)risks.push('兵力居劣');
       else if(age>0)risks.push('侦报已过月');

@@ -1,6 +1,14 @@
 // Device preferences are intentionally separate from a campaign and its RNG.
 const key='sanguo-baye2-presentation';
 export const defaults=Object.freeze({quality:'full',pace:'normal',music:45,sound:100,intro:true});
+
+// Keep short moves legible. Long manual paths settle in at most 720 ms.
+export function marchStepDuration(steps,{forced=false,replay=false,brisk=false,pace='normal'}={}){
+  const extra=Math.max(0,steps-2);
+  const ms=forced?110:brisk?Math.max(58,82-6*extra):
+    replay?Math.max(103,147-6*extra):Math.min(165,720/steps);
+  return pace==='skip'?0:pace==='fast'?ms/2:ms;
+}
 export function normalizePresentation(value){
   const level=k=>Number.isInteger(value?.[k])&&value[k]>=0&&value[k]<=100?value[k]:defaults[k];
   return {quality:value?.quality==='light'?'light':'full',
