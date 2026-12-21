@@ -166,3 +166,40 @@ test('前线原本兵力充足，侦察到强敌才从腹地增援，过期情�
   view.state.month=6;
   assert.equal(rearSupport(view,g.city(0)),undefined);
 });
+
+test('后援押送比较实际统率，计入研修与立志，已接令者不得重复出发',()=>{
+  const g=fixture(),rear=g.city(0),view=perspective(g,'曹操');
+  g.city(1).food=0;
+  const [first,trained]=g.generals(0);
+  first.leadership=79;
+  Object.assign(trained,{level:5,leadership:76,research:{command:12},studies:{foundation:{id:'command'}}});
+  const supply=()=>rearSupport(view,rear);
+  assert.equal(supply().type,'transport');
+  assert.equal(supply().actor,trained);
+  Object.assign(view.action(rear.id,'govern',trained.id),{ai:true,owner:rear.owner});
+  assert.equal(supply().actor,first);
+});
+
+test('首选强城暂缓时重新计算备选路线，换路仍须侦察、备粮和留守',()=>{
+  const g=fixture(),source=g.city(1),strong=g.city(2),other=g.city(0);
+  other.owner='孙权'; other.name='梓潼';
+  for(const p of other.generals){p.owner=other.owner;p.troops=90;}
+  source.recon={ruler:source.owner,target:strong.id,enemy:strong.owner,month:208*12+1,troops:900,arms:['骑兵']};
+  strong.generals[0].troops=900;
+  other.acted=true;
+  const view=perspective(g,source.owner);
+  assert.equal(rivalTargets(view,source)[0].target,strong);
+  const before=structuredClone(g.state);
+  const alt=field(g);
+  assert.equal(alt.target,other);
+  assert.equal(alt.known,null);
+  assert.ok(alt.scout && !alt.party.includes(alt.scout));
+  assert.ok(alt.remaining>0 && alt.food>=battleFoodConsumption(alt.strength)*14+1);
+  assert.deepEqual(g.state,before);
+  other.generals[0].troops=9000;
+  assert.equal(field(g).target,other);
+  g.roll=()=>0;
+  g.runAI([]);
+  assert.equal(g.orders.find(o=>o.type==='scout' && o.cityId===source.id)?.targetId,other.id);
+  assert.ok(!g.orders.some(o=>o.type==='battle' && o.cityId===source.id));
+});

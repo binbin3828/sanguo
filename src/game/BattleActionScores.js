@@ -4,7 +4,7 @@ import {counterField,isFormation,makeField,beneficiaries} from './Formations.js'
 import { strikePlan } from './StrikePlan.js';
 import { tacticRefund, troopDamage } from './Relics.js';
 import { disabledBy, supportValue, cleansingArt } from './BattleArts.js';
-import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, tacticHit, skillSuccessChance, recoveryLimit, battleTroopCapacity } from './BattleCore.js?v=20261204-troop-only';
+import { alive, tileAt, attackDamage, distance, availableSkills, skillTargetError, skillRecipients, skillDamage, skillStatus, tacticHit, skillSuccessChance, recoveryLimit } from './BattleCore.js?v=20261204-troop-only';
 
 const REINFORCEMENT_THRESHOLD = .4;
 const MINIMUM_RECOVERY = { remedy: 120, harmony: 150 };
@@ -17,9 +17,12 @@ function controlValue(condition, troops) {
   return CONTROL_VALUES[condition] || 0;
 }
 
-function replacedControlValue(unit, nextCondition, troops = unit.troops) {
-  return Math.max(0, ...Object.keys(unit.status ?? {})
-    .filter(condition => unit.status[condition] && condition !== nextCondition)
+function replacedControlValue(unit, skillId, troops = unit.troops) {
+  if(!disabledBy(unit))return 0;
+  // 按实际施计结果算解控价值。敌方普通计谋会解除石化，却不会解除震慑。
+  const after=skillStatus(unit,skillId);
+  return Math.max(0, ...Object.keys(unit.status)
+    .filter(condition => unit.status[condition] && !after[condition])
     .map(condition => controlValue(condition, troops)));
 }
 
@@ -60,7 +63,7 @@ export function worthRescuing(battle,unit,id,recipients) {
   if (!cleansingArt(id)) return true;
   let gain=0;
   for (const u of recipients) {
-    if (disabledBy(u) || u.troops<=battleTroopCapacity(u)*REINFORCEMENT_THRESHOLD) return true;
+    if (disabledBy(u) || u.troops<=recoveryLimit(u)*REINFORCEMENT_THRESHOLD) return true;
     gain+=Math.max(0,Math.min(recoveryLimit(u)-u.troops,skillDamage(battle,unit,u,id)));
   }
   return gain>=300;
@@ -78,8 +81,12 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
     const eligible=battle.units.filter(target=>(skill.target==='ally')===(unit.side===target.side) &&
       skillTargetError(battle,unit,skill.id,target)===null);
     for (const target of eligible) {
-      if (autoBattle && (skill.id === 'reinforce' || skill.id === 'reinforcements') &&
-        target.troops / battleTroopCapacity(target) >= REINFORCEMENT_THRESHOLD) continue;
+      if ((skill.id === 'reinforce' || skill.id === 'reinforcements') && !disabledBy(target)) {
+        // 未满编出征时只能补本场损失。小伤留计谋点，濒危或需解控时仍可施救。
+        const limit=recoveryLimit(target);
+        if(target.troops>=limit*REINFORCEMENT_THRESHOLD &&
+           (autoBattle || limit-target.troops<MINIMUM_RECOVERY.remedy))continue;
+      }
       if(isFormation(skill.id)){
         const base=fieldScore(battle,unit,target,skill.id);
         if (base<=0) continue;
@@ -98,10 +105,11 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
             benefit += supportValue(battle,unit,recipient,skill.id);
             continue;
           }
-          benefit += Math.min(power, Math.max(0, recoveryLimit(recipient) - recipient.troops));
-          if (cleansingArt(skill.id) || (autoBattle && (skill.id === 'remedy' || skill.id === 'ward'))) {
-            cleansedControl += replacedControlValue(recipient, skill.condition);
-          }
+          const gain=Math.min(power, Math.max(0, recoveryLimit(recipient) - recipient.troops));
+          const rescue=replacedControlValue(recipient, skill.id);
+          // 普通增援用解控价值保底，专门解控的奇门、青囊和战法保留额外优先级。
+          benefit += gain;
+          cleansedControl += cleansingArt(skill.id) || skill.condition==='ward' ? rescue : Math.max(0,rescue-gain);
         } else {
           const damage = tacticHit(recipient, skill, power).losses;
           benefit += damage + (damage >= recipient.troops ? 85 : 0) +
@@ -110,8 +118,8 @@ export function bestSkill(battle, unit, { autoBattle = false, signatureOnly = fa
             benefit += skill.condition === 'rout' ? recipient.troops + 85
               : autoBattle ? controlValue(skill.condition, recipient.troops - damage) : CONTROL_VALUES[skill.condition] || 0;
           }
-          if (autoBattle && !skill.resolveCost && skill.id!=='surround' && skill.condition !== 'rout' && damage < recipient.troops) {
-            benefit -= replacedControlValue(recipient, skill.condition, recipient.troops - damage);
+          if (skill.condition !== 'rout' && damage < recipient.troops) {
+            benefit -= replacedControlValue(recipient, skill.id, recipient.troops - damage);
           }
         }
       }

@@ -6,6 +6,7 @@ import {strategicCityValue} from './CityStrategy.js';
 import {canCombine,relation} from './Treaties.js';
 import {campaignFront,frontPressure,approach,counterWindow,supplyView} from './StrategicPressure.js';
 import {difficultyOf} from './Difficulty.js';
+import {commandOf} from './Cultivation.js';
 
 // Public geography and a short memory of the faction's own campaigns.
 // Neither neighbouring troops nor enemy orders are inspected before scouting.
@@ -194,8 +195,19 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
   if(!troops.length || city.calamity || city.famine) return {blocked:'整备守军'};
   const all=view.battleDefenders(city);
   if(all.length<2) return {blocked:'须留守将'};
-  const choice=rivalTargets(view,city)[0];
-  if(!choice) return {blocked:'暂缓进军'};
+  const choices=rivalTargets(view,city);
+  if(!choices.length) return {blocked:'暂缓进军'};
+  // 旧侦报只约束原来的目标。首选路暂不宜交战时，重算其他来路的兵种、侦察与粮期。
+  // 盟约行动不擅自改道，实际派出斥候后也不再另选目标。
+  for(const choice of choices){
+    const plan=planRoad(view,city,choice,troops,all,foodCost,maxOfficers);
+    if(plan)return plan;
+    if(choice.campaign)break;
+  }
+  return {blocked:'增兵再议'};
+}
+
+function planRoad(view,city,choice,troops,all,foodCost,maxOfficers) {
   const {target,ground,known,campaign,pincer,support,lost}=choice;
   const style=rulerStyle(city.owner);
   const stage=view.state.diplomacy?.stage||0;
@@ -225,7 +237,7 @@ export function fieldPlan(view,city,foodCost,maxOfficers) {
   if(!party.length || (target.owner && strength<450)) return {blocked:'集结兵力',choice};
   const food=rations(view,city,target,strength,foodCost);
   if(!food) return {blocked:'留足收粮前军粮',choice};
-  if(known && (!choice.front.quiet || known.month===monthIndex(view.state)-1) && strength+support<known.troops*ratio) return {blocked:'增兵再议'};
+  if(known && (!choice.front.quiet || known.month===monthIndex(view.state)-1) && strength+support<known.troops*ratio) return null;
   if(target.owner && (!scout || city.money<view.rules.scout.money)) return {blocked:'缺少侦察人手或经费'};
   return {...choice,party,strength,food,remaining:sum(all)-strength,budget,scout,ratio,pace};
 }
@@ -263,7 +275,7 @@ export function rearSupport(view,source) {
   const ownNeed=Math.max(50,view.garrisonFoodConsumption(source)*2);
   const spareFood=Math.max(0,Math.min(Math.floor(source.food/2),
     view.foodOutlook(source,source.food-incomingSupplies(view,source).food).minimum-ownNeed));
-  const escort=view.availableGenerals(source.id,'transport').sort((a,b)=>(b.leadership||0)-(a.leadership||0))[0];
+  const escort=view.availableGenerals(source.id,'transport').sort((a,b)=>commandOf(b)-commandOf(a))[0];
   const guards=view.battleDefenders(source);
   const style=rulerStyle(source.owner);
   const {advanced,expert,quiet,size}=campaignFront(view,source);

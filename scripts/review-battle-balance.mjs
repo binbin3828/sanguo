@@ -7,7 +7,7 @@ import {createBattleRun} from '../src/game/BattleSimulation.js';
 import {defenseLimit} from '../src/game/AlliedArmies.js';
 import {foreignOffice,answerEnvoy} from '../src/game/Diplomacy.js';
 
-const seed=5901;
+const seed=Number(process.env.SEED||5901);
 const catalog=expandedCatalog(await realCatalog(),seed);
 const names=catalog.scenarios.map(s=>s.rulers[0]);
 

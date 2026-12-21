@@ -147,3 +147,39 @@ test('守城战歼灭来犯部队，胜利理由准确指向敌军',()=>{
   game.finishBattle=(winner,reason)=>[winner,reason];
   assert.deepEqual(game.finishBattleIfNeeded(),['player','敌军全军失能']);
 });
+
+test('电脑与托管不会用火攻击醒石化中的敌将，能击溃时仍然收尾',()=>{
+  for(const mode of ['attack','defend']){
+    const {battle,guard,leader}=siege(mode);
+    const choose=()=>bestSkill(battle,guard,{autoBattle:guard.side==='player'});
+    Object.assign(guard,{specialty:'火攻',mp:15});
+    Object.assign(leader,{x:7,status:{stone:1}});
+    const before=structuredClone(battle);
+    assert.equal(skillError(battle,guard,'fire',leader),null);
+    assert.equal(choose(),null);
+    assert.deepEqual(battle,before);
+    leader.troops=30;
+    assert.equal(choose()?.skillId,'fire');
+    leader.troops=1400;
+    leader.status={dread:1};
+    assert.equal(choose()?.skillId,'fire','普通敌对计谋保留震慑');
+  }
+});
+
+test('小队不因编制未满而频繁消耗援兵，重伤和满兵受控仍可施救',()=>{
+  for(const mode of ['attack','defend']){
+    const {battle,guard,wing}=siege(mode);
+    Object.assign(guard,{specialty:'援兵',mp:18});
+    Object.assign(wing,{initialTroops:500,troops:450});
+    const choose=()=>bestSkill(battle,guard,{autoBattle:guard.side==='player'});
+    assert.equal(skillError(battle,guard,'reinforce',wing),null);
+    assert.equal(choose(),null);
+    wing.troops=130;
+    assert.equal(choose()?.targetId,wing.id);
+    wing.troops=500;
+    wing.status={confusion:1};
+    assert.equal(choose()?.targetId,wing.id);
+    wing.status={};
+    assert.equal(choose(),null);
+  }
+});
