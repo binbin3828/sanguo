@@ -158,13 +158,13 @@ test('每城募兵共用人口额度，批量超额原子拒绝，手动先扣�
   const game=fixture();
   const city=game.city(0);
   city.population=5000;
-  assert.equal(levyQuota(city).remaining,100);
-  assert.throws(()=>game.issueOrders(0,'recruit',['甲','乙'],{recruitAmount:60}),/可募兵额/);
-  assert.equal(city.troops,400);
+  assert.equal(levyQuota(city).remaining,200);
+  assert.throws(()=>game.issueOrders(0,'recruit',['甲','乙'],{recruitAmount:110}),/可募兵额/);
+  assert.deepEqual([city.troops,city.money,game.orders.length],[400,2000,0]);
   game.action(0,'recruit','甲',{recruitAmount:60});
-  assert.equal(levyQuota(GameModel.restore(game.state).city(0)).remaining,40);
+  assert.equal(levyQuota(GameModel.restore(game.state).city(0)).remaining,140);
   assignPolicy(game,0,{recruit:true});
-  assert.equal(game.domesticDelegationPlans()[0].orders[0].amount,40);
+  assert.equal(game.domesticDelegationPlans()[0].orders[0].amount,140);
   city.troops+=troopVacancy(game,city)-57;
   city.recovery={[208*12+1]:35};
   assert.equal(game.domesticDelegationPlans()[0].orders[0].amount,20);
@@ -740,13 +740,13 @@ test('孤城口粮未断仍提示守城粮，十四回合边界留一粮，空�
   assert.equal(watch().firstShortage,2);
 });
 
-test('650 兵只用首将，额外武将保留体力和政令',()=>{
-  for(const ids of [['甲'],['甲','乙'],['甲','乙','丙']]){
+test('人口额度不超过单将上限时只用首将，额外武将保留体力和政令',()=>{
+  for(const [population,amount] of [[16250,650],[32500,1300]])for(const ids of [['甲'],['甲','乙'],['甲','乙','丙']]){
     const g=fixture(),c=g.city(0);
-    c.population=32500;
+    c.population=population;
     const orders=g.issueOrders(0,'recruit',ids,{recruitTotal:maxRecruitAmount(c,ids.length)});
-    assert.deepEqual(orders.map(o=>[o.amount,o.cost]),[[650,65]]);
-    assert.deepEqual([c.troops,c.money,levyQuota(c).remaining],[1050,1935,0]);
+    assert.deepEqual(orders.map(o=>[o.amount,o.cost]),[[amount,amount/10]]);
+    assert.deepEqual([c.troops,c.money,levyQuota(c).remaining],[400+amount,2000-amount/10,0]);
     assert.deepEqual(c.generals.filter(p=>p.status==='active').map(p=>p.stamina),[88,100,100]);
     assert.deepEqual(new Set(g.availableGenerals(0,'farm').map(p=>p.id)),new Set(['乙','丙']));
   }

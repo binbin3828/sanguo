@@ -21,21 +21,16 @@ function distribute(game,city,rows,target,selected,recruits){
     if(!front.includes(row))front.push(row);
   }
   const home=stationed.filter(r=>!front.includes(r));
-  const held=Math.max(troops(home),Math.min(keep,troops(home)+capacity(home)));
-  const budget=total-held;
-  // City-wide consolidation may leave only one armed officer who can march.
-  // Split existing troops only if reserves cannot fix that or fit the guard.
-  const before=troops(front);
-  const solo=minimum===2 && front.length>=2 && front.filter(strength).length===1;
-  const rebalance=budget>=front.length && (before>budget || (solo && before===budget));
-  const column=front.map(row=>{
-    const base=rebalance ? Math.min(1,strength(row)) : strength(row);
-    return {row,base,need:row.vacancy+row.person.troops-base,amount:0};
-  });
-  shareRecruits(column,Math.max(0,budget-column.reduce((n,r)=>n+r.base,0)));
-  for(const {row,base,amount} of column)row.amount=base+amount-row.person.troops;
-
-  let left=recruits+before-troops(front);
+  // Cover the garrison deficit out of reserves. Existing and previously
+  // accepted troops stay with their officers, even when only one can march.
+  const guard=Math.min(recruits,capacity(home),Math.max(0,keep-troops(home)));
+  const column=front.map(row=>({row,need:row.vacancy-row.amount,amount:0}));
+  shareRecruits(column,recruits-guard);
+  let left=recruits;
+  for(const {row,amount} of column){
+    row.amount+=amount;
+    left-=amount;
+  }
   for(const row of home){
     const n=Math.min(left,row.vacancy-row.amount);
     row.amount+=n;
@@ -47,8 +42,7 @@ function distribute(game,city,rows,target,selected,recruits){
 function summary(city,rows,foodLimited=false){
   const receivers=rows.filter(r=>r.amount>0);
   const assigned=receivers.reduce((n,r)=>n+r.amount,0);
-  const transferred=rows.reduce((n,r)=>n+Math.max(0,-r.amount),0);
-  return {rows,assigned,count:receivers.length,transferred,reserve:city.troops-assigned+transferred,foodLimited};
+  return {rows,assigned,count:receivers.length,transferred:0,reserve:city.troops-assigned,foodLimited};
 }
 
 export function distributeForMarch(game,city,rows,draft){
@@ -56,6 +50,7 @@ export function distributeForMarch(game,city,rows,draft){
   const selected=new Set(draft.adopted ? [] : draft.selectedIds);
   const stationed=rows.filter(r=>!r.onExpedition);
   let pool=Math.min(city.troops,capacity(stationed));
+  if(!pool)return summary(city,rows);
   const propose=(base,n)=>distribute(game,city,base.map(r=>({...r})),target,selected,n);
   const full=propose(rows,pool);
   if(!target || stationed.length<2 || !full.some(r=>r.amount))return summary(city,full);

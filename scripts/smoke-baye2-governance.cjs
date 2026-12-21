@@ -116,8 +116,59 @@ const assert = require('node:assert/strict');
       await tap('view-general');
       await back();
       assert.ok(await ready.isVisible());
+      // 190 年安定的兵额受人口限制。完整走一遍选将、扣费、读档与额度用尽。
+      await page.reload();
+      await page.locator('[data-action=load-slot]').first().waitFor();
+      const anding=await page.evaluate(async()=>{
+        const {loadCatalog}=await import('/src/game/GameData.js');
+        const {GameModel}=await import('/src/game/GameModel.js');
+        const {checkpoint}=await import('/src/game/SaveStore.js');
+        const game=new GameModel(await loadCatalog(),0,'马腾',5901);
+        checkpoint(game.state);
+        return game.ownedCities().find(c=>c.name==='安定').id;
+      });
+      const openMilitary=async()=>{
+        await page.reload();
+        await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+        await page.locator('.map-city[data-id="'+anding+'"]:visible').tap();
+        await page.locator('.play-command-grid [data-action=open-command][data-id=military]').tap();
+      };
+      await openMilitary();
+      const recruit=page.locator('.edict-book [data-action=menu-order][data-id=recruit]');
+      await recruit.tap();
+      const input=page.locator('[data-recruit-input]');
+      assert.equal(await input.getAttribute('max'),'910');
+      assert.equal(await input.inputValue(),'910');
+      assert.match(await page.locator('.strategy-recruit').innerText(),/本月可募 910 兵（受人口限制）/);
+      await page.locator('.order-person-list [data-action=choose-general]:enabled').first().tap();
+      assert.match(await page.locator('.strategy-order-dock').innerText(),/共征 910 兵 · 花费 91 金 · 12 体力/);
+      await tap('submit-order');
+      const balance=await page.evaluate(async id=>{
+        const {readCheckpoint}=await import('/src/game/SaveStore.js');
+        const c=readCheckpoint().state.cities.find(c=>c.id===id);
+        return [c.population,c.drafted,c.money,c.troops];
+      },anding);
+      assert.deepEqual(balance,[22969,910,16,2410]);
+      await tap('review-receipt');
+      await tap('recruit-report-distribute');
+      const reserve=page.locator('[data-command-group=distribution] .command-log');
+      assert.match(await reserve.innerText(),/后备兵 2,410.*补 2,410 兵/);
+      await tap('distribute-all');
+      assert.match(await reserve.innerText(),/后备兵 0/);
+      const troops=await page.evaluate(async id=>{
+        const {readCheckpoint}=await import('/src/game/SaveStore.js');
+        const {GameModel}=await import('/src/game/GameModel.js');
+        const game=GameModel.restore(readCheckpoint().state);
+        return game.generals(id).map(p=>p.troops);
+      },anding);
+      assert.equal(troops.length,2);
+      assert.ok(troops.every(n=>n>=100));
+      assert.equal(troops[0]+troops[1],2610);
+      await openMilitary();
+      assert.ok(await recruit.isDisabled());
+      assert.match(await recruit.innerText(),/本月兵额已尽/);
       assert.deepEqual(errors,[]);
-      console.log(width+' 触控、批量、取消、重载、月末预览通过');
+      console.log(width+' 触控、批量、取消、重载、月末预览、安定征兵额度与扣费通过');
       await page.close();
     }
   } finally {await browser.close()}

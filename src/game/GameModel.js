@@ -50,7 +50,7 @@ import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
 import { localLegend, leads, checkLead, reviewLeads, searchReason, searchMerit, VISIT_ROLL, investigateArea, followLead } from './Discovery.js';
 import { treasureRumour } from './TreasureClues.js';
-import { compareOfficerCombat, generalCombatScore } from './OfficerRosterOrder.js';
+import { compareOfficerCombat } from './OfficerRosterOrder.js';
 import { BANQUET_COST, BANQUET_STAMINA, DOMESTIC_ROUTINE_ORDERS, planDomesticDelegation } from './DomesticDelegation.js?v=20261212-delegation-rest';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -1099,36 +1099,25 @@ export class GameModel {
     const rows = this.generals(cityId).map(person => ({
       person,
       vacancy: Math.max(0, this.maxTroops(person) - person.troops),
-      score: generalCombatScore(this, person),
       onExpedition: this.onExpedition(person.id),
       amount: 0
     })).sort((a, b) => compareOfficerCombat(this, a.person, b.person));
-    if (march && this.state.ruleset==='baye2') return distributeForMarch(this,city,rows,march);
-    const stationed = rows.filter(row => !row.onExpedition);
-    let reserve = city.troops;
-    let transferred = 0;
-    let donorIndex = stationed.length - 1;
-    for (const [index, row] of stationed.entries()) {
-      const vacancy = Math.max(0, this.maxTroops(row.person) - row.person.troops - row.amount);
-      const fromReserve = Math.min(reserve, vacancy);
-      row.amount += fromReserve;
-      reserve -= fromReserve;
-      let remaining = vacancy - fromReserve;
-      // Draw from the weakest end and stop when the remaining officers are equally strong.
-      while (remaining > 0 && donorIndex > index) {
-        const donor = stationed[donorIndex];
-        if (donor.score >= row.score) break;
-        const available = donor.person.troops + donor.amount;
-        const amount = Math.min(remaining, available);
-        donor.amount -= amount;
-        row.amount += amount;
-        transferred += amount;
-        remaining -= amount;
-        if (amount === available) donorIndex--;
-      }
+    // On a hostile border, leave room for the main officers to march together.
+    // Once assigned here their troops cannot be taken back by the march screen.
+    if (this.state.ruleset === 'baye2' && (march || (city.troops > 0 && this.expeditionTargets(city).some(t => t.owner)))) {
+      return distributeForMarch(this, city, rows, march ?? {});
     }
-    const count = stationed.filter(row => row.amount > 0).length;
-    return { rows, assigned: city.troops - reserve + transferred, count, transferred, reserve };
+    let reserve = city.troops;
+    let count = 0;
+    // Only the manual distribution command can release an officer's troops.
+    for (const row of rows) {
+      if (!reserve) break;
+      if (row.onExpedition || !row.vacancy) continue;
+      row.amount = Math.min(reserve, row.vacancy);
+      reserve -= row.amount;
+      count++;
+    }
+    return { rows, assigned: city.troops - reserve, count, transferred: 0, reserve };
   }
 
   distributeAll(cityId, march) {
@@ -1138,8 +1127,7 @@ export class GameModel {
     if (assigned) {
       for (const { person, amount } of rows) person.troops += amount;
       city.troops = reserve;
-      const transfer = transferred ? `，其中从其他驻城武将调拨 ${transferred} 兵` : '';
-      this.log(`${city.name}为 ${count} 名武将补充 ${assigned} 兵${transfer}，后备兵剩余 ${reserve}。`);
+      this.log(`${city.name}为 ${count} 名武将补充 ${assigned} 兵，后备兵剩余 ${reserve}。`);
     }
     return { assigned, count, transferred, reserve };
   }

@@ -1,7 +1,8 @@
 // Recheck the fixed cohort with the game under the current working directory.
 // Run from f5fa381 with "before" for the eight-round baseline. Add --all
-// for all 81 starts. --eight selects the cohort before the hero rebalance
-// and --six checks the older nine starts (before: 1ece467).
+// for all 81 starts. --heroes selects the cohort before the levy and reserve
+// changes, --eight the one before the hero rebalance, --six the older nine
+// starts (before: 1ece467).
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -14,7 +15,8 @@ assert.ok(['before','after'].includes(phase));
 const read=name=>JSON.parse(gunzipSync(readFileSync(new URL('../docs/发布验收/'+name+'.json.gz',import.meta.url))));
 const legacy=args.includes('--six');
 const current=phase==='after'&&!legacy&&!args.includes('--eight');
-const saved=current?read('彩蛋武将固定样本'):read(legacy?'六轮打磨固定样本':'八轮打磨固定样本')[phase];
+const saved=current?read(args.includes('--heroes')?'彩蛋武将固定样本':'征兵与分配固定样本'):
+  read(legacy?'六轮打磨固定样本':'八轮打磨固定样本')[phase];
 const original=read('九剧本包内通关');
 const {play}=await import(pathToFileURL(resolve('scripts/balance/campaign-player.mjs')));
 const {realCatalog}=await import(pathToFileURL(resolve('scripts/real-catalog.mjs')));

@@ -10,6 +10,23 @@ const assert = require('node:assert/strict');
       page.on('pageerror',e=>{errors.push(e.message); console.error(e.message)});
       const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id===undefined?'':'[data-id="'+id+'"]')).tap();
       const military=page.locator('.play-command-grid [data-action=open-command][data-id=military]');
+      const troops=cityId=>page.evaluate(async id=>{
+        const {readCheckpoint}=await import('/src/game/SaveStore.js');
+        const {GameModel}=await import('/src/game/GameModel.js');
+        const game=GameModel.restore(readCheckpoint().state);
+        const staff=game.generals(id).map(p=>[p.id,p.troops]);
+        return {reserve:game.city(id).troops,staff:Object.fromEntries(staff)};
+      },cityId);
+      const checkDistribution=async(cityId,count)=>{
+        const {reserve,staff}=await troops(cityId);
+        const values=Object.values(staff);
+        assert.equal(values.length,count);
+        assert.ok(values.every(n=>n>=100),'原有的一百兵不得被抽走');
+        assert.equal(reserve,0);
+        assert.equal(values.reduce((n,v)=>n+v,0),count*100+1500);
+        assert.ok(await page.locator('[data-action=distribute-all]').isDisabled());
+        return staff;
+      };
       const begin=async()=>{
         await military.tap();
         await page.locator('.edict-book[data-chapter=military] [data-action=start-map-order][data-id=battle]').tap();
@@ -184,7 +201,7 @@ const assert = require('node:assert/strict');
       await tap('march-adopt');
       await tap('march-distribute');
       await tap('distribute-all');
-      assert.ok(await page.locator('[data-action=distribute-all]').isDisabled());
+      await checkDistribution(route[0],5);
       await tap('command-back');
       assert.equal((await commanders()).length,2);
       assert.match(await page.locator('.commander-choice').innerText(),/张辽/);
@@ -214,6 +231,33 @@ const assert = require('node:assert/strict');
           game.battleDefenders(source).reduce((n,p)=>n+p.troops,0)];
       });
       assert.deepEqual(loaded,[...route,secondCommander,550,400,1500,500]);
+      // 江夏有十四名各带一百兵的武将。城内自动分配后仍可单独手动退兵。
+      await page.reload();
+      await page.locator('[data-action=load-slot]').first().waitFor();
+      const jiangxia=await page.evaluate(async()=>{
+        const {loadCatalog}=await import('/src/game/GameData.js');
+        const {GameModel}=await import('/src/game/GameModel.js');
+        const {checkpoint}=await import('/src/game/SaveStore.js');
+        const game=new GameModel(await loadCatalog(),2,'刘备',5901);
+        checkpoint(game.state);
+        return game.ownedCities().find(c=>c.name==='江夏').id;
+      });
+      await page.reload();
+      await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+      await military.tap();
+      await tap('open-command','distribution');
+      const log=page.locator('[data-command-group=distribution] .command-log');
+      assert.match(await log.innerText(),/后备兵 1,500.*补 1,500 兵/);
+      await tap('distribute-all');
+      assert.match(await log.innerText(),/后备兵 0/);
+      const staff=await checkDistribution(jiangxia,14);
+      const id=Object.keys(staff).find(id=>staff[id]===100);
+      await tap('menu-distribute-general',id);
+      await page.locator('[data-action=distribution-amount][data-amount="0"]').tap();
+      await tap('save-distribution');
+      assert.deepEqual(await troops(jiangxia),{reserve:100,staff:{...staff,[id]:0}});
+      assert.match(await log.innerText(),/后备兵 100.*补 100 兵/);
+      assert.ok(await page.locator('[data-action=distribute-all]').isEnabled());
       // 赤壁刘璋的梓潼只有 144 粮，推荐阵容的实际库存不够 30 回合。
       await page.reload();
       await page.locator('[data-action=load-slot]').first().waitFor();
@@ -242,7 +286,7 @@ const assert = require('node:assert/strict');
         return readCheckpoint().state.orders.find(o=>o.type==='battle'&&!o.ai).cargo.food;
       }),144);
       assert.deepEqual(errors,[]);
-      console.log(width+' 侦察、编成、手动调粮、重载、选城与合围通过');
+      console.log(width+' 侦察、编成、城内及出征补兵、手动退兵与调粮、重载、选城与合围通过');
       await page.close();
     }
   } finally {await browser.close()}

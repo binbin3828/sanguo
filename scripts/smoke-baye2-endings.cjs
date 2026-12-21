@@ -25,19 +25,25 @@ assert.deepEqual(fixtures.map(row=>row.scenario),[0,1,2,3,4,5,6,7,8]);
         path:join(__dirname,'balance/campaign-player.mjs'),contentType:'text/javascript'
       }));
       await page.goto(root+'index.html');
-      const row=await page.evaluate(async job=>{
+      const {row,departed}=await page.evaluate(async job=>{
         const {play}=await import('./scripts/balance/campaign-player.mjs');
         const {loadCatalog}=await import('./src/game/GameData.js');
         const {writeSlot,readSlot}=await import('./src/game/SaveStore.js');
         const ok=(value,label)=>{if(!value)throw Error(label||'战局数据异常');};
         const equal=(a,b)=>ok(a===b,'恢复前后不一致');
         const deepEqual=(a,b)=>equal(JSON.stringify(a),JSON.stringify(b));
-        return play(await loadCatalog(),job,{ok,equal,deepEqual},state=>{
+        let departed;
+        const row=play(await loadCatalog(),job,{ok,equal,deepEqual},state=>{
           writeSlot(1,state);
           const saved=readSlot(1).state;
           equal(saved.winner,'victory');
           deepEqual(saved.chronicle,state.chronicle);
+          // The same officer can stay or leave when the campaign rules change.
+          // Pick an actual departure from this save before opening the archive.
+          if(job.scenario===8)departed=Object.values(saved.chronicle.officers).find(o=>
+            o.career && !o.career.serving && o.career.events.find(e=>e.kind==='service')?.text==='离队')?.id;
         });
+        return {row,departed};
       },{scenario,ruler,seed,play,limit,difficulty:'standard'});
       assert.equal(row.result,'victory');
       assert.equal(row.months,expected.months);
@@ -61,8 +67,9 @@ assert.deepEqual(fixtures.map(row=>row.scenario),[0,1,2,3,4,5,6,7,8]);
       // explicitly separates those veterans from current officers.
       const roster=page.locator('section[aria-labelledby="chronicle-officers"]');
       if(scenario===8){
+        assert.ok(departed,'星落五丈原的通关样本须包含终局已离队的武将');
         await roster.locator('details summary').tap();
-        await roster.locator('details [data-action="officer-career"]').filter({hasText:'文聘'}).tap();
+        await roster.locator('details [data-action="officer-career"][data-id="'+departed+'"]').tap();
         const history=await page.locator('.career-scroll[open]').innerText();
         assert.match(history,/离队/);
         assert.doesNotMatch(history,/随军一统天下/);

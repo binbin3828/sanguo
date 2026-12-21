@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
+import {recommendMarch} from '../src/game/MarchCouncil.js';
 import {checkpoint,readCheckpoint,readSlot,writeSlot,parseImport,exportSlot} from '../src/game/SaveStore.js';
 import {advanceDiplomacy,answerEnvoy,canCombine,embassyOptions,foreignOffice,isProtected,
   potentialAllies,proposeAI,recordConflict,relation,sendEnvoy} from '../src/game/Diplomacy.js';
@@ -322,8 +323,9 @@ test('208 年刘备实局邀金旋合围襄阳，双方真实出兵，战中导�
   const g=start();
   sign(g,'campaign','金旋',enemy);
   g.distributeAll(27);
-  const officers=g.availableGenerals(27,'battle');
-  g.queueExpedition(27,26,officers.map(p=>p.id),{food:380,invited:'金旋'});
+  const {ids}=recommendMarch(g,g.city(27),g.city(26));
+  assert.ok(ids?.length>=2);
+  g.queueExpedition(27,26,ids,{food:380,invited:'金旋'});
   const game=reload(g);
   game.endMonth();
   assert.deepEqual(game.battle.contingents.map(c=>c.ruler),['刘备','金旋']);

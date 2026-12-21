@@ -43,6 +43,19 @@ function field(difficulty,{rear=false,parallel=false,defense=300}={}) {
   return {g,city,target,view,plan,run};
 }
 
+test('四档敌军都按两万人口最多征八百，扣除本月已征兵额并照实付金',()=>{
+  for(const tier of tiers)for(const drafted of [0,150,800]){
+    const {g,city,run}=field(tier,{defense:5000});
+    city.population=20000;
+    city.drafted=drafted;
+    run(99);
+    const orders=g.orders.filter(o=>o.ai && o.cityId===city.id && o.type==='recruit');
+    const left=800-drafted;
+    assert.deepEqual(orders.map(o=>o.amount),left?[left]:[],tier);
+    assert.deepEqual([city.drafted,city.money,city.troops,city.population],[800,1000-left/10,left,20000],tier);
+  }
+});
+
 test('四档不改变城市账、已知兵力和场上属性，升级的是出兵时机与情报利用',()=>{
   const plans=tiers.map(id=>{
     const {g,plan,target}=field(id);

@@ -110,10 +110,28 @@ test('AI 在吴缺粮且只剩四金时可以买一粮，使用相同城市与�
   assert.equal(c.food,1);
 });
 
+test('安定按人口的百分之四整十征兵，城内共用额度，跨月恢复且过年不衰减',()=>{
+  const game=start(0,'马腾'), c=city(game,'安定');
+  const [a,b]=game.availableGenerals(c.id,'recruit');
+  assert.deepEqual([c.population,c.money,c.troops],[22969,107,1500]);
+  assert.deepEqual(levyQuota(c),{limit:910,remaining:910,reason:'人口'});
+  assert.throws(()=>game.action(c.id,'recruit',a.id,{recruitTotal:920}),/可募兵额/);
+  game.action(c.id,'recruit',a.id,{recruitTotal:910});
+  assert.deepEqual([c.population,c.money,c.troops,levyQuota(c).remaining],[22969,16,2410,0]);
+  assert.throws(()=>game.action(c.id,'recruit',b.id,{recruitTotal:10}),/可募兵额/);
+  const copy=reload(game), next=copy.city(c.id);
+  assert.equal(levyQuota(next).remaining,0);
+  copy.runAI=()=>{};
+  copy.endMonth();
+  assert.equal(levyQuota(next).remaining,920);
+  for(let month=1;month<12;month++)copy.endMonth();
+  assert.deepEqual([next.population,levyQuota(next).remaining],[23569,940]);
+});
+
 test('小沛的动员同时提高两类兵额，玩家及委任共用月限，易主和读档不重置',()=>{
   const game=start(1,'刘备'), c=city(game,'小沛');
   const [a,b]=game.generals(c.id);
-  Object.assign(c,{money:3000,population:40000,loyalty:80,food:8000});
+  Object.assign(c,{money:3000,population:20000,loyalty:80,food:8000});
   assert.equal(levyQuota(c).limit,920);
   const high={...c,population:300000,governor:''};
   assert.equal(levyQuota(high).limit,1840);
@@ -283,7 +301,7 @@ test('经典规则不套用 2.0 城池特色，空城不会预支经营加成',(
 
 test('四剧本实库小沛先受人口或民忠限制，按原有资金与单将限额核定实征数量',()=>{
   for (const [id,ruler,oldQuota,newQuota,cash] of [
-    [0,'陶谦',520,600,81],[1,'刘备',800,920,59],[2,'曹操',530,610,69],[3,'曹丕',600,690,96]
+    [0,'陶谦',1040,1200,81],[1,'刘备',920,1110,59],[2,'曹操',600,690,69],[3,'曹丕',600,690,96]
   ]) {
     const game=start(id,ruler), c=city(game,'小沛');
     assert.equal(c.money,cash);

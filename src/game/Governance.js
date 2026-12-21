@@ -116,7 +116,7 @@ export function levyQuota(city) {
   const leadership=governor && Number.isFinite(governor.leadership) ? commandOf(governor) : 50;
   const policy=city.domesticDelegation;
   const bonus=policy?.enabled && !policy.paused && policy.policy==='military' ? 1.25 : 1;
-  const population=Math.floor(city.population*0.02);
+  const population=Math.floor(city.population*0.04);
   const mobilized=Math.floor(city.loyalty*(150+leadership)*bonus/10);
   // Small towns are usually population-bound. Apply the same multiplier to
   // either bottleneck, then round down once to legal ten-person batches.

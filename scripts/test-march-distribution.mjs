@@ -44,19 +44,61 @@ test('官渡濮阳侦察南皮后，智能分配能让主力一起出战，留�
   assert.equal(game.battleDefenders(city).reduce((sum,p)=>sum+p.troops,0),held);
 });
 
-test('已经在城内整军导致一将独大，出征分配仍能重整，无须凭空添兵',()=>{
+test('先在城内分配只补后备兵，保住五将原兵且张辽徐晃可同时出征',()=>{
   const {game,city,target,draft}=guandu();
   const total=game.totalTroops(city);
-  game.distributeAll(city.id);
+  const staff=game.generals(city.id);
+  assert.deepEqual(staff.map(p=>p.troops),[100,100,100,100,100]);
+  const before=JSON.stringify(game.state);
+  const preview=game.distributionPlan(city.id);
+  assert.equal(JSON.stringify(game.state),before);
+  assert.equal(preview.assigned,1500);
+  assert.equal(preview.transferred,0);
+  assert.ok(preview.rows.every(r=>r.amount>=0));
+  const expected=preview.rows.map(r=>r.person.troops+r.amount);
+  const result=game.distributeAll(city.id);
+  assert.equal(result.assigned,1500);
+  assert.deepEqual(preview.rows.map(r=>r.person.troops),expected);
+  assert.ok(staff.every(p=>p.troops>=100));
   assert.equal(city.troops,0);
-  assert.equal(recommendMarch(game,city,target).ids.length,1);
-  const result=game.distributeAll(city.id,draft);
-  assert.ok(result.transferred>0);
+  const after=JSON.stringify(game.state);
+  assert.deepEqual(game.distributeAll(city.id,draft),{assigned:0,count:0,transferred:0,reserve:0});
+  assert.equal(JSON.stringify(game.state),after);
   assert.equal(game.totalTroops(city),total);
   const plan=recommendMarch(game,city,target);
-  assert.ok(plan.ids.length>=2);
+  assert.deepEqual(staff.filter(p=>plan.ids.includes(p.id)).map(p=>p.name).sort(),['张辽','徐晃']);
+  assert.equal(plan.review.combined,1500);
+  assert.equal(plan.review.home,500);
   assert.ok(plan.review.home>=plan.review.keep);
-  assert.equal(game.distributionPlan(city.id,draft).assigned,0);
+  assert.equal(plan.review.rounds,30);
+});
+
+test('手动集中兵力后，出征分配不得拆主力给副将或留守',()=>{
+  const {game,city,draft}=guandu();
+  const staff=game.generals(city.id);
+  const [one,two]=game.availableGenerals(city.id,'battle');
+  draft.selectedIds=[one.id,two.id];
+  for(const reserve of [0,50,200]){
+    for(const p of staff)p.troops=100;
+    one.troops=1250;
+    city.troops=reserve;
+    const before=staff.map(p=>p.troops);
+    const plan=game.distributionPlan(city.id,draft);
+    assert.ok(plan.rows.every(r=>r.amount>=0));
+    const result=game.distributeAll(city.id,draft);
+    assert.equal(result.transferred,0);
+    assert.equal(result.assigned,reserve-city.troops);
+    assert.ok(staff.every((p,i)=>p.troops>=before[i]));
+    const guards=staff.filter(p=>!draft.selectedIds.includes(p.id));
+    const home=guards.reduce((n,p)=>n+p.troops,0);
+    assert.equal(home,Math.min(300+reserve,Math.ceil((1650+reserve)/4)));
+    assert.equal(home+one.troops+two.troops+city.troops,1650+reserve);
+  }
+  for(const p of staff)p.troops=p===one?1200:0;
+  city.troops=0;
+  const snapshot=JSON.stringify(game.state);
+  assert.equal(game.distributeAll(city.id,{...draft,selectedIds:[]}).assigned,0);
+  assert.equal(JSON.stringify(game.state),snapshot);
 });
 
 test('出征分配不动已出征部队，不改变手选阵容、粮量或已派的侦察令',()=>{
@@ -128,8 +170,12 @@ test('不同带兵量、余粮和后备兵下，不削弱原阵容，不重复�
     city.troops=random(4)?random(2300):0;
     const before=recommendMarch(game,city,target);
     const total=game.totalTroops(city);
-    const details=[i,city.troops,city.food,...staff.map(p=>p.troops)].join(' ');
-    game.distributeAll(city.id,draft);
+    const reserve=city.troops,initial=staff.map(p=>p.troops);
+    const details=[i,reserve,city.food,...initial].join(' ');
+    const result=game.distributeAll(city.id,draft);
+    assert.equal(result.transferred,0,details);
+    assert.equal(result.assigned,reserve-city.troops,details);
+    assert.ok(staff.every((p,j)=>p.troops>=initial[j] && p.troops<=game.maxTroops(p)),details);
     const after=recommendMarch(game,city,target);
     assert.equal(game.totalTroops(city),total,details);
     assert.equal(game.distributionPlan(city.id,draft).assigned,0,details);
@@ -138,6 +184,30 @@ test('不同带兵量、余粮和后备兵下，不削弱原阵容，不重复�
     assert.ok(after.review.combined>=before.review.combined,details);
     if(before.food+before.review.homeFood<=city.food)assert.ok(after.food+after.review.homeFood<=city.food,details);
   }
+});
+
+test('九剧本各城智能分配与预览一致，不抽调原兵，重复执行无变化',()=>{
+  let cities=0;
+  for(const s of data.scenarios)for(const ruler of s.rulers){
+    const game=new GameModel(s.id>=4?data:base,s.id,ruler,seed,'standard');
+    for(const city of game.ownedCities()){
+      const detail=[s.id,ruler,city.name].join(' ');
+      const reserve=city.troops;
+      const initial=game.generals(city.id).map(p=>[p,p.troops]);
+      const {rows,assigned,count}=game.distributionPlan(city.id);
+      assert.ok(rows.every(r=>Number.isInteger(r.amount) && r.amount>=0 && r.amount<=r.vacancy),detail);
+      assert.equal(rows.reduce((n,r)=>n+r.amount,0),assigned,detail);
+      assert.ok(assigned<=reserve,detail);
+      const expected=rows.map(r=>r.person.troops+r.amount);
+      assert.deepEqual(game.distributeAll(city.id),{assigned,count,transferred:0,reserve:reserve-assigned},detail);
+      assert.deepEqual(rows.map(r=>r.person.troops),expected,detail);
+      assert.ok(initial.every(([p,n])=>p.troops>=n),detail);
+      assert.equal(city.troops,reserve-assigned,detail);
+      assert.equal(game.distributeAll(city.id).assigned,0,detail);
+      cities++;
+    }
+  }
+  assert.equal(cities,285);
 });
 
 test('九剧本逐路核对智能分配，原可多人出战时不降为单将，不增加城粮风险',()=>{
@@ -156,14 +226,17 @@ test('九剧本逐路核对智能分配，原可多人出战时不降为单将�
       const draft={targetId:t.id,selectedIds:[]};
       const detail=[s.id,ruler,c.name,t.name].join(' ');
       const troops=g.totalTroops(c);
-      g.distributeAll(c.id,draft);
+      const reserve=c.troops,initial=new Map(g.generals(c.id).map(p=>[p.id,p.troops]));
+      const result=g.distributeAll(c.id,draft);
+      assert.equal(result.transferred,0,detail);
+      assert.equal(result.assigned,reserve-c.troops,detail);
       const after=recommendMarch(g,c,t);
       assert.ok(after.ids?.length>=Math.min(2,original.ids.length),detail);
       assert.ok(after.review.home>=after.review.keep,detail);
       if(original.food+original.review.homeFood<=c.food)assert.ok(after.food+after.review.homeFood<=c.food,detail);
       assert.equal(g.totalTroops(c),troops,detail);
       assert.equal(g.distributionPlan(c.id,draft).assigned,0,detail);
-      for(const p of g.generals(c.id))assert.ok(Number.isSafeInteger(p.troops) && p.troops>=0 && p.troops<=g.maxTroops(p),detail);
+      for(const p of g.generals(c.id))assert.ok(Number.isSafeInteger(p.troops) && p.troops>=initial.get(p.id) && p.troops<=g.maxTroops(p),detail);
       checks++;
     }
   }

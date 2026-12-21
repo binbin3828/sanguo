@@ -1808,8 +1808,7 @@ function commandDialog(game,agenda) {
       action: 'menu-distribute-general', reason: onExpedition ? '已出征' : '',
       detail: vacancy ? `尚可补 ${fmt(vacancy)} 兵` : '已满编', troopVacancy: vacancy
     })).join('');
-    const transfer = plan.transferred ? ` · 从其他驻将调拨 ${fmt(plan.transferred)} 兵` : '';
-    const preview = (plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵${transfer}` : '')+
+    const preview = (plan.count ? ` · 可为 ${fmt(plan.count)} 将补 ${fmt(plan.assigned)} 兵` : '')+
       (plan.foodLimited ? (plan.assigned?' · 粮草有限，保留后备兵':' · 粮草有限，暂缓调配') : '');
     const auto = reinforcementPlan(game,city);
     const mode=city.replenish || 'off';
@@ -1818,8 +1817,8 @@ function commandDialog(game,agenda) {
     body = `<section class="study"><strong>月末自动补兵</strong>
       <div class="study-paths" style="grid-template-columns:repeat(5,1fr)">${Object.entries(allocationModes).map(([id,label])=>`<button data-action="auto-replenish" data-id="${id}" aria-pressed="${mode===id}">${label}</button>`).join('')}</div>
       <p>${detail[mode]}${mode==='off'?'':`仅用后备兵，预计补 ${fmt(auto.reduce((n,r)=>n+r.amount,0))} 兵。`}</p></section>
-      <p class="command-log">后备兵 ${fmt(city.troops)}${preview}${recovery.total ? ` · 休养 ${fmt(recovery.total)} 人，本月末归队 ${fmt(recovery.due)} 人` : ''}</p>${officerRoster(rows, '分配兵力', { hint: march?'兼顾出征与留守':'按综合战力' }) || '<p class="command-empty">无可分配武将</p>'}`;
-    const disabled = reasons(ownReason, !plan.assigned ? '当前无需调配' : '');
+      <p class="command-log">后备兵 ${fmt(city.troops)}${preview}${recovery.total ? ` · 休养 ${fmt(recovery.total)} 人，本月末归队 ${fmt(recovery.due)} 人` : ''}</p>${officerRoster(rows, '分配兵力', { hint: march?'仅用后备兵 · 兼顾留守':'仅用后备兵 · 战力优先' }) || '<p class="command-empty">无可分配武将</p>'}`;
+    const disabled = reasons(ownReason, !city.troops ? '无后备兵' : !plan.assigned ? '当前无需调配' : '');
     footerAction = btn('智能分配', 'distribute-all', 'primary', disabled);
   }
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate', 'general'].includes(group);
@@ -5141,8 +5140,7 @@ app.addEventListener('click', event => {
       const result = ui.game.distributeAll(ui.cityId,march);
       refreshAdoptedMarch(ui.game,march);
       if(result.assigned)saveProgress();
-      const transfer = result.transferred ? `，其中从其他驻将调拨 ${fmt(result.transferred)} 兵` : '';
-      ui.toast = `已为 ${fmt(result.count)} 将补充 ${fmt(result.assigned)} 兵${transfer}，后备兵剩余 ${fmt(result.reserve)}。`;
+      ui.toast = `已为 ${fmt(result.count)} 将补充 ${fmt(result.assigned)} 兵，后备兵剩余 ${fmt(result.reserve)}。`;
     }
     else if (a === 'save-distribution') {
       const pending = ui.pendingDistribution;
