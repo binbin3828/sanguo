@@ -3,24 +3,21 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {join}=require('node:path');
+const {readFileSync}=require('node:fs');
+const {gunzipSync}=require('node:zlib');
 const {archive,mount,root}=require('./apk-mount.cjs');
-const fixtures=[
-  ['董卓',20261213,'concentrate',240,77],
-  ['曹操',20261416,'muster',240,107],
-  ['曹操',20261215,'advance',180,23],
-  ['曹丕',20261216,'advance',180,22],
-  ['马腾',590307,'muster',240,112],
-  ['张角',590005,'muster',240,146],
-  ['曹操',590006,'muster',240,38],
-  ['曹操',590108,'concentrate',240,39],
-  ['曹叡',590311,'muster',240,68]
-];
+// Keep the archived RC1 expectations with RC1. Supply a matching Node replay
+// archive as the second argument when checking a different rules revision.
+const file=process.argv[3]||join(__dirname,'../docs/发布验收/九剧本包内通关.json.gz');
+const fixtures=JSON.parse(gunzipSync(readFileSync(file)));
+assert.deepEqual(fixtures.map(row=>row.scenario),[0,1,2,3,4,5,6,7,8]);
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true});
   const zip=archive(process.argv[2]||'dist/sanguo-2-rc1.apk');
   const errors=[],assets=new Set();
   try{
-    for(const [scenario,[ruler,seed,play,limit,expected]] of fixtures.entries()){
+    for(const expected of fixtures){
+      const {scenario,ruler,seed,play,limit}=expected;
       const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block',isMobile:true,hasTouch:true});
       page.on('pageerror',e=>errors.push(e.message));
       await mount(page,zip,errors,assets);
@@ -43,8 +40,10 @@ const fixtures=[
         });
       },{scenario,ruler,seed,play,limit,difficulty:'standard'});
       assert.equal(row.result,'victory');
-      assert.equal(row.months,expected);
+      assert.equal(row.months,expected.months);
       assert.equal(row.checkpoints[row.months].held,38);
+      assert.deepEqual(row.checkpoints,expected.checkpoints);
+      assert.equal(row.battles,expected.battles);
       const tap=a=>page.locator('[data-action="'+a+'"]').first().tap({timeout:10000});
       const check=async()=>assert.match(await page.locator('.chronicle-headline-stats').innerText({timeout:8000}),/38\s*\/\s*38/);
       await page.reload();

@@ -187,7 +187,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
 
   // The HTML battle controls are authoritative about enabled moves, targeting,
   // previews and selection. Do not run a second rules engine in the artwork.
-  function refresh(battle, grid, busy) {
+  function refresh(battle, grid, busy, tiles) {
     currentBattle=battle;
     for (const layer of [ranges,pins,pieces,signs]) empty(layer);
     moveTiles.clear();
@@ -257,7 +257,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     const living=battle.units.filter(alive).map(unit=>({x:unit.x,y:unit.y,unit,p:at(unit)})).sort((a,b)=>a.p.y-b.p.y);
     world.reveal(battle.weather,living,highlighted);
     for(const {unit,x,y,p} of living) {
-      const tile=grid.querySelector('[data-x="'+x+'"][data-y="'+y+'"]');
+      const tile=tiles[y*battle.map.width+x];
       if(!tile)continue;
       const yes=tile.classList.contains('selected')&&!busy;
       const target=tile.classList.contains('targetable');

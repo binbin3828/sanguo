@@ -118,7 +118,9 @@ async function run(browser,width,height){
     const pick=action('battle-skill-pick','fire');
     assert.ok((await pick.innerText()).includes(scene.cost+' 计谋点'));
     const text=await inspect('fire');
-    for(const key of ['8 计谋点及本回合行动','原需 15 点','火计','少耗 4 点','最低 3 点','失败也会消耗'])
+    // 现行四维战斗不再随机判失败，但被敌方阵法反制仍扣点和行动。
+    assert.doesNotMatch(text,/失败也会消耗/);
+    for(const key of ['8 计谋点及本回合行动','原需 15 点','火计','少耗 4 点','最低 3 点','按谋攻与谋防结算','被鹰视狼顾反制时，仍消耗计谋点和本回合行动'])
       assert.ok(text.includes(key),'火攻说明缺少 '+key);
     await pick.tap();
     const target=async()=>{
@@ -131,7 +133,7 @@ async function run(browser,width,height){
     const forecast=page.locator('.battle-forecast');
     await target();
     await inView(forecast);
-    assert.match(await forecast.innerText(),/消耗 8 点/);
+    assert.match(await forecast.innerText(),/消耗\s+8 点/);
     await action('battle-preview-cancel').tap();
     await forecast.waitFor({state:'hidden'});
     await target();

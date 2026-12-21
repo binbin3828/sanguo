@@ -63,7 +63,7 @@ function cameraUI(state, view) {
   },{signal});
   // Keep one tab stop for the board. Arrow keys follow the nearest screen
   // axis of the projection, not a fixed assumption about which way is north.
-  const tiles=state.buttons.querySelectorAll('.tile');
+  const tiles=state.tiles;
   const focused=view.querySelector('.tile:focus');
   let tab=focused||view.querySelector('.tile.selected,.tile.player')||tiles[0];
   for(const tile of tiles)tile.tabIndex=tile===tab?0:-1;
@@ -266,7 +266,7 @@ async function initialize(view,battle,month) {
     threats=null;
     if(worksLayer)drawWorks(worksLayer,camera.plane,state.battle);
     state.showCoverage();
-    army.refresh(state.battle,state.buttons,state.busy);
+    army.refresh(state.battle,state.buttons,state.busy,state.tiles);
     dirty=true;
   }
   function redraw() {
@@ -364,6 +364,7 @@ async function initialize(view,battle,month) {
     state.view=viewport;state.battle=battle;state.busy=busy;
     state.binding=new AbortController();
     state.buttons=$(viewport,'.battle-grid');
+    state.tiles=state.buttons.querySelectorAll('.tile');
     state.content=$(viewport,'.battle-map-content');
     state.lastZoom=null;
     state.labelLayout=null;

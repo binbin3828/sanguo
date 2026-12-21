@@ -85,6 +85,19 @@ export const canAct = unit => alive(unit) && !unit.acted && !actionBlocked(unit)
 export const tileAt = (battle, x, y) => battle.map?.tiles[y]?.[x] || null;
 export const occupantAt = (battle, x, y) => battle.units.find(unit => alive(unit) && unit.x === x && unit.y === y);
 
+// Only for a single board render. Preserve occupantAt's first living unit
+// during overlapping replay frames, without keeping an index across moves.
+export function battleOccupants({map:{width,height},units}) {
+  const cells=new Array(width*height);
+  for(const unit of units){
+    const {x,y}=unit;
+    if(alive(unit) && x>=0 && x<width && y>=0 && y<height && Number.isInteger(x) && Number.isInteger(y)){
+      cells[y*width+x]??=unit;
+    }
+  }
+  return cells;
+}
+
 export function battleFacing(from, to, facing = from.facing) {
   if (to.x === from.x) return facing;
   return to.x < from.x ? 'left' : 'right';

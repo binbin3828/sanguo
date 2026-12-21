@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CITY_POSITIONS, EXPEDITION_NEIGHBORS } from '../src/game/MapData.js';
-import { makeBattleMap } from '../src/game/BattleCore.js';
+import { makeBattleMap, battleOccupants, occupantAt } from '../src/game/BattleCore.js';
 import { cameraFor, point } from '../src/jade/battle/projection.js';
 import { insetTile, insetView } from '../src/jade/battle/overview.js';
 import { citadelLayout } from '../src/jade/battle/regions.js';
@@ -12,6 +12,20 @@ const names = Object.keys(CITY_POSITIONS);
 const cityId = name => names.indexOf(name);
 const views = [[320,248], [390,501], [414,844], [1120,512], [1580,880], [2560,1440]];
 const epsilon = 1e-7;
+
+test('战场重绘逐格匹配存活武将，重叠优先级与点选一致，移动后不残留旧位置',()=>{
+  const battle={map:{width:5,height:7},units:[
+    {x:0,y:1,troops:0},{x:0,y:1,troops:12,status:{rout:1}},
+    {x:5,y:0,troops:9},{x:0,y:1,troops:120},{x:0,y:1,troops:60},
+    {x:4,y:6,troops:14},{x:0,y:0,troops:44}
+  ]};
+  for(const x of [0,1,2]){
+    battle.units[3].x=x;
+    const board=battleOccupants(battle);
+    assert.equal(board.length,35);
+    for(let i=0;i<35;i++)assert.equal(board[i],occupantAt(battle,i%5,Math.floor(i/5)));
+  }
+});
 
 function match(p, q) {
   assert.ok(Math.hypot(p.x-q.x,p.y-q.y) < epsilon,

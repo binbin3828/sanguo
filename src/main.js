@@ -60,7 +60,7 @@ import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } f
 import { presentation, marchStepDuration } from './game/Presentation.js';
 import { showQuality, recoveryRows } from './jade/quality.js';
 import { checkpointHistory, checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
+import { TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -2788,6 +2788,10 @@ function skillInfoContent(skill, reason, caster) {
     fire && '浔阳火营省 '+fire+' 点'
   ].filter(Boolean).join('，')+'。'+(cost===3?'减耗后最低 3 点。':'') : '';
   const extra=[];
+  if(!skill.resolveCost){
+    if(!usesRatings(caster))extra.push('施计失败也会消耗计谋点和本回合行动。');
+    if(skill.target==='enemy')extra.push('被鹰视狼顾反制时，仍消耗计谋点和本回合行动。');
+  }
   if(caster.buildRules || !caster.side && caster.path) {
     if(skill.id==='trap'){
       if(caster.armsType==='玄兵' && skill.level===3)extra.push('未满 6 级须与未受混乱或石化的异兵种友军相邻。');
@@ -2802,7 +2806,7 @@ function skillInfoContent(skill, reason, caster) {
         <div><dt>效果</dt><dd>${safe(effects)}${skill.target==='enemy' && (skill.power || skill.id==='fireArrows') && skill.id!=='duel' ? (isPhysical(skill.id)?' 按物攻与物防结算。':' 按谋攻与谋防结算。'):''}</dd></div>
         ${branch ? `<div><dt>流派</dt><dd><strong>${branches[branch].name}</strong><br>${schoolText(branch)}</dd></div>` : ''}
         ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
-        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${reductions}${refund?`施展后白羽扇返还 ${refund} 点。`:''}`}</dd></div>
+        <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${reductions}${refund?`施计成功后白羽扇返还 ${refund} 点。`:''}`}</dd></div>
         <div><dt>条件</dt><dd><ul>${[...extra,...conditions].map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
       </dl>
       ${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}`;
@@ -3068,8 +3072,9 @@ function battleScreen() {
   const friendlyArea=rangePoints((b.formations||[]).filter(f=>f.side==='player').flatMap(f=>fieldCells(b,f)));
   const hostileArea=rangePoints((b.formations||[]).filter(f=>f.side==='enemy').flatMap(f=>fieldCells(b,f)));
   const rangeOverlays = [], targetOverlays = [];
+  const occupants = battleOccupants(b);
   const tiles = Array.from({ length: b.map.width * b.map.height }, (_, i) => {
-    const x = i % b.map.width, y = Math.floor(i / b.map.width), unit = occupantAt(b, x, y);
+    const x = i % b.map.width, y = Math.floor(i / b.map.width), unit = occupants[i];
     const terrain = b.map.tiles[y][x], info = TERRAIN[terrain];
     if(!terrain)return '<button class="tile outside-survey" disabled aria-hidden="true" tabindex="-1"></button>';
     const stance = unit ? riverStance(unit, terrain) : '';
