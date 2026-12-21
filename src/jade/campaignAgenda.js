@@ -19,6 +19,16 @@ export function foodRisk(game,city) {
   return {...watch,defense,shortage,gap,additional,urgent};
 }
 
+export function exchangeDefault(game,city,direction) {
+  const max=game.exchangeLimit(city,direction);
+  if(!max)return 0;
+  if(direction==='buy' && game.state.ruleset==='baye2'){
+    const {gap}=foodRisk(game,city);
+    if(gap)return Math.min(max,gap);
+  }
+  return Math.max(1,Math.floor(max/2));
+}
+
 export function campaignAgenda(game) {
   const rows=[];
   for(const city of game.ownedCities()){
@@ -37,8 +47,8 @@ export function campaignAgenda(game) {
       rows.push({key:'letter:'+letter.id,kind:'letter',letter,urgent:letter.left<=1,priority:letter.left<=1?1:3});
     }
   }
-  for(const {g,city,locked,choices} of studyRoster(game)){
-    if(g.focus && !locked)rows.push({
+  for(const {g,city,locked,choices} of studyRoster(game,{focusOnly:true})){
+    if(!locked)rows.push({
       key:'study:'+g.id,kind:'study',city,g,choices,urgent:false,priority:5
     });
   }
@@ -93,15 +103,30 @@ export function marchOrigins(game,target,executorReason) {
 
 // Manual shipments use the normal transport reachability and escort rules.
 // A suggestion reserves one grain through harvest; the player may edit it.
+function grainOffer(game,city,watch) {
+  const spare=Math.min(city.food,Math.max(0,game.foodOutlook(city).minimum-1));
+  return {spare,relief:Math.min(spare,watch.additional)};
+}
+
+export function setTransportTarget(game,draft,target) {
+  if(draft.targetId===target.id)return;
+  // 先选好金、兵再选城时不附带粮食。手动设为零也必须保留。
+  if(draft.targetId==null && (draft.money || draft.troops))draft.foodManual=true;
+  if(!draft.foodManual && game.state.ruleset==='baye2'){
+    draft.food=grainOffer(game,game.city(draft.cityId),foodRisk(game,target)).relief;
+  }
+  draft.targetId=target.id;
+}
+
 export function supplyOrigins(game,target,executorReason) {
   if(target.owner!==game.player)return [];
-  const {gap,additional}=foodRisk(game,target);
+  const watch=foodRisk(game,target);
   return game.ownedCities().filter(c=>c!==target && game.transportTargets(c.id).some(t=>t.city.id===target.id))
     .map(city=>{
       const route=convoyRoute(game,city.id,target.id);
       const reason=!route?'道路不通':!city.food?'没有存粮':executorReason(game,city,'transport');
-      const spare=Math.min(city.food,Math.max(0,game.foodOutlook(city).minimum-1));
-      const amount=gap ? Math.min(spare,additional) : Math.ceil(spare/2);
+      const {spare,relief}=grainOffer(game,city,watch);
+      const amount=watch.gap ? relief : Math.ceil(spare/2);
       return {city,route,reason,spare,amount};
     }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || b.amount-a.amount ||
       (a.route?.risk||0)-(b.route?.risk||0) || b.city.food-a.city.food);

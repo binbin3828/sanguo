@@ -79,7 +79,7 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
     compare = byScore;
   } else if (type==='transport' && game.state?.ruleset==='baye2') {
     hint='按统率从高到低';
-    compare=(a,b)=>(b.general.leadership || 0)-(a.general.leadership || 0) || compareOfficerNames(a.general,b.general);
+    compare=(a,b)=>commandOf(b.general)-commandOf(a.general) || compareOfficerNames(a.general,b.general);
   } else if(game.state.ruleset==='baye2' && (type==='govern'||type==='patrol')){
     hint='统率 80 起额外 +1';
     compare=(a,b)=>commandOf(b.general)-commandOf(a.general);

@@ -129,9 +129,12 @@ function fill(g){
 
 // Only untouched slots of idle non-focus officers can be filled together.
 // Rebuild the list at confirmation and validate every row before writing any.
-export function studyRoster(game){
+export function studyRoster(game,{focusOnly=false}={}){
   const rows=[];
   for(const city of game.ownedCities())for(const g of game.generals(city.id)){
+    // 天下待办只列重点将，避免每次选城都为全军生成修习建议和校验串。
+    if(focusOnly && !g.focus)continue;
+    if(g.level<nodes.foundation.level)continue;
     const choices=fill(g);
     if(!Object.keys(choices).length)continue;
     const locked=restriction(game,g);

@@ -2,6 +2,7 @@ import {battleFoodConsumption,MAX_BATTLE_GENERALS} from './BattleCore.js';
 import {convoyRoute,incomingSupplies} from './Convoy.js';
 import {isFront} from './Governance.js';
 import {reinforcementPlan} from './Reinforcement.js';
+import {commandOf} from './Cultivation.js';
 
 // A one-month request for real transport orders. Unlike a standing route,
 // a supply column going to an exposed city always needs player confirmation.
@@ -48,7 +49,7 @@ function donor(game,city,front){
     game.orders.some(o=>o.cityId===city.id && o.type==='transport'))return;
   const escort=game.availableGenerals(city.id,'transport')
     .filter(p=>city.tracking?.paused || city.tracking?.actor!==p.id)
-    .sort((a,b)=>(b.leadership||0)-(a.leadership||0))[0];
+    .sort((a,b)=>commandOf(b)-commandOf(a))[0];
   if(!escort)return;
   const incoming=incomingSupplies(game,city);
   const upkeep=game.garrisonFoodConsumption(city,game.totalTroops(city)+incoming.troops);

@@ -3,16 +3,17 @@ import test from 'node:test';
 import {realCatalog} from './real-catalog.mjs';
 import {GameModel} from '../src/game/GameModel.js';
 import {answerEnvoy,embassyOptions,proposeAI,sendEnvoy} from '../src/game/Diplomacy.js';
-import {convoyRoute} from '../src/game/Convoy.js';
+import {convoyRoute,deliverConvoy} from '../src/game/Convoy.js';
+import {frontSupplyPlan} from '../src/game/FrontSupply.js';
 import {train} from '../src/game/Cultivation.js';
-import {studyOfficer} from '../src/game/OfficerStudy.js';
+import {studyOfficer,studyRoster} from '../src/game/OfficerStudy.js';
 import {monthIndex} from '../src/game/Recovery.js';
 import {reinforce} from '../src/game/Reinforcement.js';
 import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
 import {attackRoutes} from '../src/jade/worldLayers.js';
 import {nextOfficer,orderMetric} from '../src/jade/orderRoster.js';
-import {affiliation,campaignAgenda,cityFilters,citySequence,foodRisk,marchDestinations,marchOrigins,
-  monthApproval,monthlyInstructions,orderCounts,supplyOrigins} from '../src/jade/campaignAgenda.js';
+import {affiliation,campaignAgenda,cityFilters,citySequence,exchangeDefault,foodRisk,marchDestinations,marchOrigins,
+  monthApproval,monthlyInstructions,orderCounts,setTransportTarget,supplyOrigins} from '../src/jade/campaignAgenda.js';
 import {intelLabel} from '../src/jade/campaignPanels.js';
 
 const catalog=await realCatalog();
@@ -196,6 +197,61 @@ test('己城筛选：无待命、托管暂停、灾情、前线与缺粮独立�
   }
 });
 
+test('内政买粮补足缺口，守粮充足时保留半额默认，现钱不足不超买',()=>{
+  const game=start(),home=city(game,'晋阳');
+  assert.equal(exchangeDefault(game,home,'buy'),21);
+  home.food=60;
+  assert.equal(exchangeDefault(game,home,'buy'),13);
+  assert.equal(exchangeDefault(game,home,'sell'),30);
+  home.money=11;
+  assert.equal(exchangeDefault(game,home,'buy'),2);
+  home.money=0;
+  assert.equal(exchangeDefault(game,home,'buy'),0);
+});
+
+test('地图调运不预支本城口粮，不给手选物资额外加粮',()=>{
+  const game=start(),source=city(game,'邺'),target=city(game,'晋阳'),front=city(game,'襄阳');
+  source.food=game.foodOutlook(source,0).needed+7;
+  target.food=front.food=0;
+  const before=structuredClone(game.state);
+  const draft={cityId:source.id,targetId:null,food:0,money:0,troops:0};
+  for(const choice of [{money:13},{troops:210},{foodManual:true},{food:6,foodManual:true}]){
+    const request={...draft,...choice};
+    setTransportTarget(game,request,target);
+    setTransportTarget(game,request,front);
+    assert.equal(request.food,choice.food??0);
+  }
+  setTransportTarget(game,draft,target);
+  assert.equal(draft.food,7);
+  assert.deepEqual(game.state,before);
+});
+
+test('押运排序、前线调粮、预览与读档后结算都按研修后的统率',()=>{
+  const game=start(),source=city(game,'邺'),target=city(game,'襄阳');
+  for(const c of game.ownedCities())c.food=0;
+  source.food=10000;
+  const escort=first(game,source,'transport');
+  escort.leadership=79;
+  const route=()=>convoyRoute(game,source.id,target.id,escort);
+  const base=route();
+  escort.research={command:36};
+  const planned=route();
+  assert.equal(planned.risk,base.risk-1);
+  assert.equal(planned.loss,base.loss-1);
+  const draft={type:'transport',cityId:source.id,targetId:target.id};
+  const {ranked,hint}=rankOfficerOrder(game,draft);
+  assert.equal(ranked[0].general,escort);
+  assert.match(orderMetric(game,draft,ranked[0],hint),new RegExp('统 82.*遇劫 '+planned.risk+'%'));
+  const column=frontSupplyPlan(game).flatMap(r=>r.columns).find(c=>c.to===target.id);
+  assert.equal(column.personId,escort.id);
+  assert.equal(column.risk,planned.risk);
+  game.action(source.id,'transport',escort.id,{targetId:target.id,food:100,money:0,troops:0});
+  const loaded=restore(game);
+  assert.deepEqual(loaded.orders[0].convoy,planned);
+  loaded.roll=()=>0;
+  assert.equal(deliverConvoy(loaded,loaded.orders[0]).lost.food,planned.loss);
+});
+
 test('押运候选只含可达己城，按缺口、余粮和可用将给出建议',()=>{
   const game=start(), target=city(game,'晋阳'), source=city(game,'平原');
   target.food=0;
@@ -255,6 +311,9 @@ test('险路已有部分在途时，默认调粮只填未派的部分',()=>{
   const offers=donors(game,front);
   assert.equal(offers[0].amount,13);
   assert.ok(offers.every(r=>r.amount<=13));
+  const draft={cityId:offers[0].city.id,targetId:null,food:0,money:0,troops:0};
+  setTransportTarget(game,draft,front);
+  assert.equal(draft.food,13);
 });
 
 test('指定国书按 ID 失效：排除过期、非我方、发信方灭亡，保留其他来信',()=>{
@@ -278,8 +337,11 @@ test('重点培养只列可修习的待命将，多个节点合并，接令或�
   a.level=b.level=c.level=15;
   for (const g of [a,b]) train(game,home.id,g.id,'focus');
   const studies=()=>campaignAgenda(game).filter(r=>r.kind==='study');
+  const focused=()=>assert.deepEqual(studyRoster(game,{focusOnly:true}),studyRoster(game).filter(r=>r.g.focus));
+  focused();
   assert.deepEqual(studies().map(r=>r.g.id),[a.id,b.id]);
   game.action(home.id,'scout',b.id,{targetId:city(game,'襄阳').id});
+  focused();
   const [row]=studies();
   assert.equal(studies().length,1);
   assert.equal(row.g,a);
@@ -287,6 +349,7 @@ test('重点培养只列可修习的待命将，多个节点合并，接令或�
   assert.deepEqual(Object.keys(row.choices),['foundation','mastery']);
   studyOfficer(game,home.id,a.id,row.choices);
   assert.deepEqual(studies(),[]);
+  focused();
 });
 
 test('粮荒与灾害各一项，临期来信排在其间；答复、治理、补粮后逐项移除',()=>{

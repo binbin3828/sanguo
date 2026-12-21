@@ -37,7 +37,7 @@ import { ART_LEVEL, artId, AWAKEN_LEVEL, awakenings, cleansingArt, hasArt, resol
 import './jade/webview.js';
 import { hasRelic, relicRank, relicText, tacticRefund } from './game/Relics.js';
 import { campaignNavigation } from './jade/campaignNavigation.js';
-import { affiliation, campaignAgenda, citySequence, foodRisk, marchesTo, marchDestinations, marchOrigins, monthApproval, monthlyInstructions, orderCounts, supplyOrigins } from './jade/campaignAgenda.js';
+import { affiliation, campaignAgenda, citySequence, exchangeDefault, foodRisk, marchesTo, marchDestinations, marchOrigins, monthApproval, monthlyInstructions, orderCounts, setTransportTarget, supplyOrigins } from './jade/campaignAgenda.js';
 import { agendaAction, agendaRows, agendaTitle, campaignPanel, cityFilterPanel, citySwitcher, marchAction } from './jade/campaignPanels.js';
 import { chapters as commandChapters, orderConfirmation, orderName } from './jade/campaignLabels.js';
 import { campaignHint } from './jade/orderStories.js';
@@ -114,7 +114,6 @@ let autoBattleTimer = null;
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = value => Number(value || 0).toLocaleString('zh-CN');
 const exchangeLimit = (city, direction) => ui.game.exchangeLimit(city,direction);
-const exchangeDefault = (city, direction) => Math.max(0, Math.floor(exchangeLimit(city, direction) / 2) || Math.min(1, exchangeLimit(city, direction)));
 function battleCargoPlan(game, pending) {
   const city = game.city(pending.cityId);
   const troops = city.generals.filter(person => pending.selectedIds.includes(person.id)).reduce((sum, person) => sum + person.troops, 0);
@@ -1675,7 +1674,7 @@ function commandDialog(game,agenda) {
     const draft = ui.economyDraft;
     const max = exchangeLimit(city, draft.direction);
     const presetMap = new Map([[Math.max(1, Math.floor(max / 4)), '25%'], [Math.max(1, Math.floor(max / 2)), '50%'], [Math.max(1, Math.floor(max * 3 / 4)), '75%'], [max, '全部']]);
-    const presets = [...presetMap].filter(([amount]) => amount > 0);
+    const presets = [...presetMap].filter(([amount]) => amount > 0 && amount <= max);
     body = `<div class="economy-form exchange-form"><p>本城现有 ${fmt(city.food)} 粮、${fmt(city.money)} 金。交易立即生效，需一名武将，消耗 12 体力。</p><div class="economy-options"><button data-action="economy-direction" data-id="buy" class="${draft.direction === 'buy' ? 'selected' : ''}">买粮 · ${game.grainPrice(city,'buy')} 金 / 粮</button><button data-action="economy-direction" data-id="sell" class="${draft.direction === 'sell' ? 'selected' : ''}">卖粮 · ${game.grainPrice(city,'sell')} 金 / 粮</button></div><div class="exchange-quantity"><span>交易粮食</span><strong data-exchange-amount>${fmt(draft.amount)} <small>/ 最多 ${fmt(max)}</small></strong></div><input class="exchange-slider" data-economy-input="amount" type="range" min="${max ? 1 : 0}" max="${max}" step="1" value="${draft.amount}" aria-label="交易粮食数量" ${max ? '' : 'disabled'}><div class="exchange-presets">${presets.map(([amount, label]) => `<button data-action="economy-preset" data-id="${amount}" class="${draft.amount === amount ? 'selected' : ''}">${label}<small>${fmt(amount)} 粮</small></button>`).join('')}</div><div class="economy-preview">${exchangePreview(game,city,draft)}</div></div>`;
     footerAction = btn('选择经办武将', 'economy-choose-general', 'primary', economyReason(city, draft));
   }
@@ -1862,7 +1861,8 @@ function positionCampaignAlert() {
   if(focused)alert.focus({preventScroll:true});
 }
 
-function mapCityDock(game, city, alertTask) {
+function mapCityDock(game, city, urgent) {
+  const alertTask=urgent[0];
   const friendly = city.owner === game.player;
   const disasters = friendly ? [cityUnderSiege(game, city) && '被围攻', CALAMITY_NAMES[city.calamity], city.famine && '饥荒'].filter(Boolean) : [];
   const intel = friendly ? null : game.cityIntel(city);
@@ -1876,7 +1876,8 @@ function mapCityDock(game, city, alertTask) {
   const targets=friendly?game.expeditionTargets(city):[];
   const enemyCount=targets.filter(t=>t.owner).length;
   const neutralCount=targets.length-enemyCount;
-  const alert=friendly && game.state.ruleset==='baye2' && foodRisk(game,city).urgent;
+  const alert=friendly && game.state.ruleset==='baye2' && urgent.some(task=>task.kind==='food' && task.city===city);
+  const scout=!friendly && scoutingSource(game,city);
   const readyCount = friendly ? game.availableCount(city.id) : 0;
   const hints = friendly ? `<div class="world-city-hints world-city-owned-hints" role="group" aria-label="城池提醒">
     <button type="button" data-action="open-map-panel" data-id="ready" aria-haspopup="dialog">待命 <b>${readyCount}</b> 将</button>
@@ -1884,7 +1885,7 @@ function mapCityDock(game, city, alertTask) {
     <button type="button" data-action="realm-edit" data-id="${city.id}" aria-haspopup="dialog">托管设置 <b>${city.domesticDelegation?.paused?'暂停':game.domesticDelegationEnabled(city.id)?'开':'关'}</b></button>
   </div>` : `<p class="world-city-foreign">${intel ? `${intel.year} 年 ${intel.month} 月情报${game.currentCityIntel(city) ? '' : '（已过月）'}` : '兵力与物资未知，侦察后可查看'}</p>
     <div class="world-city-hints world-city-neighbors"><button data-action="open-map-panel" data-id="neighbors" aria-haspopup="dialog">邻城 ${game.adjacent(city).length}</button>
-    <button data-action="scout-selected-city" ${scoutingSource(game, city) ? '' : 'disabled'}>${intel ? '重新侦察' : '侦察此城'}${scoutingSource(game,city)?'':'<small>缺钱或斥候</small>'}</button>
+    <button data-action="scout-selected-city" ${scout ? '' : 'disabled'}>${intel ? '重新侦察' : '侦察此城'}${scout?'':'<small>缺钱或斥候</small>'}</button>
     ${marchAction(game,city,executorReason)}</div>`;
   const stock = friendly ? city : intel;
   const amount = value => {
@@ -2320,7 +2321,7 @@ function gameScreen() {
     </header>
     <main class="play-stage">${mapToolbar(g, order)}<div class="play-map">${map}</div>
       ${order ? `<div class="world-target-hint"><p>${order.blocked ? '出发城 ' : '从 '}<b>${safe(order.source.name)}</b>${order.blocked ? ' · ' : ' '}${safe(order.blocked || MAP_ORDERS[order.type].hint)}</p>
-        ${order.recovery ? btn(order.recovery.label, order.recovery.action, 'quiet') : ''}</div>` : mapCityDock(g, selected,urgent[0])}
+        ${order.recovery ? btn(order.recovery.label, order.recovery.action, 'quiet') : ''}</div>` : mapCityDock(g, selected,urgent)}
     </main>${order ? '' : `<footer class="play-footer" aria-label="战略操作">
       <button class="strategy-footer-key" data-action="open-command" data-id="world" aria-haspopup="dialog">天下</button>
       <button class="strategy-footer-key" data-action="open-command" data-id="intel" aria-haspopup="dialog"><span class="jw-banner" aria-hidden="true"></span>奏报${urgent.length ? ` <b aria-label="${urgent.length} 件紧急事项">${urgent.length}</b>` : ''}</button>
@@ -3725,7 +3726,7 @@ function selectMapDestination(targetId,trigger) {
   if (!target) throw new Error(order.blocked || '请选择地图上高亮的目标城池');
   if (order.type === 'transport') {
     pages.back(state=>state.commandMenu==='transport');
-    ui.economyDraft.targetId=target.id;
+    setTransportTarget(ui.game,ui.economyDraft,target);
     return;
   }
   const pendingOrder={type:order.type,cityId:order.source.id,targetId:target.id,selectedIds:[]};
@@ -4981,17 +4982,26 @@ app.addEventListener('click', event => {
     else if (a === 'open-economy' || a==='buy-grain') {
       const city=ownCity(a==='buy-grain'?t.dataset.id:ui.cityId);
       const type=a==='buy-grain'?'exchange':t.dataset.id;
-      const amount=a==='buy-grain'?Math.min(exchangeLimit(city,'buy'),foodRisk(ui.game,city).gap):Number(t.dataset.amount);
-      const economyDraft=type==='exchange'?{type,cityId:city.id,direction:'buy',amount:amount||exchangeDefault(city,'buy')}:
-        {type,cityId:city.id,targetId:null,food:0,money:0,troops:0};
+      let economyDraft;
+      if(type==='exchange'){
+        const direction=exchangeLimit(city,'buy') || !exchangeLimit(city,'sell') ? 'buy' : 'sell';
+        economyDraft={type,cityId:city.id,direction,amount:exchangeDefault(ui.game,city,direction),amounts:{}};
+      }else economyDraft={type,cityId:city.id,targetId:null,food:0,money:0,troops:0};
       pages.open(t,{cityId:city.id,commandMenu:type,economyDraft});
     }
-    else if (a === 'economy-direction') { ui.economyDraft.direction = t.dataset.id; ui.economyDraft.amount = exchangeDefault(ui.game.city(ui.economyDraft.cityId), t.dataset.id); }
+    else if (a === 'economy-direction') {
+      const draft=ui.economyDraft;
+      if(draft.direction===t.dataset.id)return;
+      draft.amounts[draft.direction]=draft.amount;
+      draft.direction=t.dataset.id;
+      draft.amount=draft.amounts[draft.direction] ?? exchangeDefault(ui.game,ui.game.city(draft.cityId),draft.direction);
+    }
     else if (a === 'economy-preset') ui.economyDraft.amount = Number(t.dataset.id);
     else if (a === 'economy-map-target')pages.open(t,{economyDraft:ui.economyDraft,mapOrderDraft:{type:'transport',sourceId:ui.economyDraft.cityId}});
     else if (a === 'economy-max') {
       const draft = ui.economyDraft, city = ui.game.city(draft.cityId), key = t.dataset.id;
       draft[key] = key === 'amount' ? exchangeLimit(city,draft.direction) : city[key];
+      if(key==='food')draft.foodManual=true;
     }
     else if (a === 'economy-choose-general') {
       const draft = ui.economyDraft, city = ui.game.city(draft.cityId);
@@ -5672,6 +5682,7 @@ app.addEventListener('input', event => {
     const max = key === 'amount' ? exchangeLimit(city, draft.direction) : city[key];
     const requested = Number(event.target.value);
     draft[key] = Number.isSafeInteger(requested) && event.target.value !== '' ? requested : 0;
+    if(key==='food')draft.foodManual=true;
     setDisabledReason(app.querySelector('[data-action="economy-choose-general"]'), economyReason(city, draft));
     app.querySelector('.economy-preview').textContent = draft.type === 'exchange' ? exchangePreview(ui.game,city,draft) : `输送 ${fmt(draft.food)} 粮、${fmt(draft.money)} 金、${fmt(draft.troops)} 后备兵`;
     if (draft.type === 'transport') app.querySelector(`[data-economy-value="${key}"]`).textContent = fmt(draft[key]);

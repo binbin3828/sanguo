@@ -103,7 +103,7 @@ export function orderMetric(game, draft, row, hint) {
     case 'transport': {
       if (game.state.ruleset !== 'baye2') break;
       const route = convoyRoute(game, cityId, targetId, g);
-      return `统 ${g.leadership || 0}　${stamina}　${route ? `遇劫 ${route.risk}%` : '道路不通'}`;
+      return `统 ${commandOf(g)}　${stamina}　${route ? `遇劫 ${route.risk}%` : '道路不通'}`;
     }
     case 'surrender': {
       const captive = city.generals.find(p => p.id === targetId && p.status === 'captive');

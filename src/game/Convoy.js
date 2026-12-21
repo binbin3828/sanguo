@@ -1,4 +1,5 @@
 import { isProtected } from './Treaties.js';
+import { commandOf } from './Cultivation.js';
 
 // Prefer a longer inland road to an exposed crossing. Both planner and
 // settlement select the least exposed route, breaking ties by distance.
@@ -13,7 +14,7 @@ export function convoyRoute(game,from,to,escort) {
     if (seen.has(city.id)) continue;
     seen.add(city.id);
     if(city===target) {
-      const skill=escort ? Math.min(100,Math.max(0,Number(escort.leadership)||0)) : 0;
+      const skill=escort ? Math.min(100,Math.max(0,commandOf(escort))) : 0;
       // Only the dispatching depot supplies an escort. Intermediate cities
       // cannot compound its benefits, even when a delivery changes course.
       const exposed=fronts ? Math.max(5,Math.min(35,14+5*fronts)-Math.floor(skill/8)) : 0;
