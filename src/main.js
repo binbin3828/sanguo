@@ -2382,7 +2382,8 @@ function selectBattleUnit(unitId, focus = false) {
   ui.battleMode = selected?.moved ? battleMarchMode(selected, battleCombatOptions(battle, selected)) : 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
-  if (focus) ui.battleFocus = selected || null;
+  if (focus) ui.battleFocus = selected && focus==='follow'
+    ? {x:selected.x,y:selected.y,follow:true} : selected || null;
   return false;
 }
 
@@ -2392,7 +2393,7 @@ function advanceBattleSelection(completedId = null) {
   if (!battle || ui.screen !== 'battle') return false;
   const next = nextPlayer(battle,completedId);
   if (!next) return false;
-  selectBattleUnit(next.id, true);
+  selectBattleUnit(next.id, 'follow');
   return false;
 }
 
@@ -3881,7 +3882,7 @@ async function finishBattleMarch(preview, unitId) {
       showBattleReport(targetCityId);
       return;
     }
-    ui.battleFocus = ui.game.battle?.units.find(unit => unit.id === unitId) || null;
+    ui.battleFocus = {x:preview.x,y:preview.y,follow:true};
     const battle = ui.game.battle;
     const movedUnit = battle.units.find(unit => unit.id === unitId);
     const options = battleCombatOptions(battle, movedUnit);
@@ -4277,7 +4278,7 @@ function runAutoBattleStep() {
   ui.battleMode = 'move';
   ui.battleSkillId = null;
   ui.battlePreview = null;
-  ui.battleFocus = unit;
+  ui.battleFocus = {x:unit.x,y:unit.y,follow:true};
   try {
     if (plan.type === 'move') {
       ui.battleAnimating = true;
@@ -4414,6 +4415,12 @@ app.addEventListener('click', event => {
     let nextFocus;
     if(quickOpen && a!=='quick-stop' && a!=='quick-start') return;
     if (autoBattleEnabled && ui.screen === 'battle' && !['battle-auto-toggle', 'retreat', 'battle-minimap-pick', 'battle-focus-player', 'battle-focus-city'].includes(a)) return;
+    // 短屏上行军后自动展开的计谋列表会盖住定位落点，定位时仅收起未选计谋的列表。
+    if (ui.battleMode==='skills' && !ui.battlePreview &&
+        ['battle-focus-city','battle-focus-player','battle-route-focus','battle-overview-pick','battle-minimap-pick'].includes(a)) {
+      ui.battleMode='move';
+      ui.battleSkillId=null;
+    }
     if (['battle-move', 'battle-attack', 'battle-skill-open', 'battle-skill-pick', 'battle-wait',
       'battle-undo', 'battle-preview-confirm', 'battle-preview-cancel'].includes(a)) {
       ui.battleInspectId = null;

@@ -5,7 +5,7 @@ import { terrainHold, enemyCoverage, drawCoverage } from './puyang.js';
 import { loadPixi } from '../pixi.js';
 import { observeSize } from '../webview.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
-import { TILE_SIZE, cameraFor, add, delta, interpolate, point, scale } from './projection.js';
+import { TILE_SIZE, dragThreshold, cameraFor, add, delta, interpolate, point, scale } from './projection.js';
 import { prepareGround } from './ground.js';
 import { landscape, hull } from './landscape.js';
 import { armyLayers } from './units.js';
@@ -141,7 +141,7 @@ function cameraUI(state, view) {
       pinch=w;
     } else if(down){
       const d=delta(down.p,q);
-      if(!drag&&Math.hypot(d.x,d.y)<5)return;
+      if(!drag&&Math.hypot(d.x,d.y)<dragThreshold(e))return;
       drag=true;
       camera.pan(camera.plane.inverse(add(camera.plane.at(down.center),scale(d,1/camera.zoom))));
     }
@@ -407,7 +407,8 @@ async function initialize(view,battle,month) {
       // A commander may switch to the second route while artwork loads.
       // Honour that explicit focus after computing the default opening frame.
       if(focus&&(focus.x!==selected.x||focus.y!==selected.y))camera.focus(focus);
-    } else if(focus)camera.focus(focus);
+    } else if(focus?.follow)camera.follow(focus);
+    else if(focus)camera.focus(focus);
     // A skill tray or confirmation may cover the lower part of the map.
     // Keep the active pair on screen and restore the previous framing when
     // dismissed, unless the player changed their view in the meantime.

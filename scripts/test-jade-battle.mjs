@@ -208,3 +208,21 @@ test('A two-column attack and two defending formations each keep 20 addressable 
     cam.rotate();
   }
 });
+
+test('行军跟随不重置玩家缩放，视野内不移动，视野外平移到位',()=>{
+  const map=makeBattleMap(cityId('安定'),cityId('西凉'));
+  const cam=cameraFor(map,390,550);
+  for(let i=0;i<4;i++){
+    for(const z of [.55,.7,1.6]){
+      cam.view(cam.middle,z);
+      const anchor=cam.center;
+      cam.follow(point(cam.middle.x+1,cam.middle.y));
+      assert.equal(cam.center,anchor);
+      cam.follow(map.attackerSpawns[0]);
+      const {x,y}=cam.project(map.attackerSpawns[0]);
+      assert.ok(x>=24&&x<366&&y>=48&&y<526);
+      assert.equal(cam.zoom,z);
+    }
+    cam.rotate();
+  }
+});

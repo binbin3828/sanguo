@@ -1,4 +1,4 @@
-import { TILE_SIZE } from './projection.js';
+import { TILE_SIZE, dragThreshold } from './projection.js';
 import { localGuard } from '../../game/CityService.js';
 import { frontRect, paintedFront } from './frontArt.js';
 import {siteAt,works} from '../../game/FieldTactics.js';
@@ -220,7 +220,7 @@ export function terrainHold(view,state) {
     timer=setTimeout(()=>show(tile),380);
   },{signal});
   view.addEventListener('pointermove',event=>{
-    if(origin&&Math.hypot(origin.x-event.clientX,origin.y-event.clientY)>5)clear();
+    if(origin&&Math.hypot(origin.x-event.clientX,origin.y-event.clientY)>=dragThreshold(event))clear();
   },{signal});
   for(const type of ['pointerup','pointercancel','pointerleave'])view.addEventListener(type,clear,{signal});
   view.addEventListener('contextmenu',event=>event.preventDefault(),{signal});

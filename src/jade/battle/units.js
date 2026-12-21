@@ -63,6 +63,7 @@ function moveBorder(brush, cell, corners, shown, col, edge) {
 export function armyLayers(PIXI, atlas, layers, camera, world) {
   const { ranges, pins, pieces, signs, fx } = layers;
   const entries = [];
+  const moveTiles=new Map();
   let ring, pointer, targetRings, terrainInspect, currentBattle, core;
   const painted=()=>isSiege(currentBattle.map) && camera.plane.degrees===0;
 
@@ -189,6 +190,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   function refresh(battle, grid, busy) {
     currentBattle=battle;
     for (const layer of [ranges,pins,pieces,signs]) empty(layer);
+    moveTiles.clear();
     entries.length=0;pointer=ring=terrainInspect=null;targetRings=[];
     const {at,corner}=camera.plane;
     const surface=ranges.addChild(new PIXI.Graphics()), marks=pins.addChild(new PIXI.Graphics());
@@ -235,8 +237,9 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       const {x,y,p,tile}=entry;
       const face=corner(x,y);
       const move=tile.classList.contains('reachable');
+      if(move)moveTiles.set(pointKey(entry),tile);
       const {color,edge}=move && painted() ? {color:0x13ceb0,edge:0xbcfff3} : move ? shapes.movement : tile.classList.contains('range-attack') ? shapes.attack : shapes.skills;
-      surface.poly(hull(face)).fill({color,alpha:move?.31:.42}).stroke({color:edge,width:1.45,alpha:.71});
+      surface.poly(hull(face)).fill({color,alpha:move?.24:.34}).stroke({color:edge,width:1.45,alpha:.71});
       moveBorder(surface,entry,face,shown,color,edge);
       if(move&&!painted())marks.circle(p.x,p.y,3).fill(0xfff9d2).stroke({color:0x15463c,width:1.5});
     }
@@ -295,13 +298,18 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       if(painted()){
         entry.hp.x=0;
         const stacked=entries.some(e=>e.unit.x===unit.x&&e.unit.y===unit.y-1);
+        const crowded=stacked && entries.some(e=>e.unit.x===unit.x&&e.unit.y===unit.y+1);
         if(stacked||onCore){
           entry.hp.y=(unit.isRuler?65:55)+8;
         }
         label.visible=!onCore&&!camera.inOverview&&(names===2||inspected||target||selected);
-        entry.labelOffset=stacked?26:unit.isRuler?-83:-73;
-        label.y=node.y+entry.labelOffset;
         label.scale.set(clamp(.78,1.65,.89/z)/atlas.textScale);
+        // 三将纵排时把中间的名牌移到空侧，避开后排的头部。
+        const side=crowded && [-1,1].find(dx=>currentBattle.map.tiles[unit.y]?.[unit.x+dx] &&
+          !entries.some(e=>e.unit.x===unit.x+dx && e.unit.y===unit.y));
+        entry.labelOffset=side?-15:stacked?26:unit.isRuler?-83:-73;
+        label.x=node.x+(side?side*(25+label.width/2):0);
+        label.y=node.y+entry.labelOffset;
       }
     }
   }
@@ -470,19 +478,20 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   }
 
   function hit(q) {
-    // Keep centres selectable even when art from a neighbouring square
-    // overhangs them. Outside that area, the full model/label accepts taps.
     const cell=camera.unproject(q);
     const nearest=point(Math.round(cell.x),Math.round(cell.y));
     // 整个占位格优先，邻格伸过来的武器、名牌和城防牌不能截走点击。
     const occupant=entries.find(e=>e.unit.x===nearest.x&&e.unit.y===nearest.y);
     if(occupant)return occupant.tile;
+    // 名牌常横跨一整格，不能让它截走已经高亮的落脚点。
+    const move=moveTiles.get(pointKey(nearest));
+    if(move)return move;
     const dot=camera.project(nearest),z=camera.zoom;
     if(Math.hypot(dot.x-q.x,dot.y-q.y)<10*z)return null;
     for(let i=entries.length-1;i>=0;i--){
-      const {label,unit,tile}=entries[i], p=camera.project(unit);
-      if ((label.visible&&Math.abs(q.x-p.x)<label.width*z/2&&Math.abs(label.y*z+camera.offset.y-q.y)<label.height*z/2)||
-          (Math.abs(q.x-p.x)<17*z&&q.y<p.y+6*z&&q.y>p.y-35*z))return tile;
+      const {label,unit,tile,sprite}=entries[i], p=camera.project(unit);
+      if ((label.visible&&Math.abs(q.x-label.x*z-camera.offset.x)<label.width*z/2&&Math.abs(label.y*z+camera.offset.y-q.y)<label.height*z/2)||
+          (Math.abs(q.x-p.x)<17*z&&q.y<p.y+6*z&&q.y>p.y-Math.max(35,sprite.height*.94)*z))return tile;
     }
     return null;
   }

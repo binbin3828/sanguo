@@ -29,13 +29,19 @@ test('每个方向开场均能点到我军，守城方的低檐内城名牌留�
           c.resize(width,height);
           const {x,y}=c.project(anchor);
           assert.ok(x>18&&x<width-18&&y>24&&y<height-24,label);
-          assert.ok(c.zoom>=.49,label+' 开场武将过小');
-          const fits=(anchor.y-map.objective.y)*62*.49<=height-106;
-          if(anchor===map.objective||(width===390&&fits)){
+          assert.ok(c.zoom*62>=40,label+' 开场武将过小');
+          if(anchor===map.attackerSpawns[0] && width<=440){
+            for(const unit of map.attackerSpawns.slice(0,5)){
+              const pos=c.project(unit);
+              assert.ok(pos.x>=19 && pos.x<=width-19 && pos.y>=40 && pos.y<=height-19,
+                label+' 出发位被裁切 '+JSON.stringify(pos));
+            }
+          }
+          if(anchor===map.objective){
             const core=c.project(map.objective);
             assert.ok(core.y>Math.max(72*c.zoom,43)+13,label+' 城防牌被裁切 '+core.y);
             assert.ok(core.x>0&&core.x<width,label+' 城核偏离视野');
-          }else if(!fits){
+          }else{
             // 长路线保留武将的点选面积，核心按钮仍应能定位守将和城防牌。
             const focused=cameraFor(map,width,height);
             focused.openReedbeds(anchor);

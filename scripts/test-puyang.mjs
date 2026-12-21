@@ -108,15 +108,15 @@ test('濮阳 · 画面上的主门、侧门、核心与过河位置落在按钮�
   }
 });
 
-test('濮阳 · 横竖屏切换重排开场，手动平移保留落点，复位恢复城防牌',()=>{
+test('濮阳 · 横竖屏切换重排开场，手动平移保留落点，核心定位恢复城防牌',()=>{
   const cam=cameraFor(map,390,550);
   const main=map.attackerSpawns[0];
   cam.openReedbeds(main);
   for(const [w,h] of [[320,287],[660,188],[393,550],[390,502]]){
     cam.resize(w,h);
     const p=cam.project(main);
-    assert.ok(p.x>24&&p.x<w-24&&p.y>48&&p.y<h-24);
-    if(h>=500)assert.ok(cam.project(map.objective).y>85*cam.zoom+14);
+    assert.ok(p.x>=20&&p.x<=w-20&&p.y>=48&&p.y<h-24);
+    assert.ok(cam.zoom*62>=40);
   }
   cam.resize(320,287);
   cam.pan({x:5,y:8});
@@ -126,8 +126,9 @@ test('濮阳 · 横竖屏切换重排开场，手动平移保留落点，复位�
   cam.openReedbeds(main);
   assert.equal(cam.plane.degrees,0);
   cam.resize(390,550);
-  assert.ok(cam.project(map.objective).y>85*cam.zoom+14);
+  assert.ok(cam.project(main).y<550-24);
   cam.focus(map.objective);
+  assert.ok(cam.project(map.objective).y>85*cam.zoom+14);
   cam.resize(320,287);
   assert.ok(cam.project(map.objective).y>85*cam.zoom+14);
 });

@@ -9,6 +9,7 @@ export const interpolate = (p, q, amount) => add(p, scale(delta(q, p), amount));
 export const clamp = (min, max, v) => Math.max(min, Math.min(max, v));
 
 export const TILE_SIZE = 62;
+export const dragThreshold = event => event.pointerType==='touch' ? 8 : 5;
 // The gilded corner reliefs reach up to 70 world pixels outside the tiles.
 const rim = 70;
 
@@ -45,31 +46,37 @@ export function cameraFor(map, width, height) {
     },
     get opening() {
       if(!isSiege(map))return cam.scale;
-      const across=cam.width/((map.court?.width??columns)*TILE_SIZE);
-      const z=clamp(.49,cam.width/cam.height>1.24?1.15:1.25,across);
-      // 能看清出发点和城防牌时尽量同屏。长路线按城宽取景，保留点选面积。
-      const span=Math.max(1,map.attackerSpawns[0].y-map.objective.y);
-      const both=(cam.height-106)/(span*TILE_SIZE);
-      return both>=.49 && !(map.fronts?.length>1) ? Math.min(z,both) : z;
+      // 地图越长也不压缩点选区。窄屏至少 40px，短横屏尽量保留四行。
+      const across=cam.width/(map.court?.width??columns);
+      const landscape=cam.width/cam.height>1.24;
+      const side=landscape ? Math.min(across,cam.height/4.7) : Math.max(across,cam.width/9);
+      return clamp(40,landscape?72:46,side)/TILE_SIZE;
     },
     openReedbeds(anchor) {
       if(cam.plane.degrees!==0)cam.plane=projection(columns,rows,0);
-      const z=cam.opening;
-      // A short viewport cannot fit the garrison, both crossings and the
-      // southern formation together. Keep the active unit inside the frame.
-      const cell=TILE_SIZE*z;
-      const longRoute=(anchor.y-map.objective.y)*cell>cam.height-106+1e-6;
-      const margin=longRoute?Math.min(cam.height*.32,2.2*cell):36;
-      const reach=Math.max(0,cam.height/2-margin)/cell;
-      const marginX=Math.max(0,cam.width/2-48)/(TILE_SIZE*z);
-      // On a pincer, show the selected army's approach instead of the
-      // divider. The other army is one tap away on the route switch.
-      const home=map.fronts?.find(f=>anchor.y>=f.y && anchor.x>=f.x && anchor.x<f.x+f.width);
+      const z=cam.opening, cell=TILE_SIZE*z;
+      const home=map.fronts?.find(f=>anchor.y>=f.y && anchor.y<f.y+f.height &&
+        anchor.x>=f.x && anchor.x<f.x+f.width);
       const centerX=home ? home.x+(home.width-1)/2 : middle.x;
-      const p=point(clamp(anchor.x-marginX,anchor.x+marginX,centerX),
-        clamp(anchor.y-reach,anchor.y+reach,(anchor.y+map.objective.y)/2-16/(TILE_SIZE*z)));
-      cam.view(p,z);
-      openingAnchor=anchor;
+      // 优先给主将前方留出行军空间，再把同路前五个出发位纳入视野。
+      // 面积不足时保留先入阵的武将，不能为了另一支合围队伍拉远镜头。
+      const slots=map.deployments?.find(d=>d.sourceId===home?.sourceId)?.spawns??map.attackerSpawns;
+      const group=slots.some(p=>p.x===anchor.x&&p.y===anchor.y) ? slots.slice(0,5) : [];
+      const halfX=Math.max(0,cam.width/2-cell/2)/cell;
+      const top=Math.max(0,cam.height/2-1.12*cell)/cell;
+      const bottom=Math.max(0,cam.height/2-cell/2)/cell;
+      const anchorBottom=Math.max(0,cam.height/2-Math.max(26,cell/2))/cell;
+      let left=anchor.x-halfX,right=anchor.x+halfX;
+      let low=anchor.y-anchorBottom,high=anchor.y+top;
+      for(const p of group){
+        const l=Math.max(left,p.x-halfX),r=Math.min(right,p.x+halfX);
+        const a=Math.max(low,p.y-bottom),b=Math.min(high,p.y+top);
+        if(l<=r&&a<=b){left=l;right=r;low=a;high=b;}
+      }
+      const approach=anchor.y-Math.max(0,cam.height/2-Math.min(cam.height*.32,2.2*cell))/cell;
+      const centerY=Math.max(approach,(anchor.y+map.objective.y)/2-16/cell);
+      cam.view(point(clamp(left,right,centerX),clamp(low,high,centerY)),z);
+      openingAnchor=point(anchor.x,anchor.y);
       openingCenter=cam.center;
     },
     get scale() {
@@ -124,6 +131,19 @@ export function cameraFor(map, width, height) {
           && t * cam.zoom + offset.y > 95 && b * cam.zoom + offset.y < cam.height - 45) return;
       const z = Math.min((cam.width-28)/(r-l+90), (cam.height-24)/(b-t+123), cam.inOverview ? cam.scale : cam.zoom);
       cam.view(cam.plane.inverse(point((l+r)/2, (t+b)/2-20)), Math.max(.54, z));
+    },
+    follow(p) {
+      // 自动换将和行军结束只平移到安全区。手动缩放与显式定位互相独立。
+      if(cam.inOverview||cam.zoom<(isSiege(map) ? .38 : .47))return cam.focus(p);
+      // 即使这一步没触发平移，旋屏时也不再返回旧的布阵位置。
+      openingCenter=focusedCenter=null;
+      const q=cam.project(p), cell=TILE_SIZE*cam.zoom;
+      const side=Math.min(cam.width*.3,Math.max(42,cell*.8));
+      const top=Math.min(cam.height*.52,Math.max(64,cell*1.6));
+      const bottom=Math.min(cam.height*.3,Math.max(35,cell*.8));
+      const dx=q.x-clamp(side,cam.width-side,q.x);
+      const dy=q.y-clamp(top,cam.height-bottom,q.y);
+      if(dx||dy)cam.pan(cam.unproject(point(cam.width/2+dx,cam.height/2+dy)));
     },
     focus(p) {
       // Leave some space over the unit for its crest and terrain.
