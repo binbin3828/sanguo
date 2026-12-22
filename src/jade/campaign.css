@@ -12,9 +12,9 @@
   --count-gap:clamp(3px,1.6vw,12px);
   display:flex; align-items:baseline; gap:var(--count-gap);
 }
-.cp-count { flex: none; color: var(--jade-ink); white-space: nowrap; font: 700 var(--count-size)/1.2 var(--jade-latin),var(--jade-body); font-variant-numeric: lining-nums tabular-nums }
+.cp-count { padding:0; background:none; border:0; min-height:44px; margin-block:-11px; flex: none; color: var(--jade-ink); white-space: nowrap; font: 700 var(--count-size)/1.2 var(--jade-latin),var(--jade-body); font-variant-numeric: lining-nums tabular-nums }
 #app .play-header .cp-reign strong {
-  font-size: min(clamp(23px,min(7.7vw,4.1dvh),38px),calc((97cqi - var(--count-size) * 4.4 - var(--count-gap)) / var(--jw-heading-chars)));
+  font-size: min(clamp(23px,min(7.7vw,4.1dvh),38px),calc((97cqi - var(--count-size) * 5 - var(--count-gap)) / var(--jw-heading-chars)));
 }
 #app .jade-campaign .rq-first { min-width:44px; min-height:44px; margin:0 }
 #app .play-menu-panel h3 {
@@ -70,9 +70,6 @@
 #app .world-city-owned-hints button:first-child { text-align:left;justify-content:flex-start }
 #app .world-city-owned-hints button:last-child { text-align:right;justify-content:flex-end }
 #app .world-city-owned-hints button:last-child b { font:700 1em var(--jade-body); color:var(--jade-ink) }
-#app .world-city-owned-hints button::after {
-  content: ' ›'; font: 19px/1 Georgia,serif; color: var(--jw-tone);
-}
 #app .world-city-hints.world-city-neighbors {
   display: grid; grid-template-columns: .8fr 1fr 1.3fr; gap:6px; padding:5px 0;
 }
@@ -98,31 +95,20 @@
 
 /* City index and order book share the same arrows and range filter. */
 #app .cp-switch {
-  display:grid; grid-template-columns: 44px minmax(58px,auto) 44px; align-items:center;
-  justify-self:end; margin-left:auto; flex:none;
-  background:#fff7e9e8; box-shadow:inset 0 0 0 1px #92693870;
+  display:flex; align-items:center; margin-left:-15px; width:max-content;
 }
 #app .cp-switch button {
   min-width:44px; min-height:44px; margin:0; padding:0; border:0; color:var(--jade-ink);
-  border-radius:0; background:none; font:26px/1.1 Georgia,serif;
+  background:none; font:26px/1.1 Georgia,serif;
 }
-#app .cp-switch button[data-action="filter-city"] {
-  display:grid; place-content:center; padding:0 6px;
-  border-inline: var(--cp-line); font:700 17px/1.2 var(--jade-body);
-}
-#app .cp-switch strong { margin:0; white-space:nowrap }
-#app .cp-switch span { font:600 13px/1.15 var(--jade-body); color:var(--cp-wood) }
-#app .cp-switch button:disabled { opacity:.48 }
+#app .cp-switch span {font:600 13px var(--jade-body);color:var(--jade-muted)}
+#app .cp-switch button:disabled {opacity:.35}
 #app .cp-filters { display:grid; grid-template-columns:repeat(2,1fr); gap:8px }
 #app .cp-filters button { min-height:48px; color:var(--cp-ink); background:#fff8eb; border:var(--cp-line); font:600 16px/1.3 var(--jade-body) }
 #app .cp-filters button[aria-pressed="true"] { background:var(--jade-ink); color:#fff4cd }
 #app .strategy-command-sheet.cp-tabbed {
   height:min(var(--leaf-height),1120px);
   grid-template-rows:auto auto minmax(0,1fr) auto;
-}
-#app [data-command-group="city"] .command-head:has(.cp-switch) { gap:2px; padding-inline:3% }
-#app [data-command-group="city"] .command-head:has(.cp-switch) h2 {
-  font-size:clamp(22px,6.65cqw,35px); white-space:nowrap;
 }
 #app .cp-tabs {
   display:flex; flex:none; border-block:var(--cp-line); background:#f1dfbc35;
@@ -140,7 +126,7 @@
 }
 #app .command-body .cp-tabs { padding:0; margin-top:6px }
 #app .command-body .cp-tabs button { font-size:clamp(14px,4cqw,17px) }
-#app .strategy-sheet-actions > .button.primary, #app .edict-book footer .edict-return { min-height:48px }
+#app .strategy-sheet-actions > .button.primary { min-height:48px }
 #app .cp-tabbed .strategy-command-dock button { min-height:48px }
 #app :is([data-command-group="world"],[data-command-group="city"],
   [data-command-group="donors"]) {
@@ -171,7 +157,6 @@
 #app .cp-entry small, #app .cp-entry em {
   white-space:pre-line; color:var(--cp-wood); font:500 clamp(14px,3.84cqw,16px)/1.4 var(--jade-body);
 }
-#app .cp-entry i { flex:none; color:#895e28; font: 24px/1 Georgia,serif }
 #app .cp-entry .cp-action {
   flex:none; margin-left:auto; color:var(--jade-ink);
   font:700 clamp(14px,3.85cqw,17px)/1.35 var(--jade-body);
@@ -292,12 +277,7 @@
   #app .jade-campaign .play-header .brand small {font-size:min(12px,9.1cqi)}
   #app .cp-reign {gap:2px}
   #app .world-city-owned-hints button {font-size:13px}
-  #app .world-city-owned-hints button::after {font-size:15px}
-  #app .world-map-title {gap:0;align-items:flex-start;flex-direction:column}
-  #app .world-map-title small {margin:0}
-  #app .cp-switch button[data-action="filter-city"] { padding:0 2px }
-  #app [data-command-group="city"] .command-head:has(.cp-switch) {padding-inline:2%}
-  #app .cp-switch button[data-action="filter-city"] strong { font-size:16px }
+
 }
 @media (orientation:portrait) and (max-height:675px), (orientation:portrait) and (max-width:435px) {
   #app .play-command-grid { padding:1px 0 }
@@ -313,8 +293,7 @@
   #app .play-footer .strategy-footer-key {font-size:17px; gap:1px}
   #app .play-footer .strategy-footer-key b {padding:3px;min-width:18px}
   #app .world-city-neighbors button[data-action] {font-size:14px}
-  #app .play-city-dock .ca-city-line .world-city-detail { font-size:0 }
-  #app .play-city-dock .ca-city-line .world-city-detail::after {content:'›'; font:18px Georgia,serif}
+  #app .play-city-dock .ca-city-line .world-city-detail { font-size:13px }
   #app .play-city-dock .ca-city-line .ca-open {font-size:14px}
   #app .play-city-dock .ca-city-line strong {font-size:clamp(25px,10cqw,34px)}
 }
@@ -340,26 +319,6 @@
   #app .world-city-disasters span::before { display:none }
 }
 
-/* Bind the chapter selector to the title, away from the painted figures. */
-@media (min-height:501px) {
-  #app [data-command-group="city"] .command-head:has(.cp-switch) {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:1fr auto;
-    height:clamp(90px, 12dvh, 132px); padding-block:4px 6px;
-  }
-  #app [data-command-group="city"] .command-head:has(.cp-switch) > div {
-    flex-direction:row; align-items:center; justify-content:flex-start; gap:10px;
-  }
-  #app [data-command-group="city"] .command-head:has(.cp-switch) > button {grid-area:1 / 2 / 3 / 3; align-self:start}
-  #app [data-command-group="city"] .command-head .cp-switch {justify-self:start}
-  #app :is(.edict-book,[data-command-group="city"]) .cp-switch {
-    margin:0; background:#fff7e9de; box-shadow:none; border-block:1px solid #a87a435c;
-  }
-  #app :is(.edict-book,[data-command-group="city"]) .cp-switch button[data-action="filter-city"] {
-    display:flex; align-items:center; justify-content:center; gap:5px;
-  }
-  #app :is(.edict-book,[data-command-group="city"]) .cp-switch span {font-size:12px}
-  #app :is(.edict-book,[data-command-group="city"]) .cp-switch button:disabled {opacity:.38}
-}
 #app [data-command-group="intel"] {
   --leaf-art:url("../assets/jade/edicts/courier.webp");
   --leaf-ratio:1254 / 414;

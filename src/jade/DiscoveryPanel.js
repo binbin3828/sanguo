@@ -174,7 +174,7 @@ export function discoveryArchive(game, query = '', equipmentEffects) {
     '<p data-answer aria-live="polite">'+safe(reply.text)+'</p>'+
     '<div class="inquiry-tools named-rumours" data-inquiry-options>'+reply.actions+'</div>'+
     '<div data-inquiry-alternatives>'+reply.alternatives+'</div>'+
-    '<button class="treasure-book-link" data-action="open-command" data-id="treasure-book">宝物簿　·　查看去向与来源　›</button>'+
+    '<button class="treasure-book-link" data-action="open-command" data-id="treasure-book">宝物簿　·　查看去向与来源</button>'+
     '<div class="command-detail-title">已知线索 '+cards.length+' 条</div>'+
     (cards.join('')||'<p>暂无传闻。可在己方城池的「内政 · 寻访」派人探听。</p>')+
     '<small>每城每月可另追查一条线索。暂停或撤回保留进度，已下达的政令本月照常执行。</small></div>';

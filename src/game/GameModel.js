@@ -1854,13 +1854,18 @@ export class GameModel {
     city.domesticDelegation = { enabled, nextDevelopment: city.domesticDelegation?.nextDevelopment ?? 'farm' };
   }
 
-  domesticDelegationPlans() {
-    const committed=new Map();
-    const plans=this.ownedCities().filter(({domesticDelegation:d,tracking}) => !d?.paused &&
-      (d?.enabled || d?.recruit || d?.routeId!=null || tracking && !tracking.paused))
-      .map(city => planDomesticDelegation(this, city, this.rules, undefined, committed));
+  // The grain editor previews one unsaved route in normal settlement order.
+  // Other depots' shipments must reduce the receiving city's remaining need.
+  domesticDelegationPlans(preview) {
+    const committed=new Map(), plans=[];
+    for (const city of this.ownedCities()) {
+      const settings=preview?.scope===city.id ? preview : undefined;
+      const d=settings || city.domesticDelegation;
+      if(d?.paused || !(d?.enabled || d?.recruit || d?.routeId!=null || (city.tracking && !city.tracking.paused)))continue;
+      plans.push(planDomesticDelegation(this,city,this.rules,settings,committed));
+    }
     for (const p of plans) if(committed.has(p.cityId)) {
-      p.shortage=Math.max(0,p.shortage-committed.get(p.cityId));
+      p.shortage=Math.max(0,p.shortage-committed.get(p.cityId).safe);
       p.foodWarning=p.shortage>0;
     }
     return plans;

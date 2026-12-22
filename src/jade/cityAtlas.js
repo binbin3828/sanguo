@@ -40,7 +40,7 @@ export function cityAtlasEntry(game,city,archive=false) {
     data-city="${city.id}" data-kind="${s.group}" aria-haspopup="dialog"
     aria-label="${archive?'各城特色':'城池特色'}，${safe(city.name)}，${safe(s.title)}">
     ${seal(s)}<span>${archive?'<strong>'+safe(s.title)+'</strong><small>'+safe(s.benefits.join('，'))+'</small>':safe(s.title)}</span>
-    <b aria-hidden="true">›</b></button>`;
+    </button>`;
 }
 
 function atlas(game,current,group) {
@@ -67,7 +67,7 @@ function gazetteer(game,cities,current) {
     const s = citySpecialty(c);
     return `<button type="button" data-ca-city="${c.id}" data-kind="${s.group}" aria-pressed="${c===current}">
       ${seal(s)}<span><strong>${safe(c.name)} · ${safe(s.title)}</strong> <em>${safe(c.owner===game.player?'我方':c.owner||'无主')}</em>
-      <small>${safe(s.benefits.join('，'))}</small></span><b aria-hidden="true">›</b></button>`;
+      <small>${safe(s.benefits.join('，'))}</small></span></button>`;
   }).join('')}</div>`;
 }
 
@@ -151,7 +151,7 @@ export function cityAtlasDetail(game,city,expanded=null) {
         return `<details class="ca-road"><summary><b>${safe(c.name)}</b>${safe(route?.name)}
           <small>${safe(c.owner===game.player?'我方':c.owner||'无主')}</small></summary>
           <p><strong>宜用${safe(terrain?.focus)}　</strong>${safe(route?.tactic)}</p>
-          <button type="button" ${inline?'data-action="open-atlas" data-city="'+c.id+'"':'data-ca-neighbor="'+c.id+'"'}>查看${safe(c.name)} · ${safe(citySpecialty(c).title)} ›</button>
+          <button type="button" ${inline?'data-action="open-atlas" data-city="'+c.id+'"':'data-ca-neighbor="'+c.id+'"'}>查看${safe(c.name)} · ${safe(citySpecialty(c).title)}</button>
         </details>`;
       }).join('')}
     </div>
@@ -174,9 +174,9 @@ export function showCityAtlas(app,game,city,onLocate) {
       ${key?`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${emblems[key]}"/></svg>`:''}${name}
     </button>`).join('')}</nav>
     <div class="ca-body"><div class="ca-viewport"></div><div class="ca-page"></div></div>
-    <footer><button type="button" data-ca-step="-1" aria-label="上一城">‹</button>
+    <footer><button type="button" data-ca-step="-1" aria-label="上一城">上一</button>
       <select aria-label="按城名选择特色"></select>
-      <button type="button" data-ca-step="1" aria-label="下一城">›</button>
+      <button type="button" data-ca-step="1" aria-label="下一城">下一</button>
       ${onLocate?'<button type="button" data-ca-locate>地图定位</button>':''}</footer>`;
   const find = selector => dialog.querySelector(selector);
   function draw(rebuild=false) {

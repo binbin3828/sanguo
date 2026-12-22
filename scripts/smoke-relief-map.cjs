@@ -1,0 +1,126 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAll(',','');
+
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+  try {
+    for(const width of [390,320,430]){
+      const page=await browser.newPage({viewport:{width,height:width===320?640:844},isMobile:true,hasTouch:true});
+      page.setDefaultTimeout(4000);
+      const errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      const tap=(a,id)=>page.locator(`[data-action="${a}"]${id==null?'':'[data-id="'+id+'"]'}`).first().tap();
+      const shot=async name=>{
+        if(process.env.SCREEN)await page.screenshot({path:`${process.env.SCREEN==="1"?"test-results":process.env.SCREEN}/relief-${name}-${width}.png`});
+      };
+      await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
+      await tap('new');await tap('scenario',8);await tap('rulers');
+      await page.locator('[data-ruler="刘禅"]').first().tap();
+      await tap('start');
+      await tap('open-command','world');await tap('open-command','realm');
+      await tap('realm-edit',30);
+      await tap('relief-map');
+      await shot('map');
+      if(width===390){
+        await page.setViewportSize({width:740,height:360});
+        await page.locator('.jw-order-choices').waitFor();
+        await shot('landscape');
+        await page.setViewportSize({width,height:844});
+      }
+      const cancel=page.locator('[data-action="cancel-map-order"]');
+      assert.equal((await cancel.innerText()).trim(),'返回托管');
+      const area=await cancel.boundingBox();
+      assert.ok(area.height>=44 && area.x<24 && area.y>0.75*page.viewportSize().height);
+      await tap('open-map-panel','destinations');
+      const back=page.locator('[data-action="close-map-panel"]');
+      assert.equal(await back.innerText(),'×');
+      const rows=page.locator('dialog[open] .world-map-row');
+      assert.match(await rows.filter({hasText:'汉中'}).innerText(),/存粮[\s\S]*有遇劫风险/);
+      assert.match(await rows.filter({hasText:'成都'}).innerText(),/路线安全/);
+      await shot('list');
+      await back.tap();
+      assert.ok(await cancel.isVisible());
+      if(width===430){
+        await tap('open-map-panel','destinations');
+        await rows.filter({hasText:'汉中'}).tap();
+      }else await page.locator('[data-action="city"][data-city="汉中"]').tap();
+      await shot('selected');
+      const editor=page.locator('.realm-edit');
+      assert.match(await editor.innerText(),/云南 → 成都 → 梓潼 → 汉中/);
+      assert.match(await editor.innerText(),/遇劫率 9%/);
+      const target=page.getByLabel('汉中目标存粮',{exact:true});
+      const reserve=page.getByLabel('云南最低留粮',{exact:true});
+      assert.equal(await editor.locator('input[type=range]').count(),2);
+      assert.equal(await editor.locator('input:not([type=range]),[data-action=grain-step]').count(),0);
+      assert.equal(await amount(target),'3000');
+      assert.equal(await amount(reserve),'500');
+      assert.match(await page.locator('.grain-estimate').innerText(),/险路未授权/);
+      await page.locator('[data-key="allowRisk"][data-id="yes"]').tap();
+      const estimate=()=>page.locator('.grain-estimate b').allInnerTexts();
+      assert.deepEqual(await estimate(),['450','500','1,552']);
+      await shot('defaults');
+      await page.getByRole('button',{name:'云南最低留粮设为最大值'}).tap();
+      assert.equal(await amount(reserve),'999999');
+      await page.getByRole('button',{name:'云南最低留粮恢复推荐值'}).tap();
+      assert.equal(await amount(reserve),'500');
+      await reserve.press('Home');
+      assert.equal(await amount(reserve),'仅留口粮');
+      assert.deepEqual(await estimate(),['475','475','1,577']);
+      await target.press('Home');
+      assert.equal(await amount(target),'只补口粮');
+      await target.fill('52');
+      await reserve.fill('70');
+      assert.equal(await amount(target),'2600');
+      assert.deepEqual(await estimate(),['250','700','1,352']);
+      await target.press('ArrowRight');
+      assert.equal(await amount(target),'2650');
+      await target.press('ArrowLeft');
+      await tap('task-help');
+      assert.match(await page.locator('.task-help[open]').innerText(),/汉中目标存粮[\s\S]*云南最低留粮/);
+      await page.locator('.task-help[open] button').tap();
+      await page.evaluate(()=>window.bayeBack());
+      if(width===430)await back.tap();
+      await page.locator('[data-action="city"][data-city="汉中"]').tap();
+      assert.equal(await amount(target),'2600');
+      await tap('relief-save');
+      await tap('relief-map');await tap('cancel-map-order');
+      await tap('realm-save');await tap('realm-edit',30);
+      await tap('relief-edit');
+      assert.equal(await amount(target),'2600');
+      assert.equal(await amount(reserve),'700');
+      assert.equal(await page.locator('[data-key="allowRisk"][data-id="yes"]').getAttribute('aria-pressed'),'true');
+
+      await shot('settings');
+      assert.equal(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      await tap('relief-map');
+      await tap('cancel-map-order');
+      assert.equal(await amount(target),'2600');
+      await tap('command-back');
+      await tap('relief-map');
+      await page.locator('[data-action="city"][data-city="巴郡"]').tap();
+      assert.equal(await amount(page.getByLabel('巴郡目标存粮',{exact:true})),'3000');
+      assert.equal(await amount(reserve),'700');
+      assert.equal(await page.locator('[data-key="allowRisk"][data-id="yes"]').getAttribute('aria-pressed'),'false');
+      await tap('command-back');
+      await page.locator('[data-action="city"][data-city="成都"]').tap();
+      assert.equal(await amount(page.getByLabel('成都目标存粮',{exact:true})),'1000');
+      assert.equal(await amount(reserve),'700');
+      await tap('command-back');await tap('cancel-map-order');
+      await tap('relief-off');await tap('realm-save');await tap('realm-edit',30);
+      assert.equal(await page.locator('[data-action="relief-edit"]').count(),0);
+      assert.equal(await editor.locator('[data-grain-limit]').count(),0);
+      await tap('command-back');
+      await page.locator('.realm-row').filter({hasText:'成都'}).tap();
+      await tap('relief-map');
+      await page.locator('[data-action="city"][data-city="云南"]').tap();
+      assert.equal(await amount(page.getByLabel('云南目标存粮',{exact:true})),'1000');
+      assert.equal(await amount(page.getByLabel('成都最低留粮',{exact:true})),'500');
+      assert.equal(await reserve.count(),0);
+      await shot('reversed');
+      assert.deepEqual(errors,[]);
+      await page.close();
+      console.log(width,'运粮选城通过');
+    }
+  }finally{await browser.close()}
+})();

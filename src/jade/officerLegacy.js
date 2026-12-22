@@ -23,7 +23,7 @@ export function memoryButtons(memories){
     const story=storyFor(m.key);
     if(!story)return '';
     return '<button type="button" class="memory-link" data-action="bond-story" data-id="'+story.key+'">'+
-      '<strong>'+story.title+'</strong><span>'+story.names.join(' · ')+'</span><b aria-hidden="true">›</b></button>';
+      '<strong>'+story.title+'</strong><span>'+story.names.join(' · ')+'</span></button>';
   }).join('');
 }
 

@@ -12,7 +12,7 @@ export function careerEntry(state,g,safe){
   const c=o.career;
   const title=honorsFor(c).find(h=>h.earned)?.title;
   const note=title?'荣誉 · '+title:'荣誉与羁绊';
-  return '<button type="button" class="study-entry career-entry" data-action="officer-career" data-id="'+safe(g.id)+'"><strong>个人生涯</strong><span>'+note+'　›</span></button>';
+  return '<button type="button" class="study-entry career-entry" data-action="officer-career" data-id="'+safe(g.id)+'"><strong>个人生涯</strong><span>'+note+'</span></button>';
 }
 
 export function careerRoster(state,safe,fmt,generalPortrait){
@@ -24,7 +24,7 @@ export function careerRoster(state,safe,fmt,generalPortrait){
     .filter(g=>g.status==='active' && g.owner===state.player).map(g=>g.id));
   all.sort((a,b)=>points(b)-points(a)||b.battles-a.battles||b.level-a.level);
   const row=o=>'<button type="button" data-action="officer-career" data-id="'+safe(o.id)+'">'+generalPortrait(o)+
-    '<b>'+safe(o.name)+'</b><span>'+fmt(o.battles)+' 战</span><strong>'+(o.career?fmt(points(o))+' 功':'旧档')+'　›</strong></button>';
+    '<b>'+safe(o.name)+'</b><span>'+fmt(o.battles)+' 战</span><strong>'+(o.career?fmt(points(o))+' 功':'旧档')+'</strong></button>';
   const past=all.filter(o=>!active.has(o.id));
   return '<details class="career-roster"><summary class="realm-entry"><strong>武将生涯</strong><span>按战功排序 · '+all.length+' 将　▾</span></summary>'+
     all.filter(o=>active.has(o.id)).map(row).join('')+

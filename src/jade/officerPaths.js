@@ -32,7 +32,7 @@ export function officerPathsEntry(game,city,g) {
     game.player!==city?.owner || g.owner!==game.player) return '';
   const {traits,role}=officerPlan(game,city,g);
   return `<button type="button" class="op-entry" data-action="open-paths" data-id="${safe(g.id)}" data-city="${city.id}" aria-haspopup="dialog">
-    ${glyph('talent')}<strong>武将流派</strong><span>${safe([role,traits[0]?.name].filter(Boolean).join(' · '))}</span><b aria-hidden="true">›</b></button>`;
+    ${glyph('talent')}<strong>武将流派</strong><span>${safe([role,traits[0]?.name].filter(Boolean).join(' · '))}</span></button>`;
 }
 
 function portrait(game,g,plan,art) {
@@ -56,7 +56,7 @@ function talent(g,plan) {
     ${skill?`<section class="op-art">
       ${title(['breakingRanks','fieldAid'].includes(id)?'通用战法':'专属战法',learned?'战意 100':ART_LEVEL+' 级解锁')}
       <button type="button" data-op-go="art"><span><strong>${safe(skill.name)}</strong>
-        <span>${safe(skill.description)}</span></span><b aria-hidden="true">›</b></button>
+        <span>${safe(skill.description)}</span></span></button>
       ${wake?`<p class="op-bonus"><b>${awake?'已觉醒':AWAKEN_LEVEL+' 级觉醒'} · ${safe(wake.name)}</b>　${safe(wake.description)}</p>`:''}
     </section>`:''}
     ${title('用兵要诀')}<p>${safe(plan.advice)}</p>
@@ -138,7 +138,7 @@ function teamDetail(game,city,g,plan,portrait) {
     const assigned=game.orderFor(person.id);
     return `<button type="button" data-op-mate="${safe(person.id)}">${portrait(person)}
       <span><strong>${safe(person.name)}<small>${safe(armyTitle(person))} · ${person.level} 级${assigned?' · 已接令':''}</small></strong>
-      <span>${safe(reason)}</span></span><b aria-hidden="true">›</b></button>`;
+      <span>${safe(reason)}</span></span></button>`;
   });
   const bonds=bondsFor(g.name).filter(b=>b.names.some(name=>name!==g.name && game.generals(city.id).some(p=>p.name===name)));
   return `${title('同阵人选',city.name+' · 点将查看')}
@@ -159,9 +159,9 @@ export function showOfficerPaths(app,game,city,id,helpers) {
   dialog.className='op-sheet';
   dialog.setAttribute('aria-labelledby','op-heading');
   dialog.innerHTML=`<header><h2 id="op-heading">武将流派</h2>
-    <div class="op-picker"><button type="button" data-op-step="-1" aria-label="上一将">‹</button>
+    <div class="op-picker"><button type="button" data-op-step="-1" aria-label="上一将">上一</button>
       <select aria-label="选择本城武将">${roster.map(p=>`<option value="${safe(p.id)}">${safe(p.name)}</option>`).join('')}</select>
-      <button type="button" data-op-step="1" aria-label="下一将">›</button></div>
+      <button type="button" data-op-step="1" aria-label="下一将">下一</button></div>
     <button type="button" data-op-close aria-label="关闭武将流派" autofocus>×</button></header>
     <div class="op-hero" aria-live="polite"></div>
     <nav aria-label="流派分卷">${Object.entries(tabs).map(([key,name])=>

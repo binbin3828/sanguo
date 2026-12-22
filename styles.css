@@ -2115,8 +2115,8 @@ body {
 .month-delegation-city { padding:6px 8px; border:1px solid #886747; border-radius:6px; background:#402f22; }
 .month-delegation-city summary { cursor:pointer; list-style:none; }
 .month-delegation-city summary::-webkit-details-marker { display:none; }
-.month-delegation-city summary strong::before { content:'▸'; margin-inline-end:5px; color:#e9c588; }
-.month-delegation-city details[open] summary strong::before { content:'▾'; }
+.month-delegation-city summary strong::before { content:'＋'; margin-inline-end:5px; color:#e9c588; }
+.month-delegation-city details[open] summary strong::before { content:'−'; }
 .month-delegation-city summary small { display:block; color:#d7be9c; }
 .month-delegation-city ul { margin:4px 0 0; padding-inline-start:17px; font-size:13px; }
 .month-delegation-city p { margin-top:4px; font-size:12px; }
@@ -2449,10 +2449,8 @@ body.playing,body.playing #app { height:100dvh; min-height:0; overflow:hidden }
 .play-shell .play-header .brand small { color:var(--strategy-muted); font-size:12px }
 .play-icon-button { min-width:48px; min-height:44px; padding:0 8px; border:1px solid var(--strategy-border); border-radius:11px; background:var(--strategy-key); color:var(--campaign-ink); font-size:14px; font-weight:700 }
 .play-stage { flex:1; min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden }
-.play-map-head,.world-map-title,.world-map-tools { display:flex; align-items:center; gap:4px }
+.play-map-head,.world-map-tools { display:flex; align-items:center; gap:4px }
 .play-map-head { min-height:36px; justify-content:space-between; padding:0 10px }
-.world-map-title strong { padding:0 3px; color:#f4e5c7; font:700 20px/1 serif; white-space:nowrap }
-.world-map-title small { color:var(--strategy-muted); font:600 12px/1 sans-serif; white-space:nowrap }
 .play-map-head button { min-width:44px; min-height:44px; padding:0 7px; border:0; background:none; color:#e9d3a9; font-size:13px; font-weight:700; white-space:nowrap }
 .world-map-tools button + button { border-inline-start:1px solid #8a694c55 }
 .world-map-tip { color:var(--strategy-muted); font-size:12px; white-space:nowrap }
@@ -2560,7 +2558,6 @@ body.playing,body.playing #app { height:100dvh; min-height:0; overflow:hidden }
 .play-footer { flex:none; display:grid; grid-template-columns:minmax(76px,1fr) minmax(0,2fr); align-items:stretch; gap:7px; padding:6px 9px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid #9875536b; background:var(--campaign-dark) }
 .play-footer b { color:#efbc78; font-size:12px; font-variant-numeric:tabular-nums }
 .play-footer .play-end-month { min-height:50px; padding:5px 25px 5px 12px; font-size:16px }
-.play-footer .campaign-next-mark { inset-inline-end:13px }
 .world-map-dialog { position:fixed; inset:auto 0 0; width:min(100%,540px); max-width:none; max-height:78dvh; margin:0 auto; padding:0 0 env(safe-area-inset-bottom); border:1px solid #aa8c62; border-radius:21px 21px 0 0; background:var(--campaign-wood); color:var(--campaign-ink) }
 .world-map-dialog[open] { display:flex; flex-direction:column }
 .world-map-dialog::backdrop { background:#171008c2 }
@@ -3525,18 +3522,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .campaign-touch small { display:block; margin:3px 0 0; color:#43311d; font-size:12px; font-weight:650; line-height:1.25 }
 .campaign-touch:disabled { opacity:1; border-color:#7a644a; background:#49392b; color:#e0c9a4; box-shadow:0 3px #18110d }
 .campaign-touch:disabled small { color:#cbb292 }
-.campaign-touch:disabled .campaign-next-mark { opacity:.45 }
-.campaign-next-mark,.campaign-back>span { width:10px; height:10px; border-block-start:2px solid currentColor; border-inline-end:2px solid currentColor }
-.campaign-next-mark { position:absolute; inset-inline-end:18px; transform:rotate(45deg) }
 :is(.campaign-title,.campaign-scenarios,.campaign-rulers,.campaign-save-overlay) button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; user-select:none }
 .campaign-touch:not(:disabled):active { transform:translateY(2px); box-shadow:0 1px #6b432b }
 #app.opening-selection-screen { height:100dvh; min-height:0; overflow:hidden }
 .selection.campaign-scenarios,.selection.campaign-rulers { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; height:100dvh; min-height:0; padding:calc(5px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); overflow:hidden; background:var(--campaign-dark) }
 .selection.campaign-scenarios::before,.selection.campaign-rulers::before { content:none }
 .selection .campaign-opening-nav { position:relative; min-height:51px; padding:0 0 5px; border:0 }
-.campaign-back { display:grid; place-items:center; width:46px; height:46px; padding:0; border:1px solid #796447; border-radius:12px; background:#362a20; color:#f0d9ac; }
-.campaign-back>span { transform:translateX(2px) rotate(-135deg) }
-.campaign-back:active { background:#503c29 }
 .selection .campaign-opening-nav .campaign-steps { position:absolute; left:50%; display:flex; align-items:center; gap:10px; transform:translateX(-50%); color:#c4af90; font-size:13px; line-height:1; white-space:nowrap; pointer-events:none }
 .campaign-steps [aria-current="step"] { padding:6px 10px; border-radius:20px; background:#733c29; color:#fff1d5; font-weight:800 }
 .campaign-steps i { width:14px; height:1px; background:#8b7352 }
@@ -3575,9 +3566,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 .play-ruler-avatar img { position:absolute; top:-10%; left:-43%; width:160%; height:160%; object-fit:cover }
 .play-map-head { border-top:1px solid #f5c08229 }
-.world-map-title { gap:7px }
-.world-map-title strong { color:#fff0d3; font:400 clamp(24px,7vw,32px)/1 var(--campaign-brush) }
-.world-map-title small { color:#ead0a9 }
 .world-city-legend {
   display:flex; align-items:center; gap:clamp(5px,1.2vw,12px); margin:0 auto 0 4px; padding:0;
   list-style:none; color:#ead0a9; font-size:12px; line-height:1;
@@ -3788,7 +3776,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .play-header .play-icon-button { font:400 19px/1 var(--campaign-brush) }
 .play-footer .strategy-footer-key,.play-footer .play-end-month { font:400 clamp(19px,5.7vw,25px)/1.05 var(--campaign-brush) }
 .play-shell .play-header .brand strong,
-.play-shell :is(.world-map-title strong,.world-city-identity strong,.play-icon-button,.strategy-footer-key,.play-end-month) {
+.play-shell :is(.world-city-identity strong,.play-icon-button,.strategy-footer-key,.play-end-month) {
   -webkit-text-stroke:.35px currentColor;
 }
 :is(.play-header .play-icon-button,.play-command-grid button,.play-footer button):focus-visible { outline-offset:-5px }
@@ -3814,11 +3802,10 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .play-shell :is(.order-dialog-actions button,.save-slot-actions button,.save-decision button) { min-height:46px; border-radius:11px; font-size:14px }
 .play-shell :is(.command-dialog,.order-dialog,.month-dialog,.save-dialog) .button.primary:not(:disabled) { background:#e2af66; color:#271a10 }
 .play-shell .strategy-command-sheet { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0 }
-.strategy-command-sheet .command-head,.strategy-order-head { display:flex; flex:none; align-items:center; gap:9px; min-height:60px; padding:7px 12px; border-bottom:1px solid #ad865a66 }
-.strategy-command-sheet .campaign-seal,.strategy-order-head .campaign-seal { --seal-size:35px }
-.strategy-order-head>div { flex:1; min-width:0 }
-.strategy-command-sheet .command-head small,.strategy-order-head small { color:var(--strategy-muted); font-size:12px; line-height:1.3; overflow-wrap:anywhere }
-.strategy-command-sheet .command-head h2,.strategy-order-head h2 { margin:2px 0 0; font:700 23px/1.1 serif; }
+.strategy-command-sheet .command-head { display:flex; flex:none; align-items:center; gap:9px; min-height:60px; padding:7px 12px; border-bottom:1px solid #ad865a66 }
+.strategy-command-sheet .campaign-seal { --seal-size:35px }
+.strategy-command-sheet .command-head small { color:var(--strategy-muted); font-size:12px; line-height:1.3; overflow-wrap:anywhere }
+.strategy-command-sheet .command-head h2 { margin:2px 0 0; font:700 23px/1.1 serif; }
 .strategy-command-sheet .command-body { padding:9px 12px 10px }
 .strategy-command-sheet .command-log { border-color:var(--strategy-border); background:var(--strategy-key); color:var(--campaign-ink) }
 .strategy-command-sheet :is(.command-log small,.command-empty) { color:var(--strategy-muted) }
@@ -3831,8 +3818,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   .strategy-command-sheet:has([data-command-menu$="-city"]) .command-head small { font-size:13px }
   .strategy-command-sheet [data-command-menu$="-city"] :is(.city-governor,.command-detail-title) { font-size:15px }
   .strategy-command-sheet [data-command-menu$="-city"] .meter>div { font-size:12px }
-  .strategy-command-sheet:has([data-command-menu$="-city"]) .strategy-sheet-back { font-size:18px }
-  .strategy-command-sheet:has([data-command-menu$="-city"]) :is(.strategy-sheet-back,.city-governor strong,.command-detail-title,.meter strong) {
+  .strategy-command-sheet:has([data-command-menu$="-city"]) :is(.city-governor strong,.command-detail-title,.meter strong) {
     font-synthesis:weight;
   }
 }
@@ -3841,8 +3827,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-sheet-actions { display:grid; grid-template-columns:minmax(80px,.6fr) minmax(0,1.4fr); gap:8px; }
 .strategy-sheet-actions.has-single-action { grid-template-columns:1fr }
 .strategy-sheet-actions>button { width:100%; min-height:48px; min-width:0; padding:4px 7px; border-radius:12px; font-size:16px; font-weight:800; overflow-wrap:anywhere }
-.strategy-sheet-back { border:1px solid #927453; background:var(--strategy-key); color:var(--campaign-ink) }
-.strategy-sheet-back:active { background:#63432d }
 .strategy-sheet-actions>.campaign-touch { box-shadow:inset 0 1px #ffe2a7,0 3px #85542d }
 .strategy-sheet-actions>.campaign-touch:disabled { box-shadow:0 2px #18110d }
 .play-shell .strategy-order-sheet { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:min(86dvh,690px); max-height:91dvh; padding:0; overflow:hidden }
@@ -3904,13 +3888,12 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 @media (orientation:landscape) and (max-height:440px) {
   .play-shell .strategy-order-sheet,.play-shell .strategy-command-sheet { max-height:94dvh; }
   .play-shell .strategy-order-sheet { height:94dvh }
-  .strategy-command-sheet .command-head,.strategy-order-head { min-height:52px; padding-block:3px }
+  .strategy-command-sheet .command-head { min-height:52px; padding-block:3px }
   .strategy-command-dock,.strategy-order-dock { padding-block:5px calc(5px + env(safe-area-inset-bottom)) }
   .strategy-order-people { -webkit-line-clamp:1 }
 }
 @media (min-width:620px) and (orientation:landscape) and (max-height:440px) {
   .play-shell .expedition-sheet { width:min(100%,740px); grid-template-columns:minmax(0,1fr) minmax(226px,42%); grid-template-rows:auto minmax(0,1fr) }
-  .expedition-sheet .strategy-order-head { grid-column:1/-1 }
   .expedition-dock { min-height:0; align-content:safe end; overflow:auto; border-top:0; border-inline-start:1px solid #ad865a66; padding-inline:8px }
   .expedition-dock .battle-cargo-fields { gap:5px }
   .expedition-dock .battle-cargo-item label { font-size:12px }
@@ -4273,9 +4256,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   background:#23160f var(--campaign-wood-grain) center / 420px auto;
 }
 :is(.campaign-scenarios,.campaign-rulers) .campaign-opening-nav { min-height:46px; margin:0; padding:0 6px; border-bottom:1px solid #a27a49 }
-:is(.campaign-scenarios,.campaign-rulers) .campaign-back { width:44px; height:44px; border:0; background:transparent }
-:is(.campaign-scenarios,.campaign-rulers) .campaign-back:active { background:#442c1b }
-:is(.campaign-scenarios,.campaign-rulers) .campaign-back>span { width:12px; height:12px; border-width:3px }
 :is(.campaign-scenarios,.campaign-rulers) .campaign-opening-nav .campaign-steps { gap:16px; color:#bea68b; font:400 clamp(20px,6.2vw,28px)/1 var(--campaign-brush) }
 :is(.campaign-scenarios,.campaign-rulers) .campaign-steps [aria-current="step"] { position:relative; padding:0; border-radius:0; background:none; color:#fff0d4; font-weight:400 }
 :is(.campaign-scenarios,.campaign-rulers) .campaign-steps [aria-current="step"]::after { position:absolute; right:-5px; bottom:-5px; left:-5px; height:3px; background:#a83a27; clip-path:polygon(0 68%,20% 22%,78% 0,100% 67%,72% 92%,17% 100%); content:'' }

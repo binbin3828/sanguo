@@ -183,6 +183,10 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
         const {rankOfficerOrder} = await import('/src/game/OfficerRosterOrder.js');
         const g = new GameModel(await loadCatalog(),2,'孙权',53);
         const city = g.ownedCities()[0];
+        // 一将可征 1000 人，给本月留足两将征兵的名额与金钱。
+        city.generals.find(g=>g.name===city.governor).leadership=90;
+        city.loyalty=50;
+        city.money=500;
         const {ranked} = rankOfficerOrder(g,{type:'farm',cityId:city.id});
         ranked[0].general.focus = true;
         ranked.at(-1).general.stamina = 0;
@@ -223,9 +227,11 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
       assert.ok((await page.locator('.strategy-order-people').innerText()).startsWith(`1. ${first}`));
       assert.ok(await find('roster-next').isDisabled());
       await shot('surrender');
-      await tap('cancel-order'); await tap('close-command');
+      await tap('cancel-order'); await page.locator('[data-command-group=captives] .task-back').tap();
       await page.locator('.edict-book [data-id=military]').tap(); await tap('menu-order','recruit');
+      await page.locator('[data-recruit-input]').fill('1100');
       await tap('roster-next'); await tap('roster-next');
+      assert.ok(await find('roster-next').isDisabled());
       assert.match(await page.locator('.strategy-order-summary').innerText(),/已选 2 将/);
       const chosen = await page.locator('.order-roster [aria-pressed=true][data-action=choose-general]').last().boundingBox();
       assert.ok(chosen.y+chosen.height <= (await page.locator('.strategy-order-dock').boundingBox()).y+1);
@@ -246,19 +252,22 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
       assert.match(await people.first().innerText(),/统 .*遇劫/);
       assert.ok(await find('roster-next').isDisabled());
       await shot('transport');
-      await tap('cancel-order'); await tap('close-command');
+      await tap('cancel-order'); await page.locator('[data-command-group=transport] .task-back').tap();
       await page.locator('.edict-book [data-id=military]').tap(); await tap('start-map-order','battle');
       await page.locator('.map-city:not(:disabled)').first().tap();
+      await tap('march-supplies');
       await tap('battle-cargo-preset','food');
       const food = page.locator('#expedition-food');
       const manual = await food.inputValue();
+      await page.locator('.march-dialog [data-apply]').tap();
+      const carried=async()=>(await page.locator('[data-carried=food]').innerText()).replaceAll(',','');
       await tap('roster-ready'); await tap('roster-next');
-      assert.equal(await food.inputValue(),manual);
+      assert.equal(await carried(),manual);
       await shot('march');
-      await tap('march-distribute'); await tap('command-back');
+      await tap('march-intel');await tap('march-distribute'); await tap('command-back');await tap('march-roster');
       assert.equal(await page.locator('[data-action=choose-commander]').count(),1);
       assert.equal(await find('roster-ready').getAttribute('aria-pressed'),'true');
-      assert.equal(await food.inputValue(),manual);
+      assert.equal(await carried(),manual);
       assert.deepEqual(errors,[]);
       await page.close();
     }

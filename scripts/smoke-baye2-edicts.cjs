@@ -54,7 +54,7 @@ async function run(browser, zip, width, height, known) {
   const loc = selector => page.locator(selector).first();
   const see = selector => loc(selector).waitFor({ state: 'visible' });
   const tap = selector => loc(selector).tap();
-  const back = () => tap('.strategy-command-dock .strategy-sheet-back');
+  const back = () => tap('.strategy-command-sheet .task-back');
   const shot = name => page.screenshot({ path: `${prefix}-${name}.png` });
   const text = selector => loc(selector).innerText();
   let step = 'load', data, baseline;
@@ -127,8 +127,8 @@ async function run(browser, zip, width, height, known) {
     await see(`${sheet} ${action('choose-general')}:enabled`);
     await tap(`${sheet} ${action('choose-general')}:enabled`);
     await see(`${sheet} ${action('choose-general')}[aria-pressed=true]`);
-    const submit = {exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'确认出征'};
-    assert.equal(await text(`${sheet} ${action('submit-order')}`),submit[type] || '确认下令');
+    const submit = {exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'核对军令'};
+    assert.equal(await text(`${sheet} ${action(type==='battle'?'march-review':'submit-order')}`),submit[type] || '确认下令');
     if (type === 'raid') {
       await review(action('submit-order'),`${group('raid-review')} ${action('confirm-raid')}`);
       assert.match(await text('.cp-danger'), /民忠、农业、商业各减半.*不可撤回/);
@@ -137,11 +137,11 @@ async function run(browser, zip, width, height, known) {
       await tap(action('cancel-raid'));
       await see(`${sheet} ${action('choose-general')}[aria-pressed=true]`);
     }
-    await tap(`${sheet} footer ${action('cancel-order')}`);
+    await tap(`${sheet} .task-actions ${action('cancel-order')}`);
   }
   async function destination(type) {
-    const title = { scout: '侦察城池', move: '武将调动', battle: '出征选城', transport: '物资运输' };
-    assert.ok((await text('.jw-map-orders .world-map-title')).includes(title[type]));
+    const title = { scout: '选择侦察城', move: '选择调入城', battle: '选择目标城', transport: '选择目的城' };
+    assert.ok((await text('.jw-map-orders #target-title')).includes(title[type]));
     await tap(action('open-map-panel', 'destinations'));
     const list = 'dialog[data-panel=destinations]';
     const row = id => `${list} ${action('map-order-target', id)}`;
@@ -176,7 +176,7 @@ async function run(browser, zip, width, height, known) {
     step = `${chapter}-${id}${tab ? '-' + tab : ''}`;
     if (id === 'execute' || id === 'banish') await disposal(id);
     else {
-      await tap(entry(id) + (tab ? `[data-tab="${tab}"]` : ''));
+      await tap(entry(id) + (tab ? `[data-tab="${tab}"]` : id==='embassy'?':not([data-tab])':''));
       if (['farm', 'trade', 'govern', 'patrol', 'search', 'raid', 'recruit'].includes(id)) await order(id);
       else if (['battle', 'move', 'scout'].includes(id)) await destination(id);
       else if (['induce', 'alienate', 'canvass', 'counterespionage'].includes(id)) {
@@ -210,7 +210,7 @@ async function run(browser, zip, width, height, known) {
           await order('surrender');
         } else if (id === 'distribution') {
           await tap(action('menu-distribute-general') + ':enabled');
-          await tap(`footer ${action('cancel-distribution')}`);
+          await tap(action('cancel-distribution'));
         } else if (id === 'rescue') {
           await tap(action('rescue-select') + ':enabled');
           assert.ok((await text(group('rescue-terms'))).includes(data.missing));
@@ -258,7 +258,7 @@ async function run(browser, zip, width, height, known) {
       await switchTo('military');
       await visit('military', 'battle');
     }
-    await tap('.edict-return');
+    await tap('.edict-book .task-back');
     await loc('.edict-book').waitFor({ state: 'hidden' });
     await unchanged();
     assert.deepEqual(result.errors, []);

@@ -15,7 +15,7 @@ function choices(level) {
 export function difficultyDock(id) {
   const level=difficultyOf({difficulty:id});
   return `<button type="button" class="df-dock" data-action="open-difficulty" data-id="${level.id}" aria-haspopup="dialog">
-    <span>战局难度</span><strong>${names[tier(level)-1]}</strong><b aria-hidden="true">›</b>
+    <span>战局难度</span><strong>${names[tier(level)-1]}</strong>
   </button>`;
 }
 
@@ -24,7 +24,7 @@ export function openingChallenge(id,scenario,ruler,safe) {
   const start=ruler?openingRisk(scenario,ruler):null;
   return `<button type="button" data-action="open-difficulty" aria-haspopup="dialog" class="df-open">
     ${mark}<strong>${level.name}</strong>
-    <span>${start?'开局 · '+safe(start.label):'查看难度规则'}</span><b aria-hidden="true">›</b>
+    <span>${start?'开局 · '+safe(start.label):'查看难度规则'}</span>
   </button>`;
 }
 
@@ -64,7 +64,7 @@ export function showDifficulty(root,{game,scenario,ruler,id,safe,onChoose,onPeac
       <div class="df-rules" aria-live="polite"></div>
       ${guide?`<aside class="df-assessment"><h3>${safe(guide.title)}<small>${game.state.year} 年 ${game.state.month} 月</small></h3>
         <p>${safe(guide.text)}</p></aside>`:ruler?openingAssessment(scenario,ruler,safe):''}
-      ${peace?`<button class="df-peace" data-df-peace><strong>与${safe(peace.ruler)}议和 <span>查看国书 ›</span></strong>
+      ${peace?`<button class="df-peace" data-df-peace><strong>与${safe(peace.ruler)}议和 <span>查看国书</span></strong>
         <small>${safe(peace.detail)}</small><small>${safe(peace.cost)} · 确认后遣使</small></button>`:''}
       <p class="df-note">开局后难度固定，各方按相同规则征兵、筹粮与作战。</p>
     </div>

@@ -22,7 +22,7 @@ const link=(title,action,id,reason='',extra='')=>
 const row=(label,text,action,id='',extra='',blocked='',classes='',cta='')=>
   `<button class="cp-entry ${classes}" ${key(action,id)} ${extra} ${blocked?'disabled':''}>
     <span><strong>${safe(label)}</strong><small>${safe(text)}</small>${blocked?`<em>${safe(blocked)}</em>`:''}</span>
-    ${blocked?'':`${cta?`<b class="cp-action">${safe(cta)}</b>`:''}<i aria-hidden="true">›</i>`}</button>`;
+    ${!blocked&&cta?`<b class="cp-action">${safe(cta)}</b>`:''}</button>`;
 const tabs=(action,selected,items,label)=>`<nav class="cp-tabs" aria-label="${label}">${Object.entries(items)
   .map(([id,name])=>`<button ${key(action,id)} aria-pressed="${id===selected}">${safe(name)}</button>`).join('')}</nav>`;
 const strip=entries=>`<dl class="cp-strip">${entries.map(([k,v])=>`<div><dt>${k}</dt><dd>${fmt(v)}</dd></div>`).join('')}</dl>`;
@@ -34,19 +34,22 @@ export function citySwitcher(game,city,filter){
   if(city.owner!==game.player)return '';
   const list=citySequence(game,filter);
   const unavailable=list.length<2 && (!list.length || list.includes(city));
-  const step=(dir,text,label)=>`<button ${key('step-city',dir)} aria-label="${label}" ${unavailable?'disabled':''}>${text}</button>`;
-  return `<nav class="cp-switch" aria-label="切换己方城池">
-    ${step(-1,'‹','上一城')}
-    <button data-action="filter-city" aria-label="${safe(city.name)}，筛选城池，当前${cityFilters[filter]}，${list.length}座">
-      <strong>${safe(city.name)}</strong><span>${cityFilters[filter]} ▾</span></button>
-    ${step(1,'›','下一城')}</nav>`;
+  const step=(dir,label)=>`<button ${key('step-city',dir)} aria-label="${label}" ${unavailable?'disabled':''}>${label}</button>`;
+  return `<nav class="cp-switch" aria-label="切换己方城池，当前${cityFilters[filter]}">
+    <strong>${safe(city.name)}</strong>${step(-1,'上一城')}${step(1,'下一城')}
+    ${filter!=='owned'?`<span>${cityFilters[filter]}</span>`:''}</nav>`;
 }
 
-export function cityFilterPanel(game,filter){
-  return `<div class="cp-filters">${Object.entries(cityFilters).map(([id,name])=>{
+export function cityFilterPanel(game,filter,selected){
+  const filters=Object.entries(cityFilters).map(([id,name])=>{
     const size=citySequence(game,id).length;
     return `<button ${key('filter-select',id)} aria-pressed="${filter===id}" ${size?'':'disabled'}>${name} · ${size}</button>`;
-  }).join('')}</div>`+note('按所选条件切换治下城池。返回地图时仍选中原城。');
+  });
+  const choices=citySequence(game,filter).map(c=>
+    `<button class="ink-key" ${key('switch-city',c.id)} aria-pressed="${selected===c.id}">
+       <strong>${safe(c.name)}</strong><small>${isFront(game,c)?'前线':'后方'} · ${game.availableCount(c.id)} 将待命</small>
+     </button>`);
+  return `<div class="cp-filters">${filters.join('')}</div><div class="city-choices">${choices.join('')}</div>`;
 }
 
 function roster(game,city,filter,view){

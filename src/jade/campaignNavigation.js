@@ -70,6 +70,12 @@ export function campaignNavigation(app,ui) {
       focus=null;
       Object.assign(ui,initial());
     },
+    // Direct chapter switches move the map selection too. A chapter opened
+    // from a report or a city detail must leave that parent's context intact.
+    selectCity(id){
+      ui.cityId=id;
+      if(pages.length===1 && Object.hasOwn(chapters,ui.commandMenu))pages[0].state.cityId=id;
+    },
     get previous(){return pages.at(-1)?.state;},
     get mapCity(){return pages[0]?.state.cityId ?? ui.cityId;},
     get label(){
@@ -79,7 +85,7 @@ export function campaignNavigation(app,ui) {
         state.mapPanel==='destinations'?'返回选城':'返回邻城';
       if(state?.pendingOrder)return '返回选将';
       if(state?.mapOrderDraft)return '返回选城';
-      const names={...chapters,city:'详情',world:'天下',intel:state?.intelTab==='tasks'?'待办':'奏报',
+      const names={...chapters,'realm-edit':'托管设置',relief:'粮道',city:'详情',world:'天下',intel:state?.intelTab==='tasks'?'待办':'奏报',
         talents:'武将管理',academy:'培养',general:'武将',realm:'城池管理',disposal:'处置',
         items:'道具管理',give:'赏赐道具',discoveries:'访贤问宝','treasure-book':'宝物簿',
         distribution:'分配兵力',donors:'供粮城',origins:'出发城',captives:'俘虏',

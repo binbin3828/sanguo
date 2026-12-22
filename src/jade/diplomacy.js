@@ -165,9 +165,9 @@ function relations(game,office,peers,draft) {
       `data-ruler="${safe(r.name)}" data-tone="${tone}" style="${right?'right':'left'}:0;top:${y}%"`,'fo-node');
   }).join('');
   const pager = pages>1 ? `<div class="fo-pager">
-    ${action('page','‹ 上页',`data-page="${page-1}" ${page?'':'disabled'}`)}
+    ${action('page','上页',`data-page="${page-1}" ${page?'':'disabled'}`)}
     <span>第 ${page+1} / ${pages} 页</span>
-    ${action('page','下页 ›',`data-page="${page+1}" ${page+1<pages?'':'disabled'}`)}</div>` : '';
+    ${action('page','下页',`data-page="${page+1}" ${page+1<pages?'':'disabled'}`)}</div>` : '';
   const treaties = office.treaties.filter(p=>includes(p,focus));
   return `<div class="fo-bar"><strong>诸侯关系图</strong>${focus===game.player?'点选诸侯切换视角':
     action('focus','回到我方',`data-ruler="${safe(game.player)}"`)}</div>
@@ -190,7 +190,7 @@ function pactRow(game,pact,focus) {
   return action(ours?'approach':'inspect',`<span><b>${safe(names)}</b> ${badge(pact.kind)}
     <small>${expiry}底届满 · ${compact(pact.left)}</small>
     ${pact.target?`<small class="fo-campaign">共讨${safe(pact.target)} · ${compact(pact.campaignLeft)}</small>`:''}
-  </span><span>${ours?'交涉':'关系图'} ›</span>`,`data-ruler="${safe(party)}"`,'fo-row');
+  </span><span>${ours?'交涉':'关系图'}</span>`,`data-ruler="${safe(party)}"`,'fo-row');
 }
 
 function pacts(game,office) {
@@ -236,7 +236,7 @@ function military(game,peers) {
     const detail=pact?.target?`共讨${pact.target} · ${compact(pact.campaignLeft)}`:
       targets.length?'共同战线：'+targets.join('、'):'暂无共同战线';
     return action('approach',`<span><b>${safe(r.name)}</b> ${badge(mood(r))}
-      <small>${safe(detail)}</small></span><span>交涉 ›</span>`,`data-ruler="${safe(r.name)}"`,'fo-row')+
+      <small>${safe(detail)}</small></span><span>交涉</span>`,`data-ruler="${safe(r.name)}"`,'fo-row')+
       (pact?.target?fronts(game,r.name,pact.target):'');
   };
   const allies=peers.filter(r=>r.treaty?.kind==='alliance');
@@ -276,7 +276,7 @@ function profile(game,city,ruler,office,draft) {
     return `<h3>${title}</h3>`+choices.map(o=>order(o,
       `<span><b>${safe(o.title)}</b>${o.detail?`<small>${safe(o.detail)}</small>`:''}
         ${o.reason?`<small class="fo-reason">${safe(o.reason)}</small>`:o.response?`<small class="${o.accepted===false?'fo-reason':'fo-forecast'}">${safe(o.response)}</small>`:''}</span>
-       <span aria-hidden="true">${o.reason?'—':'›'}</span>`,'fo-row')).join('');
+       <span aria-hidden="true">${o.reason?'—':''}</span>`,'fo-row')).join('');
   };
   const supplies = (title,kind) => {
     const choices = options.filter(o=>o.kind===kind);
@@ -285,7 +285,7 @@ function profile(game,city,ruler,office,draft) {
     return `<h3>${title}</h3>${common?`<p class="fo-reason">${safe(common)}</p>`:''}
       <div class="fo-aid">${choices.map(o=>{
         const [unit,amount]=resources[o.p.resource];
-        const hint=common?'':o.reason || (o.accepted===false?'将被拒绝':'查看条件 ›');
+        const hint=common?'':o.reason || (o.accepted===false?'将被拒绝':'查看条件');
         return order(o,`<b>${amount} ${unit}</b>${hint?`<small class="${o.reason||o.accepted===false?'fo-reason':'fo-forecast'}">${safe(hint)}</small>`:''}`,'');
       }).join('')}</div>`;
   };
@@ -297,9 +297,9 @@ function profile(game,city,ruler,office,draft) {
     <div class="fo-style"><p><b>${safe(ruler.style)}</b>　${safe(ruler.policy)}</p>
       ${ruler.weakness?`<p>弱点　${safe(ruler.weakness)}</p>`:''}
       <div class="fo-bar"><details><summary>辖城 · ${cities.length}</summary><p>${safe(cities.map(c=>c.name).join('、'))}</p></details>
-        ${release?order(release,'毁约条件 ›','fo-release'):''}</div>
+        ${release?order(release,'毁约条件','fo-release'):''}</div>
     </div>
-    ${office.inbox.some(p=>p.from===ruler.name)?action('pending','使者正在等候答复　查看国书 ›','','fo-pending'):''}
+    ${office.inbox.some(p=>p.from===ruler.name)?action('pending','使者正在等候答复　查看国书','','fo-pending'):''}
     ${scouting(game,city,target,cities)}
     ${treaty?.target?`<p class="fo-note">共讨${safe(treaty.target)} · ${compact(treaty.campaignLeft)}。${cooperation}</p>${fronts(game,ruler.name,treaty.target)}`:''}
     ${treaty?.kind==='alliance'?'':group('修好与缔约',['truce','alliance','gift'])}

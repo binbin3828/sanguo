@@ -58,7 +58,7 @@ const {chromium} = require('playwright');
       const choice=page.locator((inline?'.jw-order-choices':'.world-map-dialog')+' .march-choice[data-id="'+pick.to+'"]');
       assert.ok((await choice.innerText()).includes(pick.title));
       await layout('march-options');
-      await choice.tap();
+      await choice.tap();await tap('march-intel');
       const preview=page.locator('.march-conquest');
       assert.ok((await preview.innerText()).includes(pick.title));
       assert.ok(pick.benefits.every(b=>b),pick.city);
@@ -71,7 +71,7 @@ const {chromium} = require('playwright');
       await tap('march-adopt');
       const readDraft=()=>page.evaluate(()=>({
         ids:[...document.querySelectorAll('button[data-action=choose-commander]')].map(b=>b.dataset.id),
-        food:Number(document.querySelector('#expedition-food').value)
+        food:Number(document.querySelector('[data-carried=food]').textContent.replaceAll(',',''))
       }));
       const draft=await readDraft();
       assert.deepEqual(draft,{ids:pick.plan.ids,food:pick.plan.food});
@@ -84,7 +84,7 @@ const {chromium} = require('playwright');
       await preview.waitFor();
       assert.deepEqual(await readDraft(),draft);
       await layout('march-restored');
-      await tap('submit-order');
+      await tap('march-roster');await tap('march-review');await tap('submit-order');
       await preview.waitFor({state:'detached'});
       assert.ok((await page.locator('.toast').innerText()).includes('月末进军'+pick.city));
       await page.reload();

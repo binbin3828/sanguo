@@ -17,7 +17,7 @@ export function conquestPreview(target, invited) {
     <span><b>${city.title}</b><small>占领后</small>
       ${city.benefits.map(text=>`<em>${text}</em>`).join('')}
       ${invited ? '<em>若与盟军会师，由先发一方得城。</em>' : ''}</span>
-    <span aria-hidden="true">›</span></button>`;
+    </button>`;
 }
 
 export function routeAdvice(city, target, party, safe, proposed = false, columns = null) {

@@ -1,8 +1,9 @@
+import {chapterBar, ledgerMark, positionSeal} from './commandBar.js';
 import {administrationBonus} from '../game/Cultivation.js';
 import { levyQuota } from '../game/Governance.js';
 import { checkLead, leads, searchReason } from '../game/Discovery.js';
 import { audience, displaced } from '../game/Captivity.js';
-import { availableReinforcements, foodRisk, marchDestinations, personnelReview, stationedOfficers } from './campaignAgenda.js';
+import { cityFilters, citySequence, availableReinforcements, foodRisk, marchDestinations, personnelReview, stationedOfficers } from './campaignAgenda.js';
 import { chapters as CHAPTERS, orderName } from './campaignLabels.js';
 import { BANQUET_COST, BANQUET_STAMINA } from '../game/DomesticDelegation.js?v=20261212-delegation-rest';
 
@@ -19,8 +20,6 @@ const artSheets = {
 const orderArt = new Map(Object.entries(artSheets).flatMap(([sheet,slots]) =>
   slots.map((type,i) => [type,{sheet, x:(i%4)*100/3, y:Math.floor(i/4)*100/3}])));
 const lock = '<svg aria-hidden="true" width="13" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.55"><path d="M4 8V5a4 4 0 0 1 8 0V8"/><rect x="1.5" y="7.5" width="13" height="9" rx="1.6"/><path d="M8 11v2" stroke-linecap="round"/></svg>';
-const chevron = '<svg aria-hidden="true" width="11" height="17" viewBox="0 0 10 17" fill="none"><path d="M2 2L8 8.5 2 15" stroke="currentColor" stroke-width="1.85"/></svg>';
-const inkMark = '<svg aria-hidden="true" viewBox="0 0 45 6"><path fill="currentColor" d="M0 4Q11 -1 42 2L38 3L45 4Q31 3 4 6L10 4Z"/></svg>';
 const fmt = value => value.toLocaleString('zh-CN');
 
 export const isEdictBook = group => Object.hasOwn(CHAPTERS, group);
@@ -81,11 +80,13 @@ function actions(game, city, group, options) {
     const price = cost ?? (rule?.money ? `${rule.money} 金` : '');
     const stamina = rule?.stamina ? `${rule.stamina} 体力` : '';
     const summary = reason || [price, stamina].filter(Boolean).join(' · ');
-    const classes = ['edict-action', wide && 'is-wide', caution && 'is-caution', highlight && 'is-priority'].filter(Boolean).join(' ');
-    return `<button type="button" class="${classes}" data-id="${key}" data-action="${action}"${tab ? ` data-tab="${tab}"` : ''}${reason ? ' disabled' : ''}>
-      ${edictIllustration(tab || key)}<strong>${label || orderName(key,rule?.label)}</strong>${reason ? lock : chevron}
+    const cta = !reason && ({battle:'选目标城',raid:'查看代价',disposal:'查看处置',realm:'查看方针',officers:'查看名册',pacts:'查看盟约'})[tab || key];
+    const classes = ['edict-action', cta && 'has-cta', wide && 'is-wide', caution && 'is-caution', highlight && 'is-priority'].filter(Boolean).join(' ');
+    return `<button type="button" class="${classes}" data-id="${key==='realm'?city.id:key}" data-action="${action}"${tab ? ` data-tab="${tab}"` : ''}${reason ? ' disabled' : ''}>
+      ${edictIllustration(tab || key)}<strong>${label || orderName(key,rule?.label)}</strong>${reason ? lock : ''}
       <span class="edict-detail">${detail}</span>
       ${summary ? `<span class="edict-price">${summary}</span>` : ''}
+      ${cta ? `<span class="order-cta ink-key${caution?'':' main-key'}">${cta}</span>` : ''}
     </button>`;
   };
   const order = (key, detail, blocked, extra) => entry(key, detail, {
@@ -108,6 +109,9 @@ function actions(game, city, group, options) {
     const relief = city.calamity || city.famine;
     const development = (key, name, room, extra) => order(key, room > 0 ? `${name}还可增 ${fmt(room)}${extra}` : `提升${name}`, room <= 0 && `${name}已满`);
     return [
+      modern && entry('realm',city.domesticDelegation?.paused ? '已暂停托管' : game.domesticDelegationEnabled(city.id) ? '已开启托管' : '亲自下令', {
+        label:'托管设置', action:'realm-edit', wide:true, highlight:true
+      }),
       section('城池发展'),
       development('farm', '农业', city.farmingLimit - city.farming, bonus('food', '夏秋收粮', '%')),
       development('trade', '商业', city.commerceLimit - city.commerce, bonus('money', '季度商税', '%')),
@@ -138,15 +142,15 @@ function actions(game, city, group, options) {
     const wait=modern && captives.length && !willing.length ? captiveWait(game,captives) : null;
     const canDispose = ['banish', 'execute'].some(kind => game.disposalTargets(city.id, kind).length);
     return [
+      entry('officers', promotions.length ? `可进阶 ${promotions.length} 将` : `本城驻将 ${stationedOfficers(game,city).length} 人`, { action: 'city-tab', label:'武将名册', wide:true, highlight:true }),
       section('武将管理'),
-      entry('officers', promotions.length ? `可进阶 ${promotions.length} 将` : `本城驻将 ${stationedOfficers(game,city).length} 人`, { action: 'city-tab', label: '武将名册', highlight:promotions.length }),
       entry('move', '转城，月末抵达', { action: 'start-map-order', blocked: !game.transportTargets(city.id).length ? '无可达城池' : executor('move') }),
       entry('study', `可培养 ${students.length} 将`, { action: 'city-study', label: '武将培养', highlight:students.length }),
       entry('items', holdings.join(' · ') || '赏赐或没收道具', { action: 'open-command', label: '道具管理', highlight:total>0 }),
       entry('treat-people', `体力 +${modern ? BANQUET_STAMINA : 50}，臣将忠诚 +1`, { action: 'open-command', label: '宴请武将',
         blocked: funds(BANQUET_COST) || (!canTreat && '无可宴请武将'), cost: `每人 ${BANQUET_COST} 金` }),
       entry('captives', wait ? wait.detail : captives.length ? `可劝降 ${count}/${captives.length} 人` : modern ? '最多两将依次劝降' : '多将依次劝降', {
-        action: 'open-command', label: '招降俘虏', highlight:count,
+        action: 'open-command', label: '招降俘虏', wide:true, highlight:count,
         blocked: !captives.length ? '无俘虏' : wait?.date || (!willing.length ? '本月已安排劝降' : executor('surrender')),
         cost: count ? `单将最高 ${chance}%` : `每将 ${rules.surrender.stamina} 体力` }),
       section('特殊处置'),
@@ -190,17 +194,17 @@ function actions(game, city, group, options) {
     const missing = !induce && !knownDiplomacyTargets(game, type).length;
     const blocked = !peers.length ? '无可交涉敌方' : missing ? (hasIntel?'暂无合适目标':'请先侦察敌城')
       : funds(rules[type].money) || executor(type);
-    return entry(type, detail, { action: 'diplomacy-action', blocked, wide: induce });
+    return entry(type, detail, { action: 'diplomacy-action', blocked });
   };
   const office = game.state.diplomacy;
   const letters = office?.inbox.length || 0;
   const lost = modern ? displaced(game).length : 0;
-  const embassy = (label, detail, tab) => office && entry('embassy', detail, { action: 'open-embassy', label, tab, highlight: tab === 'inbox' && letters });
+  const embassy = (label, detail, tab) => office && entry('embassy', detail, { action: 'open-embassy', label, tab, wide:tab==='pacts', highlight:tab==='pacts'||(tab==='inbox' && letters) });
   return [
+    embassy('盟约管理', '查看条约与期限', 'pacts'),
     section('诸侯往来'),
     embassy('诸侯交涉', '选诸侯，遣使议约'),
     embassy('外交来书', `${letters} 封国书待复`, 'inbox'),
-    embassy('盟约管理', '查看条约与期限', 'pacts'),
     embassy('军事合作', '盟友互援与合讨', 'military'),
     diplomacy('induce', modern?'综合实力对比达到 60 ∶ 40 即可派使':'我方城数须至少为对方两倍'),
     section('对敌谋略'),
@@ -218,14 +222,25 @@ function actions(game, city, group, options) {
 export function edictBook(game, city, group, options) {
   const entries = actions(game, city, group, options).filter(Boolean).join('');
   const summary = resources(game, city, group).map(([label, value, unit = '']) =>
-    `<div><dt>${label}</dt><dd${value >= 100000 ? ' class="long"' : ''}>${fmt(value)}<small>${unit}</small></dd></div>`).join('');
-  const tabs = Object.entries(CHAPTERS).map(([key, title]) =>
-    `<button type="button" data-action="open-command" data-id="${key}" aria-pressed="${key === group}">${title}${key === group ? inkMark : ''}</button>`).join('');
+    `<div><dt>${ledgerMark(label)}${label}</dt><dd${value >= 100000 ? ' class="long"' : ''}>${fmt(value)}<small>${unit}</small></dd></div>`).join('');
+  const {safe, filter='owned', backLabel='返回地图'}=options;
+  const sequence=citySequence(game,filter);
+  const next=sequence.length && (sequence.length>1 || !sequence.includes(city));
   return `<div class="command-overlay strategy-command-overlay"><section class="edict-book" role="dialog" aria-modal="true" aria-labelledby="command-title" data-chapter="${group}">
-    <header><h2 id="command-title">${CHAPTERS[group]}</h2>${options.switcher || `<b>${options.safe(city.name)}</b>`}</header>
+    <header class="task-head"><div class="task-banner">
+      <h2 id="command-title" tabindex="-1">${safe(city.name)} · ${CHAPTERS[group]}${positionSeal(game,city)}</h2>
+      <small>太守 ${safe(city.governor || '暂缺')} · 待命 ${game.availableCount(city.id)} 将</small>
+    </div></header>
     <dl class="edict-resources">${summary}</dl>
     <div class="command-body edict-actions" data-command-menu="${city.id}-${group}">${entries}</div>
-    <footer><nav aria-label="选择政令类别">${tabs}</nav><button class="button primary edict-return" data-action="close-command">${options.safe(options.backLabel || '返回地图')}</button></footer>
+    <footer>
+      ${chapterBar(group)}
+      <div class="chapter-steps" role="group" aria-label="切换己方城池，当前${cityFilters[filter]}">
+        <button class="ink-key" data-action="filter-city" aria-haspopup="dialog">${ledgerMark('换城')}换城</button>
+        <button class="ink-key" data-action="step-city" data-id="1" ${next?'':'disabled'}>下一城${filter!=='owned'?`<small>${cityFilters[filter]}</small>`:''}</button>
+        <button class="ink-key main-key task-back" data-action="close-command" aria-label="${safe(backLabel)}">${backLabel==='返回地图'?'回地图':safe(backLabel)}</button>
+      </div>
+    </footer>
   </section></div>`;
 }
 

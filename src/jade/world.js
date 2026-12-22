@@ -243,6 +243,7 @@ export function mountWorld(root, game, render) {
   const name = active.dataset.city;
   const region = layer.dataset.region ? regionFor(name) : null;
   const picking = layer.classList.contains('choosing-move-target');
+  if(!picking)toggle.after(opener);
   // A zoom in the target picker must never crop a new regional scene.
   let focus = state.focus?.region === region ? state.focus : null;
   const changed = name !== state.city;

@@ -9,7 +9,7 @@ export function studyEntry(g){
     return chosen?studyLabel(key,chosen.id):g.level>=level?'待'+name:level+' 级'+name;
   });
   return `<button class="study-entry" data-action="study-open"><strong>武将培养</strong>
-    <span>${summary.join(' · ')}　›</span></button>`;
+    <span>${summary.join(' · ')}</span></button>`;
 }
 
 export function studyDraft(game,g,cityId,origin){
@@ -94,7 +94,7 @@ export function academySheet(game,city,selected,{commandSheet,generalPortrait,sa
       <button data-action="study-open" data-id="${safe(g.id)}" data-city="${city.id}" ${locked?'disabled':''}>
         ${generalPortrait(g)}
         <span><strong>${safe(g.name)}</strong>　${safe(city.name)} · LV.${g.level}
-        <small>${locked||text}　${locked?'':'›'}</small></span>
+        <small>${locked||text}</small></span>
       </button>
       ${locked?'':g.focus?`<button data-action="study-open" data-id="${safe(g.id)}" data-city="${city.id}" class="focus-study">亲选</button>`:
         `<button data-action="study-toggle" data-id="${safe(g.id)}" aria-label="为${safe(g.name)}采用推荐" aria-pressed="${checked}"><i></i></button>`}

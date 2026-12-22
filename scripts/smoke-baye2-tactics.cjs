@@ -17,7 +17,14 @@ async function seed([s,from,to]){
   game.openAttackBattle(src,dst,party,1500,0);
   const b=game.battle,p=b.tactics.sites[0],u=b.units[0],v=b.units.find(u=>u.side==='enemy');
   const points=[{x:p.x,y:p.y},{x:p.x-1,y:p.y}];
-  for(const [n,w] of [u,v].entries())Object.assign(w,points[n]);
+  // Some roads place another unit on the tile used for this forecast.
+  // Swap positions so the checkpoint stays valid on every map.
+  for(const [n,w] of [u,v].entries()){
+    const dest=points[n];
+    const occupant=b.units.find(other=>other.x===dest.x && other.y===dest.y);
+    if(occupant)Object.assign(occupant,{x:w.x,y:w.y});
+    Object.assign(w,dest);
+  }
   GameModel.restore(game.state);
   const f=game.battleStrikePreview(u,v);
   if(!f)throw Error('no forecast');

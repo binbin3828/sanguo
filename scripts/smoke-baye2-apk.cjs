@@ -96,32 +96,37 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    await tap('front-supply');
    assert.match(await page.locator('.supply-plan').innerText(),/前线留足口粮/);
    await tap('supply-back');
-   await tap('close-command');
-   await tap('close-command');
+   await tap('command-back');
+   await tap('command-back');
    await tap('open-command','diplomacy');
    await tap('open-embassy');
    assert.equal(await page.locator('.fo-city').count(),38);
    await page.locator('[data-action=embassy-tab][data-tab=relations]').tap();
    assert.match(await page.locator('.fo').innerText(),/诸侯关系图/);
-   await tap('close-command');
+   await tap('embassy-back');
    await page.locator('.edict-book footer [data-id=military]').tap();
    await tap('start-map-order','battle');
    await tap('open-map-panel','destinations');
    const panel=page.locator('.world-map-dialog');
    assert.match(await panel.innerText(),/选城参谋/);
    await panel.locator('.march-choice').first().tap();
+   await tap('march-intel');
    assert.match(await page.locator('.march-conquest').innerText(),/占领后/);
    await tap('tactic-map');
    assert.equal(await page.locator('.ft-matrix td').count(),36);
    assert.match(await page.locator('.ft-notes').innerText(),/步耗/);
    await page.locator('.ft-sheet [data-close]').tap();
-   await tap('march-adopt');
+   await tap('march-adopt');await tap('march-roster');
    assert.match(await page.locator('[data-battle-cargo-preview]').innerText(),/留守/);
-   assert.ok(await page.locator('[data-action=submit-order]').isEnabled());
+   assert.ok(await page.locator('[data-action=march-review]').isEnabled());
    for(const file of ['game/OfficerTraits','game/OfficerPaths','game/HeroArts','game/LoadoutCouncil','jade/officerPaths','jade/battle/heroEffects','game/CitySpecialties','game/CityStrategy','game/CityService','game/MarchTerrain','jade/cityAtlas','jade/marchIntel','game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));
    assert.ok(assets.has('src/jade/officerPaths.css'));
+   for(const name of ['commandBar.js','commandBar.css','marchDialogs.js','provisions.js'])
+     assert.ok(assets.has('src/jade/'+name));
+   assert.ok(assets.has('src/jade/page.css'));
+   assert.ok(assets.has('src/jade/page.js'));
    for(const name of ['src/jade/campaignDifficulty.css','src/jade/campaignDifficulty.js','src/game/Difficulty.js'])
      assert.ok(assets.has(name),name);
    for(const path of ['game/FieldTactics.js','jade/battle/tactics.js','jade/tactics.css','game/Saga.js','jade/saga.js','game/ScenarioExpansion.js','game/Presentation.js','jade/quality.css'])

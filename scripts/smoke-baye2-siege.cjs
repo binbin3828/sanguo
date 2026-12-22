@@ -64,7 +64,6 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
       const gate=page.locator('[data-action=battle-route-focus]').filter({hasText:'东门'}).first();
       await gate.tap();
       assert.equal(await page.locator('.battle-overview-dialog').count(),0);
-      await tap('battle-more');
       await tap('battle-log');
       assert.ok((await page.locator('.battle-log-context').innerText()).includes(levels[difficulty]));
       assert.ok((await page.locator('.battle-log-entries').innerText()).includes(brief));

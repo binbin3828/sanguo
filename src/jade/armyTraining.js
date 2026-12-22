@@ -134,7 +134,7 @@ export function promotionSheet(game,city,g,chosen,commandSheet,backLabel='返回
 export function drillEntry(state,g){
   const options=alternateArmies(state,g),current=branches[activeBranch(g)];
   return `<div class="drill-entry">
-    <button data-action="branch-open"><strong>兵种进阶</strong><span>${current?current.name+' · '+current.title:g.level>=BRANCH_LEVEL?'可进阶':'10 级解锁'}　›</span></button>
-    ${options.length?`<button data-action="drill-open"><strong>切换兵种</strong><span>${options.length===1?options[0]:options.length+' 种可选'}　›</span></button>`:''}
+    <button data-action="branch-open"><strong>兵种进阶</strong><span>${current?current.name+' · '+current.title:g.level>=BRANCH_LEVEL?'可进阶':'10 级解锁'}</span></button>
+    ${options.length?`<button data-action="drill-open"><strong>切换兵种</strong><span>${options.length===1?options[0]:options.length+' 种可选'}</span></button>`:''}
   </div>`;
 }

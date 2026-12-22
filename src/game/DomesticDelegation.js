@@ -148,7 +148,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
     const recruits=orders.find(o=>o.type==='recruit')?.amount || 0;
     let reliefReason='', sent=0;
     if(settings.routeId!=null) {
-      const {escort,amount,target,reason}=planRelief(game,city,settings.routeId,standby,committed,recruits);
+      const {escort,amount,target,reason}=planRelief(game,city,settings,standby,committed,recruits);
       if(escort) {
         assign('transport',escort);
         sent=amount;

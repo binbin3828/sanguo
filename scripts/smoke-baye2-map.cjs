@@ -86,7 +86,7 @@ async function layout(){
   const problems=[];
   if(doc.scrollWidth>innerWidth+1 || doc.scrollHeight>innerHeight+1)problems.push(`page ${doc.scrollWidth}x${doc.scrollHeight}`);
   const scope=document.querySelector('dialog[open]') || document.querySelector('.command-overlay,.order-overlay,.play-menu[open]') || document;
-  const fixed='.play-footer,.play-header,.play-city-card,.cp-reign,.cp-switch,.cp-tabs,.strategy-sheet-actions,.command-head,.world-map-tools,.world-map-title,.month-end-actions,.edict-book footer';
+  const fixed='.play-footer,.play-header,.play-city-card,.cp-reign,.cp-switch,.cp-tabs,.strategy-sheet-actions,.task-head,.world-map-tools,.month-end-actions,.edict-book footer';
   for(const e of scope.querySelectorAll(fixed+',.command-body,.strategy-order-scroll,.month-end-body,.edict-actions,.world-panel-content,.cp-entry,.cp-strip dd,.cp-heading,.cp-link,.cp-note,.cp-alert,.world-city-hints button,.cp-world-grid button,.play-menu[open] .play-menu-panel,.play-menu[open] button')){
     if(!e.clientWidth)continue;
     const box=e.getBoundingClientRect();
@@ -96,7 +96,7 @@ async function layout(){
     if(e.matches(fixed+',.play-menu-panel') && !e.closest('.play-city-dock,.strategy-order-dock') && (box.top< -1||box.bottom>innerHeight+1))
       problems.push(`${key}: y ${box.top.toFixed()}..${box.bottom.toFixed()}`);
   }
-  for(const e of scope.querySelectorAll('.play-footer button,.play-command-grid button,.jw-scale,.jw-layers,.cp-tabs button,.cp-switch button,.world-city-hints button,.ca-open,.cp-tools button,.cp-alert,.month-end-actions button,.strategy-sheet-actions button,.world-map-tools button,.world-city-stat[data-action],.cp-world-grid button,.play-menu[open] button')){
+  for(const e of scope.querySelectorAll('.task-bar button,.play-footer button,.play-command-grid button,.jw-scale,.jw-layers,.cp-tabs button,.cp-switch button,.world-city-hints button,.ca-open,.cp-tools button,.cp-alert,.month-end-actions button,.strategy-sheet-actions button,.world-map-tools button,.world-city-stat[data-action],.cp-world-grid button,.play-menu[open] button')){
     if(!e.clientWidth)continue;
     const {x,y,width,height}=e.getBoundingClientRect();
     const main=e.matches('.play-footer button,.play-command-grid button,.primary,.month-end-actions button');
@@ -181,7 +181,9 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   const before=await state();
   assert.equal(data.first,'建业');
   assert.match(await text('.cp-count'),/5\/38/);
-  assert.match(await text('.world-city-owned-hints'),/敌城 2.*无主 1/);
+  assert.match(await find('.world-city-owned-hints [data-id=enemies]').getAttribute('aria-label'),/敌城 2.*无主 1/);
+  assert.equal(await count('.world-city-stats button'),0);
+  assert.equal(await count('.world-city-owned-hints button'),4);
   assert.equal(await count('.cp-alert'),0);
   await tap('open-map-panel','ready');
   await active('officer-filter','ready');
@@ -240,6 +242,7 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   await back();
   await checkMap(data.first);
   await tap('realm-edit',data.id);
+  await click('.office-options summary');
   await click('[data-action=realm-option][data-key=policy]:not([data-id=manual])');
   await back();
   assert.deepEqual(await state(),before);
@@ -261,9 +264,9 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
 async function labels({page,click,tap,text,shot,back,checkMap,group,state,data}){
   const before=await state();
   const list=selector=>page.locator(selector).evaluateAll(nodes=>nodes.map(e=>e.innerText.trim()));
-  assert.deepEqual(await list('.play-command-grid button'),['内政','人事','军事','外交']);
+  assert.deepEqual(await list('.play-command-grid button'),['内政','人事','军事\n待配兵','外交']);
   assert.deepEqual(await list('.play-footer button'),['天下','奏报','结束本月']);
-  assert.match(await text('.world-city-owned-hints [data-action=realm-edit]'),/托管设置.*[开关]/);
+  assert.match(await text('.world-city-owned-hints [data-action=realm-edit]'),/托管\s*[开关]/);
   await tap('open-command','world');
   await shot('world');
   const tiles=page.locator('.cp-world-grid button');
@@ -411,20 +414,21 @@ async function reverse({find,click,tap,back,text,count,shot,checkMap,group,state
   assert.match(await text('.command-head'),/207 年 1 月旧报/);
   await shot('origins');
   await tap('choose-origin',data.id);
-  assert.match(await text('.strategy-order-head'),/建业 → 寿春/);
+  assert.match(await text('.order-dialog-head'),/建业 → 寿春/);
   await tap('march-adopt');
-  await tap('battle-cargo-preset','money');
+  await tap('march-supplies');await tap('battle-cargo-preset','money');
   await tap('battle-cargo-preset','food');
-  const draft=async()=>[await find('#expedition-food').inputValue(),await find('#expedition-money').inputValue(),
+  await click('.march-dialog [data-apply]');
+  const draft=async()=>[await text('[data-carried=food]'),await text('[data-carried=money]'),
     await text('.commander-choice')];
   const first=await draft();
-  await tap('march-distribute');await back();
+  await tap('march-intel');await tap('march-distribute');await back();await back();
   assert.deepEqual(await draft(),first);
   await shot('march');
   await back();await back();await checkMap('寿春');
   assert.deepEqual(await state(),before);
   await tap('march-origins');await tap('choose-origin',data.id);
-  await tap('march-adopt');await tap('submit-order');
+  await tap('march-adopt');await tap('march-review');await tap('submit-order');
   await checkMap('寿春');
   const {orders}=await state();
   assert.equal(orders.length,1);
@@ -449,7 +453,7 @@ async function office({find,click,tap,back,text,count,shot,checkMap,group,state,
   await click('.edict-book [data-action=open-embassy]:not([data-tab])');
   await click(`.fo-city[data-city="${data.intel}"]`);
   await tap('scout-foreign',data.intel);
-  assert.match(await text('.strategy-order-head'),/建业 → 寿春/);
+  assert.match(await text('.order-dialog-head'),/建业 → 寿春/);
   await back();
   await group('embassy-map');
   assert.equal(await count(`.fo-city[aria-pressed=true][data-city="${data.intel}"]`),1);
@@ -473,10 +477,16 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
   const initial=await state();
   await tap('open-command','domestic');
   await tap('step-city','1');
-  assert.match(await text('.cp-switch'),new RegExp(data.next));
+  assert.match(await text('.edict-book #command-title'),new RegExp(data.next));
   await click('.edict-book footer [data-id=military]');
-  assert.match(await text('.cp-switch'),new RegExp(data.next));
-  await tap('step-city','-1');
+  assert.match(await text('.edict-book #command-title'),new RegExp(data.next));
+  await tap('filter-city');
+  await tap('close-map-panel');
+  await tap('close-command');
+  await checkMap(data.next);
+  await tap('open-command','military');
+  await tap('filter-city');
+  await tap('switch-city',data.id);
   await click('.edict-book footer [data-id=domestic]');
   await tap('open-economy','transport');
   await tap('economy-map-target');
@@ -498,7 +508,7 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
   await tap('company-open');await click('[data-action=choose-company]:enabled');
   await tap('company-start');await tap('open-map-panel','destinations');
   await click('.world-map-dialog [data-action=map-order-target]');
-  assert.match(await text('.expedition-summary'),/已选 1 将/);
+  assert.match(await text('.expedition-summary'),/已选 1 \/ 10 将/);
   await back();await back();await back();
   await group('company');
   await active('choose-company',await find('[data-action=choose-company]:enabled').getAttribute('data-id'));
@@ -522,7 +532,7 @@ async function small({find,tap,back,text,count,shot,state}){
   assert.match(await text('.command-body'),/无相连己城/);
   await back();
   await tap('open-command','domestic');
-  assert.equal(await count('[data-action=step-city]:disabled'),2);
+  assert.equal(await count('[data-action=step-city]:disabled'),1);
   await shot('no-officers');
   await back();await tap('month');await shot('month');
   await back();assert.deepEqual(await state(),before);

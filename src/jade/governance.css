@@ -22,7 +22,6 @@
   width:100%; display:grid; grid-template-columns:28fr 33fr 39fr;align-items:center;
   position:relative; row-gap:4px; border-bottom:1px solid #96754757; text-align:left; padding:9px 18px 9px 5px;
 }
-#app .realm-row:after {content:'›';position:absolute;right:2px;color:#856035;font-size:22px}
 #app .realm-row b {font-size:18px}
 #app .realm-row span:nth-child(3) {text-align:right; font-size:14px}
 #app .realm-row strong {font-size:15px;color:#205544}
@@ -103,7 +102,6 @@
 #app .defense-strength strong {font-size:1.08em;color:var(--leaf-ink)}
 #app .defense-strength strong:first-child {color:#18584a}
 #app .defense-strength .is-low {font-weight:bold;color:#942e1d}
-#app .strategy-order-head .siege-party {background:linear-gradient(90deg,transparent,#fbf2e4c9);box-shadow:5px 0 5px #fbf2e4bd}
 
 /* 前线筹粮 */
 #app .supply-plan p,#app .supply-plan small{display:block;margin:4px 0 8px;color:#674c30;font:15px/1.5 var(--jade-body)}
@@ -142,3 +140,50 @@
 #app .month-end-dialog .month-delegation-heading {flex-wrap:wrap}
 #app .month-delegation-city summary {min-height:44px;align-items:center}
 #app .month-delegation-city summary b,#app .month-delegation-heading span {color:#205544}
+
+#app .realm .grain-danger {color:#912f19;font-weight:bold}
+#app [data-command-group=relief] {--leaf-art:url(../assets/jade/edicts/harvest.webp)}
+#app [data-command-group^=realm-edit] {--leaf-art:url(../assets/jade/edicts/realm.webp)}
+#app .realm-edit .cp-strip {background:none; margin:0 0 4px; padding-top:3px}
+#app .realm-edit .cp-strip div {text-align:center}
+#app .realm-edit .cp-strip dt {color:var(--jade-muted); font-weight:500}
+#app .realm-edit .cp-strip dd {font-size:clamp(14px,4.8cqw,22px)}
+#app .realm-edit .leaf-topic, #app .leaf-topic {
+  display:flex; align-items:center; gap:9px; border:0; background:none;
+  font:700 clamp(15px,4.25cqw,18px)/1.4 var(--jade-body); color:var(--jade-ink); letter-spacing:.08em;
+  padding:clamp(9px,1.65dvh,16px) 2px 4px; margin:0;
+}
+.leaf-topic::before {content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--jade-red)}
+.leaf-topic::after {content:"";flex:1;height:1px;background:var(--jade-rule)}
+#app .office-options {border-bottom:var(--jade-border);padding:0 0 4px}
+#app .realm :is(.office-row,.office-options summary,.relief-entry) {
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;cursor:pointer;
+  list-style:none; min-height:clamp(52px,7.35dvh,72px);padding:5px 1px;font-weight:700;
+}
+.office-options summary::-webkit-details-marker {display:none}
+#app .realm :is(.office-row,.office-options summary,.relief-entry)>span {flex:1}
+#app .realm :is(.office-row,.office-options summary,.relief-entry) b {color:var(--jade-ink);font-size:15px}
+#app .realm .office-row {border-bottom:var(--jade-border)}
+#app .grain-sheet .realm-options [aria-pressed=true]::before {content:"✓ ";font:700 14px Arial}
+#app .realm-edit small {display:block;color:var(--jade-muted);font:500 clamp(13px,3.7cqw,15px)/1.45 var(--jade-body);margin-top:3px}
+#app .realm .relief-entry {
+  border-left:3px solid var(--jade-ink); background:linear-gradient(90deg,#dae6ce,transparent);
+  margin-top:9px; padding:6px 10px; min-height:clamp(60px,8.5dvh,88px);
+}
+#app .relief-entry .edict-art {width:clamp(32px,11cqw,46px)}
+#app .relief-entry strong {font:400 clamp(20px,6cqw,26px)/1.16 var(--jade-font);color:var(--jade-ink)}
+#app .relief-entry:disabled {opacity:.67}
+#app .relief-actions {display:flex;border-bottom:var(--jade-border);align-items:center}
+#app .relief-actions button {flex:1;color:var(--jade-ink)}
+#app .realm [data-action=relief-off] {color:var(--jade-red)}
+#app .grain-sheet p {padding:5px 1px; font-size:clamp(15px,4.2cqw,18px); color:var(--ink);line-height:1.65}
+#app .grain-estimate {font:700 clamp(15px,4.25cqw,18px)/1.4 var(--jade-body);color:var(--ink);margin:0 0 8px}
+#app .realm-edit :is(button:enabled,summary):active {background-color:#b28e5329}
+#app .task-help {
+  width:min(100vw,530px);color:var(--ink);font:16px/1.75 var(--jade-body); padding:6px 18px calc(16px + env(safe-area-inset-bottom));
+  margin:auto auto 0;max-height:90dvh;background:var(--jade-sheet);border:0;border-top:3px double var(--jade-gold);
+}
+#app .task-help header {display:flex;align-items:center;justify-content:space-between;border-bottom:var(--jade-border)}
+#app .task-help header button {width:44px;height:44px;background:none;color:var(--ink);font:26px Georgia;border:0}
+#app .task-help h2 {font:26px var(--jade-font);margin:0}
+#app .task-help p {margin:10px 0}

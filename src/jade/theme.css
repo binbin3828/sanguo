@@ -12,7 +12,13 @@
   font-weight: 700;
   unicode-range: U+0025, U+002B-003A;
 }
-:root{--jade-ink:#193e36;--jade-gold:#ae7a37;--jade-red:#a83422;--jade-paper:#fbf3df}
+:root {
+ --jade-ink:#16493f; --jade-gold:#af884d; --jade-red:#a43821;
+ --jade-paper:#faf2e1; --jade-muted:#6b5136; --ink:#30261d;
+ --jade-picked:linear-gradient(100deg,#d9e7cf,#f2efd9);
+ --jade-rule:linear-gradient(90deg,var(--jade-gold),#ae895759,transparent);
+ --jade-edge:linear-gradient(114deg,#977239,#ffda86,#b99250);
+}
 .jade-item-picture{display:inline-block;flex:none;width:2em;height:2em;aspect-ratio:1;vertical-align:middle}
 .general-arm-frame.jade-portrait{display:inline-block;aspect-ratio:1;background-color:#f8eacb;box-shadow:inset 0 0 0 1px #99743c;overflow:hidden}
 .officer-roster-item-icon .jade-item-picture{width:100%;height:100%}
@@ -23,12 +29,11 @@
  --jade-font:JadeDigits,Brush,KaiTi,"Kaiti SC",serif;
  --jade-brass:#9e713e;
  --jade-wave:url(../assets/jade/waves.svg);
- --ink:#2c231a;
  --corner:8px;
  --jade-cut:polygon(var(--corner) 0,calc(100% - var(--corner)) 0,100% var(--corner),100% calc(100% - var(--corner)),calc(100% - var(--corner)) 100%,var(--corner) 100%,0 calc(100% - var(--corner)),0 var(--corner));
  --jade-grain:url("data:image/svg+xml,%3Csvg viewBox='0 0 190 190' width='190' height='190' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.47' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23ae9078' opacity='.15' filter='url(%23grain)' d='M0 0h190v190H0z'/%3E%3C/svg%3E");
- --jade-sheet:var(--jade-grain),linear-gradient(116deg,#fff9ec,#f5e9d3);
- --jade-key:var(--jade-wave) center/100% 100% no-repeat,linear-gradient(110deg,#17443c,#132e2b);
+ --jade-sheet:var(--jade-grain),linear-gradient(105deg,#fff9ed,#f7ecd6);
+ --jade-key:var(--jade-wave) center/100% 100% no-repeat,linear-gradient(116deg,#22564a,#11392f);
  --jade-border:1px solid #a9845359;
  background:#112c28;
 }
@@ -43,7 +48,7 @@ button:focus-visible{outline:2px solid #c17944;outline-offset:-3px}
 /* Shared tactile controls and paper surfaces. */
 #app :where(.command-dialog,.order-dialog,.report-dialog,.month-end-dialog,.save-dialog,.dispatch-report,.month-dialog) {
   font-family:var(--jade-body);
-  --ink:#30251a;--muted:#6e5741;--gold:#946125;--line:#a983505f;
+  --ink:#30261d;--muted:var(--jade-muted);--gold:#946125;--line:#ae895767;
 }
 #app :where(.command-dialog,.order-dialog,.report-dialog,.month-end-dialog,.save-dialog,.dispatch-report,.month-dialog,.strategy-command-sheet,.strategy-order-sheet) .button,
 #app :where(.month-end-dialog,.report-dialog,.save-dialog) button.button,
@@ -145,7 +150,6 @@ button:focus-visible{outline:2px solid #c17944;outline-offset:-3px}
 #app .chronicle-archive>header{background:linear-gradient(0deg,#f8f0db30,#f8f0dbcc),url(../assets/jade/victory.webp) 60% 50%/cover;margin:0;padding:12dvh var(--ending-edge) 21px}
 #app .chronicle-archive h1{color:#fffae7;text-shadow:0 2px 5px #081915,0 0 28px #071c15}
 #app .chronicle-archive li strong{font:23px var(--jade-font);color:var(--jade-ink)}
-#app .chronicle-archive li button:after{content:"›";color:var(--ending-accent);font:23px Georgia}
 #app .chronicle-archive li time{margin-left:auto}
 #app .month-end-dates time:last-child{color:var(--jade-ink)}
 #app .month-end-dialog .month-end-actions :is(button,.campaign-key-copy)::before,

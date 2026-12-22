@@ -1,0 +1,159 @@
+/* The same paper, title and navigation frame from the opening scroll to orders. */
+#app .task-head {
+  position:relative; display:block; padding:0; border:0; margin:0;
+  flex:none; isolation:isolate; min-width:0; min-height:0; height:auto;
+  color:var(--ink); background:none; container-type:inline-size;
+}
+#app .task-head::before, #app .task-head::after { content:none }
+#app .task-head .task-bar {
+  display:grid; grid-template-columns:1fr minmax(0,max-content) 1fr;
+  align-items:center; gap:4px; isolation:isolate; position:relative;
+  padding:0 clamp(10px,4cqw,20px); min-height:clamp(50px,min(16.8cqw,8dvh),74px);
+  text-shadow:none;
+}
+.task-bar::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:url(../assets/jade/header.webp) center 45%/cover; opacity:.23;
+  mix-blend-mode:multiply; mask-image:linear-gradient(black,transparent);
+}
+#app .task-bar > h2 {
+  order:0; margin:0; padding:0; letter-spacing:.01em; text-align:center; white-space:normal;
+  outline:none; text-shadow:none; color:var(--ink);
+  font:400 clamp(19px,min(8.4cqw,calc((91cqw - 120px) / var(--title-chars)),4.6dvh),35px)/1.18 var(--jade-font);
+}
+#app .task-bar button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  justify-self:end; min-height:44px; min-width:48px; padding:0; margin:0;
+  color:#513922; border:0; border-radius:0; box-shadow:none; background:none;
+  font:700 clamp(15px,4.2cqw,17px)/1.25 var(--jade-body);
+  text-shadow:none; white-space:nowrap; touch-action:manipulation;
+}
+#app .task-bar .task-back {justify-self:start}
+.task-bar .task-back::before {
+  content:""; display:inline-block; width:9px; height:9px;
+  border:solid currentColor; border-width:0 0 2px 2px; transform:rotate(45deg); margin-left:4px;
+}
+#app .task-bar .task-link {color:var(--jade-ink)}
+#app .task-head .task-banner, #app .task-head .task-subtitle {
+  display:flex; position:relative; isolation:isolate; flex-direction:column;
+  align-items:flex-start; justify-content:center; text-align:left; gap:3px;
+  padding:4px 4.4cqw; min-height:clamp(72px,min(24cqw,11.8dvh),115px);
+  background:linear-gradient(100deg,#f2e6cf,transparent); text-shadow:none;
+}
+#app .task-head .task-subtitle {
+  min-height:clamp(42px,7.4dvh,76px); padding-right:30%;
+  font:600 clamp(14px,4cqw,18px)/1.35 var(--jade-body); color:#513922;
+}
+.task-banner::before,.task-subtitle::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:var(--leaf-art) right center/auto 100% no-repeat;
+  mask-image:linear-gradient(95deg,transparent 31%,#0002 39%,black 70%);
+}
+.task-subtitle::before {mask-image:linear-gradient(95deg,transparent 51%,#0001 64%,#000c 83%)}
+#app .task-banner strong {font:400 clamp(23px,min(7.7cqw,4dvh),35px)/1.1 var(--jade-font);color:var(--ink);white-space:nowrap}
+#app .task-banner small {
+  margin:0; padding:0; color:#543619; text-shadow:0 1px 3px #fff9ed;
+  font:700 clamp(13px,3.7cqw,16px)/1.3 var(--jade-body);
+}
+.task-context {
+  display:flex; align-items:center; justify-content:center; gap:3cqw;
+  margin-top:-3px; padding:1px 0 8px; color:var(--jade-muted);
+  font:600 clamp(14px,4cqw,17px)/1.35 var(--jade-body);
+}
+.task-context::before,.task-context::after {
+  content:""; width:11cqw; height:1px; background:var(--jade-rule);
+}
+.task-context::before {transform:rotate(180deg)}
+#app .task-back:active, #app .task-bar button:active, #app .cp-switch button:active {background:#af884d26}
+#app .jade-lords .rv-start {display:block; padding-top:6px}
+#app .rv-start .jade-key {width:100%}
+#app .jade-tales .jade-sky h1 {font-size:clamp(27px,min(8.4vw,4.5dvh),35px)}
+#app .jade-entry .jade-key.is-main {min-height:clamp(56px,min(18vw,9dvh),84px); letter-spacing:.065em}
+#app .jade-entry .jade-key small {letter-spacing:.025em;color:#f3d9a1}
+#app .jade-key.is-main::after {background:var(--jade-key)}
+#app .jade-key.is-main::before {background:var(--jade-edge)}
+#app .jade-opening .jade-key.is-main {min-height:44px}
+#app .jade-campaign .cp-count {color:var(--jade-ink)}
+#app .play-city-dock .world-city-stats {grid-template-columns:repeat(4,1fr);background:none}
+#app .play-city-dock .world-city-stat {text-align:center;padding-inline:0;justify-items:center}
+#app .world-city-stat span {color:var(--jade-muted);font-weight:500}
+#app .world-city-stat.is-urgent span {color:var(--jade-red)}
+#app .world-map-row {min-height:60px;border-bottom:var(--jade-border)}
+#app .world-map-row strong {font:700 17px var(--jade-body)}
+#app .jade-campaign .world-map-row small {display:block;margin-top:2px}
+#app .jade-campaign .world-map-dialog header {background:none;border-bottom:var(--jade-border)}
+#app .jade-campaign .play-footer .play-end-month {padding-inline:0;letter-spacing:.05em}
+#app .world-city-detail, #app .world-city-owned-hints button {color:var(--jade-ink)}
+#app .ca-sheet [data-ca-step], #app .op-picker [data-op-step] {font:700 14px var(--jade-body);padding:0}
+#app .task-banner .cp-switch {margin-left:0;gap:3px}
+#app .task-banner .cp-switch strong {margin-right:5px}
+#app .task-banner .cp-switch button {font:600 13px var(--jade-body); text-shadow:0 0 4px #fff9ed,0 0 5px #fff9ed}
+#app .task-banner .cp-switch button + button {position:relative}
+#app .task-banner .cp-switch button + button::before {content:"";border-left:var(--jade-border);position:absolute;left:-2px;top:32%;bottom:32%}
+#app .world-target-hint .play-menu-panel {top:auto;bottom:100%;right:0;z-index:10}
+#app .world-target-hint .jw-menu {position:relative;z-index:5}
+#app .world-target-hint .play-icon-button {color:var(--jade-ink)}
+#app .world-target-hint .jw-layers {padding-left:6px}
+@media(max-width:350px), (orientation:landscape) {
+  #app .world-target-hint .edict-art {display:none}
+  #app .world-target-hint .jw-layers svg {display:none}
+}
+
+/* Match the native disclosures with the annotations on the monthly report. */
+#app details > summary::marker {content:'＋ ';color:var(--jade-ink)}
+#app details[open] > summary::marker {content:'− ';color:var(--jade-ink)}
+
+/* Long tasks scroll between a fixed title and the one action that commits the order. */
+#app .strategy-command-sheet:has(>.task-head) {height:min(var(--leaf-height),1120px)}
+#app .strategy-command-sheet:has(>.task-head):not(:has(>.strategy-command-dock)) > .command-body {
+  padding-bottom:calc(16px + env(safe-area-inset-bottom));
+}
+#app .strategy-sheet-actions.has-single-action {grid-template-columns:minmax(0,1fr);gap:0}
+#app :is(.strategy-sheet-actions,.month-end-actions,.dispatch-report-footer,.report-dialog,.save-decision,.campaign-ending-footer) > button:is(.button.primary,.campaign-primary-key),
+#app .battle-forecast-actions .button.primary {
+  position:relative; isolation:isolate; clip-path:var(--jade-cut); border-radius:0;
+  background:var(--jade-key); color:#fff3cf; border:1px solid #153f36;
+  box-shadow:inset 0 0 0 1px #ddb569,inset 0 0 0 2px #856736;
+  font:400 clamp(19px,5.8cqw,24px)/1.2 var(--jade-font); letter-spacing:.04em;
+  text-shadow:none; min-height:clamp(48px,6.25dvh,54px);
+}
+#app .strategy-sheet-actions > .button:only-child {width:100%}
+#app .strategy-sheet-actions>button:enabled:active {filter:brightness(1.12)}
+#app :is(.strategy-command-sheet,.strategy-order-sheet,.edict-book) .command-body,
+#app .strategy-order-scroll {overscroll-behavior:contain; scrollbar-width:thin}
+#app :is(.cp-tools,.realm-options,.study-paths,.company,.order-roster-tools,.cp-filters,.commander-choice) button[aria-pressed=true] {
+  color:var(--jade-ink); background:#e1ead7; border-color:var(--jade-ink); box-shadow:inset 0 0 0 1px var(--jade-ink); text-shadow:none;
+}
+#app :is(.realm-options,.order-roster-tools,.cp-filters) button {border-radius:2px;min-height:44px}
+#app :is(.strategy-command-sheet,.strategy-order-sheet) .officer-roster-row[aria-pressed=true] {
+  background:var(--jade-picked); box-shadow:inset 3px 0 var(--jade-ink);
+}
+#app .officer-roster-row .officer-roster-name {font-family:var(--jade-font);font-weight:400}
+#app .order-roster-tools button[data-action=roster-next]:enabled {
+  color:var(--jade-ink); background:none; border:1px solid #98794d; box-shadow:none;
+}
+@media(max-height:670px) {
+  #app .task-head .task-bar {min-height:46px}
+  #app .task-head .task-banner {min-height:58px;gap:0}
+  #app .task-banner .cp-switch {margin-block:-3px}
+  #app .task-head .task-subtitle {min-height:32px}
+}
+@media(max-height:490px) {
+  #app .task-head .task-bar {min-height:44px}
+  #app .task-head .task-banner {flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:32px;padding-block:0}
+  #app .task-head .task-subtitle {min-height:26px;padding-block:2px}
+  #app .task-banner .cp-switch {margin-block:0}
+  #app .task-banner strong {font-size:19px}
+  #app .task-bar > h2 {font-size:clamp(18px,6.2cqw,24px)}
+  #app .task-banner::before, #app .task-subtitle::before {
+    left:auto; width:min(43%,34dvh); opacity:.55;
+    background-size:cover; mask-image:linear-gradient(90deg,transparent,black 72%);
+  }
+  #app .task-context {font-size:13px;padding-bottom:3px}
+  #app .jade-lords .task-head {grid-area:1/1/2/2}
+}
+#app .paper-dialog-title {display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:var(--jade-border)}
+#app .paper-dialog-title button {min-width:44px;min-height:44px;color:var(--ink);background:none;border:0;font:26px Georgia}
+#app .paper-dialog-title h2 {margin:0}
+#app .defense-head {grid-column:1/-1}
+#app .defense-head .task-bar button:first-child {justify-self:start}

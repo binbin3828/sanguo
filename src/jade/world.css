@@ -1,13 +1,13 @@
 /* The folio supplies the landscape. City names, flags and marks follow the game. */
 .jade-campaign.game-shell {
   --jw-scroll: url('../assets/jade/world/scroll.png');
-  --jw-paper: #f8f0df;
-  --jw-text: #302419;
-  --jw-wood: #654a2d;
+  --jw-paper: var(--jade-paper);
+  --jw-text: var(--ink);
+  --jw-wood: var(--jade-muted);
   --jw-tone: #8b622e;
   --jw-line: #99754061;
   --jw-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='172' height='172'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.38' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='172' height='172' opacity='.17' filter='url(%23noise)'/%3E%3C/svg%3E");
-  --jw-font: JadeDigits,'KaiTi','Kaiti SC',STKaiti,SimSun,serif;
+  --jw-font: var(--jade-body);
   --jw-heading: JadeDigits,Brush,var(--jw-font);
   --jw-side: clamp(10px,3.6vw,22px);
   --jw-bar: clamp(56px,8.8dvh,92px);
@@ -264,10 +264,10 @@
 .jade-campaign .play-map .jade-atlas .map-city:focus-visible { outline: 2px solid #fff1a6; outline-offset: 0 }
 .jade-campaign .play-map .jade-atlas .map-city:disabled { cursor: default; pointer-events: none }
 .jade-campaign .play-map .jade-atlas .map-city.move-source { opacity: 1 }
-.jade-campaign .play-map .jade-atlas .map-city.move-unavailable { opacity: .46 }
+.jade-campaign .play-map .jade-atlas .map-city.move-unavailable { opacity: .36 }
 .jade-campaign .choosing-move-target .jw-road:not(.linked, .attack) { opacity: .57 }
 .jade-campaign .map-city.recent .jw-plaque { stroke: #ebb545; stroke-width: 3 }
-.jade-campaign .jw-target { fill: #fbffe071; stroke: #ffef8b; stroke-width: 6 }
+.jade-campaign .jw-target { fill: #fbffe071; stroke: #ffdf7d; stroke-width: 6 }
 .jade-campaign .move-target .jw-plaque { stroke: #fff3a7; stroke-width: 3 }
 .jade-campaign .many-targets .jw-target { fill: none; animation: none; stroke-width: 2 }
 .jade-campaign .jw-name {
@@ -327,20 +327,27 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 
 /* Orders with map destinations retain the exact eligibility checks. */
 .jade-campaign .jw-order-choices, .jade-campaign .jw-guide { display: none }
-.jade-campaign .play-map-head {
-  grid-area: auto; justify-content: space-between; padding-inline: var(--jw-side);
-  background: var(--jade-ink); color: #fff0d1;
+.jade-campaign.is-choosing {
+  grid-template-rows:minmax(0,1fr);
+  padding-top:env(safe-area-inset-top);
 }
-.jade-campaign .world-map-title strong { color: #fff0d1; font: 400 clamp(18px,5vw,25px)/1.2 var(--jw-heading) }
-.jade-campaign .world-map-title small { color: #f3daaa; margin-left: 4px; font: 500 14px/1.2 var(--jw-font) }
-.jade-campaign .world-map-tools button { color: #fff0d1; font-weight: bold; font-size: 14px }
-.jade-campaign .world-map-tools button:is(:active,:focus-visible) { background: #fff1cf1f }
+.jade-campaign .jw-map-orders { container-type:inline-size }
+.jade-campaign .world-target-hint .jw-menu { display:flex; margin:0 }
+.jade-campaign .world-target-hint .jw-layers {
+  flex-direction:row; gap:4px; border-left:1px solid var(--jw-line); width:auto;
+  padding:0 0 0 10px; height:44px; color:var(--jade-ink);
+}
+.jade-campaign .world-target-hint .edict-art { flex:none; width:34px }
+.jade-campaign .world-target-hint > div:first-of-type { flex:1 }
+.jade-campaign .world-target-hint strong { display:block; font-size:1.05em }
 .jade-campaign .world-target-hint {
-  grid-area: auto; color: var(--jw-text); min-height: 52px; padding-inline: var(--jw-side);
-  font-weight: bold; font-size: 15px; align-self: auto;
+  display:flex; align-items:center; grid-area:auto; color:var(--jw-text); align-self:auto; gap:9px; min-height:54px; border-top:var(--jade-border);
+  padding:8px var(--jw-side) calc(8px + env(safe-area-inset-bottom));
+  font:600 clamp(14px,4vw,17px)/1.4 var(--jw-font);
 }
-.jade-campaign .world-target-hint b { color: var(--jade-red) }
-.jade-campaign .world-target-hint button { background: var(--jade-ink); color: #fff3cf; font-weight: bold; border: 0 }
+.jade-campaign .world-target-hint small {font:500 .90em/1.3 var(--jw-font);color:var(--jw-wood);white-space:normal}
+.jade-campaign .world-target-hint > button {background:none;color:var(--jade-ink);min-height:44px;border:0;padding:0;font-weight:bold}
+.jade-campaign .world-target-hint:has(>button) .edict-art {display:none}
 
 /* City ledger */
 .jade-campaign .play-city-dock { align-self: auto; grid-area: auto; padding: 0 var(--jw-side); min-width: 0 }
@@ -433,38 +440,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 .jade-campaign .city-delegation-strategy .city-delegation-strategy-note { border-color: var(--jw-line); color: #7b5023 }
 .jade-campaign :is(.play-city-main,.world-city-hints button,.world-city-stat[data-action]):is(:active,:focus-visible) { background: #b17b3420 }
 
-/* The top row of the seals sheet is reserved for the four ministries. */
-.jade-campaign .play-command-grid {
-  border-color: var(--jw-line); padding: 4px 0 1px; gap: 0;
-}
-.jade-campaign .play-command-grid button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: none; color: #2d2118; clip-path: none; isolation: auto;
-  padding: 0; gap: 0;
-  font: 400 clamp(17px,min(5.08vw,2.6dvh),23px)/1.05 var(--jw-heading);
-  -webkit-text-stroke: .22px;
-}
-.jade-campaign .play-command-grid button::before {
-  content: ''; position: static; z-index: auto; display: block; clip-path: none;
-  width: min(64%,clamp(38px,6.4dvh,64px)); aspect-ratio: 1;
-  background: url('../assets/jade/edicts/seals.webp') var(--stamp) 0 / 400% 400% no-repeat;
-  /* The mask covers only the first row of the opaque 4x4 sheet. */
-  -webkit-mask: url('../assets/jade/edicts/ministries-mask.png') var(--stamp) 0 / 400% 100% no-repeat;
-  mask: url('../assets/jade/edicts/ministries-mask.png') var(--stamp) 0 / 400% 100% no-repeat;
-}
-.jade-campaign .play-command-grid [data-id="domestic"] { --stamp: 0% }
-.jade-campaign .play-command-grid [data-id="personnel"] { --stamp: 33.3333% }
-.jade-campaign .play-command-grid [data-id="military"] { --stamp: 66.6667% }
-.jade-campaign .play-command-grid [data-id="diplomacy"] { --stamp: 100% }
-.jade-campaign .play-command-grid button::after {
-  display: block; background: linear-gradient(transparent,var(--jw-line) 12% 85%,transparent);
-  inset: 3% auto 9% 0; width: 1px; clip-path: none;
-}
-.jade-campaign .play-command-grid button:first-child::after { display: none }
-.jade-campaign .play-command-grid button:is(:active,:hover,:focus-visible) { color: var(--jade-red); background: #9f6f2712 }
-.jade-campaign .play-command-grid button:active::before { transform: translateY(1px) }
-
-/* Keep the campaign's parallel cut-corner borders. */
+/* Strategic actions below the ministry strip. */
 .jade-campaign .play-footer {
   background: transparent; border: 0; gap: 8px;
   padding: clamp(4px,.8dvh,10px) var(--jw-side) calc(clamp(6px,1.2dvh,14px) + env(safe-area-inset-bottom));
@@ -494,14 +470,13 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   padding-block: 2px; color: #fff1c9; letter-spacing: .045em;
 }
 .jade-campaign .play-end-month .campaign-key-copy::before { background: var(--play-key-face) }
-.jade-campaign .play-footer .campaign-next-mark { color: #e5bf7d }
 .jade-campaign .play-footer button:active { filter: brightness(1.13) }
 
 /* Inspection sheets and target list */
 .jade-campaign .world-map-dialog {
   --strategy-muted: #694e32;
-  border: 1px solid #a37a3f; border-radius: 5px 5px 0 0; padding: 4px 5px calc(4px + env(safe-area-inset-bottom));
-  background: var(--jw-grain) var(--jw-paper); color: var(--jw-text); box-shadow: inset 0 0 0 2px #fff8e9,inset 0 0 0 3px #b27e4561;
+  border:0; border-top:3px double var(--jade-gold); border-radius:0; padding:0 6px calc(8px + env(safe-area-inset-bottom));
+  background:var(--jade-sheet); color:var(--jw-text); box-shadow:0 -6px 24px #1f1f1836;
 }
 .jade-campaign .world-map-dialog::backdrop { background: #092723b3 }
 .jade-campaign .world-map-dialog h2 { font: 400 27px/1.1 var(--jw-heading) }
@@ -511,6 +486,8 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 }
 .jade-campaign .world-map-row { color: var(--jw-text) }
 .jade-campaign .world-map-row :is(small,span + span) { color: var(--jw-wood); font-size: 14px }
+.jade-campaign .world-map-row span.jw-route-label {color:#165846;font-weight:bold}
+.jade-campaign .world-map-row span.jw-route-label.exposed {color:#963b22}
 .jade-campaign .world-map-row:is(:hover,:active,:focus-visible,.jw-highlight) { background: #b87d281a }
 .jade-campaign .world-map-row.jw-highlight strong { color: var(--jade-red) }
 .jade-campaign .world-panel-primary { border-radius: 3px; background: var(--jade-ink); color: #ffefc0 }
@@ -525,7 +502,6 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
 }
 @media (max-height:640px) and (orientation:portrait) {
   .jade-campaign.game-shell { --jw-bar: 50px; --jw-action: 37px }
-  .jade-campaign .play-command-grid button::before { width: 36px }
   .jade-campaign .world-city-identity strong { font-size: 28px }
   .jade-campaign .world-city-stat b { --jw-value: 16px }
 }
@@ -557,10 +533,6 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   .jade-campaign .world-city-stat span { font-size: 13px }
   .jade-campaign .world-city-identity small { font-size: 15px }
   .jade-campaign .world-city-identity strong { font-size: clamp(30px,3vw,43px) }
-  .jade-campaign .play-command-grid { grid-template-columns: repeat(2,1fr); row-gap: 8px; padding-block: 8px }
-  .jade-campaign .play-command-grid button { min-height: clamp(49px,13dvh,135px) }
-  .jade-campaign .play-command-grid button::before { width: min(86%,7.2dvh) }
-  .jade-campaign .play-command-grid button:nth-child(odd)::after { display: none }
   .jade-campaign .play-footer { grid-column: 2; grid-row: 3; grid-template-columns: 1fr 1.55fr }
   .jade-campaign .strategy-footer-key .jw-banner { width: clamp(20px,2.5vw,38px) }
   .jade-campaign .play-footer .strategy-footer-key { font-size: clamp(19px,1.7vw,24px); gap: 2px }
@@ -568,20 +540,18 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   .jade-campaign .jw-map-orders {
     grid-column: 2; grid-row: 2; min-height: 0; display: flex; flex-direction: column;
   }
-  .jade-campaign .jw-map-orders .play-map-head { flex: none; flex-wrap: wrap; gap: 8px; padding-block: 8px }
-  .jade-campaign .world-map-tools [data-id="destinations"] { display: none }
+  .jade-campaign.is-choosing {grid-template-rows:0 minmax(0,1fr) auto}
+  .jade-campaign .jw-map-orders .task-head {flex:none}
+  #app .jade-campaign .task-bar .world-map-tools, .jade-campaign .world-target-hint .edict-art {display:none}
   .jade-campaign .jw-order-choices {
     display: block; overflow-y: auto; min-height: 0; padding-inline: var(--jw-side);
   }
-  .jade-campaign .jw-order-choices h2 {
-    margin: 0; padding: 12px 6px; border-bottom: 1px solid var(--jw-line);
-    font: 400 clamp(28px,3vw,39px)/1.12 var(--jw-heading);
-  }
-  .jade-campaign .jw-order-choices small { font: 500 16px/1.3 var(--jw-font); padding-left: 5px; color: var(--jw-wood) }
   .jade-campaign .jw-order-choices .world-map-row { min-height: 68px }
   .jade-campaign .jw-order-choices .world-map-row strong { font-size: 19px }
   .jade-campaign .jw-order-choices .world-map-row small { font-size: 14px; padding-left: 0 }
-  .jade-campaign .world-target-hint { grid-column: 2; grid-row: 3; align-self: end; margin-bottom: 14px }
+  .jade-campaign .world-target-hint { grid-column:2; grid-row:3; align-self:end; font-size:14px; padding-inline:8px }
+  .jade-campaign .world-target-hint small {font-size:12px}
+
 }
 @media (orientation:landscape) and (max-height:620px) {
   .jade-campaign.game-shell {
@@ -596,11 +566,8 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   .jade-campaign .city-delegation-control { width: auto; border: 0 }
   .jade-campaign .city-delegation-control .city-delegation-info { width: 23px }
   .jade-campaign .city-delegation-switch { gap: 3px }
-  .jade-campaign .play-command-grid { grid-template-columns: repeat(4,1fr); padding-block: 4px }
-  .jade-campaign .play-command-grid button:nth-child(3)::after { display: block }
   .jade-campaign .world-target-hint { margin-bottom: 0 }
   .jade-campaign .world-city-stat b { --jw-value: 14px }
-  .jade-campaign .jw-map-orders .play-map-head { padding-block: 0 }
   .jade-campaign .jw-order-choices .world-map-row { min-height: 48px }
 }
 @media (orientation:landscape) and (max-height:380px) {
@@ -608,7 +575,6 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   .jade-campaign .world-city-identity small { font-size: 13px; padding-left: 5px }
   .jade-campaign .world-city-identity strong { font-size: 25px }
   .jade-campaign .world-city-disasters > span { padding-block: 0 }
-  .jade-campaign .play-command-grid button::before { width: 36px }
   .jade-campaign .world-city-hints.world-city-owned-hints { gap: 0 2px }
   .jade-campaign .world-city-owned-hints button { font-size: 11px }
   .jade-campaign .city-delegation-track { width: 38px; font-size: 11px }

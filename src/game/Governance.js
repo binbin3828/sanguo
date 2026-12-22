@@ -30,8 +30,11 @@ export function validateGovernance(state, city) {
   if (d !== undefined && (typeof d?.enabled !== 'boolean' ||
     (d.policy !== undefined && !Object.hasOwn(policies,d.policy)) ||
     (d.cursor !== undefined && (!Number.isInteger(d.cursor) || d.cursor < 0 || d.cursor > 3)) ||
-    ['paused','recruit','treasures'].some(k=>d[k] !== undefined && typeof d[k] !== 'boolean'))) throw Error('城池方针设置损坏');
+    ['paused','recruit','treasures','allowRisk'].some(k=>d[k] !== undefined && typeof d[k] !== 'boolean'))) throw Error('城池方针设置损坏');
   if(d?.routeId!=null && (!Number.isInteger(d.routeId)||d.routeId===city.id||!state.cities.some(c=>c.id===d.routeId)))throw Error('运粮线路损坏');
+  for(const key of ['targetFood','reserveFood']){
+    if(d?.[key]!==undefined && (!Number.isSafeInteger(d[key]) || d[key]<0 || d[key]>999999))throw Error('运粮数量须为 0 至 999999 的整数');
+  }
   if(d?.company!==undefined && !Object.hasOwn(companies,d.company))throw Error('补兵编队损坏');
   if(d?.governor!==undefined && !['default','civil','command'].includes(d.governor) &&
     !(typeof d.governor==='string' && d.governor.startsWith('person:') && d.governor.length<120)) throw Error('任命记录损坏');
@@ -44,7 +47,8 @@ export const isFront = (game,city) => game.expeditionTargets(city).some(t=>t.own
 
 export function governanceSettings(city) {
   const d = city.domesticDelegation;
-  return {routeId:d?.routeId ?? null,company:d?.company || 'main',governor:d?.governor || 'default',enabled:!!d?.enabled, policy:d?.policy || 'balanced', paused:!!d?.paused, recruit:!!d?.recruit,
+  return {routeId:d?.routeId ?? null,allowRisk:!!d?.allowRisk,targetFood:d?.targetFood??0,reserveFood:d?.reserveFood??0,
+    company:d?.company || 'main',governor:d?.governor || 'default',enabled:!!d?.enabled, policy:d?.policy || 'balanced', paused:!!d?.paused, recruit:!!d?.recruit,
     treasures:!!d?.treasures, replenish:city.replenish || 'off'};
 }
 

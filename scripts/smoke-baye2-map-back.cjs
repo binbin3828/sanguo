@@ -153,7 +153,7 @@ async function roster({loc,tap,back,map,shot}){
     await tap(`${personnel} [data-action=city-tab][data-id=officers]`);
     assert.ok(await loc('[data-command-group=city] [data-id=officers][aria-pressed=true]').isVisible());
     await tap('.strategy-command-dock [data-action=open-command][data-id=personnel]');
-    assert.equal(await loc(`${personnel} .cp-switch strong`).innerText(),'江夏');
+    assert.match(await loc(`${personnel} #command-title`).innerText(),/江夏 · 人事/);
   }
   await tap(`${personnel} [data-action=city-tab][data-id=officers]`);
   await shot('roster');
@@ -165,9 +165,9 @@ async function roster({loc,tap,back,map,shot}){
 async function modal({loc,tap,back,map,shot},action,selector,key){
   await tap('.play-command-grid [data-id=military]');
   await tap('[data-action=start-map-order][data-id=scout]');
-  const picker=loc('.jw-map-orders .world-map-title');
+  const picker=loc('.jw-map-orders .task-head');
   const title=await picker.innerText();
-  assert.match(title,/江夏.*侦察城池/);
+  assert.match(title,/选择侦察城[\s\S]*江夏侦察/);
   await tap('.play-menu summary');
   await tap(`.play-menu [data-action=${action}]`);
   await loc(selector+'[open]').waitFor();

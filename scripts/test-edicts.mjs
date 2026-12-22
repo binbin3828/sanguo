@@ -9,12 +9,12 @@ const catalog = await realCatalog();
 const chapterTitles = { domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交' };
 const chapterContents = {
   domestic: [
-    '【城池发展】', '开垦', '招商', '出巡安民', '防灾救灾',
+    '托管设置', '【城池发展】', '开垦', '招商', '出巡安民', '防灾救灾',
     '【物资调度】', '粮食买卖', '物资运输',
     '【人才与宝物】', '寻访'
   ],
   personnel: [
-    '【武将管理】', '武将名册', '武将调动', '武将培养', '道具管理', '宴请武将', '招降俘虏',
+    '武将名册', '【武将管理】', '武将调动', '武将培养', '道具管理', '宴请武将', '招降俘虏',
     '【特殊处置】', '流放与处斩'
   ],
   military: [
@@ -24,7 +24,7 @@ const chapterContents = {
     '【特殊军令】', '掠夺本城'
   ],
   diplomacy: [
-    '【诸侯往来】', '诸侯交涉', '外交来书', '盟约管理', '军事合作', '劝降势力',
+    '盟约管理', '【诸侯往来】', '诸侯交涉', '外交来书', '军事合作', '劝降势力',
     '【对敌谋略】', '离间敌将', '招揽敌将', '策反太守', '侦察敌城',
     '【俘虏交涉】', '换俘赎将'
   ]
@@ -47,28 +47,29 @@ test('四章入口顺序、插画、外交分栏与特殊处置，预览不改�
   const { game, city, page } = scenario();
   const before = JSON.stringify(game.state);
   for (const [chapter, ids] of Object.entries({
-    domestic: 'farm trade patrol govern exchange transport search',
+    domestic: city.id+' farm trade patrol govern exchange transport search',
     personnel: 'officers move study items treat-people captives disposal',
     military: 'battle scout recruit distribution company orders supply raid',
     diplomacy: 'embassy embassy embassy embassy induce alienate canvass counterespionage scout rescue'
   })) {
-    const html = page(chapter, { switcher: `<div>${city.name}</div>`, backLabel: '返回详情' });
+    const html = page(chapter, {backLabel:'返回详情'});
     const [body, footer] = html.split('<footer>');
-    assert.equal(body.match(/<h2 id="command-title">([^<]+)<\/h2>/)?.[1], chapterTitles[chapter]);
-    assert.deepEqual([...footer.matchAll(/data-action="open-command" data-id="(\w+)" aria-pressed="(\w+)">([^<]+)/g)]
-      .map(([, id, pressed, title]) => [id, pressed, title]),
-      Object.entries(chapterTitles).map(([id, title]) => [id, String(id === chapter), title]));
+    assert.equal(body.match(/<h2 id="command-title"[^>]*>([^<]+)/)?.[1],city.name+' · '+chapterTitles[chapter]);
+    const tabs=[...footer.matchAll(/data-action="open-command" data-id="(\w+)" aria-pressed="(\w+)">([\s\S]*?)<\/button>/g)];
+    assert.deepEqual(tabs.map(([,id,pressed,tab])=>[id,pressed,tab.match(/<span>([^<]+)<\/span>/)?.[1],tab.includes('class="dye"')]),
+      Object.entries(chapterTitles).map(([id,title])=>[id,String(id===chapter),title,id===chapter]));
+    assert.match(footer,/data-action="filter-city"[\s\S]*data-action="step-city" data-id="1"[\s\S]*data-action="close-command"/);
     assert.deepEqual([...body.matchAll(/<(h3|strong)>([^<]+)<\/\1>/g)]
       .map(([, tag, text]) => tag === 'h3' ? `【${text}】` : text), chapterContents[chapter]);
     assert.equal([...body.matchAll(/data-id="([^"]+)"/g)].map(m => m[1]).join(' '), ids);
     assert.equal(body.match(/data-illustration=/g).length, ids.split(' ').length);
     assert.equal(html.split(city.name).length, 2);
-    assert.match(html, /data-action="close-command">返回详情/);
+    assert.match(html, /data-action="close-command" aria-label="返回详情"[^>]*>返回详情</);
   }
-  assert.match(page('domestic'), /data-action="close-command">返回地图/);
+  assert.match(page('domestic'), /data-action="close-command" aria-label="返回地图"[^>]*>回地图</);
   const diplomacy = page('diplomacy');
   assert.deepEqual([...diplomacy.matchAll(/data-action="open-embassy"(?: data-tab="(\w+)")?/g)].map(m => m[1]),
-    [undefined, 'inbox', 'pacts', 'military']);
+    ['pacts', undefined, 'inbox', 'military']);
   assert.match(diplomacy, /data-id="alienate" data-action="diplomacy-action" disabled[\s\S]*请先侦察敌城/);
   assert.match(diplomacy, /data-id="scout" data-action="start-map-order">/);
   assert.equal(JSON.stringify(game.state), before);
@@ -165,6 +166,6 @@ test('政令插画按实际图集和位置去重，外交捷径与军事侦察�
       slots.set(slot,name);
     }
   }
-  assert.equal(icons.size,31);
-  assert.equal(slots.size,31);
+  assert.equal(icons.size,32);
+  assert.equal(slots.size,32);
 });

@@ -46,22 +46,28 @@ export function incomingSupplies(game,city) {
   return incoming;
 }
 
-// Automatic convoys only cover a named ally's shortage. Other convoys
-// already budgeted this month cannot be forwarded or requested twice.
-export function planRelief(game,city,to,available,committed,recruits) {
+// Count risky cargo for dispatch limits, but never as guaranteed food for warnings.
+export function planRelief(game,city,settings,available,committed,recruits) {
+  const {routeId:to,allowRisk,targetFood=0,reserveFood=0}=settings;
   const target=game.city(to);
   const route=convoyRoute(game,city.id,to);
-  if(!route || route.risk) return {reason:'沿途有变，暂停输送'};
+  if(!route)return {reason:'粮道中断，恢复后再运'};
+  if(route.risk && !allowRisk)return {reason:'险路未授权，暂停运粮'};
   if(city.famine || city.calamity) return {reason:'本城救灾优先'};
-  const gap=game.foodOutlook(target).needed-(committed.get(to)||0);
+  const incoming=incomingSupplies(game,target);
+  const planned=committed.get(to) || {total:0,safe:0};
+  const need=Math.max(game.foodOutlook(target).needed,targetFood-target.food-incoming.food);
+  const gap=need-incoming.uncertain-planned.total;
   if(gap<=0) return {};
-  const escort=available.slice().reverse().find(m=>m.stamina>=game.rules.transport.stamina);
+  const escort=available.filter(m=>m.stamina>=game.rules.transport.stamina)
+    .sort((a,b)=>commandOf(b.person)-commandOf(a.person))[0];
   if(!escort) return {reason:'无可押送武将'};
   const upkeep=game.garrisonFoodConsumption(city,game.totalTroops(city)+recruits);
   const spare=game.foodOutlook(city,city.food-incomingSupplies(game,city).food,recruits).minimum;
-  const amount=Math.min(gap,Math.floor(city.food/2),spare-1-upkeep);
+  const amount=Math.min(gap,Math.floor(city.food/2),city.food-reserveFood,spare-1-upkeep);
   if(amount<=0)return {reason:'本城无余粮'};
-  committed.set(to,(committed.get(to)||0)+amount);
+  const risk=convoyRoute(game,city.id,to,escort.person).risk;
+  committed.set(to,{total:planned.total+amount,safe:planned.safe+(risk?0:amount)});
   return {escort,amount,target};
 }
 
