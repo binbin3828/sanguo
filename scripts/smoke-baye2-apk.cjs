@@ -99,7 +99,7 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    await tap('command-back');
    await tap('command-back');
    await tap('open-command','diplomacy');
-   await tap('open-embassy');
+   await page.locator('.edict-book [data-action=open-embassy]:not([data-tab])').tap();
    assert.equal(await page.locator('.fo-city').count(),38);
    await page.locator('[data-action=embassy-tab][data-tab=relations]').tap();
    assert.match(await page.locator('.fo').innerText(),/诸侯关系图/);
@@ -137,6 +137,6 @@ const {mount,archive,root}=require('./apk-mount.cjs');
       'orderRoster.css','orderRoster.js','worldLayers.js'])assert.ok(assets.has('src/jade/'+name),name);
    assert.deepEqual(errors,[]);
    console.log('包内四档难度、开局与续玩、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、兵种进阶入口、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
- }catch(e){console.error(e.message);process.exitCode=1;}
+ }catch(e){console.error(e);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
