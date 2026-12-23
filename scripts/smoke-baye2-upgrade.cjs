@@ -60,7 +60,7 @@ async function readSaved(){
       const {readSlot}=await import('./src/game/SaveStore.js');
       return readSlot(1).state.battle.turn;
     })),1);
-    console.log('手动档及第 3 回合自动档保留。升级后续战至结算，战中设施及战功册与原版规则相符。');
+    console.log('手动档及第 3 回合自动档保留。升级后续战至结算，战中设施及战场关键事件与原版规则相符。');
     await page.close();
 
     // Verify a second, cold browser context can actually use a backup of

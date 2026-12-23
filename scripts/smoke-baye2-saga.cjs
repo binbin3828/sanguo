@@ -43,8 +43,14 @@ async function exercise(browser,width,height){
     assert.equal(await p.locator('[data-action=open-saga]').count(),0);
     await act('view-ruler');
     assert.match(await p.locator('.general-profile-head').innerText(),/刘备/);
-    await tap('.sg-bonds summary');
-    assert.match(await p.locator('.sg-bonds').innerText(),/桃园结义/);
+    const bonds=p.locator('.general-profile-abilities .sg-bonds');
+    assert.equal(await bonds.locator('h3.general-profile-section-title').innerText(),'羁绊');
+    assert.equal(await bonds.locator('summary').count(),0);
+    const peach=bonds.locator('li').filter({hasText:'桃园结义'});
+    assert.ok(await peach.isVisible());
+    assert.match(await peach.innerText(),/刘备、关羽、张飞/);
+    assert.match(await peach.locator('p').innerText(),/战意/);
+    await bonds.scrollIntoViewIfNeeded();
     await shot('ruler');
     await p.locator('.general-equipment-list').scrollIntoViewIfNeeded();
     await shot('equipment');
@@ -95,7 +101,7 @@ async function exercise(browser,width,height){
       const {state}=readSlot(1);
       const summary=campaignSummary(state,(await loadCatalog()).scenarios[state.scenarioId]);
       // Isolated archive UI fixture. Game settlement is covered by model tests.
-      summary.officers[0].career.damage=900;
+
       unlockCampaignChronicle();saveCampaignSummary(summary);
     });
     await p.reload();
@@ -103,8 +109,8 @@ async function exercise(browser,width,height){
     await act('view-chronicle');
     await tap('.sg-epilogue summary');
     await shot('ending');
-    await tap('.sg-epilogue [data-action=officer-career]');
-    await p.locator('dialog.career-scroll[open]').waitFor();
+    assert.equal(await p.locator('[data-action=officer-career]').count(),0);
+
     assert.deepEqual(errors,[]);
     console.log(width+'×'+height,'君主详情、自动羁绊、人物纪事、封王与暂缓、旋转、返回与结局通过');
   }catch(e){

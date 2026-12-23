@@ -13,7 +13,8 @@ async function auditGallery() {
   const {GameModel}=await import('/src/game/GameModel.js');
   const {loadCatalog}=await import('/src/game/GameData.js');
   const {artId,arts}=await import('/src/game/BattleArts.js');
-  const {showOfficerPaths}=await import('/src/jade/officerPaths.js');
+  const {officerPlan}=await import('/src/game/OfficerPaths.js');
+  const {showLoadout,talentSection}=await import('/src/jade/officerPaths.js');
   const {portraitStyle,itemPicture}=await import('/src/jade/art.js');
   const catalog=await loadCatalog();
   const game=new GameModel(catalog,2,'刘备',55),city=game.ownedCities()[0];
@@ -24,18 +25,23 @@ async function auditGallery() {
     ...g,id:'folio-'+i,cityId:city.id,status:'active',owner:city.owner,level:[1,5,12,15,25][i%5]
   }));
   const generalPortrait=g=>'<span class="general-arm-frame jade-portrait" style="'+portraitStyle(g.name)+'"></span>';
-  showOfficerPaths(document.getElementById('app'),game,city,roster[0].id,
+  showLoadout(document.getElementById('app'),game,city,roster[0].id,
     {generalPortrait,itemPicture,equipmentEffects:(_,name)=>[game.good(name)?.description]});
   const modal=document.querySelector('.op-sheet[open]'),errors=[];
   const picker=modal.querySelector('.op-picker select');
+  const talents=document.createElement('div');
+  modal.querySelector('.op-paper').append(talents);
   for(const g of roster) {
     picker.value=g.id;
     picker.dispatchEvent(new Event('change',{bubbles:true}));
+    const plan=officerPlan(game,city,g);
+    talents.innerHTML=talentSection(plan,g);
+    modal.querySelector('.op-paper').append(talents);
     const text=modal.querySelector('.op-paper').textContent;
     if(!portraitStyle(g.name) || modal.querySelector('h3').textContent!==g.name ||
-      !modal.querySelector('.op-trait') || !text.includes(arts[artId(g)].name) ||
+      !plan.traits.length || plan.traits.some(t=>!talents.textContent.includes(t.name)) || !arts[artId(g)] ||
       /undefined|NaN|\[object Object\]/.test(text) ||
-      [...modal.querySelectorAll('h3,.op-identity,.op-stats,.op-paper,.op-art button')].some(n=>n.scrollWidth>n.clientWidth+2))
+      [...modal.querySelectorAll('h3,.op-identity,.op-stats,.op-paper,.general-talents li')].some(n=>n.scrollWidth>n.clientWidth+2))
       errors.push(g.name);
   }
   modal.close();
@@ -72,7 +78,6 @@ async function prepare() {
   return {id:g.id,name:g.name,cityId:city.id,before:g.troops,reserve:city.troops,
     after:game.maxTroops(g),loyalty:g.loyalty,ability:plan.ability,traits:plan.traits.map(t=>liveTraitText(t,g)),busy:busy.id,
     roster:officers.map(p=>({id:p.id,name:p.name,traits:officerPlan(game,city,p).traits.map(t=>t.name)})),
-    partner:plan.partners[0].person.name,
     awards:loadoutOptions(game,city,g).map(p=>{
       const after=ratings(p.after);
       const deltas=Object.keys(original).filter(key=>original[key]!==after[key])
@@ -99,13 +104,12 @@ async function exercise(browser,width,height) {
     await button('open-command','city');
     await button('city-tab','officers');
   };
-  const tab=name=>tap('[data-op-tab="'+name+'"]');
   const go=name=>tap('[data-op-go="'+name+'"]');
   const back=async()=>assert.ok(await p.evaluate(()=>window.bayeBack()));
   const reload=async()=>{await p.reload();await button('load-slot');};
   const title=()=>p.locator('.op-sheet[open] h3').innerText();
   const copy=()=>p.locator('.op-sheet[open] .op-paper').innerText();
-  const open=async()=>{await button('open-paths');await p.locator('.op-sheet[open]').waitFor();};
+  const open=async()=>{await button('open-loadout');await p.locator('.op-sheet[open]').waitFor();};
   const shot=async label=>{
     await p.evaluate(()=>document.fonts.ready);
     const geometry=await p.locator('.op-sheet[open]').evaluate(sheet=>{
@@ -132,19 +136,17 @@ async function exercise(browser,width,height) {
       await tap('[data-ruler="刘备"]');await button('start');
       await officers();
       await p.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
+      assert.match(await p.locator('.general-art-list').innerText(),/12 级解锁/);
+      assert.match(await p.locator('.general-talents').innerText(),/15 级精通/);
+      assert.ok(await p.locator('.general-talents .talent-upgrade').first().isVisible());
       await open();
-      assert.match(await copy(),/12 级解锁/);
-      assert.match(await copy(),/15 级改为/);
-      await shot('opening');
-      await tab('gear');
       assert.match(await copy(),/本城府库暂无可用装备/);
       assert.equal(await p.locator('.op-wish').count(),2);
       assert.equal(await p.locator('[data-op-go=award]').count(),0);
       await shot('wishlist');
-      await tab('branch');
       await p.setViewportSize({width:height,height:width});
       await shot('rotated');
-      assert.equal(await p.locator('[data-op-tab=branch]').getAttribute('aria-pressed'),'true');
+      assert.equal(await p.locator('.op-slot').count(),2);
       await p.setViewportSize({width,height});
       await p.keyboard.press('Escape');
       await p.locator('.op-sheet[open]').waitFor({state:'hidden'});
@@ -158,18 +160,23 @@ async function exercise(browser,width,height) {
     await reload();
     const initial=await read();
     await general();
-    assert.match(await p.locator('.op-entry').innerText(),/用兵要略/);
+    assert.equal(await p.locator('.op-entry').count(),0);
     assert.doesNotMatch(await p.locator('.general-profile').innerText(),/研修|培养|精修|潜能|改修/);
-    assert.match(await p.locator('.general-experience').innerText(),/20 级.*七进七出.*觉醒/);
+    assert.equal(await p.locator('.general-experience strong').innerText(),'经验');
+    assert.doesNotMatch(await p.locator('.general-profile-head p').innerText(),/刘备/);
+    assert.match(await p.locator('#general-art-title').innerText(),/20 级觉醒/);
     await p.screenshot({path:out+'/'+width+'-general.png'});
+    const talents=p.locator('.general-talents');
+    for(const text of test.traits)assert.ok((await talents.innerText()).includes(text));
+    assert.match(await talents.innerText(),/已精通/);
+    assert.equal(await talents.locator('.talent-upgrade').count(),0);
+    assert.ok((await talents.innerText()).includes(test.ability[1]));
+    assert.match(await p.locator('.general-art-list').innerText(),/七进七出/);
+    await talents.scrollIntoViewIfNeeded();
+    await p.screenshot({path:out+'/'+width+'-talent.png'});
     await open();
     assert.equal(await title(),test.name);
     assert.equal(await p.locator('.op-picker option').count(),test.roster.length);
-    for(const text of test.traits)assert.ok((await copy()).includes(text));
-    assert.match(await copy(),/已精通/);
-    assert.doesNotMatch(await copy(),/15 级改为/);
-    assert.match(await copy(),/七进七出/);
-    await shot('talent');
     await tap('[data-op-step="1"]');
     assert.notEqual(await title(),test.name);
     await tap('[data-op-step="-1"]');
@@ -178,38 +185,21 @@ async function exercise(browser,width,height) {
     if(width===320||width===844)for(const o of test.roster) {
       await choose(o.id);
       assert.equal(await title(),o.name);
-      assert.deepEqual(await p.locator('.op-trait h5').allTextContents(),o.traits);
+      assert.equal(await p.locator('.op-slot').count(),2);
     }
     await choose(test.busy);
-    await tab('branch');
-    assert.equal(await p.locator('[data-op-go=ask]').count(),0);
-    await tab('gear');
     assert.match(await copy(),/已接令/);
     assert.equal(await p.locator('[data-op-go=award]').count(),0);
-    await choose(test.id);
-    await tab('team');
-    await shot('team');
-    await tap('[data-op-mate]');
-    assert.equal(await title(),test.partner);
-    await go('profile');
-    assert.ok((await p.locator('.general-profile-head').innerText()).includes(test.partner));
-    await open();
-    await choose(test.id);
-    await go('art');
+    await tap('[data-op-close]');
+    assert.equal(await p.locator('.general-partners').count(),0);
+    assert.match(await p.locator('.sg-bonds').innerText(),/五虎协击/);
+    assert.ok((await p.locator('.general-profile-head').innerText()).includes(test.name));
+    await tap('.general-art-list button');
     await button('general-skill-back');
-    await open();
-    await tab('branch');
-    await go('branch');
+    await button('branch-open');
     await p.locator('.branch-compare').waitFor();
     await button('drill-back');
     await open();
-    await tab('branch');
-    assert.equal(await p.locator('[data-op-go=drill]').count(),0);
-    await tab('talent');
-    assert.ok((await copy()).includes(test.ability[1]));
-    assert.equal(await p.locator('[data-op-path],[data-op-go=study],[data-op-go=train]').count(),0);
-    await go('gear');
-    assert.equal(await p.locator('[data-op-tab=gear]').getAttribute('aria-pressed'),'true');
     await back();
     await p.locator('.op-sheet[open]').waitFor({state:'hidden'});
     assert.deepEqual(await read(),initial,'查阅和返回不应改档');
@@ -220,7 +210,6 @@ async function exercise(browser,width,height) {
     assert.equal(house(reloaded).troops,test.reserve+test.before-test.after);
     await general();
     await open();
-    await tab('gear');
     assert.equal(await p.locator('[data-op-item]').inputValue(),test.best.id);
     assert.equal(await p.locator('[data-op-replace][aria-pressed=true]').getAttribute('data-op-replace'),test.best.replace);
     await shot('gear');
@@ -238,7 +227,6 @@ async function exercise(browser,width,height) {
     await button('cancel-personnel-review');
     assert.deepEqual(await read(),reloaded,'取消换装不应改档');
     await open();
-    await tab('gear');
     await go('award');
     await button('confirm-personnel-review');
     await p.locator('[data-action=close-report]').first().waitFor();
@@ -255,7 +243,7 @@ async function exercise(browser,width,height) {
       console.log('320 宽独立名册核对四剧本 339 人的头像、特性、战法和排版，未改写战局');
     }
     assert.deepEqual(errors,[]);
-    console.log(width+' × '+height+' 将略、同阵、战法、进阶、固定将略、两槽试装、确认与重载通过');
+    console.log(width+' × '+height+' 天赋、同阵、战法、进阶、推荐配装、两槽试装、确认与重载通过');
   }finally{await p.close();}
 }
 

@@ -1,6 +1,6 @@
 import { adjust, record } from './Treaties.js';
 import { monthIndex } from './Recovery.js';
-import { civicDeed } from './OfficerCareer.js';
+import { civicDeed } from './CampaignGrowth.js';
 import { recordCampaignHoldings } from './CampaignChronicle.js';
 
 const months = n => Math.floor((n-1)/12)+' 年 '+((n-1)%12+1)+' 月';
@@ -102,7 +102,7 @@ export function recoverOfficer(game,draft) {
     record(game,game.player,jail.owner,'exchange',game.player+'与'+jail.owner+'议定'+(other?'换俘':'赎将')+'，关系 +4，信任 +3。');
   }
   recordCampaignHoldings(game.state);
-  civicDeed(game.state,envoy,'迎回'+target.name);
+  civicDeed(game.state,envoy);
   const order={type:other?'换俘':'赎将',cityId:city.id,personId:envoy.id,personName:envoy.name,resolved:true};
   game.orders.push(order);
   const cost=[other?'送还'+other.name:'',gold?'交付 '+gold+' 金':''].filter(Boolean).join('，');

@@ -2,7 +2,7 @@ import {trackCoalition} from './Saga.js';
 import { monthIndex } from './Recovery.js';
 import { rulerStyle } from './RivalStrategy.js';
 import { politicalMap, willingness } from './ForeignPolicy.js';
-import { civicDeed } from './OfficerCareer.js';
+import { civicDeed } from './CampaignGrowth.js';
 import { road, cargoPlan, deliver } from './ForeignAid.js';
 import { adjust, commonEnemies, record, reconcileDiplomacy, relation, resources, stages, standings, term } from './Treaties.js';
 export { canCombine, isProtected, potentialAllies, commonEnemies, relation, standings, warnCoalition,
@@ -205,7 +205,7 @@ export function sendEnvoy(game,city,other,key) {
   const order=dispatch(game,p,envoy);
   const text=conclude(game,p,answer);
   game.report(order,text,{status:answer.accept?'success':'failure',summary:text});
-  if(answer.accept)civicDeed(game.state,envoy,item.title);
+  if(answer.accept)civicDeed(game.state,envoy);
   return text;
 }
 

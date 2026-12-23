@@ -25,25 +25,22 @@ assert.deepEqual(fixtures.map(row=>row.scenario),[0,1,2,3,4,5,6,7,8]);
         path:join(__dirname,'balance/campaign-player.mjs'),contentType:'text/javascript'
       }));
       await page.goto(root+'index.html');
-      const {row,departed}=await page.evaluate(async job=>{
+      const row=await page.evaluate(async job=>{
         const {play}=await import('./scripts/balance/campaign-player.mjs');
         const {loadCatalog}=await import('./src/game/GameData.js');
         const {writeSlot,readSlot}=await import('./src/game/SaveStore.js');
         const ok=(value,label)=>{if(!value)throw Error(label||'战局数据异常');};
         const equal=(a,b)=>ok(a===b,'恢复前后不一致');
         const deepEqual=(a,b)=>equal(JSON.stringify(a),JSON.stringify(b));
-        let departed;
+
         const row=play(await loadCatalog(),job,{ok,equal,deepEqual},state=>{
           writeSlot(1,state);
           const saved=readSlot(1).state;
           equal(saved.winner,'victory');
           deepEqual(saved.chronicle,state.chronicle);
-          // The same officer can stay or leave when the campaign rules change.
-          // Pick an actual departure from this save before opening the archive.
-          if(job.scenario===8)departed=Object.values(saved.chronicle.officers).find(o=>
-            o.career && !o.career.serving && o.career.events.find(e=>e.kind==='service')?.text==='离队')?.id;
+
         });
-        return {row,departed};
+        return row;
       },{scenario,ruler,seed,play,limit,difficulty:'standard'});
       assert.equal(row.result,'victory');
       assert.equal(row.months,expected.months);
@@ -67,20 +64,16 @@ assert.deepEqual(fixtures.map(row=>row.scenario),[0,1,2,3,4,5,6,7,8]);
       // explicitly separates those veterans from current officers.
       const roster=page.locator('section[aria-labelledby="chronicle-officers"]');
       if(scenario===8){
-        assert.ok(departed,'星落五丈原的通关样本须包含终局已离队的武将');
-        await roster.locator('details summary').tap();
-        await roster.locator('details [data-action="officer-career"][data-id="'+departed+'"]').tap();
-        const history=await page.locator('.career-scroll[open]').innerText();
-        assert.match(history,/离队/);
-        assert.doesNotMatch(history,/随军一统天下/);
-        await page.locator('.career-scroll[open] form button').tap();
+        await roster.locator('summary').filter({hasText:'曾效力'}).tap();
+        assert.ok(await roster.locator('details li').first().isVisible());
+
       }
-      await roster.locator(':scope > ul [data-action="officer-career"]').first().tap();
-      assert.match(await page.locator('.career-scroll[open]').innerText(),/随军一统天下/);
+      assert.ok(await roster.locator(':scope > ul li').first().isVisible());
+
       assert.deepEqual(errors,[]);
       console.log(JSON.stringify(row));
       await page.close();
     }
-    console.log('九剧本 38 城统一、手动档恢复、重启回看纪事与个人生涯通过。包内资源',assets.size);
+    console.log('九剧本 38 城统一、手动档恢复、重启回看纪事通过。包内资源',assets.size);
   }finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

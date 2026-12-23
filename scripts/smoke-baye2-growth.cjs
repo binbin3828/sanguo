@@ -27,8 +27,7 @@ async function check(browser,width){
   try{
     await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
     const ids=await page.evaluate(seed);
-    const predictions=[/5 级/,/10 级.*进阶/,/12 级.*习得/,/15 级.*精通/,/20 级.*觉醒/,/25 级.*百战/,/百战.*已满级/s];
-    assert.equal(ids.length,predictions.length);
+    assert.equal(ids.length,7);
     await page.reload();
     await page.locator('[data-action=load-slot][data-slot="0"]').tap();
     await tap('open-command','personnel');
@@ -38,7 +37,8 @@ async function check(browser,width){
       await tap('view-general',id);
       const panel=page.locator('.general-profile');
       const xp=panel.locator('.general-experience');
-      assert.match(await xp.innerText(),predictions[i]);
+      assert.equal(await xp.locator('strong').innerText(),'经验');
+      assert.match(await xp.locator('span').innerText(),i===6?/已满级/:/^67\//);
       assert.equal(await xp.locator('progress').evaluate(p=>p.value),i===6?100:67);
       assert.doesNotMatch(await panel.innerText(),/培养|研修|潜能|立志|精修|改修|undefined/);
       assert.ok(await xp.evaluate(p=>p.scrollWidth<=p.clientWidth+1));
@@ -46,7 +46,7 @@ async function check(browser,width){
       await page.locator('[data-action=view-general]').first().waitFor();
     }
     assert.deepEqual(errors,[]);
-    console.log(width,'武将名册、七个等级的升级预告、经验进度和返回通过');
+    console.log(width,'武将名册、七个等级的经验进度和返回通过');
   }finally{await page.close();}
 }
 

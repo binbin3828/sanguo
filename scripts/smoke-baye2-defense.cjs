@@ -48,7 +48,7 @@ const assert=require('node:assert/strict');
       if(width===320)assert.equal(await summary.locator('.is-low').count(),1);
       await shot('pick');
       await tap('deployment-bonds');
-      const preview=page.locator('.career-scroll[open]');
+      const preview=page.locator('.bond-scroll[open]');
       assert.match(await preview.innerText(),/五虎协击/);
       await shot('bonds');
       await preview.locator('form button').tap();

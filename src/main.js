@@ -1,5 +1,5 @@
 import { mastery, activeMastery } from './game/Unrivaled.js';
-import { takeAwakenings } from './game/OfficerCareer.js';
+import { takeAwakenings } from './game/CampaignGrowth.js';
 import { combatRatings, isPhysical, usesRatings } from './game/CombatRatings.js';
 import {diplomaticForces,canvassReason,projectedContact,alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
 import { officerGrade, scoutTier, attributeGuide } from './jade/officerGrade.js';
@@ -10,9 +10,10 @@ import {draftScenario,resetDraft,showDraft,showGallery,collectGallery,challengeR
 import { difficultyOf, validDifficulty } from './game/Difficulty.js';
 import { survey as siegeSurvey } from './game/SiegeIntel.js';
 import { difficultyDock, openingChallenge, openingAssessment, showDifficulty, battleGrowth } from './jade/campaignDifficulty.js';
-import { officerPathsEntry, showOfficerPaths } from './jade/officerPaths.js';
+import { talentSection, showLoadout } from './jade/officerPaths.js';
+import { officerTalents } from './game/OfficerPaths.js';
 import { compareLoadouts } from './game/LoadoutCouncil.js';
-import { fieldStudy,fieldPath,TRAIT_LEVEL,traitsFor,talentSaving,liveTraitText } from './game/OfficerTraits.js';
+import { fieldStudy,fieldPath,TRAIT_LEVEL,traitsFor,talentSaving,liveTraitText,supportFor } from './game/OfficerTraits.js';
 import { citySpecialty, garrisonBenefits } from './game/CitySpecialties.js';
 import { localGuard, fireSaving } from './game/CityService.js';
 import { cityAtlasEntry, showCityAtlas } from './jade/cityAtlas.js';
@@ -39,7 +40,7 @@ import { officeSwitch, bindOfficeSwitches, finishOfficeSwitch } from './jade/off
 import { autoReplenishRow, frontSupplySheet, governanceDraft, governanceEditor, governanceList, reliefDraft, reliefRules, reliefSheet, grainPreview } from './jade/GovernancePanel.js';
 import { recoverySummary } from './game/Recovery.js';
 import { activeGuard } from './game/StrikePlan.js';
-import { ART_LEVEL, artId, AWAKEN_LEVEL, awakenings, cleansingArt, hasArt, resolveValue } from './game/BattleArts.js';
+import { artId, AWAKEN_LEVEL, awakenings, cleansingArt, hasArt, resolveValue } from './game/BattleArts.js';
 import './jade/webview.js';
 import { hasRelic, relicRank, relicText, tacticRefund } from './game/Relics.js';
 import { campaignNavigation } from './jade/campaignNavigation.js';
@@ -48,13 +49,12 @@ import { agendaAction, agendaRows, agendaTitle, bindCitySwipe, campaignPanel, ci
 import { chapters as commandChapters, orderConfirmation, orderName } from './jade/campaignLabels.js';
 import { campaignHint } from './jade/orderStories.js';
 import { autoReplenishEnabled, reinforcementPlan } from './game/Reinforcement.js';
-import { civicExperienceForLevel, experienceToNext, gradeExperience } from './game/CampaignGrowth.js';
+import { civicExperienceForLevel, experienceToNext } from './game/CampaignGrowth.js';
 import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
 import {courtDialog,sagaEnding,rulerPortrait} from './jade/saga.js';
 import {answerCourt,titleOf} from './game/Saga.js';
 import {bondsFor} from './game/OfficerBonds.js';
-import {careerEntry,showCareer} from './jade/officerCareer.js';
-import { openingResolve, tacticCost, advisorSaving, controlSaving, grades, civilTalent, commandOf } from './game/Cultivation.js';
+import { openingResolve, tacticCost, tacticCostFloor, advisorSaving, controlSaving, grades, civilTalent, commandOf } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
 import { matchupPercent } from './game/BattleCore.js';
@@ -966,7 +966,6 @@ function siegeReportDialog(game, { battle, title, won }) {
         <p>${transfer.benefits.join('。')}。</p></section>`:''}
       ${battle.newStories?.length ? `<h3>同袍故事</h3>${memoryButtons(battle.newStories)}` : ""}
       ${battle.wounded?.filter(w=>w.extra).map(w=>`<p>${safe(game.city(w.cityId)?.name)}救治伤兵 ${fmt(w.count)} 人，药圃多收 ${fmt(w.extra)} 人。</p>`).join('')||''}
-      ${battle.newHonors?.length?`<h3>新获荣誉</h3>${battle.newHonors.map(h=>`<p>${safe(h.name)}　${safe(h.titles.join("、"))}</p>`).join("")}`:""}
       <h3>兵力损失</h3>
       <dl class="siege-report-losses">
         <div><dt>我军</dt><dd><strong>${fmt(battle.playerLoss)}</strong><small>兵</small></dd></div>
@@ -1444,10 +1443,9 @@ function officerStats(game,general) {
   const talent=civilTalent(general);
   return `<section class="officer-stats" aria-label="武将属性">
     <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general)].map((value,i)=>`<span>${['统率','武力','智力'][i]}<b>${value}</b></span>`).join('')}</div>
+    ${attributeGuide({iconOnly:true})}
     ${talent?`<p>特长 · ${talent.name}　${talent.speech?'交涉 +'+talent.speech:'开垦、招商能力 +'+talent.administration}</p>`:''}
     ${ratingStrip({leadership:commandOf(general),force:game.force(general),intelligence:game.intelligence(general)})}
-    ${general.level<MAX_GENERAL_LEVEL && game.state.ruleset==='baye2'?`<p>在职每月 +${MONTHLY_GENERAL_EXPERIENCE} 经验${general.level<AWAKEN_LEVEL && gradeExperience(general)?' · '+grades[general.tier]+'战后历练 +'+gradeExperience(general):''}</p>`:''}
-    ${attributeGuide()}
   </section>`;
 }
 
@@ -1455,9 +1453,9 @@ function localCaster(game,city,general) {
   return game.localBenefit(city,'fire') ? {...general,fieldOrigin:city.name} : general;
 }
 
-function openOfficerPaths(city,id) {
+function openLoadout(city,id) {
   const game=ui.game;
-  showOfficerPaths(app,game,city,id,{generalPortrait,itemPicture,equipmentEffects,onAction(action,g,choice) {
+  showLoadout(app,game,city,id,{generalPortrait,itemPicture,equipmentEffects,onAction(action,g,choice) {
     try {
       if(game!==ui.game || ui.cityId!==city.id || city.owner!==game.player || !game.generals(city.id).includes(g))
         throw Error('武将已离开本城，请重新选择');
@@ -1467,14 +1465,9 @@ function openOfficerPaths(city,id) {
         const current=compareLoadouts(game,city,g,choice.item).find(p=>p.replace===choice.replace);
         if(!current)throw Error('装备或指令已改变，请重选');
         ui.personnelReview={kind:'give',cityId:city.id,personId:g.id,itemId:current.item.id,replaceId:current.replace?.id};
-      } else if(action==='drill'){
-        openArmySwitch(g);
       } else if(action==='branch'){
         ui.branchId=activeBranch(g)||branchOptions(g.armsType)[0];
         ui.commandMenu='promotion';
-      } else if(action==='art'){
-        ui.generalSkillId=choice;
-        ui.commandMenu='general-skill';
       }
     } catch(error) { ui.toast=error.message; }
     render();
@@ -1488,20 +1481,6 @@ function openArmySwitch(g){
   ui.commandMenu='drill';
 }
 
-function nextGrowth(g) {
-  const art=SKILLS[artId(g)]?.name;
-  const next=[
-    [5,fieldStudy[g.path]?.[0]],
-    [10,'可进阶兵种'],
-    [ART_LEVEL,art && '习得「'+art+'」'],
-    [TRAIT_LEVEL,traitsFor(g).length && '特性精通'],
-    [AWAKEN_LEVEL,art && '「'+art+'」觉醒']
-  ].find(([level,label])=>g.level<level && label);
-  if(next)return next[0]+' 级 · '+next[1];
-  const reward=mastery(g,artId(g))?'百战 · 无双觉醒':'百战 · 开战战意 +12';
-  return (g.level<MAX_GENERAL_LEVEL?'25 级 · ':'')+reward;
-}
-
 function generalProfile(game, city, general, learning) {
   const caster=localCaster(game,city,general);
   const {stamina,experience}=garrisonBenefits(city,general,game.orderFor(general.id));
@@ -1509,7 +1488,9 @@ function generalProfile(game, city, general, learning) {
     stamina && '体力恢复 +'+stamina].filter(Boolean).join(' · ');
   const {plainMove,riverMove,mountGain}=officerMovement(game,city,general);
   const assigned = game.orderFor(general.id);
-  const bonds=game.state.ruleset==='baye2'?bondsFor(general.name):[];
+  const plan=game.state.ruleset==='baye2'?officerTalents(general):null;
+  const bonds=plan?bondsFor(general.name):[];
+  const canManage=plan && !assigned?.traveler && general.status==='active' && general.owner===game.player && city.owner===game.player;
   const equipment = [0, 1].map(index => {
     const item = general.equipment[index];
     if (!item) return `<li class="general-equipment is-empty"><span class="general-equipment-art" aria-hidden="true"></span><span>空装备栏</span></li>`;
@@ -1522,46 +1503,70 @@ function generalProfile(game, city, general, learning) {
   }).join('');
   const level = general.level || 1;
   const art=artId(general);
-  const skills = [...learning].sort((a, b) => Number(b[0]===art)-Number(a[0]===art) || a[1]-b[1]).map(([id, unlock]) => {
+  const skillCard = (id, unlock) => {
     const skill = SKILLS[id];
     const learned = level >= unlock;
     return `<li><button type="button" class="general-skill${learned ? '' : ' is-locked'}" data-action="general-skill-info" data-id="${id}" aria-label="查看${safe(skill.name)}：${learned ? '已习得' : `${unlock} 级解锁`}">
-      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? (activeMastery(general,id)?'无双 · 战意 100':level>=AWAKEN_LEVEL?'已觉醒 · 战意 100':'绝技 · 战意 100') : `${tacticCost(caster,skill)} 计谋点`) : `${unlock} 级解锁`}</small></span>
+      <span><strong>${safe(skill.name)}</strong><small>${learned ? (skill.resolveCost ? (activeMastery(general,id)?'无双 · 战意 100':level>=AWAKEN_LEVEL?'已觉醒 · 战意 100':'绝技 · 战意 100') : `${unlock}级 · ${tacticCost(caster,skill)} 计谋点`) : `${unlock} 级解锁`}</small></span>
       <span class="general-skill-info-icon" aria-hidden="true">ⓘ</span>
     </button></li>`;
-  }).join('');
+  };
+  const tactics = [...learning].filter(([id]) => id !== art)
+    .sort((a,b) => a[1]-b[1])
+    .map(([id,unlock]) => skillCard(id,unlock)).join('');
   return `<div class="general-profile">
-    <div class="general-profile-head campaign-chapter"><span class="profile-portrait">${generalPortrait(general)}${officerGrade(general)}</span><div><h3>${safe(general.name)} ${Number.isInteger(general.tier) && grades[general.tier] ? `<span class="study-tier t${general.tier}">${grades[general.tier]}</span>` : ''}</h3><p>${general.name===game.player&&game.state.saga?titleOf(game.state):safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
-    <div class="general-experience">
-      <div><strong>${safe(nextGrowth(general))}</strong><span>${level >= MAX_GENERAL_LEVEL ? '已满级' : `经验 ${general.experience || 0}/${experienceToNext(level)}`}</span></div>
-      <progress aria-label="升级进度" max="${experienceToNext(level)}" value="${level >= MAX_GENERAL_LEVEL ? experienceToNext(level) : general.experience || 0}"></progress>
+    <div class="general-profile-head campaign-chapter"><span class="profile-portrait">${generalPortrait(general)}${officerGrade(general)}</span><div class="general-identity"><h3>${safe(general.name)} ${Number.isInteger(general.tier) && grades[general.tier] ? `<span class="study-tier t${general.tier}">${grades[general.tier]}</span>` : ''}</h3><p>${general.name===game.player&&game.state.saga?titleOf(game.state)+' · ':''}${safe(armyTitle(general))} · LV.${level}</p>
+        <div class="general-experience">
+          ${plan?'<button type="button" data-action="experience-help" aria-label="查看经验获取规则" aria-haspopup="dialog"><strong>经验</strong><i aria-hidden="true">ⓘ</i></button>':'<strong>经验</strong>'}
+          <progress aria-label="升级进度" max="${experienceToNext(level)}" value="${level >= MAX_GENERAL_LEVEL ? experienceToNext(level) : general.experience || 0}"></progress>
+          <span>${level >= MAX_GENERAL_LEVEL ? '已满级' : `${general.experience || 0}/${experienceToNext(level)}`}</span>
+        </div>
+      </div>
+    </div>
+    <div class="general-growth-notes">
+      ${level>=MAX_GENERAL_LEVEL&&!activeMastery(general,art)?'<small>百战 · 开战战意 +12</small>':''}
       ${activeMastery(general,art)?`<small>开战战意 +12　<b>${safe(SKILLS[art].name)}</b> · ${activeMastery(general,art).text}</small>`:''}
       ${training && game.state.ruleset==='baye2'?'<small><b>'+citySpecialty(city).title+'</b> · 月末仍在本城，'+training+'</small>':''}
     </div>
-    ${assigned?.traveler?'':officerPathsEntry(game,city,general)}
+    <section class="general-introduction" aria-label="武将简介">
+      <strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p>
+      ${plan?.advice?`<p class="general-advice"><b>用兵</b>　${safe(plan.advice)}</p>`:''}
+    </section>
     ${officerStats(game,general)}
-    ${assigned?.traveler?'':drillEntry(game.state,general)}
     <div class="general-attributes">
       <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `${assigned.resolved?'已执行':'已接令'} · ${safe(reportTypeLabel(assigned.type))}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
       <div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div>
     </div>
     <div class="general-movement">平原移动力 ${plainMove}${mountGain ? `（含坐骑 +${mountGain}）` : ''}${riverMove!=null && riverMove!==plainMove ? ` · 水面起步 ${riverMove}` : ''}</div>
+    ${plan?talentSection(plan,caster):''}
+    ${assigned?.traveler?'':drillEntry(game.state,general)}
     <div class="general-profile-loadout">
       <section aria-labelledby="general-equipment-title">
-        <h3 id="general-equipment-title" class="general-profile-section-title">装备 <small>${general.equipment.length} / 2</small></h3>
+        <div class="general-equipment-heading">
+          <h3 id="general-equipment-title" class="general-profile-section-title">装备 <small>${general.equipment.length} / 2</small></h3>
+          ${canManage?`<button type="button" data-action="open-loadout" data-id="${safe(general.id)}" data-city="${safe(city.id)}" aria-haspopup="dialog">推荐配装</button>`:''}
+        </div>
         <ul class="general-equipment-list">${equipment}</ul>
       </section>
-      <section aria-labelledby="general-skills-title">
-        <h3 id="general-skills-title" class="general-profile-section-title">${art?`战法与计谋 <small>${level>=AWAKEN_LEVEL?awakenings[art].name+'已觉醒':level>=ART_LEVEL?AWAKEN_LEVEL+' 级觉醒':ART_LEVEL+' 级习得战法'}</small>`:'计谋'}</h3>
-        ${skills ? `<ul class="general-skill-list">${skills}</ul>` : '<p class="command-empty">暂无可习得的计谋</p>'}
-      </section>
+      <div class="general-profile-abilities">
+        ${art && learning.has(art) ? `<section aria-labelledby="general-art-title">
+          <h3 id="general-art-title" class="general-profile-section-title">战法 <small>${level>=AWAKEN_LEVEL?awakenings[art].name+'已觉醒':AWAKEN_LEVEL+' 级觉醒'}</small></h3>
+          <ul class="general-skill-list general-art-list">${skillCard(art,learning.get(art))}</ul>
+        </section>` : ''}
+        <section aria-labelledby="general-skills-title">
+          <h3 id="general-skills-title" class="general-profile-section-title">计谋</h3>
+          ${tactics ? `<ul class="general-skill-list">${tactics}</ul>` : '<p class="command-empty">暂无可习得的计谋</p>'}
+        </section>
+        ${bonds.length ? `<section class="sg-bonds" aria-labelledby="general-bonds-title">
+          <h3 id="general-bonds-title" class="general-profile-section-title">羁绊</h3>
+          ${memoryButtons(game.state.chronicle?.officers?.[general.id]?.memories)}
+          <ul>${bonds.map(b => `<li>
+            <div><strong>${safe(b.title)}</strong><span>${safe(b.names.join('、'))}</span></div>
+            <p>${safe(b.rule)}</p>
+          </li>`).join('')}</ul>
+        </section>` : ''}
+      </div>
     </div>
-    ${bonds.length?`<details class="sg-bonds">
-      <summary>自动羁绊 · ${bonds.map(b=>b.title).join('、')}</summary>
-      ${bonds.map(b=>`<p><b>${b.title}</b>　${b.names.join('、')}<br>${b.rule}</p>`).join('')}
-    </details>`:''}
-    <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
-    ${careerEntry(game.state,general,safe)}
   </div>`;
 }
 
@@ -2015,13 +2020,18 @@ function campaignEnding(game) {
 const chronicleDate = ({ year, month }) => `${year} 年 ${month} 月`;
 
 function chronicleRoster({ officers }) {
+  const memories = new Map();
+  for (const officer of officers) {
+    for (const memory of officer.memories || []) memories.set(memory.key, memory);
+  }
   const roster = officers.filter(officer => officer.active);
   const former = officers.filter(officer => !officer.active);
-  const group = rows => `<ul class="chronicle-list chronicle-collection">${rows.map(officer => `<li><button type="button" data-action="officer-career" data-id="${safe(officer.id)}" aria-label="查看${safe(officer.name)}的个人生涯">${generalPortrait(officer)}
-      <strong>${safe(officer.name)}</strong><small>LV.${fmt(officer.level)}</small></button></li>`).join('')}</ul>`;
+  const group = rows => `<ul class="chronicle-list chronicle-collection">${rows.map(officer => `<li>${generalPortrait(officer)}
+      <strong>${safe(officer.name)}</strong><small>LV.${fmt(officer.level)}</small></li>`).join('')}</ul>`;
   return `<section class="chronicle-section" aria-labelledby="chronicle-officers">
     <h2 id="chronicle-officers">终局武将</h2>
-    <p>点按头像查看个人生涯</p>${group(roster)}
+    ${group(roster)}
+    ${memories.size ? `<details><summary>同袍故事</summary>${memoryButtons([...memories.values()])}</details>` : ''}
     ${former.length ? `<details><summary>曾效力，终局已离队　${former.length} 将</summary>${group(former)}</details>` : ''}
   </section>`;
 }
@@ -2187,6 +2197,15 @@ function closePlayMenu(restoreFocus = false) {
   return true;
 }
 
+function experienceRules() {
+  return `<div><dt>每月成长</dt><dd>在职每月获得 ${MONTHLY_GENERAL_EXPERIENCE} 点经验。完成有效内政等任务另得 ${civicExperienceForLevel(1)} 点，每月限一次，20 级起改为 ${civicExperienceForLevel(AWAKEN_LEVEL)} 点。武将品级不影响经验获取。</dd></div>
+    <div><dt>主动伤敌</dt><dd>普攻、计谋和战法按实际伤兵和等级差即时结算。伤敌 100 兵，同级得 10 点，越 5 级得 15 点。每次行动最多奖励一次击溃，20 级起伤敌经验减半。</dd></div>
+    <div><dt>战后历练</dt><dd>伤敌、承伤、控场、救治、护卫、协同或夺核可获得个人历练，每月一次，最多 52 点。</dd></div>
+    <div><dt>随军历练</dt><dd>本军有实战贡献时，与同势力的高等级武将一起出战，每月可额外获得一次历练。按入场等级差的平方根乘 4，四舍五入，多人取最高值。任一方带兵不足 100 按比例折算。</dd></div>
+    <div><dt>历练限制</dt><dd>个人和随军历练在敌方不足 400 兵时按比例折算，入场时已达 20 级按四分之一结算。撤军、空城和演练不计。</dd></div>
+    <div><dt>升级</dt><dd>20 级前每级需要 ${experienceToNext(1)} 点经验。20 至 24 级依次需要 ${[20,21,22,23,24].map(experienceToNext).join('、')} 点，升级保留多余经验，${MAX_GENERAL_LEVEL} 级满级。</dd></div>`;
+}
+
 function gameHelpDialog() {
   return `<dialog class="report-dialog play-help-dialog" aria-labelledby="play-help-title">
     <h2 id="play-help-title">游戏帮助</h2>
@@ -2195,14 +2214,12 @@ function gameHelpDialog() {
       <div><dt>天下与奏报</dt><dd>「天下」管理全境。「奏报 → 待办」可补粮、救灾、答复国书。红色数字只计下月断粮、前线守粮不足、本月到期的国书及灾情。军报、政报分列战事和施政结果，纪事可回看人物故事、月报与政令。点地图左上角君主头像查看武将详情。</dd></div>
       <div><dt>人物与封爵</dt><dd>月底同城的武将可触发故事。刘备与在野诸葛亮同城，累计三访可请他出仕。领有 10 城，一城备足 200 金可封王。封王次月起，领有 23 城且洛阳或长安备足 500 金可称帝。暂缓后三个月再议。</dd></div>
       <div><dt>战局难度</dt><dd>开局选择的难度随存档保留。在「选项 → 战局难度」可查看诸侯策略和当前局势下的用兵建议。</dd></div>
-      <div><dt>主动伤敌</dt><dd>普攻、计谋和战法按实际伤兵即时获得经验，每次出手都算。伤敌 100 兵，同级得 10 点，越 5 级得 15 点，越 10 级得 20 点。群攻按伤兵数加权计算等级差，每次行动只计一次击溃奖励。20 级起经验减半。</dd></div>
-      <div><dt>随军历练</dt><dd>同势力的武将一起上阵，本军有实战贡献后，低级将即使没出手也能跟着老将学。按入场等级差的平方根乘 4，四舍五入。相差 4、9、16 级分别得 8、12、16 点。多名老将取最高加成，任一方带兵不足 100 按比例折算。</dd></div>
-      <div><dt>战后历练</dt><dd>伤敌、承伤、控场、救治、护卫、协同或夺核可得最多 52 点个人历练。SSS、SS、S、A 额外获得 8、6、4、2 点。个人和随军历练每将每月各一次。敌方不足 400 兵时按比例折算，20 级起按四分之一结算。撤军、空城和演练不计。</dd></div>
-      <div><dt>每月成长</dt><dd>在职武将每月自然获得 ${MONTHLY_GENERAL_EXPERIENCE} 点经验。完成有效内政等任务当月另获 ${civicExperienceForLevel(1)} 点，每月限一次，${AWAKEN_LEVEL} 级起改为另获 ${civicExperienceForLevel(AWAKEN_LEVEL)} 点。其他势力未满 12 级的武将，从初入乱世到乱世枭雄，每月分别多得 0、2、2、4 点，SS 和 SSS 分别多得 0、6、8、10 点。</dd></div>
+      ${experienceRules()}
+      <div><dt>诸侯成长</dt><dd>其他势力未满 12 级的武将，从初入乱世到乱世枭雄，按难度每月分别多得 0、2、2、4 点经验。</dd></div>
       <div><dt>诸侯交涉</dt><dd>在己城点「外交 → 诸侯交涉」，或从「天下 → 外交总览」查看各方关系。国书有答复期限，议和与结盟立即止战。盟友可沿双方道路互援，约定合讨后，同月攻同城可两路合围，先发者得城。毁约会失信于各家。</dd></div>
       <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。兵种进阶后，施展战法还可触发兵种效果。点战法旁的 ⓘ 查看触发条件与觉醒效果。</dd></div>
       <div><dt>攻防与施计</dt><dd>普攻和冲锋等招式看物攻、物防，火攻等计谋看谋攻、谋防。符合条件即可生效，鹰视狼顾可反制。战场点兵种查看四项攻防，确认施计前可查看伤害和消耗。</dd></div>
-      <div><dt>武将成长</dt><dd>从「人事 → 武将名册」查看将略、配装和同阵搭档。武将天生具备特性，5 级将略生效，10 级可选进阶兵种，12 级习得战法，15 级特性精通，20 级战法觉醒，20 至 24 级升至下一级分别需要 120、140、160、200、250 点经验。25 级获得「百战」，开战战意 +12。S 及以上武将同时自动觉醒「无双」，强化原有战法。</dd></div>
+      <div><dt>武将成长</dt><dd>在武将详情中查看天赋、推荐配装和羁绊。战场上点兵种旁的 ⓘ 查看天赋和当前支援。天生特性从出战起生效，5 级解锁被动，10 级可选进阶兵种，12 级习得战法，15 级特性精通（对应减耗计谋最低 2 点），20 级战法觉醒，20 至 24 级升至下一级分别需要 120、140、160、200、250 点经验。25 级获得「百战」，开战战意 +12。S 及以上武将同时自动觉醒「无双」，强化原有战法。</dd></div>
       <div><dt>兵符转职</dt><dd>在「人事 → 道具」赏赐兵符，水战兵符解锁水军，铁骑兵符解锁极兵（武力至少 90），太玄兵符解锁玄兵（智力至少 90）。每将每月可使用一枚新兵符。未接令时，在「武将详情 → 切换兵种」可免费切回原兵种或已解锁兵种。各兵种的进阶路线独立保留，不兼容的装备退回本城府库。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。在「天下 → 访贤问宝」可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
@@ -2701,6 +2718,32 @@ const alliedUnit=(battle,unit)=>unit?.side==='player' && battle.mode==='attack' 
 
 const controlLimitText = '混乱与石阵合计最多连续错过两次行动，伤害照常结算。';
 
+function battleTalents(battle,unit) {
+  const traits=unit.buildRules ? traitsFor(unit) : [];
+  const passive=fieldStudy[fieldPath(unit)];
+  const upcoming=unit.buildRules && unit.level<5 && fieldStudy[unit.fieldPath];
+  const names=traits.map(t=>t.name);
+  if(passive)names.push(passive[0]);
+  const received=[],given=[];
+  // Use the same winning support as the damage calculation, including ties.
+  if(battle.buildRules)for(const kind of ['inspire','cover']){
+    const sign=kind==='inspire'?'+':'−';
+    const bonus=supportFor(battle,unit,kind);
+    if(bonus)received.push(`${bonus.name} ${sign}${bonus.value}%（${bonus.unit.name}）`);
+    for(const ally of battle.units){
+      if(ally.side!==unit.side || Math.abs(ally.x-unit.x)+Math.abs(ally.y-unit.y)!==1)continue;
+      const effect=supportFor(battle,ally,kind);
+      if(effect?.unit===unit)given.push(`${ally.name} · ${effect.name} ${sign}${effect.value}%`);
+    }
+  }
+  const panel=`${received.length?`<p class="battle-support"><strong>受到支援</strong>　${safe(received.join('、'))}</p>`:''}
+    ${given.length?`<p class="battle-support"><strong>正在支援</strong>　${safe(given.join('、'))}</p>`:''}
+    ${traits.map(t=>`<p><strong>${unit.level>=TRAIT_LEVEL?'精通':'天生'} · ${safe(t.name)}</strong>　${safe(liveTraitText(t,unit))}${t.skill?'实耗 '+tacticCost(unit,SKILLS[t.skill])+' 点。':''}</p>`).join('')}
+    ${passive?`<p><strong>被动 · ${safe(passive[0])}</strong>　${safe(passive[1])}</p>`:''}
+    ${upcoming?`<p class="battle-upcoming">5 级解锁 · ${safe(upcoming[0])}　${safe(upcoming[1])}</p>`:''}`;
+  return {names,received,panel};
+}
+
 function battleUnitDetail(game, battle, equipmentDisabled) {
   const unit = battleDetailUnit(battle);
   if (!unit) return `<section class="battle-unit-detail is-empty" aria-label="武将详情">
@@ -2712,6 +2755,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
   const experience = unit.experience ?? 0;
   const xpTarget = experienceToNext(unit.level);
   const atMaxLevel = unit.level >= MAX_GENERAL_LEVEL;
+  const talents=battleTalents(battle,unit);
   const notes = [
     fireSaving(unit,SKILLS.fire) && '浔阳火营 · 火计省 '+fireSaving(unit,SKILLS.fire)+' 点',
     unit.ember && '业火将蔓延',
@@ -2737,12 +2781,11 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : alliedUnit(battle,unit) ? '<span class="battle-detail-faction">盟军</span>' : ''}
-        ${unit.buildRules||activeBranch(unit)?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
+        ${unit.buildRules||activeBranch(unit)?`<button type="button" class="battle-detail-arms branch-trigger" data-action="branch-info" aria-label="${safe(unit.name)} · ${armyTitle(unit)}，查看天赋和战斗属性" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}<span aria-hidden="true">ⓘ</span></button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
-            <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
+            <header><h3 id="branch-title">${safe(unit.name)} · ${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭战斗属性">×</button></header>
             ${ratingStrip(unit)}
-            ${unit.buildRules?traitsFor(unit).map(t=>`<p><strong>${unit.level>=TRAIT_LEVEL?'精通 · ':''}${safe(t.name)}</strong>　${safe(liveTraitText(t,unit))}</p>`).join(''):''}
-            ${fieldPath(unit)?`<p><strong>${fieldStudy[fieldPath(unit)][0]}</strong>　${fieldStudy[fieldPath(unit)][1]}</p>`:''}
+            ${talents.panel}
             ${unit.branch?`<p>${branches[unit.branch].text}</p><p>战法联动 · ${schoolText(unit.branch)}</p>`:''}
             ${unit.level>=MAX_GENERAL_LEVEL?'<p><strong>百战</strong>　开战战意 +12。</p>':''}
           </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
@@ -2776,11 +2819,13 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
         <strong>${atMaxLevel ? '已满级' : `${experience} / ${xpTarget}`}</strong>
         <progress id="battle-detail-experience" max="${xpTarget}" value="${atMaxLevel ? xpTarget : experience}"></progress></div>
     </div>
-    ${terrain || notes.length || unit.equipmentNames?.some(Boolean) ? `<div class="battle-detail-notes">
-      <div class="battle-detail-context"${terrain || notes.length ? ' tabindex="0" role="group" aria-label="行动状态和地形效果"' : ''}>
+    ${terrain || notes.length || talents.names.length || talents.received.length || unit.equipmentNames?.some(Boolean) ? `<div class="battle-detail-notes">
+      <div class="battle-detail-context" tabindex="0" role="group" aria-label="支援、地形、行动状态和天赋">
+        ${talents.received.map(text=>`<span class="battle-support">${safe(text)}</span>`).join('')}
         ${terrain ? `<span class="battle-terrain-status">${safe(terrain.name)}</span>${terrain.effects.map(effect =>
         `<span title="${safe(effect.detail)}" aria-label="${safe(effect.detail)}">${safe(effect.label)} <b class="battle-terrain-modifier" data-change="${effect.direction}">${safe(effect.value)}</b></span>`).join('')}` : ''}
         ${notes.map(note => `<span class="battle-unit-note">${safe(note)}</span>`).join('')}
+        ${talents.names.length?`<span class="battle-unit-note battle-talent-names">${safe(talents.names.join(' · '))}</span>`:''}
       </div>
       ${battleEquipment(game, unit, equipmentDisabled)}
     </div>` : ''}
@@ -2822,6 +2867,7 @@ function skillInfoContent(skill, reason, caster) {
   const refund = tacticRefund(caster, cost);
   const fire=fireSaving(caster,base);
   const saving=talentSaving(caster,base);
+  const minimum=tacticCostFloor(caster,base,saving);
   const talent=saving && traitsFor(caster).find(t=>t.label===base.name);
   const reductions=cost<base.cost ? [
     advisorSaving(caster,base) && '军师省 1 点',
@@ -2829,7 +2875,7 @@ function skillInfoContent(skill, reason, caster) {
     talent && talent.name+'省 '+saving+' 点',
     hasRelic(caster,'孙子兵法') && '孙子兵法省 2 点',
     fire && '浔阳火营省 '+fire+' 点'
-  ].filter(Boolean).join('，')+'。'+(cost===3?'减耗后最低 3 点。':'') : '';
+  ].filter(Boolean).join('，')+'。'+(cost===minimum&&!talent?`减耗后最低 ${minimum} 点。`:'') : '';
   const extra=[];
   if(!skill.resolveCost){
     if(!usesRatings(caster))extra.push('施计失败也会消耗计谋点和本回合行动。');
@@ -2842,7 +2888,7 @@ function skillInfoContent(skill, reason, caster) {
     }
     if(skill.id==='volley' && ['水军','水兵'].includes(caster.armsType))
       extra.push(skill.level===3?'上岸后与未受混乱或石化的异兵种友军相邻才能协射，城墙阻断。':'水军施放飞矢时受城墙阻挡。');
-    if(talent)extra.push(talent.name+' · '+liveTraitText(talent,caster)+'叠加减耗后最低 3 点。');
+    if(talent)extra.push(talent.name+' · '+liveTraitText(talent,caster)+`叠加减耗后最低 ${minimum} 点。`);
   }
   return `${reason ? `<p class="battle-skill-unavailable">${safe(reason)}</p>` : ''}
       ${battleSkillDiagram(skill,caster)}
@@ -2869,15 +2915,31 @@ function battleSkillDialog(battle, chosen, id) {
   </div>`;
 }
 
-function battleSkillOption(battle, chosen, item) {
-  const reason = skillUnavailableReason(battle, chosen, item.id);
-  const hint = reason || (counterField(battle, chosen, item) ? '会被反制' : '');
+function battleSkillList(battle, chosen, skills) {
+  const options = skills.map(item => {
+    const reason = skillUnavailableReason(battle, chosen, item.id);
+    const countered = !reason && !!counterField(battle, chosen, item);
+    return { item, reason, countered };
+  });
+  const ready = options.filter(option => !option.reason);
+  const recommended = ready.length > 1 ? bestSkill(battle, chosen)?.skillId : null;
+  // Keep the learning order within each group so equal choices stay predictable.
+  const rank = ({item, reason, countered}) => reason ? 3 : countered ? 2 : item.id === recommended ? 0 : 1;
+  return options.sort((a,b) => rank(a)-rank(b)).map(option =>
+    battleSkillOption(chosen, option, option.item.id === recommended)
+  ).join('');
+}
+
+function battleSkillOption(chosen, {item, reason, countered}, recommended) {
+  const hint = reason || (countered ? '会被反制' : '');
   const cost = item.resolveCost
     ? `${activeMastery(chosen,item.id) ? '无双·' : chosen.level >= AWAKEN_LEVEL ? awakenings[item.id].name + '·' : ''}战意 ${resolveValue(chosen)} / ${item.resolveCost}`
     : `${item.cost} 计谋点`;
   return `<div class="battle-skill-option${item.resolveCost ? ' is-art' : ''}">
     <button data-action="battle-skill-pick" data-id="${item.id}" ${reason ? 'disabled' : ''}>
-      <strong>${safe(item.name)}</strong><small>${safe(cost)}${hint ? `<span class="battle-skill-list-reason">${safe(hint)}</span>` : ''}</small>
+      <span class="battle-skill-heading"><strong>${safe(item.name)}</strong><span class="battle-skill-kind">${item.resolveCost ? '专属' : '通用'}</span></span>
+      <small>${safe(cost)}${hint ? `<span class="battle-skill-list-reason">${safe(hint)}</span>` : ''}</small>
+      ${recommended && !hint ? '<span class="battle-skill-recommend">推荐</span>' : ''}
     </button>
     <button type="button" data-action="battle-skill-info" data-id="${item.id}" aria-label="查看${safe(item.name)}说明" aria-haspopup="dialog">ⓘ</button>
   </div>`;
@@ -2940,7 +3002,7 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
     </section>`;
   } else if (skills.length && mode === 'skills') {
     context = `<section class="battle-command-tray is-skills" aria-label="计谋"><div class="battle-context-head"><strong>选择计谋</strong>${btn('返回', 'battle-skill-close', 'quiet')}</div>
-      <div class="battle-skill-list">${skills.map(item => battleSkillOption(battle, chosen, item)).join('')}</div></section>`;
+      <div class="battle-skill-list">${battleSkillList(battle, chosen, skills)}</div></section>`;
   }
   const choose = (label, action, checked, disabled) => `<button data-action="${action}" aria-pressed="${checked}" ${disabled ? 'disabled' : ''}>${label}</button>`;
   return `<aside class="battle-side" aria-label="战场武将与军令">
@@ -4601,6 +4663,20 @@ app.addEventListener('click', event => {
     ui.toast = '';
     const a = t.dataset.action;
     if(a!=='review-receipt' && a!=='recruit-distribute')ui.receipt=null;
+    if(a==='experience-help'){
+      const sheet=document.createElement('dialog');
+      sheet.className='task-help experience-help';
+      sheet.setAttribute('aria-label','经验获取规则');
+      sheet.innerHTML=`<header><h2>经验获取规则</h2><button type="button" aria-label="关闭说明" autofocus>×</button></header>
+        <dl class="play-help-topics">${experienceRules()}</dl>`;
+      sheet.addEventListener('click',event=>{
+        if(event.target===sheet || event.target.closest('button'))sheet.close();
+      });
+      sheet.addEventListener('close',()=>sheet.remove(),{once:true});
+      app.append(sheet);
+      sheet.showModal();
+      return;
+    }
     if(a==='task-help'){
       const rules=ui.commandMenu==='relief';
       const sheet=document.createElement('dialog');
@@ -4643,8 +4719,8 @@ app.addEventListener('click', event => {
       render();
       return;
     }
-    if(a==='open-paths') {
-      openOfficerPaths(ui.game.city(t.dataset.city),t.dataset.id);
+    if(a==='open-loadout') {
+      openLoadout(ui.game.city(t.dataset.city),t.dataset.id);
       return;
     }
     if(a==='open-atlas') {
@@ -4664,20 +4740,8 @@ app.addEventListener('click', event => {
     }
     if (a === 'bond-story') {
       const roster=ui.screen==='chronicle'?ui.chronicleRecord?.officers:Object.values(ui.game?.state.chronicle?.officers||{});
-      const memory=roster?.flatMap(o=>o.career?.memories||[]).find(m=>m.key===t.dataset.id);
+      const memory=roster?.flatMap(o=>o.memories||[]).find(m=>m.key===t.dataset.id);
       if(memory)replayMemory(app,memory,generalPortrait);
-      return;
-    }
-    if (a === 'officer-career') {
-      const state = ui.game?.state;
-      const record = ui.screen === 'chronicle' ? ui.chronicleRecord :
-        state?.winner === 'victory' ? campaignSummary(state,ui.catalog.scenarios[state.scenarioId]) : null;
-      const id = t.dataset.id;
-      const officer = record ? record.officers.find(o=>o.id===id) : state?.chronicle?.officers[id];
-      if (officer) {
-        const live = !record && ui.game.cities.flatMap(c=>c.generals).find(g=>g.id===id && g.owner===state.player);
-        showCareer(app,live ? {...officer,level:live.level} : officer,record?.endedAt,{safe,fmt,generalPortrait,game:record?null:ui.game,record});
-      }
       return;
     }
     let nextFocus;

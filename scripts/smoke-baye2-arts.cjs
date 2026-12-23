@@ -45,6 +45,16 @@ const assert = require('node:assert/strict');
     await p.reload();
     await p.locator('[data-action="load-slot"][data-slot="0"]').tap();
     await p.locator('[data-action="battle-skill-open"]').tap();
+    const picks=await p.locator('[data-action="battle-skill-pick"]').evaluateAll(buttons=>buttons.map(b=>({
+      id:b.dataset.id, disabled:b.disabled, kind:b.querySelector('.battle-skill-kind')?.textContent,
+      recommended:!!b.querySelector('.battle-skill-recommend')
+    })));
+    assert.equal(picks.find(skill=>skill.id==='dragonPass').kind,'专属');
+    assert.ok(picks.some(skill=>skill.kind==='通用'));
+    const ready=picks.filter(skill=>!skill.disabled);
+    assert.deepEqual(picks.slice(0,ready.length),ready);
+    if(ready.length>1)assert.ok(ready[0].recommended);
+    assert.ok(picks.slice(1).every(skill=>!skill.recommended));
     const info=p.locator('[data-action="battle-skill-info"][data-id="dragonPass"]');
     assert.ok((await p.locator('.battle-skill-list').innerText()).includes('100 / 100'));
     await info.tap();

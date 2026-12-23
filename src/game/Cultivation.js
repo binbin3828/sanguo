@@ -1,6 +1,6 @@
 import { advisorBoost, activeBranch } from './ArmyBranches.js';
 import { isControlTactic } from './CombatRatings.js';
-import { talentSaving, traitsFor, roleOf, createdOfficer } from './OfficerTraits.js';
+import { talentSaving, traitsFor, roleOf, createdOfficer, TRAIT_LEVEL } from './OfficerTraits.js';
 import { fireSaving } from './CityService.js';
 import { officers } from './OfficerDefinitions.js';
 import { hasRelic, openingResolveBonus } from './Relics.js';
@@ -39,10 +39,15 @@ export function openingResolve(g, includeEquipment = true) {
 }
 export const advisorSaving = (g,skill) => advisorBoost(g.side ? g : {branch:activeBranch(g)},skill.id) ? 1 : 0;
 export const controlSaving = (g,skill) => isControlTactic(skill.id) && hasRelic(g,'鬼谷子') ? 2 : 0;
+// Only mastery of this particular tactic can break the usual three-point floor.
+export function tacticCostFloor(g, skill, saving=talentSaving(g,skill)) {
+  return saving && g.level>=TRAIT_LEVEL ? 2 : 3;
+}
 export function tacticCost(g, skill, includeEquipment = true) {
   if (skill.cost <= 3) return skill.cost;
   const equipmentSaving = includeEquipment ? (hasRelic(g, '孙子兵法') ? 2 : 0) + controlSaving(g,skill) : 0;
-  return Math.max(3, skill.cost - talentSaving(g,skill) - equipmentSaving - advisorSaving(g,skill) - fireSaving(g,skill));
+  const saving=talentSaving(g,skill);
+  return Math.max(tacticCostFloor(g,skill,saving), skill.cost - saving - equipmentSaving - advisorSaving(g,skill) - fireSaving(g,skill));
 }
 export const battleMaxMp = ({ force=0, intelligence=0, level=1 }) =>
   Math.floor(intelligence*80/100) + Math.floor(Math.sqrt(force)/2) + level;

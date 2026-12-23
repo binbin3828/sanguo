@@ -145,16 +145,19 @@ test('阵法可恢复计谋点，不重置行动，拒绝非法战意或固守�
     assert.throws(()=>validateResolve({...u,...invalid}),/战意/);
 });
 
-test('真实施放按友军实得记一次救援，技能预览不写战绩',()=>{
+test('真实施放恢复友军兵力，预览和施放均不记录个人战绩',()=>{
   const {g,u,a,cast}=board('孙乾');
   u.personId='孙乾';
-  g.state.chronicle={officers:{孙乾:{career:{serving:true}}}};
+
   a.troops-=240;
   a.status={silence:1};
   g.battleStrikePreview(u,a,'fieldAid');
   assert.equal(u.service,undefined);
+  const wounded=a.troops;
   cast(a);
-  assert.deepEqual([u.service.healed,u.service.arts,u.service.rescues],[240,1,1]);
+  assert.equal(a.troops,wounded+240);
+  assert.equal(u.service,undefined);
+
 });
 
 test('新战法双方可用，预览无副作用，实际只消耗一次战意',()=>{

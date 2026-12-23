@@ -7,7 +7,7 @@
   -webkit-tap-highlight-color:#a0723424;touch-action:manipulation;
 }
 #app :is(.jade-campaign,.battle-shell,.jade-opening,.campaign-ending) button:disabled{cursor:default}
-#app :is(.command-dialog,.order-dialog,.save-dialog,.month-dialog,.report-dialog,.df-sheet,.ca-sheet,.op-sheet,.career-scroll,.dispatch-report,.campaign-ending,.jade-campaign .play-menu-panel,.battle-more-menu){
+#app :is(.command-dialog,.order-dialog,.save-dialog,.month-dialog,.report-dialog,.df-sheet,.ca-sheet,.op-sheet,.bond-scroll,.dispatch-report,.campaign-ending,.jade-campaign .play-menu-panel,.battle-more-menu){
   overscroll-behavior:contain;
   scrollbar-width:thin;scrollbar-color:#ac864d96 transparent;
 }

@@ -68,6 +68,20 @@ const triggers={
   shield:({s})=>s.x=2,
   duel:({t})=>t.moved=false
 };
+test('孙乾精通解厄后奇门实耗 3 → 2，只降低对应计谋的下限',()=>{
+  const {s,b,a}=board();
+  Object.assign(s,{name:'孙乾',mp:2,equipmentNames:['孙子兵法','鬼谷子']});
+  assert.equal(tacticCost(s,SKILLS.ward),3);
+  assert.equal(skillError(b,s,'ward',a),'计谋点不足');
+  s.level=15;
+  assert.equal(tacticCost({...s,equipmentNames:[]},SKILLS.ward),2);
+  assert.equal(tacticCost(s,SKILLS.ward),2);
+  assert.equal(tacticCost(s,SKILLS.seal),3);
+  assert.equal(skillError(b,s,'ward',a),null);
+  s.mp=1;
+  assert.equal(skillError(b,s,'ward',a),'计谋点不足');
+});
+
 for(const trait of officerTraits){
   const {id,kind,base,peak,name}=trait;
   const who=names.find(name=>traitsFor({name}).includes(trait));
@@ -82,10 +96,11 @@ for(const trait of officerTraits){
         const skill=SKILLS[trait.skill];
         assert.equal(skill.name,trait.label);
         assert.equal(skillLearningPath({...hero,level:1}).get(trait.skill),1);
-        const cost=Math.max(3,skill.cost-amount);
+        const cost=Math.max(level>=15?2:3,skill.cost-amount);
         assert.equal(availableSkills(b,hero).find(s=>s.id===trait.skill).cost,cost);
         assert.equal(tacticCost({...hero,buildRules:undefined},skill),skill.cost);
-        assert.equal(tacticCost({...hero,level:25,equipmentNames:['孙子兵法']},skill),Math.max(3,skill.cost-peak-2));
+        assert.equal(tacticCost({...hero,level:25,equipmentNames:['孙子兵法']},skill),Math.max(2,skill.cost-peak-2));
+        if(level===15)assert.ok(cost<tacticCost({...hero,level:14},skill));
       }else if(['inspire','cover'].includes(kind)){
         const ally=kind==='inspire'?s:t;
         ally.moved=id==='banner';

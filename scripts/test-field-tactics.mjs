@@ -88,7 +88,7 @@ test('箭塔 · 可撤回移动，驻留才拆，推演不写实战，守军占�
   assert.equal(p.broken,0);
   resolveSites(game,'enemy');assert.equal(u.troops,1000);
   resolveSites(game,'player');assert.equal(u.troops,960);
-  assert.equal(b.tactics.stats[u.id].taken,40);
+
   game.battleAction(u.id,p.x,p.y);
   assert.ok(siteScore(b,u,p)>0);
   game.endBattleTurn();
@@ -122,15 +122,16 @@ test('医营和粮仓 · 攻守换位、上限、结粮与当轮拆除顺序',()
   }
 });
 
-test('战功册 · 反击、控制、实际治疗、战报容量上限与安全显示',()=>{
+test('关键事件 · 反击、控制、实际治疗、战报容量上限与安全显示',()=>{
   const b=trial(2).battle,[a]=b.units,v=b.units.at(-1);
   a.troops-=90;
   recordImpact(b,v,a,1000,'反击');
   a.troops+=70;
   recordImpact(b,a,a,910,'援军');
   recordImpact(b,a,v,v.troops,'落石','stone');
-  assert.deepEqual(b.tactics.stats[a.id],{damage:0,taken:90,healed:70,control:1});
-  assert.equal(b.tactics.stats[v.id].damage,90);
+  assert.equal(b.tactics.stats,undefined);
+  assert.ok(b.tactics.events.some(e=>e.text.includes('恢复 70 兵')));
+
   for(let i=0;i<40;i++)highlight(b,'军报'+i);
   const result=review(b,'<退兵>');
   assert.equal(result.tactics.events.length,24);
@@ -157,7 +158,7 @@ test('真实战役 · 攻守中盘读档续战与一气快算一致，设施和�
     const b=g.battle,run=createBattleRun(g);
     while(g.battle&&b.turn<3)run.step();
     assert.ok(g.battle);
-    for(const change of [t=>t.sites[0].x++,t=>t.sites[0].broken=80,t=>t.version++,t=>t.stats.bad={},t=>t.events.push({turn:40,text:'坏档'}),t=>t.sources['stone:bad']='bad']){
+    for(const change of [t=>t.sites[0].x++,t=>t.sites[0].broken=80,t=>t.version++,t=>t.events.push({turn:40,text:'坏档'}),t=>t.sources['stone:bad']='bad']){
       const state=clone(g.state);change(state.battle.tactics);assert.throws(()=>save(state));
     }
     const saved=GameModel.restore(save(g.state),data),copy=createBattleRun(saved,run.selectedId);
@@ -165,11 +166,12 @@ test('真实战役 · 攻守中盘读档续战与一气快算一致，设施和�
     assert.ok(copy.finished);
     const report=g.state.lastBattleReport;
     assert.deepEqual(clone(saved.state.lastBattleReport),clone(report));
-    assert.equal(report.tactics.rows.length,b.units.length);
-    assert.ok(report.tactics.rows.some(row=>row.damage));
+    assert.equal(report.tactics.rows,undefined);
+    assert.ok(report.tactics.events.length);
+
     assert.deepEqual(save(g.state).lastBattleReport.tactics,clone(report.tactics));
     const broken=clone(g.state);
-    broken.lastBattleReport.tactics.rows[0].damage=-1;
+    broken.lastBattleReport.tactics.events[0].turn=-1;
     assert.throws(()=>save(broken));
   }
 });

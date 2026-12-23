@@ -9,7 +9,7 @@ import {generalCombatScore} from '../src/game/OfficerRosterOrder.js';
 import {traitsFor} from '../src/game/OfficerTraits.js';
 import {rulerStyle} from '../src/game/RivalStrategy.js';
 import {createBattleRun} from '../src/game/BattleSimulation.js';
-import {leaveService} from '../src/game/OfficerCareer.js';
+
 import {validateLedger} from '../src/game/TreasureLedger.js';
 import {collectGallery,openingCities} from '../src/jade/replay.js';
 import {portraitStyle,setCreatedPortraits} from '../src/jade/art.js';
@@ -184,14 +184,14 @@ test('汉中遗志 · 234 年十二月先传兵法，史寿独立结算，兵与
   const pupil=person(g,'姜维'),mentor=person(g,'诸葛亮'),prior=pupil.level,home=g.city(mentor.cityId),events=[];
   chapterTick(g,events);
   const available=home.troops+mentor.troops;
-  closeWinter(g,events,leaveService);
+  closeWinter(g,events);
   assert.ok(events.some(e=>e.text.includes('兵法')));
   assert.equal(person(g,'诸葛亮'),undefined);
   assert.equal(pupil.level,prior+2);
   assert.ok(home.troops>=available);
   validateLedger(g.state);
   const other=start(8);
-  other.state.month=12;closeWinter(other,[],leaveService);
+  other.state.month=12;closeWinter(other,[]);
   assert.ok(person(other,'诸葛亮'));
 });
 test('史寿继承 · 病逝后的拥立可存取，其他势力独立选主；阵亡三档互不影响',()=>{

@@ -4,7 +4,7 @@ import {activeMastery} from './Unrivaled.js';
 import {expansionTier,recognized} from './ScenarioPeople.js';
 import {officers} from './OfficerDefinitions.js';
 import {monthIndex} from './Recovery.js';
-import {careerLevel} from './OfficerCareer.js';
+import {tuitionStory} from './BondStories.js';
 import {arts,artId,AWAKEN_LEVEL} from './BattleArts.js';
 import {MAX_GENERAL_LEVEL} from './BattleCore.js';
 
@@ -21,11 +21,9 @@ export function experienceRemaining(g){
 }
 export function recordPromotion(s,g,city){
   const id=artId(g);
-  careerLevel(s,g,arts[id]?.name,city,activeMastery(g,id));
+  queueAwakening(s,g,arts[id]?.name,activeMastery(g,id));
 }
 const fieldLimit=72;
-// A small grade advantage for participating in combat, never for waiting.
-export const gradeExperience=g=>[8,6,4,2,0][g.tier]??0;
 // Reports saved before the balance change can show 200 XP and two promotions.
 const maxRecordedAward=200;
 
@@ -72,7 +70,7 @@ export function settleCampaignGrowth(game,winner,reason,retreated){
     if(g.level>=MAX_GENERAL_LEVEL)continue;
     const scale=Math.min(1,opposition[u.side]/400)*(level>=AWAKEN_LEVEL?.25:1);
     const room=experienceRemaining(g);
-    const earned=points && g.reviewMonth!==now ? Math.floor((16+points/2+gradeExperience(g))*scale) : 0;
+    const earned=points && g.reviewMonth!==now ? Math.floor((16+points/2)*scale) : 0;
     const personal=Math.min(room,earned);
     let mentoring=0;
     if(g.mentorMonth!==now && room>personal){
@@ -111,12 +109,11 @@ export function monthlyCivicExperience(s,g){
 }
 
 // Small early catch-up only. Equipment cannot qualify a general for extra XP.
-const rivalExperienceRates={novice:[0,0],standard:[2,6],veteran:[2,8],expert:[4,10]};
+const rivalExperienceRates={novice:0,standard:2,veteran:2,expert:4};
 export function rivalTrainingExperience(game,g){
   const s=game.state;
   if(!formal(s) || g.owner===s.player || g.level>=12 || !eligible(g))return 0;
-  const rates=rivalExperienceRates[s.difficulty??'standard'];
-  return rates[g.tier<=1?1:0];
+  return rivalExperienceRates[s.difficulty??'standard'];
 }
 
 // A report omits starting XP, which can be anywhere below the first threshold.
@@ -160,4 +157,56 @@ export function validateGrowth(s){
           r.mentoring>Math.min(r.amount,mentoringExperience(MAX_GENERAL_LEVEL-1))) ||
         !plausiblePromotion(r))))
     throw Error('战报历练记录损坏');
+}
+
+const mine=(s,g)=>s.chronicle && !s.practice && g?.owner===s.player && g.status==='active';
+
+export function civicDeed(s,g){
+  if(formal(s) && eligible(g) && recognized(s,g.name,g.id))g.civicPracticeMonth=monthIndex(s);
+}
+
+export function recordTuition(s,city,student){
+  if(!mine(s,student))return;
+  const teacher=city.generals.find(g=>g.name==='诸葛亮' && mine(s,g));
+  if(teacher)tuitionStory(s,teacher,student,city);
+}
+
+// Only the live campaign consumes these notices. Reloads and speculative
+// boards cannot replay promotions from the real roster.
+const notices=new WeakMap();
+export function takeAwakenings(state){
+  const pending=notices.get(state)||[];
+  notices.delete(state);
+  return pending;
+}
+function queueAwakening(s,g,artName,perk){
+  if(perk && mine(s,g) && !s.artPractice){
+    const queue=notices.get(s)||[];
+    queue.push({name:g.name,armsType:g.armsType,artName,text:perk.text});
+    notices.set(s,queue);
+  }
+}
+
+// Temporary battle contribution is used only for monthly growth.
+function creditDrill(s,u,points){
+  if(points>0 && u?.personId && s.battle?.growthRules===1 && s.battle.buildRules===1 &&
+    s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38 &&
+    recognized(s,u.name,u.personId))u.fieldPractice=Math.min(72,(u.fieldPractice||0)+points);
+}
+
+export function creditGuard(s,u){
+  creditDrill(s,u,36);
+}
+
+export function creditImpact(s,u,target,before,cleansed=false){
+  if(u && before>0 && target!==u && s.battle?.growthRules===1){
+    if(target.side===u.side) {
+      creditDrill(s,u,Math.ceil(Math.max(0,target.troops-before)/8)+(cleansed?36:0));
+    }else{
+      const harm=Math.max(0,before-Math.max(0,target.troops));
+      const disabled=['bind','confusion','silence','stone','dread'].some(id=>target.status?.[id]);
+      creditDrill(s,u,Math.ceil(harm/8)+(disabled && !harm?36:0));
+      creditDrill(s,target,Math.ceil(harm/16));
+    }
+  }
 }

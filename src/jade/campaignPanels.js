@@ -5,7 +5,6 @@ import { cityAtlasDetail } from './cityAtlas.js';
 import { cityOrderBook } from './cityOrders.js';
 import { campaignHint } from './orderStories.js';
 import { automationSummary, edictIllustration } from './edicts.js';
-import { careerRoster } from './officerCareer.js';
 import { governanceSettings, policies, isFront } from '../game/Governance.js';
 import { monthWorldEvents, monthDisasters } from '../game/MonthAudience.js?v=jade';
 import { CALAMITY_NAMES } from '../game/GameModel.js?v=20261212-chronicle';
@@ -200,8 +199,7 @@ function talentList(game,view){
       city.name,{count:officers.length+' 将',hint:rosterHint});
   }).join('');
   const moving=game.orders.filter(o=>!o.resolved && o.type==='move' && o.traveler?.owner===game.player);
-  return careerRoster(game.state,safe,fmt,generalPortrait)+
-    (list || empty('暂无驻城武将。'))+
+  return (list || empty('暂无驻城武将。'))+
     (moving.length?heading('调动途中')+moving.map(o=>note(o.personName+' → '+game.city(o.targetId).name)).join(''):'');
 }
 

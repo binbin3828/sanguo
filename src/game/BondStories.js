@@ -74,11 +74,11 @@ function remember(state,bond,a,b,city,turn){
   const story=stories.find(e=>e.bond===bond && e.names.includes(a.name) && e.names.includes(b.name));
   if(!story || a.name===b.name)return;
   const records=[a,b].map(u=>state.chronicle.officers[u.personId??u.id]);
-  if(records.some((o,i)=>o?.name!==[a,b][i].name || !o.career?.serving ||
-    o.career.memories?.some(m=>m.key===story.key)))return;
+  if(records.some((o,i)=>o?.name!==[a,b][i].name || !state.cities.some(c=>c.generals.some(g=>g.id===o.id && g.owner===state.player && g.status==='active')) ||
+    o.memories?.some(m=>m.key===story.key)))return;
   const {year,month}=state.pendingMonth||state;
   const memory={key:story.key,city,turn,when:year*12+month-1};
-  for(const o of records)(o.career.memories??=[]).unshift({...memory});
+  for(const o of records)(o.memories??=[]).unshift({...memory});
   return memory;
 }
 

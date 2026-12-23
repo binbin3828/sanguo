@@ -1,71 +1,52 @@
-import { officerPlan } from '../game/OfficerPaths.js';
 import { equipmentRatingChanges } from './armyTraining.js';
-import { liveTraitText, TRAIT_LEVEL } from '../game/OfficerTraits.js';
+import { fieldStudy, liveTraitText, roleOf, TRAIT_LEVEL } from '../game/OfficerTraits.js';
 import { loadoutOptions, loadoutReason, loadoutWishlist, recommendLoadout } from '../game/LoadoutCouncil.js';
-import { commandOf, grades } from '../game/Cultivation.js';
-import { activeBranch, armyTitle, branches, branchOptions, BRANCH_LEVEL } from '../game/ArmyBranches.js';
-import { alternateArmies } from '../game/ArmyTraining.js';
-import { artId, arts, awakenings, ART_LEVEL, AWAKEN_LEVEL } from '../game/BattleArts.js';
-import { schoolText } from '../game/ArtTactics.js';
+import { commandOf, grades, tacticCost } from '../game/Cultivation.js';
+import { BATTLE_SKILLS } from '../game/BattleCore.js';
+import { armyTitle } from '../game/ArmyBranches.js';
 import { relicRank } from '../game/Relics.js';
-import { bondsFor } from '../game/OfficerBonds.js';
 
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 const stats = ['统率','武力','智力'];
-const tabs = { talent:'将略', branch:'兵种', gear:'配装', team:'同阵' };
-const drawings = {
-  talent: 'M6 21V3M6 4c5-5 8 5 15 0v10c-7 5-10-5-15 0M3 21h6',
-  branch: 'M4 5h13v14H4a2 2 0 0 1 0-4h13M4 5a2 2 0 0 0-2 2v10M7 8v4m4-4v4m9-9v18',
-  gear: 'M6 14 17 3l4-1-1 4L10 17M4 12l8 8M8 16l-5 5m14-9 4 3m-9 2 3 4M4 3l5 4m-6-3 4 5',
-  team: 'M9 20v-2a4 4 0 0 1 8 0v2M2 19v-2a4 4 0 0 1 5-4M22 19v-2a4 4 0 0 0-4-4M16 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0M6 6a2.5 2.5 0 1 0 0 5m13-5a2.5 2.5 0 1 1 0 5'
-};
-const glyph = key => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${drawings[key]}"/></svg>`;
 const stamp = text => `<span class="op-seal" aria-hidden="true">${safe(text)}</span>`;
 const action = (key,label,primary=false) => `<button type="button" data-op-go="${key}"${primary?' class="op-primary"':''}>${safe(label)}</button>`;
 const title = (name,note='') => `<h4>${safe(name)}${note?`<small>${safe(note)}</small>`:''}</h4>`;
 
-export function officerPathsEntry(game,city,g) {
-  if(game.state.ruleset!=='baye2' || !g || g.status!=='active' || !game.player ||
-    game.player!==city?.owner || g.owner!==game.player) return '';
-  const {traits,role}=officerPlan(game,city,g);
-  return `<button type="button" class="op-entry" data-action="open-paths" data-id="${safe(g.id)}" data-city="${city.id}" aria-haspopup="dialog">
-    ${glyph('talent')}<strong>用兵要略</strong><span>${safe([role,traits[0]?.name].filter(Boolean).join(' · '))}</span></button>`;
+export function talentSection(plan, caster) {
+  const mastered=caster.level>=TRAIT_LEVEL;
+  const rows=plan.traits.map(t=>{
+    const skill=BATTLE_SKILLS[t.skill];
+    const text=skill
+      ? `出战可用「${t.label}」，计谋点消耗 ${skill.cost} → ${tacticCost(caster,skill)}。`
+      : liveTraitText(t,caster);
+    const upgrade=!mastered && (skill
+      ? `消耗降至 ${tacticCost({...caster,level:TRAIT_LEVEL},skill)} 点。`
+      : t.plus);
+    return `<li>
+      <div><strong>${safe(t.name)}</strong><small>${mastered?'天生 · 已精通':'天生'}</small></div>
+      <p>${safe(text)}</p>
+      ${upgrade ? `<p class="talent-upgrade"><b>${TRAIT_LEVEL} 级精通</b>　${safe(upgrade)}</p>` : ''}
+    </li>`;
+  });
+  if(plan.ability)rows.push(`<li class="${caster.level<5?'is-locked':''}">
+    <div><strong>${safe(plan.ability[0])}</strong><small>${caster.level<5?'被动 · 5 级解锁':'5 级被动 · 已解锁'}</small></div>
+    <p>${safe(plan.ability[1])}</p>
+  </li>`);
+  return rows.length ? `<section class="general-talents" aria-labelledby="general-talents-title">
+    <h3 class="general-profile-section-title" id="general-talents-title">天赋 <small>${safe(plan.role)}</small></h3>
+    <ul>${rows.join('')}</ul>
+  </section>` : '';
 }
 
-function portrait(game,g,plan,art) {
+function portrait(game,g,art) {
+  const role=roleOf(g);
   const values={统率:commandOf(g),武力:game.force(g),智力:game.intelligence(g)};
   return `<div class="op-picture">${art(g)}</div>
     <div class="op-identity"><div><h3>${safe(g.name)}</h3>${stamp(grades[g.tier])}</div>
       <p>${safe(armyTitle(g))} · ${g.level} 级</p>
-      <strong>${safe(plan.ability?.[0]||plan.role)}<small>${g.level<5?'5 级启用':safe(plan.role)}</small></strong></div>
+      <strong>${safe(fieldStudy[g.path]?.[0]||role)}<small>${g.level<5?'5 级启用':safe(role)}</small></strong></div>
     <dl class="op-stats">${stats.map(label=>`<div><dt>${label[0]}</dt><dd>${values[label]}</dd></div>`).join('')}</dl>`;
-}
-
-function talent(g,plan) {
-  const id=artId(g), skill=arts[id], wake=awakenings[id];
-  const learned=g.level>=ART_LEVEL, awake=g.level>=AWAKEN_LEVEL;
-  const traitRows=plan.traits.map(t=>`<article class="op-trait">
-    <h5>${safe(t.name)}</h5><div><p>${safe(liveTraitText(t,g))}</p>
-    ${t.plus && g.level<TRAIT_LEVEL?`<p class="op-bonus"><b>${TRAIT_LEVEL} 级改为</b>　${safe(t.plus)}</p>`:''}</div>
-    </article>`).join('');
-  return `${traitRows?title('天生特性',g.level>=TRAIT_LEVEL?'已精通':'')+traitRows:''}
-    ${plan.ability?title(plan.ability[0],g.level>=5?'已生效':'5 级生效')+'<p>'+safe(plan.ability[1])+'</p>':''}
-    ${skill?`<section class="op-art">
-      ${title(['breakingRanks','fieldAid'].includes(id)?'通用战法':'专属战法',learned?'战意 100':ART_LEVEL+' 级解锁')}
-      <button type="button" data-op-go="art"><span><strong>${safe(skill.name)}</strong>
-        <span>${safe(skill.description)}</span></span></button>
-      ${wake?`<p class="op-bonus"><b>${awake?'已觉醒':AWAKEN_LEVEL+' 级觉醒'} · ${safe(wake.name)}</b>　${safe(wake.description)}</p>`:''}
-    </section>`:''}
-    ${title('用兵要诀')}<p>${safe(plan.advice)}</p>
-    ${activeBranch(g)?`<p class="op-note">${safe(armyTitle(g))} · ${safe(schoolText(activeBranch(g)))}</p>`:''}`;
-}
-
-function branchDetail(game,g) {
-  return `
-    ${title(armyTitle(g)+' · 兵种进阶',activeBranch(g)?'已进阶':g.level<BRANCH_LEVEL?BRANCH_LEVEL+' 级解锁':'可进阶')}
-    ${branchOptions(g.armsType).map(id=>`<p class="op-school"><b>${id===activeBranch(g)?'现役 · ':''}${safe(branches[id].name)}</b>　${safe(schoolText(id))}</p>`).join('')}
-    <div class="op-tools">${action('branch','查看进阶')}${alternateArmies(game.state,g).length?action('drill','切换兵种'):''}</div>`;
 }
 
 const sameGear=(a,b)=>a && b && a.item.id===b.item.id && a.replace?.id===b.replace?.id;
@@ -102,23 +83,9 @@ function gearDetail(game,city,g,plans,choice,recommended,{itemPicture,equipmentE
     ${descriptions?`<details><summary>现有装备效果</summary>${descriptions}</details>`:''}${advice}`;
 }
 
-function teamDetail(game,city,g,plan,portrait) {
-  const partners=plan.partners.map(({person,reason})=>{
-    const assigned=game.orderFor(person.id);
-    return `<button type="button" data-op-mate="${safe(person.id)}">${portrait(person)}
-      <span><strong>${safe(person.name)}<small>${safe(armyTitle(person))} · ${person.level} 级${assigned?' · 已接令':''}</small></strong>
-      <span>${safe(reason)}</span></span></button>`;
-  });
-  const bonds=bondsFor(g.name).filter(b=>b.names.some(name=>name!==g.name && game.generals(city.id).some(p=>p.name===name)));
-  return `${title('同阵人选',city.name+' · 点将查看')}
-    ${partners.join('')||'<p class="op-note">本城暂无合适搭档，可从其他城池调将。</p>'}
-    ${bonds.length?title('同城羁绊')+bonds.map(b=>`<p class="op-school"><b>${safe(b.title)}</b>　${safe(b.names.join('、'))}</p><p>${safe(b.rule)}</p>`).join(''):''}
-    ${title('用兵要诀')}<p>${safe(plan.advice)}</p>`;
-}
-
 // Keep the underlying officer sheet and the saved game untouched until an
 // explicit handoff. The main controller revalidates commands and owns writes.
-export function showOfficerPaths(app,game,city,id,helpers) {
+export function showLoadout(app,game,city,id,helpers) {
   if(!city || !game.player || game.state.ruleset!=='baye2' || city.owner!==game.player)return;
   const roster=game.generals(city.id);
   let g=roster.find(p=>p.id===id);
@@ -127,46 +94,31 @@ export function showOfficerPaths(app,game,city,id,helpers) {
   const dialog=document.createElement('dialog');
   dialog.className='op-sheet';
   dialog.setAttribute('aria-labelledby','op-heading');
-  dialog.innerHTML=`<header><h2 id="op-heading">用兵要略</h2>
+  dialog.innerHTML=`<header><h2 id="op-heading">推荐配装</h2>
     <div class="op-picker"><button type="button" data-op-step="-1" aria-label="上一将">上一</button>
       <select aria-label="选择本城武将">${roster.map(p=>`<option value="${safe(p.id)}">${safe(p.name)}</option>`).join('')}</select>
       <button type="button" data-op-step="1" aria-label="下一将">下一</button></div>
-    <button type="button" data-op-close aria-label="关闭用兵要略" autofocus>×</button></header>
+    <button type="button" data-op-close aria-label="关闭推荐配装" autofocus>×</button></header>
     <div class="op-hero" aria-live="polite"></div>
-    <nav aria-label="将略分卷">${Object.entries(tabs).map(([key,name])=>
-      `<button type="button" data-op-tab="${key}" aria-controls="op-paper">${glyph(key)}${name}</button>`).join('')}</nav>
     <div class="op-paper" id="op-paper" tabindex="0" role="region"></div><footer></footer>`;
   const find=key=>dialog.querySelector(key);
   const paper=find('.op-paper');
   const picker=find('header select');
   for(const button of dialog.querySelectorAll('[data-op-step]'))button.disabled=roster.length<2;
-  let tab='talent',plan,plans,choice,recommended;
+  let plans,choice,recommended;
   function selectOfficer(next) {
     g=next;
     picker.value=g.id;
-    plan=officerPlan(game,city,g);
-    plans=null;
-    find('.op-hero').innerHTML=portrait(game,g,plan,generalPortrait);
+    plans=loadoutOptions(game,city,g);
+    recommended=recommendLoadout(game,city,g,plans);
+    choice=plans.find(p=>sameGear(p,recommended)) || plans[0];
+    find('.op-hero').innerHTML=portrait(game,g,generalPortrait);
+    paper.setAttribute('aria-label',g.name+'的配装');
     draw();
   }
   function draw(refocus) {
-    for(const button of dialog.querySelectorAll('[data-op-tab]'))button.setAttribute('aria-pressed',button.dataset.opTab===tab);
-    paper.setAttribute('aria-label',g.name+'的'+tabs[tab]);
-    let controls=action('profile','武将详情')+action('gear','查看配装',true);
-    if(tab==='talent')paper.innerHTML=talent(g,plan);
-    if(tab==='branch')paper.innerHTML=branchDetail(game,g);
-    if(tab==='gear') {
-      if(!plans){
-        plans=loadoutOptions(game,city,g);
-        recommended=recommendLoadout(game,city,g,plans);
-        choice=plans.find(p=>sameGear(p,recommended)) || plans[0];
-      }
-      paper.innerHTML=gearDetail(game,city,g,plans,choice,recommended,helpers);
-      controls=choice?action('profile','武将详情')+action('award','核对赏赐',true):
-        action('profile','武将详情')+action('branch','查看进阶',true);
-    }
-    if(tab==='team')paper.innerHTML=teamDetail(game,city,g,plan,generalPortrait);
-    find('footer').innerHTML=controls;
+    paper.innerHTML=gearDetail(game,city,g,plans,choice,recommended,helpers);
+    find('footer').innerHTML=action('profile','武将详情')+(choice?action('award','核对赏赐',true):action('branch','查看进阶',true));
     if(refocus)find(refocus)?.focus({preventScroll:true});
     else paper.scrollTop=0;
   }
@@ -182,23 +134,12 @@ export function showOfficerPaths(app,game,city,id,helpers) {
     const b=e.target.closest('button');
     if(e.target===dialog||b?.hasAttribute('data-op-close'))return dialog.close();
     if(!b||b.disabled)return;
-    const {opGo,opTab,opStep,opMate,opReplace}=b.dataset;
-    if(opGo==='gear'){
-      tab='gear';
-      draw();
-      find('[data-op-tab=gear]').focus({preventScroll:true});
-    }else if(opGo){
-      const result=opGo==='award'?choice:opGo==='art'?artId(g):undefined;
+    const {opGo,opStep,opReplace}=b.dataset;
+    if(opGo){
       dialog.close();
-      onAction(opGo,g,result);
-    }else if(opTab){
-      tab=opTab; draw();
+      onAction(opGo,g,choice);
     }else if(opStep){
       selectOfficer(roster[(roster.indexOf(g)+Number(opStep)+roster.length)%roster.length]);
-    }else if(opMate){
-      tab='talent';
-      selectOfficer(roster.find(p=>p.id===opMate));
-      find('[data-op-tab=talent]').focus({preventScroll:true});
     }else if(opReplace){
       choice=plans.find(p=>p.item===choice.item && p.replace?.id===opReplace);
       draw('[data-op-replace][aria-pressed=true]');

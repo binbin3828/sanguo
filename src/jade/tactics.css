@@ -11,7 +11,7 @@
 .ft-sheet header h2 {font:700 22px/1.35 var(--jade-font,serif);margin:0;color:inherit}
 .ft-sheet header small {color:#ddc894;letter-spacing:.12em}
 .ft-scroll {overflow:auto; overscroll-behavior:contain; min-height:0; padding:12px; scrollbar-width:thin}
-.ft-scroll p,.ft-review p,.ft-work p {font-size:13px;line-height:1.56;margin:5px 0;color:#574533;white-space:normal}
+.ft-scroll p,.ft-work p {font-size:13px;line-height:1.56;margin:5px 0;color:#574533;white-space:normal}
 .ft-sheet button,#app .ft-open {min-height:36px;border:1px solid #98794b; border-radius:4px; color:#4e371d;background:#fffbec;font:600 14px/1.1 var(--jade-body,serif);padding:6px 10px;cursor:pointer}
 .ft-sheet header button {background:#133e34;color:#ffe6ac;border-color:#c2a168; min-width:60px}
 #app .ft-open {float:right; background:#15483b;color:#ffedbf;margin:0 0 3px 6px;align-self:center}
@@ -30,12 +30,12 @@
 .ft-key i {width:11px;height:11px;border:1px solid #231e1345}
 .ft-work {margin:8px 0;padding:10px;border:1px solid #bda572;box-shadow:inset 3px 0 #a74726;background:#ece0bf;color:#442419}
 .ft-work small {margin-left:8px;color:#685236}
-.ft-matrix,.ft-review table {width:100%;font-size:clamp(11px,3.3vw,14px);border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:center}
+.ft-matrix {width:100%;font-size:clamp(11px,3.3vw,14px);border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:center}
 .ft-matrix caption {color:#42311e; font-weight:bold; font-size:15px; padding:10px}
-.ft-matrix :is(td,th),.ft-review :is(td,th) {border:1px solid #c7b187;padding:5px 1px}
+.ft-matrix :is(td,th) {border:1px solid #c7b187;padding:5px 1px}
 .ft-matrix .ft-good {background:#cfdfc7;color:#104c38;font-weight:700}
 .ft-matrix .ft-bad {background:#f0d4ba;color:#822b1c}
-.ft-matrix .ft-chosen th,.ft-review .ft-total {background:#174f41;color:#ffedbe}
+.ft-matrix .ft-chosen th {background:#174f41;color:#ffedbe}
 .ft-review {margin:8px 0;background:#faf2dc;border:1px solid #ad9054;color:#402e1f;padding:0 7px;font-size:14px}
 .ft-review summary {color:#144b3f;font-weight:700;cursor:pointer;line-height:1.5;padding:10px 0}
 .ft-review ol {padding:0 3px;list-style:none;margin:8px auto}

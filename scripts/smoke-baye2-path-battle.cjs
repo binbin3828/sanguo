@@ -48,6 +48,30 @@ async function seed(skill){
   throw Error('庐江出征未找到可施计的平地');
 }
 
+async function seedSupport(level){
+  const {loadCatalog}=await import('/src/game/GameData.js');
+  const {GameModel}=await import('/src/game/GameModel.js');
+  const {checkpoint}=await import('/src/game/SaveStore.js');
+  const {tileAt,skillError}=await import('/src/game/BattleCore.js');
+  const g=new GameModel(await loadCatalog(),2,'刘备',208);
+  const home=g.ownedCities().find(c=>g.generals(c.id).some(o=>o.name==='孙乾'));
+  const group=['孙乾','关羽'].map(name=>g.generals(home.id).find(o=>o.name===name));
+  group[0].level=level;
+  group.forEach(u=>u.troops=500);
+  const city=g.expeditionTargets(home).find(c=>c.owner&&g.battleDefenders(c).length);
+  g.openAttackBattle(home,city,group,400,0);
+  const b=g.battle,[sun,guan]=b.units,enemy=b.units.find(u=>u.side==='enemy');
+  for(let y=3;y<b.map.height-4;y++)for(let x=3;x<b.map.width-4;x++){
+    if([0,1,2].some(i=>!['grass','plain','forest'].includes(tileAt(b,x+i,y))))continue;
+    if(b.units.some(u=>![sun,guan,enemy].includes(u)&&Math.abs(x-u.x)+Math.abs(y-u.y)<=4))continue;
+    [sun,guan,enemy].forEach((u,i)=>Object.assign(u,{x:x+i,y}));
+    if(skillError(b,sun,'ward',guan))continue;
+    checkpoint(g.state);
+    return {x:guan.x,y:guan.y,mp:sun.mp,note:g.battleStrikePreview(guan,enemy).note};
+  }
+  throw Error('没有可用的相邻支援位置');
+}
+
 async function inView(locator){
   await locator.waitFor({state:'visible'});
   const result=await locator.evaluate(el=>{
@@ -118,14 +142,14 @@ async function run(browser,width,height){
     const text=await inspect('fire');
     // 现行四维战斗不再随机判失败，但被敌方阵法反制仍扣点和行动。
     assert.doesNotMatch(text,/失败也会消耗/);
-    for(const key of ['11 计谋点及本回合行动','原需 15 点','火计','少耗 4 点','最低 3 点','按谋攻与谋防结算','被鹰视狼顾反制时，仍消耗计谋点和本回合行动'])
+    for(const key of ['11 计谋点及本回合行动','原需 15 点','火计','少耗 4 点','最低 2 点','按谋攻与谋防结算','被鹰视狼顾反制时，仍消耗计谋点和本回合行动'])
       assert.ok(text.includes(key),'火攻说明缺少 '+key);
     await pick.tap();
-    const target=async()=>{
+    const target=async(cell=scene)=>{
       const p=await page.locator('.jade-viewport').evaluate((el,cell)=>{
         const screen=el.jadeLayer.camera.project(cell),box=el.getBoundingClientRect();
         return {x:box.left+screen.x,y:box.top+screen.y};
-      },{x:scene.x,y:scene.y});
+      },{x:cell.x,y:cell.y});
       await page.touchscreen.tap(p.x,p.y);
     };
     const forecast=page.locator('.battle-forecast');
@@ -163,8 +187,38 @@ async function run(browser,width,height){
       assert.match(rule,skill==='trap'?/未满 6 级[\s\S]*已定身或有奇门/:/上岸后/);
       await action('battle-skill-close').tap();
     }
+    for(const level of [1,5,15]){
+      const ally=await page.evaluate(seedSupport,level);
+      await load();
+      const cost=level>=15?2:3;
+      const summary=page.locator('.battle-talent-names');
+      assert.equal(await summary.innerText(),level<5?'解厄':'解厄 · 激励三军');
+      assert.equal(ally.note.includes('孙乾·激励三军 +6%'),level>=5);
+      await trigger.tap();
+      assert.equal((await panel.innerText()).includes('5 级解锁 · 激励三军'),level<5);
+      assert.equal((await panel.innerText()).includes('关羽 · 激励三军 +6%'),level>=5);
+      assert.ok((await panel.innerText()).includes('实耗 '+cost+' 点'));
+      await shot('support-'+level);
+      await action('branch-close').tap();
+      await action('battle-skill-open').tap();
+      assert.match(await action('battle-skill-pick','ward').innerText(),new RegExp(cost+' 计谋点'));
+      await action('battle-skill-pick','ward').tap();
+      await target(ally);
+      await inView(forecast);
+      assert.match(await forecast.innerText(),new RegExp('消耗\\s+'+cost+' 点'));
+      await action('battle-preview-confirm').tap();
+      await page.waitForFunction(()=>[0,1].some(i=>JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+i))?.state?.battle?.units[0]?.acted));
+      await load();
+      const spent=await page.evaluate(async()=>(await import('/src/game/SaveStore.js')).readCheckpoint().state.battle.units[0].mp);
+      assert.equal(spent,ally.mp-cost);
+      assert.equal(await page.locator('.battle-detail-name h2').innerText(),'关羽');
+      const support=page.locator('.battle-detail-context .battle-support');
+      if(level>=5)assert.equal(await support.innerText(),'激励三军 +6%（孙乾）');
+      else assert.equal(await support.count(),0);
+      await shot('ally-'+level);
+    }
     assert.deepEqual(errors,[]);
-    console.log(width+'×'+height,'特性、百战、进阶、火攻 15 → 11、触屏预览与取消、施计扣点重载、陷阱及飞矢条件通过');
+    console.log(width+'×'+height,'天赋、百战、进阶、火攻 15 → 11、触屏预览与取消、施计扣点重载、陷阱及飞矢、激励三军和奇门 3 → 2 通过');
   }catch(e){
     console.error(width+'×'+height,errors);
     await shot('failure');

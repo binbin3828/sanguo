@@ -317,7 +317,7 @@ export const finalWinter={
   刘备:223,曹仁:223,曹丕:226,马谡:228,赵云:229,张郃:231,诸葛亮:234,魏延:234,公孙渊:238,曹叡:239,
   蒋琬:246,陆逊:245,司马懿:251,孙权:252,费祎:253,司马师:255,姜维:264,邓艾:264,钟会:264,司马昭:265,刘禅:271
 };
-export function closeWinter(game,events,leaveService){
+export function closeWinter(game,events){
   const s=game.state;
   if(!s.replay?.lifetime||s.month!==12||s.winner)return;
   const rulers=[];
@@ -330,7 +330,6 @@ export function closeWinter(game,events,leaveService){
       const owner=g.owner;
       // A secret free officer should not expose his city, name or equipment.
       if(owner){
-        leaveService(s,g,'病逝',c.name);
         if(g.name===owner)rulers.push(owner);
         if(g.name===owner||owner===s.player)events.push({type:'military',cityId:c.id,ruler:owner,
           text:g.name+'于'+s.year+'年冬辞世。'+(g.name===owner?'诸将共议继任。':'所部已转后备。')});

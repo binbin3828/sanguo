@@ -5,7 +5,7 @@ import {GameModel} from '../src/game/GameModel.js';
 import {createBattleRun} from '../src/game/BattleSimulation.js';
 import {parseImport} from '../src/game/SaveStore.js';
 import {monthIndex} from '../src/game/Recovery.js';
-import {careerFor,civicDeed,creditGuard,creditImpact,takeAwakenings} from '../src/game/OfficerCareer.js';
+import {civicDeed,creditGuard,creditImpact,takeAwakenings} from '../src/game/CampaignGrowth.js';
 import {damageExperience,experienceRemaining,experienceToNext,mentoringExperience,settleCampaignGrowth,monthlyCivicExperience,rivalTrainingExperience,validateGrowth} from '../src/game/CampaignGrowth.js';
 import {artId,awakeningPlan,hasArt} from '../src/game/BattleArts.js';
 import {garrisonBenefits} from '../src/game/CitySpecialties.js';
@@ -83,10 +83,10 @@ test('实战贡献覆盖伤敌、承伤、控场、护卫、相邻督战和救�
   impact(idle,idle,0,true);
   assert.equal(idle.fieldPractice,undefined);
   const rows=award();
-  assert.deepEqual(rows.map(r=>[r.name,r.amount]),[['赵云',60],['刘备',58],['诸葛亮',42],['关羽',42],['周仓',36]]);
+  assert.deepEqual(rows.map(r=>[r.name,r.amount]),[['赵云',52],['刘备',52],['诸葛亮',34],['关羽',34],['周仓',34]]);
   assert.equal(original.level,1);
-  assert.equal(original.experience,60);
-  assert.equal(game.battleGeneral(t).experience,42);
+  assert.equal(original.experience,52);
+  assert.equal(game.battleGeneral(t).experience,34);
   assert.equal(game.battleGeneral(t).level,1);
   assert.equal(game.battleGeneral(idle).level,1);
   assert.deepEqual(original.equipment,equipment);
@@ -100,8 +100,8 @@ test('同一套规则在玩家进攻、玩家防守和诸侯互战中生效，�
     const {game,s,t,award,impact}=fixture(mode);
     impact(s,t,640);
     const results=award();
-    assert.equal(game.battleGeneral(s).experience,60);
-    assert.equal(game.battleGeneral(t).experience,44);
+    assert.equal(game.battleGeneral(s).experience,52);
+    assert.equal(game.battleGeneral(t).experience,36);
     if(mode.remote)assert.deepEqual(results,[]);
     else assert.deepEqual(results.map(r=>r.name),[mode.defense?t.name:s.name]);
   }
@@ -112,13 +112,13 @@ test('逐次复算和反复救治不能突破单将月限，低兵力按入场�
   impact(s,t,80);
   for(let i=0;i<60;i++)creditGuard(game.state,s);
   assert.equal(s.fieldPractice,72);
-  assert.deepEqual(award(),[{name:s.name,amount:15,from:1,to:1}]);
+  assert.deepEqual(award(),[{name:s.name,amount:13,from:1,to:1}]);
   assert.deepEqual(award(),[]);
   const g=game.battleGeneral(s);
   g.owner='孙权';
   assert.deepEqual(award(),[]);
-  assert.equal(g.experience,15);
-  for(const [level,xp,amount,to,after] of [[20,0,15,20,15],[24,244,6,25,0],[25,0,0,25,0]]){
+  assert.equal(g.experience,13);
+  for(const [level,xp,amount,to,after] of [[20,0,13,20,13],[24,244,6,25,0],[25,0,0,25,0]]){
     const trial=fixture({level,xp});
     trial.impact(trial.s,trial.t,600);
     const [entry]=trial.award(),hero=trial.game.battleGeneral(trial.s);
@@ -154,8 +154,8 @@ test('演练、撤军、旧战、未接战、未选守和缺粮不发历练，�
   assert.equal(find(empty.game,'赵云').level,1);
 });
 
-test('战后新达 12 级可于下一战施放战法，跨越 15、20 级的生涯事件只记一次',()=>{
-  for(const [level,pattern] of [[11,/习得七进七出/],[14,/特性精通/],[19,/七进七出觉醒/]]){
+test('战后跨越 12、15、20 级后保留成长，下一战可施放战法',()=>{
+  for(const level of [11,14,19]){
     const {game,s,t,impact}=fixture({level,xp:52});
     const g=game.battleGeneral(s);
     impact(s,t,576);
@@ -163,10 +163,10 @@ test('战后新达 12 级可于下一战施放战法，跨越 15、20 级的生�
     game.finishBattle('player','敌军粮草耗尽');
     const after=reload(game);
     const row=after.state.lastBattleReport.growth.find(r=>r.name===s.name);
-    assert.deepEqual(row,{name:s.name,from:level,to:level+1,amount:60});
+    assert.deepEqual(row,{name:s.name,from:level,to:level+1,amount:52});
     assert.equal(find(after,s.name).level,level+1);
-    const events=careerFor(after.state,g.id).events;
-    assert.equal(events.filter(e=>pattern.test(e.text)).length,1);
+    assert.equal(after.state.chronicle.officers[g.id].career,undefined);
+
     const [next]=after.battleUnits([find(after,s.name)],'player',[{x:2,y:2}],after.player);
     assert.equal(hasArt(next),true);
     assert.equal(artId(next),'dragonPass');
@@ -225,15 +225,15 @@ test('战后不再发驻训经验，有效内政仅当月发一次，跨年读�
   }
 });
 
-test('诸侯成长按难度和品级分档，装备不会改变经验，升至 12 级后停止',()=>{
+test('诸侯成长按难度分档，同难度各品级一致，装备不会改变经验，升至 12 级后停止',()=>{
   const game=new GameModel(data,0,'刘备',5601);
   const normal=find(game,'袁绍'),elite=find(game,'曹操'),ss=find(game,'张郃');
   const bonus=g=>rivalTrainingExperience(game,g);
-  for(const [difficulty,base,high] of [['novice',0,0],['standard',2,6],['veteran',2,8],['expert',4,10]]){
+  for(const [difficulty,base] of [['novice',0],['standard',2],['veteran',2],['expert',4]]){
     game.state.difficulty=difficulty;
     assert.equal(bonus(normal),base);
-    assert.equal(bonus(ss),high);
-    assert.equal(bonus(elite),high);
+    assert.equal(bonus(ss),base);
+    assert.equal(bonus(elite),base);
     assert.equal(bonus({...normal,force:109,equipment:[{name:'方天画戟'}]}),base);
   }
   game.state.difficulty='standard';
@@ -246,11 +246,11 @@ test('诸侯成长按难度和品级分档，装备不会改变经验，升至 1
   delete game.state.practice;
   game.runAI=()=>{};
   game.settleMonthlyAIGrowth=()=>{};
-  Object.assign(elite,{level:11,experience:91,equipment:[]});
+  Object.assign(elite,{level:11,experience:95,equipment:[]});
   const local=garrisonBenefits(game.city(elite.cityId),elite).experience;
   game.endMonth();
   assert.equal(elite.level,12);
-  assert.equal(elite.experience,91+3+6+local-100);
+  assert.equal(elite.experience,95+3+2+local-100);
   assert.equal(bonus(elite),0);
   const prior=elite.experience;
   game.endMonth();

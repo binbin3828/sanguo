@@ -1,18 +1,5 @@
 /* The officer's scroll sits above the underlying city sheet. All artwork uses
    the campaign's local portrait and item atlases, including on Android. */
-#app button.op-entry {
-  display:flex;align-items:center;gap:8px;width:100%;min-height:48px;
-  padding:7px 9px;border:1px solid #9a743e75;border-radius:3px;
-  color:var(--jade-ink);background:linear-gradient(100deg,#d5deca88,#f5e6bd5c);
-  font:600 15px/1.3 var(--jade-body);box-shadow:inset 0 0 0 2px #fff8df7a;
-}
-.op-entry strong {font:20px/1.2 var(--jade-font);white-space:nowrap}
-.op-entry span {flex:1;text-align:right;color:#663c21;font-size:14px}
-.op-entry b {font:26px/1 Georgia}
-:is(.op-entry,.op-sheet) svg {
-  display:block;width:22px;height:22px;flex:none;fill:none;stroke:currentColor;
-  stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;
-}
 #app .op-sheet {
   --op-green:#184c40;--op-gold:#775027;--op-red:#9b351b;--op-ink:#332716;--op-line:#97703a60;
   --op-pad:clamp(12px,4vw,22px);
@@ -24,8 +11,8 @@
   color:var(--op-ink);box-shadow:0 15px 75px #05120ee0;
   font:500 clamp(15px,4.1vw,17px)/1.55 var(--jade-body);font-synthesis:weight;
   font-variant-numeric:tabular-nums;overscroll-behavior:contain;
-  grid-template-areas:"top" "hero" "nav" "paper" "foot";
-  grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  grid-template-areas:"top" "hero" "paper" "foot";
+  grid-template-rows:auto auto minmax(0,1fr) auto;
 }
 #app .op-sheet[open] {display:grid}
 .op-sheet :is(h2,h3,h4,h5,ol,p,dl,dd) {margin:0;padding:0}
@@ -90,23 +77,6 @@
 .op-stats>div+div {border-left:1px solid #efdc9452}
 .op-stats dt {color:#e5ca8d;font-size:15px}
 .op-stats dd {font:bold 19px/1.1 var(--jade-numbers)}
-.op-sheet nav {
-  grid-area:nav;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:50px;
-  padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
-  border-bottom:1px solid var(--op-line);
-}
-#app .op-sheet nav button {
-  position:relative;display:flex;justify-content:center;align-items:center;gap:6px;
-  font-weight:bold;font-size:clamp(16px,4.4vw,19px);color:#674325;
-}
-#app .op-sheet nav button[aria-pressed=true] {
-  color:var(--op-green);background:linear-gradient(transparent,#436b4517);
-  box-shadow:inset 0 -3px var(--op-green);
-}
-.op-sheet nav button[aria-pressed=true]::after {
-  content:"";position:absolute;bottom:-3px;left:calc(50% - 3px);transform:rotate(45deg);
-  width:7px;height:7px;background:var(--op-green);
-}
 .op-paper {
   grid-area:paper;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
   padding:0 var(--op-right) 18px var(--op-left);scrollbar-color:#a4805096 transparent;scrollbar-width:thin;
@@ -121,23 +91,9 @@
 .op-paper h4 small,.op-paper h5 small {
   font:600 .66em/1.35 var(--jade-body);color:var(--op-gold);order:2;margin-left:auto;
 }
-.op-trait {display:grid;gap:11px;grid-template-columns:auto 1fr;align-items:center}
-.op-trait+.op-trait {margin-top:14px}
-.op-trait h5 {
-  color:var(--op-red);width:1.65em;min-height:2.8em;writing-mode:vertical-rl;text-align:center;
-  padding:6px 2px;display:flex;align-items:center;justify-content:center;
-  border:1px solid #a24225;box-shadow:inset 0 0 0 2px #fcf1d6,inset 0 0 0 3px #ba785b73;
-  border-radius:2px;font-size:20px;
-}
-.op-paper .op-bonus {font-size:.93em;line-height:1.54;margin-top:4px;color:#5c4021}
-.op-bonus b,.op-identity b {color:var(--op-red)}
-#app .op-paper [data-op-go=art],#app .op-sheet [data-op-mate] {display:flex;align-items:center;gap:9px;width:100%;text-align:left;line-height:1.5}
-.op-art button span,.op-paper [data-op-mate] span {display:block;flex:1;min-width:0}
-.op-paper button>b {font:24px/1 Georgia;flex:none;color:var(--op-gold)}
-.op-art strong {display:block;font:clamp(23px,6.2vw,28px)/1.3 var(--jade-font);color:var(--op-red)}
 .op-paper .op-note {margin-top:10px;padding:7px 9px;border-left:2px solid #58806c;background:#60865d12;color:#274b37;font-size:.96em}
-.op-replace,.op-tools,.op-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#app .op-paper :is(.op-replace,.op-tools) button {
+.op-replace,.op-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#app .op-paper .op-replace button {
   position:relative;min-height:43px;border:1px solid var(--op-line);border-radius:3px;
   background:#fff6df99;color:var(--op-green);padding:6px 2px;font-weight:bold;
 }
@@ -145,7 +101,7 @@
   background:var(--jade-key);color:#fff0c4;box-shadow:inset 0 0 0 2px #153f36,inset 0 0 0 3px #c99851;
 }
 .op-candidate {padding:10px 0;border-bottom:1px solid var(--op-line)}
-.op-paper h5:not(.op-trait h5) {
+.op-paper h5 {
   display:flex;align-items:center;gap:8px;margin-bottom:5px;
   font-size:clamp(22px,6.2vw,26px);color:var(--op-green);
 }
@@ -154,8 +110,8 @@
 .op-paper .op-warning {font-weight:700;margin-top:6px}
 .op-school {margin-top:7px}
 .op-school b {color:var(--op-green)}
-.op-tools {margin-top:10px}
-.op-tools button:only-child {grid-column:1/-1}
+
+
 .op-slot {
   display:flex;align-items:center;gap:6px;padding:6px 4px;min-height:60px;
   background:#b8833510;border:1px solid var(--op-line);border-radius:2px;line-height:1.3;
@@ -171,10 +127,6 @@
 .op-compare-head select {max-width:60%}
 .op-paper details {margin-top:4px}
 .op-paper summary {cursor:pointer;color:var(--op-green);padding:9px 0;font-weight:bold}
-#app .op-sheet [data-op-mate] {padding:10px 0;border-bottom:1px solid var(--op-line);gap:10px}
-#app .op-sheet [data-op-mate] .general-arm-frame {flex:none;width:clamp(51px,15vw,75px);height:auto;aspect-ratio:1;margin:0;border-radius:2px;border:1px solid #a98453}
-.op-paper [data-op-mate] strong {display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 9px;font:23px/1.3 var(--jade-font);color:var(--op-green)}
-.op-paper [data-op-mate] small {font:600 14px/1.35 var(--jade-body);color:var(--op-gold)}
 .op-sheet footer {
   grid-area:foot;display:flex;align-items:center;justify-content:space-between;
   gap:10px;border-top:1px solid var(--op-line);padding:7px var(--op-right) max(7px,env(safe-area-inset-bottom)) var(--op-left);
@@ -192,8 +144,6 @@
   .op-sheet header {gap:0}
   #app .op-sheet header select {width:86px;font-size:15px}
   #app .op-sheet header button {width:35px}
-  #app .op-sheet nav button {gap:3px}
-  .op-sheet nav svg {width:19px;height:19px}
   .op-paper h4 {margin:12px 0 7px}
   .op-stats>div {gap:4px}
   #app .op-compare-head select {max-width:60%;font-size:15px}
@@ -203,8 +153,8 @@
   #app .op-sheet {
     width:min(100vw,940px);height:min(100dvh,660px);
     grid-template-columns:clamp(184px,34%,310px) minmax(0,1fr);
-    grid-template-rows:auto auto minmax(0,1fr) auto;
-    grid-template-areas:"top top" "hero nav" "hero paper" "hero foot";
+    grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:"top top" "hero paper" "hero foot";
     --op-pad:clamp(10px,2vw,20px);font-size:clamp(15px,2vw,17px);
   }
   .op-hero {
@@ -222,10 +172,9 @@
   .op-stats>div {flex-direction:column;gap:3px}
   .op-stats dt {font-size:14px}
   .op-stats dd {font-size:17px}
-  .op-sheet nav,.op-sheet footer,.op-sheet .op-paper {padding-left:var(--op-pad)}
+  .op-sheet footer,.op-sheet .op-paper {padding-left:var(--op-pad)}
   .op-sheet h2 {font-size:28px}
   #app .op-sheet header select {width:142px}
-  .op-sheet nav {min-height:45px}
 }
 @media (orientation:landscape) and (max-height:430px) {
   .op-sheet header {min-height:calc(42px + env(safe-area-inset-top))}
@@ -234,8 +183,6 @@
   .op-sheet .op-identity {padding:2px 4px 6px;background:linear-gradient(#fff4d900,#fff4dddb 24%,#fff2d8)}
   .op-identity>strong {margin-top:2px}
   .op-sheet .op-identity p {font-size:14px}
-  .op-sheet nav {min-height:40px}
-  #app .op-sheet nav button {font-size:16px}
   .op-sheet footer {padding-block:5px max(5px,env(safe-area-inset-bottom))}
   #app .op-sheet footer button {min-height:40px;font-size:20px}
   .op-paper h4 {margin:10px 0 7px;font-size:20px}
@@ -247,5 +194,5 @@
   .op-sheet .op-identity h3 {font-size:23px}
   .op-sheet .op-identity p,.op-sheet .op-seal {display:none}
   .op-sheet .op-identity>strong {flex:1;justify-content:flex-end;margin:0;font-size:19px}
-  .op-sheet header,.op-sheet nav {min-height:40px}
+  .op-sheet header {min-height:40px}
 }

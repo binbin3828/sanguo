@@ -41,7 +41,8 @@ aura('formation','结阵','护卫','与自身兵种不同','曹操 司马懿 鲁
 aura('banner','督战','策应','本次已移动','曹操 Bobby哥 刘备 孙权 曹丕 陈群 刘晔 曹叡 刘琮 公孙康 公孙度 刘岱 袁熙 袁遗 张超 乔瑁 刘璋',7,11);
 aura('guide','指挥','策应','本次未移动','诸葛亮 郭大侠 法正 黄月英 荀彧 鲁肃 马良 陈登 张昭 周循 孔融 蒯良 杨修 崔琰 顾谭 陆凯 曹植 高柔 杨仪 顾雍 张弘 董和 陶谦 刘繇 刘禅',7,11);
 function tutor(id,name,role,skill,label,names) {
-  talent(id,name,role,'出战可用「'+label+'」，少耗 2 点计谋点。','该计少耗 4 点，最低 3 点。',names,{skill,label,kind:'tutor',base:2,peak:4});
+  const peak=skill==='ward'?3:4;
+  talent(id,name,role,'出战可用「'+label+'」，少耗 2 点计谋点。','该计少耗 '+peak+' 点，最低 2 点。',names,{skill,label,kind:'tutor',base:2,peak});
 }
 tutor('doctor','岐黄','医者','remedy','青囊','左慈 华佗 于吉 管辂 李恢 董允');
 tutor('relief','接应','医者','reinforce','援兵','刘备 荀彧 羊祜 蒋琬 费祎 钟繇 诸葛均 糜竺 王修 毛玠 王甫 赵累 郭攸之 陈震 刘琦');

@@ -1,4 +1,3 @@
-import { careerEvent } from './OfficerCareer.js';
 import { hasRelic } from './Relics.js';
 import { traitsFor } from './OfficerTraits.js';
 // A promotion is a specialization of the existing army, not a new movement table.
@@ -16,7 +15,7 @@ export const branches={
   guard:   {army:'极兵',name:'虎卫军',title:'拱卫',text:'四邻友军所受普攻伤害减少 15%。混乱、石化时失效，多名虎卫不叠加。'},
   siege:   {army:'极兵',name:'破阵军',title:'攻坚',text:'普攻城门或城池上的目标，伤害增加 30%。其余地形增加 5%。'},
   mystic:  {army:'玄兵',name:'天师',title:'驭象',text:'火攻、烈火、业火、水淹、洪流、海啸和雷暴伤害增加 15%。仍受天气限制。'},
-  advisor: {army:'玄兵',name:'军师',title:'运筹',text:'援兵、援军、奇门、流言、咒封、定身和石阵少耗 1 点计谋点，最低 3 点。'}
+  advisor: {army:'玄兵',name:'军师',title:'运筹',text:'援兵、援军、奇门、流言、咒封、定身和石阵少耗 1 点计谋点，最低 3 点，对应天赋精通后最低 2 点。'}
 };
 export const normalizeArmy=t=>t==='水兵'?'水军':t;
 export const branchOptions=type=>Object.keys(branches).filter(id=>branches[id].army===normalizeArmy(type));
@@ -52,7 +51,6 @@ export function promoteArmy(game,cityId,personId,id){
   const g=city?.generals.find(p=>p.id===personId);
   if(!g || !game.player || city.owner!==game.player || g.owner!==game.player)throw Error('请选择本城武将');
   applyBranch(game,g,id);
-  careerEvent(game.state,g,'进阶为'+armyTitle(g));
   const message=g.name+'进阶为'+armyTitle(g);
   game.log(message+'。');
   return message;

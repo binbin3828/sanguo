@@ -16,15 +16,12 @@ const assert=require('node:assert/strict');
           const {loadCatalog}=await import('/src/game/GameData.js');
           const {GameModel}=await import('/src/game/GameModel.js');
           const {checkpoint}=await import('/src/game/SaveStore.js');
-          const {recordCampaignBattle}=await import('/src/game/CampaignChronicle.js');
+
           const g=new GameModel(await loadCatalog(),2,'刘备',208);
           const city=g.ownedCities()[0],z=g.generals(city.id).find(o=>o.name==='赵云');
-          const {careerLevel}=await import('/src/game/OfficerCareer.js');
+
           z.level=25;
-          careerLevel(g.state,z,'七进七出',city.name);
-          const u={side:'player',personId:z.id,name:z.name,service:{damage:3456,healed:1200,routed:2,guards:1,rescues:2,arts:1,tactics:1}};
-          for(let i=0;i<13;i++)recordCampaignBattle(g.state,{mode:i%2?'defend':'attack',units:[u,{side:'enemy'}]},
-            i===3?'enemy':'player',{name:'襄阳'},['江夏'],'守军溃败');
+
           checkpoint(g.state);
           return z.id;
         });
@@ -33,31 +30,25 @@ const assert=require('node:assert/strict');
         await tap('open-command','city');
         await tap('city-tab','officers');
         await tap('view-general',id);
-        await tap('officer-career');
-        const modal=page.locator('.career-scroll[open]');
-        const content=await modal.innerText();
-        assert.match(content,/百战/);
-        assert.match(content,/44,928/);
-        assert.deepEqual(await modal.locator('.career-tally dd').allTextContents().then(a=>a.slice(0,3)),['13','12','1']);
-        assert.equal((content.match(/守军溃败/g)||[]).length,12);
-        assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelector('section').scrollHeight>el.clientHeight));
-        if(process.env.SCREEN)await page.screenshot({path:'test-results/career-'+width+'.jpg'});
-        await modal.locator('nav button').nth(1).tap();
-        assert.equal(await modal.locator('.honor-row').count(),11);
-        assert.match(await modal.locator('.earned').allInnerTexts().then(a=>a.join(' ')),/不动如山|妙手回春/);
-        if(process.env.SCREEN)await page.screenshot({path:'test-results/honors-'+width+'.jpg'});
-        await modal.locator('nav button').nth(2).tap();
-        assert.match(await modal.innerText(),/五虎协击/);
-        assert.equal(await modal.locator('.bond-members .general-arm-frame').count(),4);
-        if(process.env.SCREEN)await page.screenshot({path:'test-results/bonds-'+width+'.jpg'});
-        await modal.locator('nav button').first().tap();
-        await modal.locator('summary').tap();
-        await modal.locator('li').last().scrollIntoViewIfNeeded();
-        assert.ok(await page.evaluate(()=>window.bayeBack()));
-        await modal.waitFor({state:'hidden'});
-        await tap('officer-career');
-        await modal.locator('form button').tap();
-        await modal.waitFor({state:'hidden'});
+        const abilities=page.locator('.general-profile-abilities');
+        assert.equal(await abilities.locator('.general-art-list .general-skill').count(),1);
+        const tactics=abilities.locator('[aria-labelledby="general-skills-title"] .general-skill small');
+        const levels=(await tactics.allTextContents()).map(text=>parseInt(text,10));
+        assert.ok(levels.length>1 && levels.every(Number.isFinite));
+        assert.deepEqual(levels,[...levels].sort((a,b)=>a-b));
+        assert.ok(await abilities.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        const guide=page.locator('.officer-stats .officer-attribute-guide');
+        const info=guide.locator('summary[aria-label="属性作用"]');
+        assert.ok(await info.locator('svg').isVisible());
+        assert.equal(await guide.locator('dl').isVisible(),false);
+        await info.tap();
+        assert.equal(await guide.locator('dt:visible').count(),7);
+        await info.tap();
+        assert.equal(await guide.locator('dl').isVisible(),false);
+        assert.equal(await page.locator('[data-action=officer-career]').count(),0);
+        assert.match(await page.locator('.general-profile').innerText(),/五虎协击/);
+        const modal=page.locator('.bond-scroll[open]');
+
         assert.equal(await page.locator('.general-profile').count(),1);
         await loadTalents();
         async function loadTalents(){
@@ -65,13 +56,8 @@ const assert=require('node:assert/strict');
           await page.locator('[data-action=load-slot][data-slot="0"]').tap();
           await tap('open-command','world');
           await tap('open-command','talents');
-          await page.locator('[data-command-group=talents] .career-roster summary').tap();
-          assert.match(await page.locator('.career-roster button').first().innerText(),/赵云/);
-          await tap('officer-career',id);
-          assert.match(await modal.innerText(),/百战/);
-          await page.keyboard.press('Escape');
-          await modal.waitFor({state:'hidden'});
-          assert.ok(await page.locator('.career-roster[open]').isVisible());
+          assert.equal(await page.locator('.career-roster').count(),0);
+
         }
         await page.reload();
         await page.locator('[data-action=load-slot][data-slot="0"]').tap();
@@ -87,7 +73,7 @@ const assert=require('node:assert/strict');
         assert.ok(await page.evaluate(()=>window.bayeBack()));
         await modal.waitFor({state:'hidden'});
         assert.match(await page.locator('.expedition-summary').innerText(),/已选 3 \/ 10 将/);
-        console.log(width,'生涯、荣誉、羁绊、出征预览与返回通过');
+        console.log(width,'武将详情、羁绊、出征预览与返回通过');
       }finally{console.log(errors);await page.close();assert.deepEqual(errors,[])}
     }
   }finally{await browser.close()}

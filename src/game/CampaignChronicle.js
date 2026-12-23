@@ -1,7 +1,6 @@
 import {witness,witnessBattle,validSaga} from './Saga.js';
 import { difficultyOf,validDifficulty } from './Difficulty.js';
-import { teamBonds } from './OfficerBonds.js';
-import { enlist, settleCareer, validCareer } from './OfficerCareer.js';
+import {validMemories} from './BondStories.js';
 import { treasureRumour } from './TreasureClues.js';
 
 const stamp = state => {
@@ -29,7 +28,6 @@ export function beginCampaignChronicle(state) {
     cast: state.cities.flatMap(city => city.generals.map(({ id, name }) => ({ id, name })))
   };
   recordCampaignHoldings(state);
-  for (const o of Object.values(state.chronicle.officers)) if (o.career) o.career.original = true;
 }
 
 export function recordCampaignArrival(state, general) {
@@ -54,10 +52,9 @@ export function recordCampaignOfficer(state, general, recruitedBySearch = false)
   const current = { name: general.name, armsType: general.armsType, level: general.level || 1, equipment: equipped(general) };
   if (officer) Object.assign(officer, current);
   else Object.defineProperty(chronicle.officers, general.id, {
-    value: { ...current, id: general.id, joinedAt: stamp(state), initialLevel: current.level, battles: 0 },
+    value: { ...current, id: general.id, joinedAt: stamp(state), initialLevel: current.level },
     enumerable: true, writable: true, configurable: true
   });
-  enlist(state, general, chronicle.officers[general.id], Boolean(officer && !officer.career));
   if(!officer)witness(state,general,'joined');
   if (recruitedBySearch) chronicle.totals.searchRecruits++;
   for (const name of current.equipment) recordCampaignItem(state, name);
@@ -87,13 +84,6 @@ export function recordCampaignBattle(state, battle, winner, city, sources, reaso
   if (battle.initialSupplies?.enemy !== 0 && battle.initialSupplies?.player !== 0 &&
       battle.units.some(unit => unit.side === 'enemy' && unit.initialTroops !== 0)) {
     witnessBattle(state,battle,deployed,city.name,won);
-    const team = teamBonds(deployed, defending);
-    for (const unit of deployed) {
-      if (!Object.hasOwn(chronicle.officers, unit.personId)) continue;
-      chronicle.officers[unit.personId].battles++;
-      const titles = settleCareer(state, battle, unit, won, city.name, reason, team);
-      if (titles?.length) (battle.newHonors ??= []).push({ name: unit.name, titles });
-    }
   }
   const leader = deployed[0];
   const event = { ...stamp(state), city: city.name, officerId: leader?.personId, officer: leader?.name, sources };
@@ -211,13 +201,13 @@ const objectRecord = value => value && typeof value === 'object' && !Array.isArr
 const validTotals = totals => objectRecord(totals) && Object.keys(initialTotals).every(key => validCount(totals[key]));
 const validMilestones = milestones => objectRecord(milestones) && Object.values(milestones).every(event => validDate(event) && typeof event.city === 'string' &&
   (event.kind === 'diplomacy' || event.kind === 'station' ? strings(event.cities) : strings(event.sources)));
-const validOfficer = officer => typeof officer?.id === 'string' && typeof officer.name === 'string' && validCount(officer.level) && strings(officer.equipment) && validCareer(officer.career,officer.name);
+const validOfficer = officer => typeof officer?.id === 'string' && typeof officer.name === 'string' && validCount(officer.level) && strings(officer.equipment) && validMemories(officer.memories,officer.name);
 const validSnapshotList = list => list == null || Array.isArray(list) && list.every(entry => typeof entry?.name === 'string' && typeof entry.city === 'string');
 
 export function validCampaignChronicle(data) {
   return typeof data?.id === 'string' && validDate(data.startedAt) && typeof data.founder === 'string' &&
     objectRecord(data.officers) && Object.entries(data.officers).every(([id, officer]) => officer?.id === id && validOfficer(officer) && validDate(officer.joinedAt) &&
-      validCount(officer.initialLevel) && validCount(officer.battles)) &&
+      validCount(officer.initialLevel)) &&
     strings(data.treasureNames) && strings(data.acquired) && validTotals(data.totals) && validMilestones(data.milestones) &&
     Array.isArray(data.cast) && data.cast.every(person => typeof person?.id === 'string' && typeof person.name === 'string');
 }
@@ -227,8 +217,18 @@ function validChallenge(c){
     ['single','shufflePeople','shuffleItems','lifetime'].every(k=>typeof c[k]==='boolean')&&
     ['normal','safe','fierce'].includes(c.casualty)&&['king','vassal'].every(k=>typeof c[k]==='string'&&c[k].length<=4);
 }
+// Keep shared stories from older saves and discard the personal counters.
+export function restoreChronicleOfficer(officer) {
+  if (!officer || typeof officer !== 'object') return officer;
+  const { career, battles, ...record } = officer;
+  if (record.memories === undefined && career?.memories !== undefined) record.memories = career.memories;
+  return record;
+}
+
 export function archiveRecords(saved) {
-  return Array.isArray(saved) ? saved.filter(record => (record?.challenge===undefined||validChallenge(record.challenge)) && validSaga(record?.saga) && (record?.difficulty===undefined || validDifficulty(record.difficulty)) && typeof record?.id === 'string' && validDate(record.endedAt) &&
+  return Array.isArray(saved) ? saved.map(record => Array.isArray(record?.officers)
+    ? { ...record, officers: record.officers.map(restoreChronicleOfficer) }
+    : record).filter(record => (record?.challenge===undefined||validChallenge(record.challenge)) && validSaga(record?.saga) && (record?.difficulty===undefined || validDifficulty(record.difficulty)) && typeof record?.id === 'string' && validDate(record.endedAt) &&
       (record.startedAt === null || validDate(record.startedAt)) && validMilestones(record.milestones) &&
       (record.totals === null || validTotals(record.totals)) && Array.isArray(record.officers) && record.officers.every(validOfficer) &&
       Array.isArray(record.knownLeads) && strings(record.notArrived) && (record.missedOfficers === null || strings(record.missedOfficers)) &&

@@ -5,10 +5,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
 import {officers} from '../src/game/OfficerDefinitions.js';
-import {honorsFor,honors} from '../src/game/OfficerHonors.js';
+
 import {attackBondFactor,openBonds,bonds,refreshBonds,studentFor,teamBonds} from '../src/game/OfficerBonds.js';
-import {careerFor,civicDeed,validCareer} from '../src/game/OfficerCareer.js';
-import {recordCampaignBattle} from '../src/game/CampaignChronicle.js';
+
 import {skillDamage,normalAttackDamage} from '../src/game/BattleCore.js';
 import {CITY_POSITIONS} from '../src/game/MapData.js';
 
@@ -131,57 +130,11 @@ test('同城授业只按月初结算前等级判断，不因武将遍历顺序�
   game.endMonth();
   assert.equal(pupil.experience,3+6+1,'本月在职经验、授业与宛城步兵驻训各一次');
   assert.equal(city.generals[0].experience,3+1,'同城非弟子只获在职经验与驻训');
-  assert.equal(careerFor(game.state,pupil.id).companions.mentor,1);
+
   teacher.level=pupil.level;
   assert.equal(studentFor(city),null);
   teacher.level=15;teacher.status='captive';
   assert.equal(studentFor(city),null);
-});
-
-test('荣誉跨过门槛才记一次，单场峰值保留，离队后不能补得元勋，旧档不伪造日期',()=>{
-  const game=campaign(),s=game.state,city=game.cities[0],z=city.generals[1];
-  const c=careerFor(s,z.id);
-  const b=board(['关羽','张飞']);b.mode='defend';
-  const u=b.units[0];
-  u.service={damage:500,healed:5000,routed:5,guards:0,rescues:1,arts:1,tactics:100};
-  recordCampaignBattle(s,b,'player',city,[],'守住核心');
-  assert.deepEqual(b.newHonors.find(h=>h.name===z.name).titles,['一骑当千','妙手回春','神机妙算','危城孤忠']);
-  delete u.service;
-  for(let i=1;i<100;i++){
-    delete b.newHonors;
-    if(i>=95){
-      b.mode='attack';
-      Object.assign(u,b.map.objective);
-    }
-    recordCampaignBattle(s,b,'player',city,[],i>=95?'攻占城池核心':'守住核心');
-  }
-  assert.equal(c.bestRout,5);
-  assert.equal(c.companions.tigers,100);
-  assert.equal(c.events.some(e=>e.result?.routed),false);
-  for(let i=0;i<3;i++)civicDeed(s,z,'寻得宝物','find');
-  for(let i=0;i<20;i++)civicDeed(s,z,'','administration');
-  assert.equal(honorsFor(c,true).filter(h=>h.earned).length,honors.length);
-  assert.ok(validCareer(c));
-  const archived=structuredClone(c);
-  game.captureGeneral(z);
-  game.liberateCaptives(city,s.player);
-  assert.ok(!honorsFor(c,true).find(h=>h.id==='founder').earned);
-  assert.ok(honorsFor(archived,true).find(h=>h.id==='founder').earned);
-  delete c.distinctions;
-  civicDeed(s,z,'','administration');
-  assert.equal(c.distinctions,undefined);
-  c.distinctions={fake:2000};
-  assert.ok(!validCareer(c));
-});
-
-test('敌城无粮不授战功，不增加个人参战数',()=>{
-  const game=campaign(),[from,to]=game.cities;
-  to.food=0;
-  game.openAttackBattle(from,to,from.generals,300,0);
-  const c=careerFor(game.state,'刘备');
-  assert.equal(c.attacks,0);
-  assert.equal(c.distinctions,undefined);
-  assert.equal(game.state.lastBattleReport.newHonors,undefined);
 });
 
 test('守城由实际部署组成羁绊，预选、落单与非我方归属不触发',()=>{
@@ -191,10 +144,9 @@ test('守城由实际部署组成羁绊，预选、落单与非我方归属不�
   game.deployDefenders(['关羽','张飞']);
   assert.equal(game.battle.units[0].resolve,44);
   game.finishBattle('player','守军坚守30回合');
-  assert.equal(careerFor(game.state,'刘备').companions,undefined);
-  assert.equal(careerFor(game.state,'关羽').companions.peach,1);
-  assert.equal(careerFor(game.state,'张飞').companions.tigers,1);
-  assert.equal(game.state.lastBattleReport.newHonors.length,2);
+  assert.equal(game.state.lastBattleReport.newHonors,undefined);
+  assert.ok(game.state.lastBattleReport.newStories.some(m=>stories.find(story=>story.key===m.key)?.names.includes('关羽')));
+
 });
 
 test('每组同袍按人物配对写独立故事，双方共用首遇记录',()=>{
@@ -208,7 +160,7 @@ test('每组同袍按人物配对写独立故事，双方共用首遇记录',()=
   }
 });
 
-test('预览不写生涯，实战仅记录参与者，双方保留同一份回忆并进入纪事',()=>{
+test('预览不写故事，实战仅记录参与者，双方保留同一份回忆并进入纪事',()=>{
   const names=['赵云','关羽','张飞'],g=campaign(['刘备',...names]),s=g.state;
   const b=s.battle=board(names,['典韦','许褚']);
   b.toId=g.cities[1].id;
@@ -216,7 +168,7 @@ test('预览不写生涯，实战仅记录参与者，双方保留同一份回�
   g.finishBattleIfNeeded=()=>false;
   assert.match(g.battleStrikePreview(z,t).note,/五虎协击/);
   assert.equal(b.newStories,undefined);
-  assert.equal(careerFor(s,z.name).memories,undefined);
+  assert.equal(s.chronicle.officers[z.name].memories,undefined);
   g.battleAttack(z,t);
   assert.deepEqual(b.newStories.map(m=>m.key),['flag']);
   b.turn=3;
@@ -225,15 +177,22 @@ test('预览不写生涯，实战仅记录参与者，双方保留同一份回�
   const m=b.newStories[0];
   assert.equal(m.city,'襄阳');
   assert.equal(m.turn,1);
-  assert.equal(careerFor(s,f.name).memories,undefined);
-  for(const n of [z.name,y.name])assert.deepEqual(careerFor(s,n).memories,[m]);
+  assert.equal(s.chronicle.officers[f.name].memories,undefined);
+  for(const n of [z.name,y.name])assert.deepEqual(s.chronicle.officers[n].memories,[m]);
   assert.ok(!validMemories([m,m]) && !validMemories([m],f.name));
   assert.ok(!validMemories([{...m,turn:0}]) && !validMemories([{...m,key:'none'}]));
   s.battle=null;
   const archive=campaignSummary(s);
-  assert.deepEqual(archive.officers.find(o=>o.name===y.name).career.memories,[m]);
-  careerFor(s,y.name).memories[0].key='unknown';
-  assert.throws(()=>GameModel.restore(s),/生涯/);
+  assert.deepEqual(archive.officers.find(o=>o.name===y.name).memories,[m]);
+  const legacy=structuredClone(s);
+  const officer=legacy.chronicle.officers[y.name];
+  officer.career={damage:900,memories:officer.memories};
+  delete officer.memories;
+  const restored=GameModel.restore(legacy).state.chronicle.officers[y.name];
+  assert.deepEqual(restored.memories,[m]);
+  assert.equal(restored.career,undefined);
+  s.chronicle.officers[y.name].memories[0].key='unknown';
+  assert.throws(()=>GameModel.restore(s),/同袍故事/);
 });
 
 test('桃园入场在读档和结算中保留，练习及敌军对战无记录',()=>{
@@ -276,7 +235,7 @@ test('月末首次授业演出一次，次月仍获经验，读档可重温旧�
   assert.equal(tuition(first).length,1);
   assert.equal(tuition(later).length,0);
   assert.equal(pupil.experience,2*(3+6+1),'宛城驻训和授业均按月结算');
-  for(const n of ['诸葛亮','姜维'])assert.equal(careerFor(next.state,n).memories.length,1);
+  for(const n of ['诸葛亮','姜维'])assert.equal(next.state.chronicle.officers[n].memories.length,1);
 });
 
 test('卧龙凤雏只有成功伤敌才会留下故事',()=>{

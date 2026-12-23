@@ -69,15 +69,12 @@ async function run(browser,width,height,road){
     await tap('battle-auto-toggle');
     await page.locator('.battle-playback [data-rate="3"]').tap();
     await L('.ft-review summary').tap({timeout:300000});
-    await L('.ft-review table').scrollIntoViewIfNeeded();
-    // A complete roster scrolls vertically in landscape. Both ends must be
-    // reachable without panning the dialog sideways.
-    for(const row of ['thead tr','tbody:last-child tr:last-child','li:last-child']){
+    for(const row of ['li:first-child','li:last-child']){
       const el=L('.ft-review '+row);
       await el.scrollIntoViewIfNeeded();
       await visible(el);
     }
-    assert.equal(await L('.ft-review .ft-total').count(),2);
+    assert.equal(await L('.ft-review table').count(),0);
     assert.ok(await L('.ft-review li').count()>1);
     await shot('report');assert.deepEqual(errors,[]);
     console.log(width,road[2],scene.site.kind,txt.replaceAll('\n',' '),await L('.ft-review li').count(),'条');

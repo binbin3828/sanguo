@@ -91,7 +91,7 @@
 #app .story-transcript p{color:var(--ink);padding:8px 0}
 @media(min-height:540px){#app .story-scroll.is-series .story-paper{min-height:min(34dvh,clamp(129px,44cqw,193px))}}
 
-/* 同袍故事 · 生涯与战后共用同一份回忆 */
+/* 同袍故事 · 羁绊与战后共用同一份回忆 */
 #app .memory-index{margin-top:12px;padding-top:8px;border-top:1px solid #ac875e70;color:#80532a;font-size:15px;font-weight:700}
 #app button.memory-link{
  display:flex;align-items:center;width:100%;min-height:46px;gap:8px;margin:6px 0;padding:6px 10px;

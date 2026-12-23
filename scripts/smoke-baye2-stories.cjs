@@ -45,7 +45,7 @@ const assert=require('node:assert/strict');
           const {checkpoint}=await import('/src/game/SaveStore.js');
           const {campaignArchive}=await import('/src/game/CampaignChronicle.js');
           const g=new GameModel(await loadCatalog(),2,'刘备',208);
-          for(const o of campaignArchive()[0].officers)g.state.chronicle.officers[o.id].career=o.career;
+          for(const o of campaignArchive()[0].officers)if(o.memories)g.state.chronicle.officers[o.id].memories=o.memories;
           const city=g.ownedCities()[0],from=g.cities.find(c=>c.name==='襄阳');
           const date={year:207,month:12};
           const reports=['张飞','周仓'].map(personName=>({...date,personName,cityId:city.id,type:'search',
@@ -74,16 +74,15 @@ const assert=require('node:assert/strict');
         assert.equal(await month.locator('.story-index').innerText(),'1 / 2');
         assert.ok(await page.evaluate(()=>window.bayeBack()));
         assert.match(await savedMonth.innerText(),/政令 4/);
-        await tap('close-command');
+        await page.reload();
+        await page.locator('[data-action=load-slot][data-slot="0"]').tap();
         await tap('open-command','city');
         await tap('city-tab','officers');
         for(const who of id){
           assert.ok(await page.locator('[data-command-group=city] [data-id=officers][aria-pressed=true]').isVisible());
           await tap('view-general',who);
-          await tap('officer-career');
-          const modal=page.locator('.career-scroll[open]');
-          await modal.locator('nav button').nth(2).tap();
-          const link=modal.locator('.memory-link');
+          const link=page.locator('.general-profile .memory-link');
+
           assert.match(await link.innerText(),/望旗/);
           await link.scrollIntoViewIfNeeded();
           if(process.env.SCREEN)await page.screenshot({path:'test-results/story-list-'+width+'.jpg'});
@@ -105,21 +104,20 @@ const assert=require('node:assert/strict');
           await story.waitFor({state:'hidden'});
           assert.ok(await link.isVisible());
           assert.notEqual(await page.evaluate(()=>localStorage.getItem('sanguo-baye2-month-autoplay')),'1');
-          await modal.locator('form button').tap();
-          await modal.waitFor({state:'hidden'});
+
           if(who===id[0])await tap('command-back');
         }
         await page.reload();
         await tap('open-chronicle-archive');
         await tap('view-chronicle');
-        await tap('officer-career',id[0]);
-        const saved=page.locator('.career-scroll[open]');
-        await saved.locator('nav button').nth(2).tap();
+        const saved=page.locator('section[aria-labelledby="chronicle-officers"]');
+        await saved.locator('summary').filter({hasText:'同袍故事'}).tap();
         await saved.locator('.memory-link').tap();
+
         assert.match(await page.locator('.memory-replay .story-words').innerText(),/面旗/);
         await page.keyboard.press('Escape');
         assert.ok(await saved.isVisible());
-        console.log(width,'月报四令两幕、回看、战报、双人生涯、连播、返回与纪事通过');
+        console.log(width,'月报、战报、双方羁绊回看、连播、返回与纪事通过');
       }finally{console.log(errors);await page.close();assert.deepEqual(errors,[])}
     }
   }finally{await browser.close()}

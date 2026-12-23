@@ -14,8 +14,11 @@ export function officerGrade(person,scouted=false){
 }
 
 // These descriptions follow the current three-attribute campaign and battle rules.
-export function attributeGuide(){
-  return `<details class="officer-attribute-guide"><summary>属性作用</summary>
+export function attributeGuide({iconOnly=false}={}){
+  const label=iconOnly
+    ? '<summary aria-label="属性作用" title="属性作用"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.4"/></svg></summary>'
+    : '<summary>属性作用</summary>';
+  return `<details class="officer-attribute-guide">${label}
     <dl><dt>统率</dt><dd>每点增加 12 带兵上限，主要提高物防，也影响谋防和两项攻击。统率达到 80 时治理、出巡额外 +1。</dd>
     <dt>武力</dt><dd>主要提高物攻，增强普攻与冲锋等招式，也提高两项防御。</dd>
     <dt>智力</dt><dd>主要提高谋攻和谋防，也影响物防、计谋点、开垦、招商、交涉和寻访。能吏、辩才等特长另有加成。</dd>

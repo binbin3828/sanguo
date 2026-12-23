@@ -4,6 +4,7 @@ import { artId,arts } from './BattleArts.js';
 import { activeBranch } from './ArmyBranches.js';
 
 const counsel={
+  孙乾:'用奇门保护前排。5 级后，站在主攻武将的上下左右，让他在相邻位置出手。',
   赵云:'骑兵可走直线突击，弓兵可保留射程。要接应主将，穿阵前先看落点能否与他相邻。',
   关羽:'等敌军减员再贴身追击。改练重骑时留出两格直道，先看青龙偃月能否把敌军推出要地。',
   张飞:'抢桥或城门拦截，等敌军聚拢再用长坂怒吼。与身后的友军相邻，还能替他挡下部分伤害。',
@@ -57,13 +58,16 @@ function pairing(g,a) {
   if(g.armsType!==a.armsType)return {value:3,reason:'兵种互补，按来路地形分配先锋与后援。'};
 }
 export function officerPlan(game,city,g){
-  const role=roleOf(g);
   const partners=game.generals(city.id).filter(p=>p.id!==g.id && !game.onExpedition(p.id))
     .map(person=>({person,...pairing(g,person)})).filter(row=>row.value)
     .sort((a,b)=>b.value-a.value||b.person.troops-a.person.troops).slice(0,3);
+  return {...officerTalents(g),partners};
+}
+export function officerTalents(g){
+  const role=roleOf(g);
   const extra=g.armsType==='玄兵'?'玄兵 3 级可与异兵种相邻设陷阱，6 级可独立施放。':
     ['水军','水兵'].includes(g.armsType)?'水军 3 级上岸后可在异兵种身旁用飞矢。':'';
-  return {traits:traitsFor(g),role,ability:fieldStudy[g.path],partners,advice:extra+(counsel[g.name]||tips[role])};
+  return {traits:traitsFor(g),role,ability:fieldStudy[g.path],advice:extra+(counsel[g.name]||tips[role])};
 }
 
 // A limited preference on near-equal candidates; troop and supply constraints

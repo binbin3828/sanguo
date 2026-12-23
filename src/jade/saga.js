@@ -46,19 +46,11 @@ export function journal(book,safe,art){
 export function sagaEnding(summary,safe,art){
   const b=summary.saga;
   if(!b)return '';
-  const stats=summary.totals||{},service=summary.officers.filter(o=>o.career);
-  const honors=[['冲锋','damage','伤敌'],['济军','healed','救治'],['治政','deeds','办事'],['守土','defenseWins','守城得胜']];
-  const lines=honors.flatMap(([title,key,verb])=>{
-    const o=service.reduce((best,c)=>c.career[key]>(best?.career[key]||0)?c:best,null);
-    if(!o)return [];
-    return [`<button data-action="officer-career" data-id="${safe(o.id)}">${portrait(o.name,art)}
-      <span><small>${title} · ${safe(o.name)}</small><strong>${verb} ${o.career[key]}</strong></span></button>`];
-  }).join('');
+  const stats=summary.totals||{};
   const title=stats.diplomacyCities>=(stats.attackWins||0)&&stats.diplomacyCities?'四方归附':
     stats.jointWins>=3?'诸军会师':summary.founder!==summary.player?'薪火相传':b.rank===2?'帝业中兴':b.rank===1?'王业既成':'山河归一';
   const last=b.events.find(e=>e.mark&&e.kind==='chapter');
   return `<section class="sg-epilogue"><h2>${title}</h2><p>${safe(summary.player)} · ${titleOf(summary)}
     ${last?'回望'+date(last.date)+'，'+safe(last.title)+'。':''}</p>
-    ${lines?`<div>${lines}</div>`:''}
     ${journal(b,safe,art)}</section>`;
 }

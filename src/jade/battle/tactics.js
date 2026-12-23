@@ -93,16 +93,6 @@ export function openMarchSurvey(app,game,from,to,safe,formation=null) {
 
 export function combatReview(report,safe) {
   const t=report?.tactics;
-  if(!t)return '';
-  const body=['player','enemy'].map(side=>{
-    const group=t.rows.filter(r=>r.side===side);
-    if(!group.length)return '';
-    const stats=['damage','healed','control','taken'];
-    const row=(label,values,cls='')=>'<tr class="'+cls+'"><th scope="row">'+label+'</th>'+values.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
-    return '<tbody>'+row(side==='player'?'我军':'敌军',stats.map(k=>group.reduce((s,u)=>s+u[k],0)),'ft-total')+
-      group.sort((a,b)=>b.damage-a.damage).map(u=>row(safe(u.name),stats.map(k=>u[k]))).join('')+'</tbody>';
-  }).join('');
-  return '<details class="ft-review"><summary>战功册 · 双方战绩与关键事件</summary><table><thead><tr><th>武将</th><th>伤害</th><th>治疗</th><th>控制</th><th>承伤</th></tr></thead>'+
-    body+'</table><p>按实际兵力变化统计。控制按新受制且存活的队次计，设施伤害计入承伤，城池和医营恢复不计武将治疗。</p>'+
-    '<ol>'+t.events.map(e=>'<li><b>第 '+e.turn+' 轮</b>'+safe(e.text)+'</li>').join('')+'</ol></details>';
+  if(!t?.events?.length)return '';
+  return '<details class="ft-review"><summary>战场关键事件</summary><ol>'+t.events.map(e=>'<li><b>第 '+e.turn+' 轮</b>'+safe(e.text)+'</li>').join('')+'</ol></details>';
 }

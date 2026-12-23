@@ -19,7 +19,7 @@ export function sitePlan(map) {
 }
 export function openTactics(b) {
   if(b.growthRules!==1)return;
-  b.tactics={version:1,sites:sitePlan(b.map),stats:{},events:[],sources:{}};
+  b.tactics={version:1,sites:sitePlan(b.map),events:[],sources:{}};
 }
 export function trialTactics(b) {
   return b.tactics?{tactics:{...b.tactics,sites:b.tactics.sites.map(p=>({...p})),trial:true,sources:{}}}:{};
@@ -42,9 +42,7 @@ export function siteScore(b,u,p) {
   return !d && b.units.some(v=>alive(v)&&v.side!==u.side&&distance(v,site)<=4)?9:0;
 }
 
-const empty=()=>({damage:0,taken:0,healed:0,control:0});
 const recording=b=>b?.tactics&&!b.rival&&!b.tactics.trial;
-const tally=(b,u)=>b.tactics.stats[u.id]??=empty();
 export function highlight(b,text) {
   if(!recording(b))return;
   const events=b.tactics.events;
@@ -56,12 +54,7 @@ export function recordImpact(b,u,v,before,kind,condition) {
   if(b?.command && u && v.side!==u.side && (v.troops<before || condition))b.command.lastContact=b.turn;
   if(!recording(b))return;
   const delta=before-Math.max(0,v.troops);
-  if(delta>0){
-    tally(b,v).taken+=delta;
-    if(u)tally(b,u).damage+=delta;
-  }else if(delta<0&&u)tally(b,u).healed-=delta;
   const control=['bind','confusion','silence','stone','dread'].includes(condition);
-  if(control&&u&&alive(v))tally(b,u).control++;
   if(!u||!before)return;
   if(!alive(v))highlight(b,u.name+'以'+kind+'击溃'+v.name);
   else if(control)highlight(b,u.name+'以'+kind+'牵制'+v.name);
@@ -69,7 +62,7 @@ export function recordImpact(b,u,v,before,kind,condition) {
   else if(delta>0&&(kind==='反击'||delta>=before*.4||!b.tactics.events.length))
     highlight(b,u.name+kind+'，'+v.name+'损失 '+delta+' 兵');
 }
-// Keep both sides' delayed damage independent of player-only career credit.
+// Keep both sides' delayed damage attributed to the original attacker.
 export function delayedSource(b,v,type,u) {
   if(!recording(b))return;
   const sources=b.tactics.sources,key=type+':'+v.id;
@@ -81,8 +74,7 @@ export function delayedSource(b,v,type,u) {
 export function review(b,reason) {
   if(!recording(b))return {};
   highlight(b,reason);
-  return {tactics:{version:1,events:b.tactics.events.slice(),sites:b.tactics.sites.map(p=>({...p})),
-    rows:b.units.map(u=>({id:u.id,name:u.name,side:u.side,...(b.tactics.stats[u.id]||empty())}))}};
+  return {tactics:{version:1,events:b.tactics.events.slice(),sites:b.tactics.sites.map(p=>({...p}))}};
 }
 
 export function resolveSites(game,side) {
@@ -119,7 +111,6 @@ export function resolveSites(game,side) {
 }
 
 const validInt=(n,max=1e9)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
-const validStats=row=>row&&Object.keys(empty()).every(k=>validInt(row[k]));
 const validList=(value,max)=>Array.isArray(value)&&value.length<=max;
 function check(value){if(!value)throw Error('战术设施或战况记录损坏');}
 function checkRecord(t,turn) {
@@ -141,8 +132,7 @@ export function validateTactics(s) {
       t.sites.every((p,i)=>['kind','x','y'].every(k=>p[k]===expected[i][k]))&&
       (!expected.length||b.map.cityName===s.cities.find(c=>c.id===b.toId)?.name));
     const ids=new Map(b.units.map(u=>[u.id,u.side]));
-    for(const data of [t.stats,t.sources])check(data&&typeof data==='object'&&!Array.isArray(data));
-    for(const [id,row] of Object.entries(t.stats))check(ids.has(id)&&validStats(row));
+    check(t.sources&&typeof t.sources==='object'&&!Array.isArray(t.sources));
     for(const [key,id] of Object.entries(t.sources)){
       const [kind,target,...extra]=key.split(':');
       check(!extra.length&&['stone','ember'].includes(kind)&&ids.has(id)&&ids.has(target)&&ids.get(id)!==ids.get(target));
@@ -152,8 +142,5 @@ export function validateTactics(s) {
   if(r?.tactics!==undefined){
     const t=r.tactics;
     checkRecord(t,r.round);
-    check(validList(t.rows,64)&&t.rows.length&&new Set(t.rows.map(row=>row?.id)).size===t.rows.length);
-    for(const row of t.rows)check(validStats(row)&&typeof row.id==='string'&&typeof row.name==='string'&&
-      row.name.length<=64&&['player','enemy'].includes(row.side));
   }
 }
