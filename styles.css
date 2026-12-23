@@ -2878,11 +2878,11 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-target-layer.is-above-units { z-index:99; }
 .battle-range-attack {
   --battle-range-color:#ffd27d;
-  --battle-range-icon:url('./src/assets/images/attack-target.svg?v=20261210-target-badges');
+  --battle-range-icon:url('./src/assets/images/attack-target.svg?v=v2-target-badges');
 }
 .battle-range-skill {
   --battle-range-color:#9ae6ed;
-  --battle-range-icon:url('./src/assets/images/skill-target.svg?v=20261210-target-badges');
+  --battle-range-icon:url('./src/assets/images/skill-target.svg?v=v2-target-badges');
 }
 .battle-range-cell { position:relative; min-width:0; min-height:0; }
 .battle-range-cell::before {
@@ -2899,7 +2899,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
   background:var(--battle-range-icon) center / contain no-repeat;
 }
 .battle-range-mark {
-  position:absolute; inset-inline-end:3px; bottom:3px; width:19px; height:19px;
+  position:absolute; inset-inline-end:1px; bottom:1px; width:min(52%,24px); aspect-ratio:1;
 }
 .battle-shell .battle-grid .tile.march-route::before { content:''; position:absolute; z-index:2; width:11px; height:11px; border:2px solid #fff0a2; border-radius:50%; background:#e8ae4b99; box-shadow:0 0 10px #ffe18a; pointer-events:none; }
 .battle-shell .battle-grid .tile.march-origin :is(.battle-unit-logo,.battle-wading-marker,.battle-commander-mark),
@@ -3050,7 +3050,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-instruction-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .battle-range-key { display:inline-flex; align-items:center; gap:7px; flex:none; margin-inline-start:auto; }
 .battle-range-key b { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
-.battle-range-key b::before { content:''; width:12px; height:12px; }
+.battle-range-key b::before { content:''; width:17px; height:17px; }
 .battle-shell .battle-side { display:flex; flex:none; align-self:stretch; flex-direction:column; gap:4px; width:100%; min-height:0; padding:4px 8px 5px; border-top:1px solid var(--battle-rule); background:var(--battle-wood) }
 .battle-unit-detail {
   --battle-troops-fill:#d57867;

@@ -97,10 +97,23 @@ async function run(browser,pace){
     await page.reload();
     await tap('load-slot');
     await page.locator('.jade-war-canvas').waitFor();
+    // The emblem sits inside the lower right of the cell, away from its centre.
+    const tapBadge=async skill=>{
+      const tile=page.locator('.tile.targetable[data-x="'+x+'"][data-y="'+y+'"]');
+      assert.equal(await tile.evaluate(t=>t.classList.contains('skill-target')),skill);
+      const pos=await page.locator('.jade-viewport').evaluate((view,unit)=>{
+        const camera=view.jadeLayer.camera,p=camera.project(unit),box=view.getBoundingClientRect();
+        return [box.left+p.x+15*camera.zoom,box.top+p.y+15*camera.zoom];
+      },{x,y});
+      await page.touchscreen.tap(...pos);
+      assert.match(await page.locator('#battle-forecast-title').innerText(),skill?/七进七出/:/攻击预览/);
+    };
+    await tap('battle-attack');
+    await tapBadge(false);
+    await tap('battle-preview-cancel');
     await tap('battle-skill-open');
     await page.locator('[data-action=battle-skill-pick][data-id=dragonPass]').tap();
-    await page.locator('[data-action=tile][data-x="'+x+'"][data-y="'+y+'"]').evaluate(el=>el.click());
-    await page.locator('.battle-forecast').waitFor();
+    await tapBadge(true);
     // Observe real Web Audio calls. The accelerated windup starts later in the same slice.
     await page.evaluate(async()=>{
       const {skillAudioCues,skillAudioSampleRate}=await import('/src/game/ShanheAudio.js');

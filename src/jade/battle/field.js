@@ -338,7 +338,7 @@ async function initialize(view,battle,month) {
       state.lastZoom=z;state.lastNames=state.names;state.lastGrid=state.grid;
     }
     world.placeLabels(camera, state.obstacles);
-    army.placeCore();
+    army.placeMarkers();
     state.minimap();
     dirty=true;
   }

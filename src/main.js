@@ -3206,8 +3206,8 @@ function battleScreen() {
     chosen.afterPass ? '七进七出 · 可再移动至多三格，或待机' :
     targetingSkill==='eightGates' ? '点选敌军 · 查看阵心及周围两格' :
     targetingSkill === 'assault' ? `突击 · 仅对${assaultTerrains}内的敌军有效` :
-    targetingSkill ? `${skill.name} · ${skillCoverage.size ? '点选高亮目标预览施计' : '暂无可施放目标'}` :
-    showAttackRange ? '点选高亮敌军，查看攻击预览' :
+    targetingSkill ? `${skill.name} · ${skillCoverage.size ? '点星芒预览' : '暂无可施放目标'}` :
+    showAttackRange ? '点双剑预览攻击' :
     afterMove ? '暂无可攻击或施计的目标' :
     ui.battleMode === 'skills' ? '从下方选取计谋' :
     chosen.moved ? '可继续攻击、施计，或待机' :

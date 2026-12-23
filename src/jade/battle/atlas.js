@@ -142,10 +142,20 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     source.autoGenerateMipmaps = true;
     return frames.map((_, i) => slice(PIXI, source, i*side+8,8,320,320));
   }
+  // Share the same emblems with the HTML grid and the instruction strip.
+  async function targetBadge(kind) {
+    const image=await imageFor(new URL('../../assets/images/'+kind+'-target.svg',import.meta.url));
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=96;
+    canvas.getContext('2d').drawImage(image,0,0,96,96);
+    const texture=from(canvas);
+    texture.source.autoGenerateMipmaps=true;
+    return texture;
+  }
   const han = map.scene==='han-river-v1';
   const scene = cityScene(map);
   const painting = map.scene===PUYANG ? 'puyang.png' : han ? 'xiangyang.png' : scene && 'cities/'+scene.id+'.webp';
-  let terrainPage, unitPage, regional, guardianPage, panorama, junk, verge;
+  let terrainPage, unitPage, regional, guardianPage, panorama, junk, verge, attackBadge, skillBadge;
   const dispose = () => {
     for (const page of owned) page.destroy(true);
     owned.clear();
@@ -157,9 +167,9 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
       (map.scene === FRONTS ? frontArt(map,name=>imageFor(asset(name))) : painting ? imageFor(asset(painting)) : Promise.resolve(null)).catch(error => { console.warn('战场画卷加载失败，使用地形视图',error); return null; }),
       han || scene?.sails ? imageFor(asset('han-junk.png')).catch(() => null) : null,
       paintVerge(map,name=>imageFor(asset(name))).catch(()=>plainVerge(map)),
-      castAtlas()]);
+      targetBadge('attack'),targetBadge('skill'),castAtlas()]);
     for(const p of pages)if(p.status==='rejected')throw p.reason;
-    [terrainPage,unitPage,regional,guardianPage,panorama,junk,verge]=pages.map(p=>p.value);
+    [terrainPage,unitPage,regional,guardianPage,panorama,junk,verge,attackBadge,skillBadge]=pages.map(p=>p.value);
   } catch (error) { dispose(); throw error; }
   const w = terrainPage.width / 4, h = terrainPage.height / 3;
   const terrain = Array.from({ length:12 }, (_,i) =>
@@ -249,5 +259,5 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
     const w = guardianPage.width / 2, h = guardianPage.height / 2;
     return slice(PIXI, guardianPage, i%2*w, (i>>1)*h, w, h);
   }) : [];
-  return { scene, panorama, junk, verge, terrain, soldier, tag, textScale, from, guardians, dispose };
+  return { scene, panorama, junk, verge, terrain, soldier, tag, attackBadge, skillBadge, textScale, from, guardians, dispose };
 }
