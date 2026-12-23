@@ -1,5 +1,6 @@
 // Offline scroll painter. All distances below are in the survey's 80 × 58
 // projection. Neither the raster nor any of its random state is shared by maps.
+import { terrainGroups, verticalDeck } from '../../src/game/TerrainShapes.js';
 import { createRequire } from 'node:module';
 const { createCanvas } = createRequire(import.meta.url)('@napi-rs/canvas');
 const tau = Math.PI * 2;
@@ -350,9 +351,9 @@ function ford(ctx, rand, style, cx,cy, dx,dy, vertical) {
   }
 }
 
-function bridge(ctx,rand,style,x0,y0,x1,y1,vertical) {
+function bridge(ctx,rand,style,x0,y0,x1,y1,vertical,extraWidth=0) {
   const length=(vertical ? y1-y0 : x1-x0)+13;
-  const width=vertical ? 44 : 31;
+  const width=(vertical ? 44 : 31)+extraWidth;
   const half=width/2, arch=style.stone?11:6;
   const point=(u,v,lift=0)=>[
     vertical ? x0+v : x0+u-6.5,
@@ -603,15 +604,12 @@ export function paintWater(ctx, spec) {
       ford(ctx,rand,style,(x+.5)*dx,(y+.5)*dy,dx,dy,vertical);
     }
   }
-  for (const [y,row] of rows.entries()) for (let x=0;x<row.length;x++) {
-    if (row[x]!=='b' || row[x-1]==='b' || rows[y-1]?.[x]==='b') continue;
-    let right=x+1, bottom=y+1;
-    while (row[right]==='b') right++;
-    while (rows[bottom]?.[x]==='b') bottom++;
-    const vertical=bottom>y+1 || (right===x+1 && '~f'.includes(row[x-1]) && '~f'.includes(row[x+1]));
-    const mx=(x+.5)*dx,my=(y+.5)*dy;
-    if(vertical)bridge(ctx,rand,style,mx,y*dy,mx,bottom*dy,true);
-    else bridge(ctx,rand,style,x*dx,my,right*dx,my,false);
+  for(const deck of terrainGroups(rows,['b'])){
+    const {left,right,top,bottom}=deck;
+    // The two lanes share one deck. Rails belong only on the outer edges.
+    const mx=(left+right+1)*dx/2,my=(top+bottom+1)*dy/2;
+    if(verticalDeck(rows,deck))bridge(ctx,rand,style,mx,top*dy,mx,(bottom+1)*dy,true,(right-left)*dx);
+    else bridge(ctx,rand,style,left*dx,my,(right+1)*dx,my,false,(bottom-top)*dy);
   }
   ctx.restore();
 }

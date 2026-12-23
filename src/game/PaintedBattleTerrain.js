@@ -1,5 +1,6 @@
 import { terrainVisual, visualRoadCells } from './TerrainVisuals.js?v=20261212-joint-expedition';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
+import { footprintAt } from './TerrainShapes.js';
 import { battleSeason, battleTerrainStyle, terrainClimates } from './BattleTerrainStyles.js';
 
 const CELL = 64;
@@ -285,9 +286,14 @@ function paintRoads(ctx, map, palette, roads) {
 }
 
 function paintBridge(ctx, map, x, y) {
+  const deck=footprintAt(map,x,y);
+  const vertical=terrainVisual(map,x,y)==='bridge-v';
+  const paired=deck&&(vertical ? deck.right>deck.left : deck.bottom>deck.top);
+  if(paired&&(vertical ? x!==deck.left : y!==deck.top))return;
   ctx.save();
-  ctx.translate(x + .5, y + .5);
-  if (terrainVisual(map, x, y) === 'bridge-v') ctx.rotate(Math.PI / 2);
+  ctx.translate(x+(paired&&vertical ? 1 : .5),y+(paired&&!vertical ? 1 : .5));
+  if (vertical) ctx.rotate(Math.PI / 2);
+  if (paired) ctx.scale(1,3);
   ctx.fillStyle = '#574a36';
   ctx.fillRect(-.54, -.29, 1.08, .58);
   ctx.fillStyle = '#d8ad6a';
@@ -328,8 +334,20 @@ function paintStructures(ctx, map, palette, atlases) {
       if (kind === 'bridge' && !harbor) paintBridge(ctx, map, x, y);
       if (kind === 'city') sprite(ctx, atlases[fort.sheet], fort.column, 2,
         x + .5, y + .26 - .55 * (fortScale - 1), 1.80 * fortScale, 1.65 * fortScale);
-      if (kind === 'village') sprite(ctx, atlases.original, 3, 2, x + .5, y + .49, 1.26, 1.14);
-      if (kind === 'camp') paintCamp(ctx, x, y, atlases.camp);
+      if (kind !== 'village' && kind !== 'camp') continue;
+      const hall = footprintAt(map,x,y)?.hall;
+      if (hall && (hall.x !== x || hall.y !== y)) continue;
+      ctx.save();
+      ctx.translate(x,y);
+      if (hall) {
+        ctx.beginPath();
+        ctx.rect(0,0,hall.side,hall.side);
+        ctx.clip();
+        ctx.scale(hall.side,hall.side);
+      }
+      if (kind === 'village') sprite(ctx, atlases.original, 3, 2, .5, .49, 1.26, 1.14);
+      else paintCamp(ctx, 0, 0, atlases.camp);
+      ctx.restore();
     }
   }
 }
@@ -339,8 +357,11 @@ export function paintCityWalls(ctx, map) {
   for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
     const kind = map.tiles[y][x];
     if (kind !== 'wall' && kind !== 'gate') continue;
+    if (kind==='gate' && map.terrainGuide && map.tiles[y][x-1]==='gate') continue;
+    const pair = kind==='gate' && map.terrainGuide && map.tiles[y][x+1]==='gate';
     ctx.save();
-    ctx.translate(x + .5, y + .5);
+    ctx.translate(x + (pair ? 1 : .5), y + .5);
+    if (pair) ctx.scale(2,1);
     const horizontal = ['wall', 'gate'].includes(map.tiles[y][x - 1]) || ['wall', 'gate'].includes(map.tiles[y][x + 1]);
     if (!horizontal) ctx.rotate(Math.PI / 2);
     ctx.fillStyle = '#443d34';
@@ -493,28 +514,32 @@ function renderTerrain(map, palette, atlases, season, climate) {
   return bitmap;
 }
 
-export async function drawPaintedTerrain(canvas, battle, cityName, month) {
-  const { map, weather } = battle;
+export async function drawPaintedTerrain(canvas, battle, cityName, month, painting) {
+  const { map } = battle;
   const palette = battleTerrainStyle(cityName, map.template);
   if (!palette) return false;
+  const climate = terrainClimates[palette.climate];
+  if (painting) return drawSurface(canvas, battle, painting, climate);
   const sheets = new Set(['original', palette.sheet, palette.fort?.sheet ?? palette.sheet]);
   if (map.tiles.some(row => row.includes('camp'))) sheets.add('camp');
   const entries = await Promise.all([...sheets].map(async sheet => [sheet, await loadAtlas(sheet)]));
   if (!canvas.isConnected || entries.some(([sheet, atlas]) => sheet !== 'camp' && !atlas)) return false;
   const atlases = Object.fromEntries(entries);
   const season = battleSeason(month);
-  const climate = terrainClimates[palette.climate];
   if (paintedCache?.map !== map || paintedCache.palette !== palette || paintedCache.season !== season
     || paintedCache.campArt !== atlases.camp) {
     const bitmap = renderTerrain(map, palette, atlases, season, climate);
     paintedCache = { map, palette, season, campArt: atlases.camp, bitmap };
   }
-  const { bitmap } = paintedCache;
+  return drawSurface(canvas,battle,paintedCache.bitmap,climate);
+}
+
+function drawSurface(canvas,{map,weather},bitmap,climate) {
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(bitmap, 0, 0);
-  ctx.scale(CELL, CELL);
+  ctx.scale(canvas.width/map.width, canvas.height/map.height);
   ctx.lineCap = 'round';
   if (Object.hasOwn(weatherTone, weather)) {
     paintWeather(ctx, map, weather, climate);

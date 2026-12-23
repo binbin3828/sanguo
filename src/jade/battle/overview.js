@@ -1,4 +1,5 @@
 import { isSiege } from '../../game/SiegeScene.js';
+import { footprintAt } from '../../game/TerrainShapes.js';
 import { puyangRect } from './puyang.js';
 import { paintInnerCourt } from './fortress.js';
 import { alive } from '../../game/BattleCore.js?v=20261212-joint-defense';
@@ -101,6 +102,14 @@ function paintTerrain(background,map,ground,atlas,plane,board) {
     if(tile==='city'&&isSiege(map)){drawCourt();continue;}
     let id=kinds[tile];
     if(id===undefined)continue;
+    const hall=footprintAt(map,x,y)?.hall;
+    if(hall){
+      if(hall.x===x&&hall.y===y){
+        const p=plane.at({x:x+(hall.side-1)/2,y:y+(hall.side-1)/2});
+        scenery.push({id,x:p.x,y:p.y+18*hall.side,size:60*hall.side});
+      }
+      continue;
+    }
     let k=tile==='city'?2.05:1.35, shift=0;
     if(tile==='forest'||tile==='mountain'){
       const v=variation(x,y);

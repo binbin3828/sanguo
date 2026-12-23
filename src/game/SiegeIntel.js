@@ -3,7 +3,7 @@ import {
   movementCostKey, normalAttackDamage, reachableTiles, skillDamage, skillRecipients, skillSuccessChance,
   BATTLE_SKILLS, castingError, skillLearningPath, skillTargetError, tacticHit, tileAt
 } from './BattleCore.js';
-import { isRiverTile } from './TerrainKinds.js';
+import { gateLane, isRiverTile } from './TerrainKinds.js';
 import { chargeDirection } from './ArmyBranches.js';
 import { counterField } from './Formations.js';
 import { strikePlan } from './StrikePlan.js';
@@ -36,8 +36,8 @@ export function survey(map) {
   gates.sort((a,b)=>a.x-b.x);
   gates.forEach((g,i)=>{
     g.index=i;
-    g.name=gates.length===1?'正门':g.y<court.height-2?(g.x===court.x?'西门':'东门'):
-      gates.some(p=>p.y<court.height-2)?'南门':i===0?'西门':i===gates.length-1?'东门':'中门';
+    g.name=gateLane(map,g.x,g.y) ?? (gates.length===1?'正门':g.y<court.height-2?(g.x===court.x?'西门':'东门'):
+      gates.some(p=>p.y<court.height-2)?'南门':i===0?'西门':i===gates.length-1?'东门':'中门');
   });
   // An open-sea start is different from crossing a bridge on a land route.
   const landing=map.deployments?.some(d=>d.spawns.length && d.spawns.every(p=>isRiverTile(tiles[p.y][p.x])));

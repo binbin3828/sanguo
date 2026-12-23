@@ -1,6 +1,7 @@
 import { groundMaterials, groundSampler } from './groundMaterials.js'
 import { visualRoadCells, terrainVisual } from '../../game/TerrainVisuals.js'
 import { isWaterway as wet } from '../../game/TerrainKinds.js'
+import { footprintAt } from '../../game/TerrainShapes.js'
 import { battleTerrainStyle, battleSeason, terrainClimates } from '../../game/BattleTerrainStyles.js'
 import { paintCityWalls } from '../../game/PaintedBattleTerrain.js?v=20261212-joint-expedition'
 
@@ -528,16 +529,22 @@ export function bridgeRuns(map) {
     if(matches(x-dx,y-dy)) continue
     let n=1
     while(matches(x+dx*n,y+dy*n)) n++
-    runs.push({x,y,dx,dy,n,vertical})
+    const deck=footprintAt(map,x,y)
+    const paired=deck&&(vertical ? deck.right>deck.left : deck.bottom>deck.top)
+    const lane=paired ? (vertical ? x-deck.left : y-deck.top)+1 : 0
+    runs.push({x,y,dx,dy,n,vertical,lane})
   }
   return runs
 }
 
 function bridges(c,map,rand) {
-  for (const {x,y,dx,dy,n,vertical} of bridgeRuns(map)) {
+  for (const {x,y,dx,dy,n,vertical,lane} of bridgeRuns(map)) {
+    if(lane===2)continue
+    const mid=lane ? 1 : .5
     c.save()
-    c.translate((x+dy*.5)*64,(y+dx*.5)*64)
+    c.translate((x+dy*mid)*64,(y+dx*mid)*64)
     if(vertical) c.rotate(Math.PI/2)
+    if(lane)c.scale(1,1+64/48)
     span(c,n*64,rand)
     c.restore()
   }

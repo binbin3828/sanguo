@@ -9,6 +9,7 @@ test('天下战图保留每一条来路的战术简图、说明和主副攻操�
   for (const [target, roads] of Object.entries(EXPEDITION_NEIGHBORS)) {
     const solo = battleGallery(target);
     assert.match(solo, /role="radiogroup" aria-label="来路预览方式"/);
+    assert.match(solo, /class="front-key".*村 \+10%.*营 \+20%/s);
     assert.equal(solo.match(/type="radio" name="front-view"/g).length, 2);
     assert.equal(solo.match(/class="front-thumbnail"/g).length, roads.length);
     assert.equal(solo.match(/<svg aria-hidden="true"/g).length, roads.length);
@@ -120,7 +121,10 @@ test('按需复用画卷，108 条来路的缩略图只遮蔽图外区域，濮�
     await active.observer.show(first);
     await active.observer.show(second);
     assert.ok(first.canvas && second.canvas);
-    assert.deepEqual(urls, images);
+    // The reed-bank drill crops both parts from one page. Load the
+    // separate road painting only once another approach needs it.
+    assert.deepEqual(urls, first.dataset.origin==='南皮'&&city==='濮阳'
+      ? [images[0],'front-yards.png',images[1]] : [...images,'front-yards.png']);
   }
   missing = '';
   let count = 0;

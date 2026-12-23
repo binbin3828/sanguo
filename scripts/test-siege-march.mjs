@@ -51,7 +51,11 @@ test('濮阳侧门、长沙三门和下邳外关都能用合法落点分流', ()
     const { battle, unit, base } = queue(from,to,x,y);
     const move = advance(battle, unit, base);
     assert.notEqual(move.x, x, to);
-    assert.equal(move.y, y + 1, to);
+    if(to==='长沙'){
+      assert.equal(move.x,x+1,'中门西道排队时走东道');
+      assert.equal(move.y,y);
+      assert.equal(battle.map.tiles[move.y][move.x],'gate');
+    }else assert.equal(move.y, y + 1, to);
   }
 });
 

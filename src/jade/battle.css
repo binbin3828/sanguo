@@ -835,6 +835,10 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .front-thumbnail svg {padding:4px}
 front-survey[data-view=scroll] .front-thumbnail.has-scroll svg,
 front-survey[data-view=terrain] .front-thumbnail canvas {display:none}
+.front-key {display:none}
+front-survey[data-view=terrain] .front-key {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px clamp(6px,2.2vw,15px);margin:0 0 10px;color:#493e2f;font-size:12px}
+.front-key span {display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
+.front-key span::before {content:'';width:10px;height:10px;background:var(--swatch);box-shadow:inset 0 0 0 1px #392c1573}
 .front-card small {color:#376255;font-size:12px;letter-spacing:.06em}
 .front-card strong {display:block;font:700 21px/1.55 KaiTi,STKaiti,serif}
 .front-copy>span {display:block;color:#62503b;font-size:13px;line-height:1.55}
@@ -978,6 +982,19 @@ front-survey[data-view=terrain] .front-thumbnail canvas {display:none}
 .puyang .reed-army,.battling .puyang .jade-camera[hidden] { display:none }
 .battling .battle-shell .jade-camera [data-lens=home] { font:600 12px var(--jb-title) }
 .puyang .outside-survey { visibility:hidden; pointer-events:none }
+.puyang .battle-viewport:not(.jade-viewport) .tile.terrain-barrier {
+  background:repeating-linear-gradient(135deg,#13221c45 0 5px,#f6ebc632 5px 6px);
+}
+.puyang .battle-viewport:not(.jade-viewport) .tile[data-march-defense]:not(.march-route)::before {
+  content:'+' attr(data-march-defense) '%'; position:absolute; z-index:2; right:2px; top:2px; padding:1px 2px;
+  color:#e5ffbd; background:#103f34; border-radius:3px; font:700 10px/1.2 sans-serif; pointer-events:none;
+}
+.puyang .battle-viewport:not(.jade-viewport) .tile[data-march-defense^="-"]:not(.march-route)::before {
+  content:attr(data-march-defense) '%'; color:#fff1d5; background:#872d1b;
+}
+.battling .puyang .battle-instruction [data-lens=terrain][aria-pressed=true] {
+  background:#ffdf9b; color:#153e32; border-radius:3px;
+}
 .puyang .march-preview {
   position:absolute; z-index:15; pointer-events:none; padding:7px 11px; font:var(--jb-semibold);
   font-size:13px; border:1px solid #ecc37c; border-radius:5px; color:#fff5ce; background:#0c3029f5;

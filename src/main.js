@@ -9,7 +9,6 @@ import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioEx
 import {draftScenario,resetDraft,showDraft,showGallery,collectGallery,challengeRecord,openingCities} from './jade/replay.js';
 import { difficultyOf, validDifficulty } from './game/Difficulty.js';
 import { survey as siegeSurvey } from './game/SiegeIntel.js';
-import { PUYANG } from './game/Puyang.js';
 import { difficultyDock, openingChallenge, openingAssessment, showDifficulty, battleGrowth } from './jade/campaignDifficulty.js';
 import { officerPathsEntry, showOfficerPaths } from './jade/officerPaths.js';
 import { compareLoadouts } from './game/LoadoutCouncil.js';
@@ -21,7 +20,7 @@ import { diplomacySheet, diplomacyAction } from './jade/diplomacy.js';
 import { isProtected, potentialAllies, relation } from './game/Diplomacy.js';
 import { frontPractice } from './game/FrontPractice.js';
 import { defenseLimit } from './game/AlliedArmies.js';
-import { isSiege } from './game/SiegeScene.js';
+import { fixedReedRanks, isSiege } from './game/SiegeScene.js';
 import {schoolText} from './game/ArtTactics.js';
 import {armyTitle,branches,activeBranch,branchOptions,promoteArmy} from './game/ArmyBranches.js';
 import { promotionSheet, switchArmySheet, sealPreview, drillEntry, equipmentBattleChanges } from './jade/armyTraining.js';
@@ -68,7 +67,7 @@ import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } f
 import { presentation, marchStepDuration } from './game/Presentation.js';
 import { showQuality, recoveryRows } from './jade/quality.js';
 import { checkpointHistory, checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { effectiveCondition, preventsAction, TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
+import { effectiveCondition, preventsAction, TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, terrainCombatModifiers, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -103,7 +102,9 @@ import { maxExecutingCount, nextOfficer, orderMetric, orderRow, rosterControls, 
 import { battleSkillInfo, skillUnavailableReason } from './game/BattleSkillInfo.js?v=20261221-skill-reasons';
 import { syncMusic, musicEnabled, toggleMusic, suspendMusic, resumeMusic } from './game/Music.js';
 import { stopSelectionSound, stopBattleSounds, playButtonSound, playUiSound, prepareBattleSounds, marchAudio, soundEffectsEnabled, setSoundEffectsEnabled } from './game/InterfaceAudio.js?v=20261213-shanhe';
-import { isRiverTile } from './game/TerrainKinds.js';
+import { footprintAt, settlementSize } from './game/TerrainShapes.js';
+import { flatFront } from './jade/battle/flatFront.js';
+import { barrierAt, gateLane, isRiverTile } from './game/TerrainKinds.js';
 
 
 const app = document.getElementById('app');
@@ -2584,13 +2585,17 @@ const BATTLE_TERRAIN_SUMMARY = {
 };
 
 function battleTileDetail(battle, { x, y, hint }) {
+  const barrier=barrierAt(battle.map,x,y);
+  if(barrier)return `<section class="battle-unit-detail" aria-label="地形详情" aria-live="polite">
+    <div class="battle-tile-detail-copy"><div><h2>${safe(barrier)}</h2><p>所有兵种均不可通行。</p></div></div>
+    <div class="battle-detail-notes"><span class="battle-unit-note">${barrier==='密林'?'普通森林可以穿行':barrier==='礁岩'?'水军也须绕开礁岩':'普通山地可以翻越'}</span></div></section>`;
   const site=siteAt(battle,x,y);
   const fields=fieldsAt(battle,{x,y});
   if(fields.length)hint=fields.map(f=>(f.side==='player'?'我':'敌')+'·'+formations[f.id].name+' '+f.rounds+'轮').join('  ');
   const kind = tileAt(battle, x, y);
   return `<section class="battle-unit-detail" aria-label="地形详情" aria-live="polite">
     <div class="battle-tile-detail-copy">
-      <div><h2>${safe(TERRAIN[kind].name)}</h2><p>${site?siteLabel(site):safe(BATTLE_TERRAIN_SUMMARY[kind])}</p></div>
+      <div><h2>${safe(gateLane(battle.map,x,y) || TERRAIN[kind].name+settlementSize(battle.map,x,y))}</h2><p>${site?siteLabel(site):safe(BATTLE_TERRAIN_SUMMARY[kind])}</p></div>
       ${btn('兵种效果', 'battle-terrain-open', 'quiet')}
     </div>
     <div class="battle-detail-notes"><span class="battle-unit-note">${safe(hint)}</span></div>
@@ -3052,7 +3057,7 @@ function defenseDeployment(game, battle) {
       <div class="defense-pick"><span>首位守核心 · 最多 ${limit} 将</span>
         <button type="button" data-action="defense-bulk">${bulk}</button></div>
       ${defenseMode(battle.deployment)}
-      ${battle.command && battle.map.scene!==PUYANG?`<button type="button" class="defense-formation" data-action="defense-formation" aria-pressed="${battle.deployment.recommend}">
+      ${battle.command && !fixedReedRanks(battle.map)?`<button type="button" class="defense-formation" data-action="defense-formation" aria-pressed="${battle.deployment.recommend}">
         <strong>${battle.deployment.recommend?'✓ ':''}推荐布阵</strong>
         <span>${battle.deployment.recommend?'按来路和兵种安排接应':'按选将顺序驻守原阵位'}</span></button>`:''}
       ${battleTactic(battle.map?.tactic)}
@@ -3144,7 +3149,12 @@ function battleScreen() {
   const tiles = Array.from({ length: b.map.width * b.map.height }, (_, i) => {
     const x = i % b.map.width, y = Math.floor(i / b.map.width), unit = occupants[i];
     const terrain = b.map.tiles[y][x], info = TERRAIN[terrain];
-    if(!terrain)return '<button class="tile outside-survey" disabled aria-hidden="true" tabindex="-1"></button>';
+    if(!terrain){
+      const barrier=barrierAt(b.map,x,y);
+      if(!barrier)return '<button class="tile outside-survey" disabled aria-hidden="true" tabindex="-1"></button>';
+      const inspected=ui.battleInspectTile?.x===x && ui.battleInspectTile.y===y;
+      return `<button class="tile terrain-barrier${inspected?' is-terrain-inspected':''}" data-action="tile" data-x="${x}" data-y="${y}" aria-label="${safe(barrier)}，不可通行"></button>`;
+    }
     const stance = unit ? riverStance(unit, terrain) : '';
     const point = `${x},${y}`;
     const inAttackRange = attackCoverage.has(point), inSkillRange = !fieldPreview && skillCoverage.has(point);
@@ -3177,6 +3187,8 @@ function battleScreen() {
       battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status), ...fieldStatuses(b,unit).map(s=>s.name)].filter(Boolean) : [];
     const moveHere = moves.has(point);
     const moveData = isSiege(b.map) ? moves.get(point) : null;
+    const defense=moveData && b.map.terrainGuide ? terrainCombatModifiers(chosen,terrain,b).defensePercent : 0;
+    const defenseHint=defense?`防御${defense>0?'+':''}${defense}%`:'';
     const actionHint = skillTarget ? '可点击施计' : attackTarget ? '可预览攻击'
       : blocked || (moveHere ? '可移动到此格' : '');
     const classes = [
@@ -3193,10 +3205,10 @@ function battleScreen() {
     const mark=commander || ally ? `<span class="battle-commander-mark${ally?' is-ally':''}" aria-hidden="true">${commander?'帅':'盟'}</span>` : '';
     const figure = unit ? `${mark}<span class="battle-unit-logo" data-facing="${unit.facing === 'left' ? 'left' : 'right'}" aria-hidden="true">${battleTileFigure(unit, stance)}<span class="battle-state-layer">${battleStatusMarkup(unit.status)}</span></span>
       ${stance === 'wading' && (chosen?.id === unit.id || previewTarget?.id === unit.id) ? '<i class="battle-wading-marker" aria-hidden="true"></i>' : ''}` : '';
-    const groundName = terrain==='city'&&isSiege(b.map) ? '内城核心，攻方占领即胜' : info.name;
+    const groundName = terrain==='city'&&isSiege(b.map) ? '内城核心，攻方占领即胜' : gateLane(b.map,x,y) || info.name+settlementSize(b.map,x,y);
     const site=siteAt(b,x,y);
-    const label = [groundName, site&&siteLabel(site), ...details, actionHint].filter(Boolean).join('，');
-    return `<button class="${classes}"${moveData?` data-march-cost="${moveData.cost}"`:''}${unit ? ` style="--battle-row:${y}"` : ''} data-action="tile" data-x="${x}" data-y="${y}" title="${safe(label)}" aria-label="${safe(label)}">${site?`<span aria-hidden="true" class="ft-pin">${site.broken?'废':works[site.kind].mark}</span>`:''}${figure}</button>`;
+    const label = [groundName, site&&siteLabel(site), ...details, actionHint, defenseHint].filter(Boolean).join('，');
+    return `<button class="${classes}"${defense?` data-march-defense="${defense}"`:''}${moveData?` data-march-cost="${moveData.cost}"`:''}${unit ? ` style="--battle-row:${y}"` : ''} data-action="tile" data-x="${x}" data-y="${y}" title="${safe(label)}" aria-label="${safe(label)}">${site?`<span aria-hidden="true" class="ft-pin">${site.broken?'废':works[site.kind].mark}</span>`:''}${figure}</button>`;
   }).join('');
   const assaultTerrains = targetingSkill === 'assault' ? Object.entries(TERRAIN).filter(([kind]) => skillAllowsTargetTerrain('assault', kind))
     .map(([, terrain]) => terrain.name).join('、') : '';
@@ -3396,6 +3408,7 @@ async function drawClassicBattleTerrain(canvas, map) {
   const cells = Array.from({ length: map.width * map.height }, (_, index) =>
     terrainVisual(map, index % map.width, Math.floor(index / map.width)));
   const names = [...new Set(cells)];
+  if (map.terrainGuide && !names.includes('plain')) names.push('plain');
   const pictures = await Promise.all(names.map(terrainImage));
   if (!canvas.isConnected) return;
   const art = new Map(names.map((name, index) => [name, pictures[index]]));
@@ -3404,11 +3417,16 @@ async function drawClassicBattleTerrain(canvas, map) {
   const context = canvas.getContext('2d');
   if (!context) return;
   context.imageSmoothingEnabled = false;
+  const halls = [];
   for (let index = 0; index < cells.length; index++) {
     const x = index % map.width, y = Math.floor(index / map.width);
+    const hall = footprintAt(map, x, y)?.hall;
     const picture = art.get(cells[index]);
-    if (picture) context.drawImage(picture, x * 32, y * 32, 32, 32);
+    if (hall && hall.x === x && hall.y === y && picture) halls.push({ ...hall, picture });
+    const tile = hall ? art.get('plain') : picture;
+    if (tile) context.drawImage(tile, x * 32, y * 32, 32, 32);
   }
+  for (const { x, y, side, picture } of halls) context.drawImage(picture, x * 32, y * 32, side * 32, side * 32);
   context.save();
   context.scale(32, 32);
   paintCityWalls(context, map);
@@ -3422,10 +3440,15 @@ async function drawBattleTerrain() {
   const battle = ui.battleReplay || ui.game?.battle;
   if (!canvas || !battle?.map) return;
   const cityName = ui.game.city(battle.toId)?.name || battle.map.cityName;
-  const painted = await drawPaintedTerrain(canvas, battle, cityName, ui.game.state.month)
+  const front = battle.map.terrainGuide ? await flatFront(battle.map) : null;
+  if (!canvas.isConnected) return;
+  const painted = await drawPaintedTerrain(canvas, battle, cityName, ui.game.state.month, front?.painting)
     .catch(error => { console.warn('彩绘战图载入失败', error); return false; });
   if (!painted && canvas.isConnected) await drawClassicBattleTerrain(canvas, battle.map);
-  if (canvas.isConnected) drawTerrainLegend(canvas, battle.map);
+  if (canvas.isConnected) {
+    front?.annotate(canvas);
+    drawTerrainLegend(canvas, battle.map);
+  }
 }
 
 function drawBattleOverview() {

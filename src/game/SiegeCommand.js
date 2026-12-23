@@ -4,8 +4,8 @@ import {
 } from './BattleCore.js';
 import { attackingSide, highlight } from './FieldTactics.js';
 import { difficultyOf, validDifficulty } from './Difficulty.js';
-import { isSiege } from './SiegeScene.js';
-import { PUYANG } from './Puyang.js';
+import { fixedReedRanks, isSiege } from './SiegeScene.js';
+import { gateHouses } from './TerrainKinds.js';
 import {
   arrival, costAt, defenderSide, forceRatio, fraction, incomingFire, inCourt, key,
   liveTeam, readyNext, routeField, shortRations, survey
@@ -111,7 +111,10 @@ function positions(b,guards,attackers,roads) {
   const full=guards.length>=4&&c.band>0;
   const tier=commandTier(b,guards[0].side);
   const second=roads[1]&&guards.length>=(b.attackSourceIds?5:6)&&c.band>=2&&tier>0;
-  const lines=full?(second?[primary,roads[1]]:[primary]):[];
+  // Two adjoining lanes share a gatehouse. Place the second detachment
+  // at a distinct entrance, while retaining both lanes for movement and relief.
+  const secondary=roads.find(g=>g.y!==primary.y || Math.abs(g.x-primary.x)>1)??roads[1];
+  const lines=full?(second?[primary,secondary]:[primary]):[];
   for(const gate of lines){
     if(available.length<2)break;
     const front=bestFor(gate,frontRank);
@@ -136,7 +139,7 @@ function positions(b,guards,attackers,roads) {
     }
   }
   for(const [i,u] of [...available].entries()){
-    const g=second && i%2 ? roads[1] : primary;
+    const g=second && i%2 ? secondary : primary;
     const d=costAt(routeField(b,u,core),g);
     const depth=!full?Math.max(1,d-(guards.length<=2?1:2)):Math.max(2,Math.round(d*.45));
     const p=innerPost(b,u,g,depth,used,attackers) ||
@@ -184,8 +187,16 @@ function openingReport(game,guards) {
     .sort((a,c)=>c.n-a.n);
   const first=groups[0],last=groups.at(-1);
   if(!first.n)signal(game,army+'退守内城，城门空虚。');
-  else if(first.n>last.n)signal(game,army+'重守'+first.g.name+'，'+last.g.name+'较空。');
-  else if(groups.length>1)signal(game,b.mode==='attack'?'敌军分守各门，宜集中突破。':'我军分守各门，留意侧翼。');
+  else if(first.n>last.n){
+    const strong=first.g.name,weak=last.g.name;
+    // Keep the weak lane visible beside the lens controls on small screens.
+    signal(game,strong.length+weak.length<=4 ? army+'重守'+strong+'，'+weak+'较空。'
+      : army+'在'+weak+'守备薄弱。');
+  }
+  else if(groups.length>1){
+    const posts=gateHouses(b.map).length===1?'两道':'各门';
+    signal(game,army+'分守'+posts+(b.mode==='attack'?'，集中突破。':'，留意侧翼。'));
+  }
   else signal(game,b.mode==='attack'?'敌军守正门，可远射破阵。':'我军据守正门，后排接应。');
 }
 
@@ -207,7 +218,7 @@ export function deployCommand(game,recommend) {
   const c=b.command;
   Object.assign(c,{band:band(forceRatio(b,guards,attackers)),main:roads[0].index,posts:{},
     changed:0,lastContact:0,rotation:0,breach:0,urgent:shortRations(b,side,guards,roads[0].eta)});
-  if(recommend && b.map.scene!==PUYANG) {
+  if(recommend && !fixedReedRanks(b.map)) {
     positions(b,guards,attackers,roads);
     checkForwardPosts(b,guards,attackers);
     // Keep the map's deployment ledger in the exact roster order. Preserve

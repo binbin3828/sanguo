@@ -1,3 +1,4 @@
+import { footprintAt, verticalDeck } from './TerrainShapes.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
 
 const roadCache = new WeakMap();
@@ -74,6 +75,8 @@ export function terrainVisual(map, x, y) {
     return `river-${mask}`;
   }
   if (kind === 'bridge') {
+    const deck=footprintAt(map,x,y);
+    if(deck)return verticalDeck(map.tiles,deck)?'bridge-v':'bridge-h';
     const left = map.tiles[y]?.[x - 1], right = map.tiles[y]?.[x + 1];
     const above = map.tiles[y - 1]?.[x], below = map.tiles[y + 1]?.[x];
     const horizontalWater = Number(isRiverTile(above)) + Number(isRiverTile(below));

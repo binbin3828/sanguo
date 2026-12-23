@@ -7,7 +7,7 @@ import { siegeFormation } from '../../src/game/AlliedArmies.js';
 import { campaignFronts } from '../../src/game/BattleFronts.js';
 import { CITY_POSITIONS,EXPEDITION_NEIGHBORS } from '../../src/game/MapData.js';
 import { alive,distance } from '../../src/game/BattleCore.js';
-import { survey } from '../../src/game/SiegeIntel.js';
+import { gateHouses } from '../../src/game/TerrainKinds.js';
 import { difficulties } from '../../src/game/Difficulty.js';
 import { createBattleRun } from '../../src/game/BattleSimulation.js';
 
@@ -44,7 +44,7 @@ for(const [to,city] of names.entries()){
   const record=data[city]={title:c.name,answers,routes:{},maps:{}};
   for(const from of entries){
     const r=c.roads[from];
-    record.routes[from]=[r.name,r.routes.map(p=>p[0]).join('、')];
+    record.routes[from]=[r.name,r.routes.map(p=>p[0]).join('、'),r.tactic];
     for(const flank of ['',...entries.filter(f=>f!==from)]){
       const columns=[from,flank].filter(Boolean).map(f=>({source:{id:names.indexOf(f)},attackers:Array(5).fill({troops:1000})}));
       const n=columns.length*5,m=siegeFormation(to,columns,n);
@@ -54,7 +54,9 @@ for(const [to,city] of names.entries()){
       const gap=far.length===2?distance(...far):0;
       const snapshots=difficulties.map(({id})=>capture(city,from,flank,id));
       const key=[from,flank].filter(Boolean).join('/');
-      record.maps[key]=[rows,coords(attack),coords(defend),coords(survey(m).gates),m.court.height,gap,snapshots];
+      const gates=gateHouses(m).map(({x,y,pair,name})=>[x,y,pair?2:1,name]);
+      assert.ok(gates.length,city+' 缺少城门');
+      record.maps[key]=[rows,coords(attack),coords(defend),gates,m.court.height,gap,snapshots];
       count++;
     }
   }

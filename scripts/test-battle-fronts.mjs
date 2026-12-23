@@ -3,7 +3,9 @@ import { ARMY_ORDER } from '../src/game/Balance16BattleData.js';
 import { makeBattleMap, MAX_BATTLE_GENERALS, movementCost } from '../src/game/BattleCore.js';
 import { campaignFronts } from '../src/game/BattleFronts.js';
 import { CITY_POSITIONS, EXPEDITION_NEIGHBORS, expeditionApproach } from '../src/game/MapData.js';
-import { isRiverTile } from '../src/game/TerrainKinds.js';
+import { terrainGroups,footprintAt } from '../src/game/TerrainShapes.js';
+import { terrainVisual } from '../src/game/TerrainVisuals.js';
+import { barrierAt,gateHouses,gateLane,isRiverTile } from '../src/game/TerrainKinds.js';
 
 const cities = Object.keys(CITY_POSITIONS);
 const legend = {
@@ -44,23 +46,27 @@ function flood(map, allowed) {
 
 // A bridge may include a short ramp on dry ground. Its complete span must
 // be straight, cross water and meet a walkable bank at both ends.
-function checkBridge(map, x, y, label) {
-  const tile = (i, j) => map.tiles[j]?.[i];
-  const bridge = (i, j) => tile(i, j) === 'bridge';
-  const cross = (dx, dy) => {
-    if (!dry(tile(x - dx, y - dy))) return false;
-    let i = x, j = y, overWater = false;
-    while (bridge(i, j)) {
-      const a = tile(i - dy, j - dx), b = tile(i + dy, j + dx);
-      if (a === 'bridge' || b === 'bridge') return false;
-      if (isRiverTile(a) && isRiverTile(b)) overWater = true;
-      i += dx;
-      j += dy;
+function checkBridge(map, deck, label) {
+  const {left,right,top,bottom,cells}=deck;
+  const tile=(x,y)=>map.tiles[y]?.[x];
+  const dx=right-left+1,dy=bottom-top+1;
+  assert.equal(cells.length,dx*dy,label+' 桥面有缺口');
+  const cross=vertical=>{
+    const width=vertical?dx:dy, length=vertical?dy:dx;
+    const at=(i,j)=>vertical?tile(left+i,top+j):tile(left+j,top+i);
+    if(width>2)return false;
+    for(let i=0;i<width;i++){
+      if(!dry(at(i,-1))||!dry(at(i,length)))return false;
     }
-    return overWater && dry(tile(i, j));
+    for(let j=0;j<length;j++){
+      if(isRiverTile(at(-1,j))&&isRiverTile(at(width,j)))return true;
+    }
+    return false;
   };
-  if (bridge(x - 1, y) || bridge(x, y - 1)) return;
-  assert.ok(cross(1, 0) || cross(0, 1), label + ' 桥身或桥头异常 ' + x + ',' + y);
+  assert.notEqual(cross(true),cross(false),label+' 桥身或桥头异常 '+left+','+top);
+  for(const p of cells){
+    assert.equal(terrainVisual(map,p.x,p.y),cross(true)?'bridge-v':'bridge-h',label+' 桥栏方向');
+  }
 }
 
 function checkTerrain(map, label) {
@@ -73,8 +79,11 @@ function checkTerrain(map, label) {
   // perimeter can isolate the city, including Puyang's east-facing gate.
   const outsideGate = (t, p) => t === 'gate' && inside(court, p) &&
     (p.y === court.height - 2 || p.x === court.x || p.x === court.x + court.width - 1);
+  assert.ok(map.terrainGuide,label+' 缺少地形标示');
+  for(const deck of terrainGroups(tiles,['bridge']))checkBridge(map,deck,label);
+  const houses=gateHouses(map), names=new Set();
   const sealed = flood(map, (t, p) => open(t) && !outsideGate(t, p));
-  const land = flood(map, dry);
+  const land = flood(map, dry), all=flood(map,open);
   const accessible = map.cityName === '北海' ? flood(map, open) : land;
   for (const p of [...map.attackerSpawns, ...map.defenderSpawns]) {
     assert.ok(accessible.has(key(p)), label + ' 布阵点无法进城 ' + key(p));
@@ -89,9 +98,25 @@ function checkTerrain(map, label) {
         assert.ok(tiles[court.height - 1].some((_, i) => pass.has(key({ x: i, y: court.height - 1 }))),
           label + ' 单独开启城门仍无法进城 ' + x + ',' + y);
       }
-      if (t === 'bridge') checkBridge(map, x, y, label);
+      if(open(t))assert.ok(all.has(key({x,y})),label+' 孤立地格 '+x+','+y);
+      if(t==='village'||t==='camp'){
+        assert.ok(land.has(key({x,y})),label+' 村营无陆路 '+x+','+y);
+        assert.ok(footprintAt(map,x,y).cells.some(p=>p.x===x&&p.y===y),label+' 村营缺格');
+      }
+      const name=gateLane(map,x,y);
+      if(outsideGate(t,{x,y})){
+        assert.ok(name&&!names.has(name),label+' 城门名重复或缺失 '+name);
+        names.add(name);
+      }else assert.equal(name,undefined,label+' 内门、外关误标为城门');
+      if(t===null){
+        const f=map.fronts.find(f=>inside(f,{x,y}));
+        const coast=f?.barrier==='礁岩'&&tiles.slice(y-1,y+2).some(row=>row.slice(Math.max(x-1,0),x+2).some(isRiverTile));
+        const expected=f?.barrier==='礁岩'&&!coast?'绝壁':f?.barrier;
+        assert.equal(barrierAt(map,x,y),expected,label+' 不可通行区域归属有误');
+      }
     }
   }
+  assert.equal(names.size,houses.reduce((n,g)=>n+(g.pair?2:1),0),label+' 门楼与通道不符');
   for (const [name, x, y] of map.routes) {
     const p = { x, y }, t = at(map, p);
     assert.ok(name && Number.isInteger(x) && Number.isInteger(y), label + ' 地标坐标异常');
@@ -138,6 +163,12 @@ function checkDeployment(to, sources) {
     assert.equal(f.side, expeditionApproach(f.sourceName, to), label);
     const road = city.roads[f.sourceName];
     checkSection(map, f, road.rows, label);
+    assert.equal(f.barrier,road.barrier,label);
+    assert.ok(['绝壁','密林','礁岩'].includes(f.barrier)&&road.rows.some(row=>row.includes(' ')),label+' 外场边界');
+    for(const [x,y,n] of road.avenues??[]){
+      assert.ok(n>=2&&y>=0&&y+n<=f.height,label+' 道路长度');
+      for(let j=y;j<y+n;j++)assert.equal(road.rows[j].slice(x,x+2),'..',label+' 并行道路被阻');
+    }
     assert.ok(road.routes.length >= 2 && road.tactic.trim(), label + ' 战术信息不足');
     assert.equal(new Set(road.routes.map(([, x, y]) => key({ x, y }))).size, road.routes.length, label + ' 地标重叠');
     for (const [name, x, y] of road.routes) {

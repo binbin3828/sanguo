@@ -251,10 +251,16 @@ test('逐城底画分配唯一，每扇门都有与门楼方向相符的前后�
       const across = line[x-1] !== '#' && line[x+1] !== '#';
       const up = spec.rows[y-1]?.[x], down = spec.rows[y+1]?.[x];
       assert.equal(across, up === '#' || down === '#', where);
-      assert.ok(across ? open(line[x-1]) && open(line[x+1]) : open(up) && open(down), where);
+      if(across&&(x===0||x===line.length-1)){
+        // The road turns below the side doorway and follows the outside
+        // of the wall to the city apron.
+        assert.equal(up,'#',where);
+        assert.ok(open(line[x===0?1:x-1]),where);
+        assert.ok(spec.rows.slice(y+1).every(row=>open(row[x])),where);
+      }else assert.ok(across ? open(line[x-1]) && open(line[x+1]) : open(up) && open(down), where);
       gates++;
     }
   }
-  assert.equal(gates, 102);
+  assert.equal(gates, 132);
   assert.equal(used.size, 136);
 });

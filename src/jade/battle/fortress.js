@@ -316,6 +316,7 @@ function trestle(ink,plane,run,i) {
   const p=(t,side,h=0)=>lift(plane.world(dx*t+dy*side,dy*t+dx*side),h);
   const low=first?-.64:-.5,high=last?.64:.5;
   for(const side of [-.324,.324]){
+    if(run.lane===1&&side>0 || run.lane===2&&side<0)continue;
     const r=(t,h)=>p(t,side,h);
     const a=r(low,0),b=r(high,0);
     if(side>0){
@@ -365,9 +366,9 @@ function trestle(ink,plane,run,i) {
 
 export function fortifications(PIXI,atlas,map,runs){
   const slots=new Map(),tiles=[],poles=[];
-  const tile=(x,y,type,key,paint)=>{
+  const tile=(x,y,type,key,paint,span=1)=>{
     if(!slots.has(key))slots.set(key,{index:slots.size,paint});
-    tiles.push({x,y,type,slot:slots.get(key)});
+    tiles.push({x,y,type,span,slot:slots.get(key)});
   };
   const seed=(map.cityName||'').codePointAt(0)||17;
   const neighbors=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -385,12 +386,14 @@ export function fortifications(PIXI,atlas,map,runs){
         const dx=alongY?0:sign,dy=alongY?sign:0;
         if(map.tiles[y+dy]?.[x+dx]==='wall')poles.push({x:x+dx,y:y+dy});
       }
-      tile(x,y,type,'gate'+alongY,(ink,plane)=>tower(ink,plane,alongY));
+      if(map.terrainGuide&&edges[3]==='gate')continue;
+      const pair=map.terrainGuide&&edges[1]==='gate';
+      tile(x,y,type,'gate'+alongY,(ink,plane)=>tower(ink,plane,alongY),pair?2:1);
     }
   }
   for(const run of runs)for(let i=0;i<run.n;i++){
     const {x,y,dx,dy,n}=run;
-    tile(x+i*dx,y+i*dy,'bridge','span'+dx+'-'+(i===0)+'-'+(i===n-1),
+    tile(x+i*dx,y+i*dy,'bridge','span'+dx+'-'+run.lane+'-'+(i===0)+'-'+(i===n-1),
       (ink,plane)=>trestle(ink,plane,run,i));
   }
   if(!tiles.length)return ()=>{};
@@ -416,15 +419,15 @@ export function fortifications(PIXI,atlas,map,runs){
     }
     source.update();
     if(!filter)for(const tile of poles)standards.push(lift(plane.at(tile),18));
-    for(const {x,y,type,slot} of tiles){
+    for(const {x,y,type,span,slot} of tiles){
       if(filter&&!filter(x,y,type))continue;
-      const sprite=new PIXI.Sprite(slot.texture),p=plane.at({x,y});
-      sprite.scale.set(1/scale);sprite.anchor.set(.5,90/h);
+      const sprite=new PIXI.Sprite(slot.texture),p=plane.at({x:x+(span-1)/2,y});
+      sprite.scale.set(span/scale,1/scale);sprite.anchor.set(.5,90/h);
       sprite.position.set(p.x,p.y);
       if(type==='bridge')surface.addChild(sprite);
-      else objects.push({sprite,p,x,y,w:62,h:type==='gate'?58:27,type});
+      else objects.push({sprite,p,x,y,w:62*span,h:type==='gate'?58:27,type});
     }
-    if(!filter)for(const {x,y,dx,dy,n} of runs)if(n>1){
+    if(!filter)for(const {x,y,dx,dy,n,lane} of runs)if(n>1&&lane!==2){
       const end=t=>plane.world(x+t*dx+.176*dy,y+t*dy+.176*dx);
       flags.push(end(-.14),end(n+.14));
     }

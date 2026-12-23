@@ -23,8 +23,9 @@ function survey(city, columns) {
   const height = city.court.length;
   const fronts = [...columns].sort((a,b)=>byBearing.indexOf(a.side)-byBearing.indexOf(b.side))
     .map(({sourceId,sourceName,side},i)=>{
-      const {name,rows,plate} = city.roads[sourceName];
+      const {name,rows,plate,barrier} = city.roads[sourceName];
       return {sourceId,sourceName,side,name,x:i*(width+1),y:height,width,height:rows.length,
+        ...(barrier ? {barrier} : {}),
         ...(plate == null ? {} : {plate})};
     });
   const span = fronts.at(-1).x+width;
@@ -52,7 +53,7 @@ function survey(city, columns) {
     place(road.rows,front);
     return road.routes.map(([label,x,y])=>[label,x+front.x,y+front.y]);
   });
-  return {width:span,height:rows,court,fronts,tiles,objective,routes};
+  return {width:span,height:rows,court,fronts,tiles,objective,routes,terrainGuide:true};
 }
 
 // Only use connected ground. The sea approaches to Beihai are the one

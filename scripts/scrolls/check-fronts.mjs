@@ -6,7 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {makeBattleMap} from '../../src/game/BattleCore.js';
 import {frontArt} from '../../src/jade/battle/frontArt.js';
 import {paintVerge} from '../../src/jade/battle/verge.js';
-import {cities,newCities,segments} from './index.mjs';
+import {cities,segments} from './index.mjs';
+import {campaignFronts} from '../../src/game/BattleFronts.js';
+import {eastYards,yardOrigin} from '../../src/jade/battle/eastIndex.js';
 import {surveyTrails} from './land.mjs';
 
 const {createCanvas,loadImage}=createRequire(import.meta.url)('@napi-rs/canvas');
@@ -14,14 +16,31 @@ globalThis.document={createElement(name){assert.equal(name,'canvas');return crea
 const root=new URL('../../src/assets/jade/battle/',import.meta.url);
 let singles=0,pairs=0,centres=0,masked=0,roads=0,steps=0;
 const id=name=>cities.indexOf(name);
-for(const city of newCities){
-  const group=segments.filter(s=>s.city===city),sources=group.filter(s=>s.from).map(s=>s.from);
+for(const city of cities){
+  const group=segments.filter(s=>s.city===city),plan=campaignFronts[city],sources=Object.keys(plan.roads);
   const cache=new Map(),samples=new Map();
   const load=name=>{
     if(!cache.has(name))cache.set(name,loadImage(fileURLToPath(new URL(name,root))));
     return cache.get(name);
   };
   const pixels=canvas=>canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  if(!group.length){
+    // Original hand-painted courts use a supplemental atlas. The transparent
+    // corners of an L, hook or staggered row may not paint another cell.
+    const art=await load('front-yards.png');
+    const page=createCanvas(art.width,art.height);
+    page.getContext('2d').drawImage(art,0,0);
+    const data=pixels(page);
+    for(const [i,[target,from,x,y,w,h]] of eastYards.entries()){
+      if(target!==city)continue;
+      const [u,v]=yardOrigin(i);
+      const rows=from?plan.roads[from].rows:plan.court;
+      for(let j=0;j<h;j++)for(let k=0;k<w;k++){
+        const offset=((v+(j+.5)*58)*page.width+u+(k+.5)*80)*4;
+        assert.equal(data[offset+3]>0,'VK'.includes(rows[y+j][x+k]),city+' '+from+' 院落位置 '+k+','+j);
+      }
+    }
+  }
   for(const spec of group){
     const {rows,dx,dy}=spec,w=rows[0].length,all=rows.join('');
     const paths=surveyTrails(spec);
@@ -52,10 +71,27 @@ for(const city of newCities){
     assert.ok(page,city+' '+first+' '+second);
     const rgba=pixels(page);
     for(const part of [map.court,...map.fronts]){
-      const expected=samples.get(part.sourceName??null);
+      const name=part.sourceName??null;
+      if(!group.length&&!samples.has(name)){
+        // The original sheets are cropped and rescaled by the compositor.
+        // A wing must preserve all the same centres in a two-arm battle.
+        const single=second?await frontArt(makeBattleMap(id(name),id(city)),load):page;
+        const base=second?pixels(single):rgba;
+        const rows=name?plan.roads[name].rows:plan.court;
+        samples.set(name,rows.map((line,y)=>Array.from(line,(_,x)=>{
+          const pos=((y+part.y+.5)*58*single.width+(x+.5)*80)*4;
+          return base.slice(pos,pos+4);
+        })));
+      }
+      const expected=samples.get(name);
       for(const [y,line] of expected.entries())for(const [x,pixel] of line.entries()){
         const index=((y+part.y+.5)*58*page.width+(x+part.x+.5)*80)*4;
-        for(let k=0;k<4;k++)assert.equal(rgba[index+k],pixel[k],city+' '+first+' '+second+' '+x+','+y);
+        for(let k=0;k<4;k++){
+          // Subpixel sampling of a scaled PNG at a different origin may
+          // round RGB up/down by one. WebP tiles and all alpha stay exact.
+          const tolerance=!group.length&&k<3?1:0;
+          assert.ok(Math.abs(rgba[index+k]-pixel[k])<=tolerance,city+' '+first+' '+second+' '+x+','+y);
+        }
         centres++;
       }
     }
@@ -71,6 +107,6 @@ for(const city of newCities){
     if(second)pairs++;else singles++;
   }
 }
-assert.equal(singles,100);
-assert.equal(pairs,113);
+assert.equal(singles,108);
+assert.equal(pairs,125);
 console.log({singles,pairs,centres,masked,roads,steps});

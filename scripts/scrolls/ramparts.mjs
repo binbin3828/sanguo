@@ -397,10 +397,10 @@ export function paintRamparts(ctx, {city, from, rows, dx = 80, dy = 58}) {
   }
   // Low, flared roofs. Draw the curved rows and the taper of each pan tile
   // separately so that the ridges still catch the light on small displays.
-  function roof(x,y,r) {
+  function roof(x,y,r,span=r) {
     ctx.save()
     ctx.translate(x,y)
-    ctx.scale(r,r)
+    ctx.scale(span,r)
     const lift = eaves==='swept' ? 10 : eaves==='beacon' ? 3 : court ? 7 : 5
     const crest = eaves==='march' ? 26 : eaves==='watch' ? 17 : 21
     const height = eaves==='beacon' ? 10 : eaves==='watch' ? 16 : 13
@@ -566,7 +566,77 @@ export function paintRamparts(ctx, {city, from, rows, dx = 80, dy = 58}) {
       ctx.restore()
     }
   }
-  function gate(x,y,sideways) {
+  // One shared watch gallery and two clear passages. The centre pier sits
+  // on the grid line, leaving both tile centres and both approach roads open.
+  function twinGate(x,y) {
+    ctx.save()
+    ctx.translate(x,y)
+    rect('#36261766',-79,-20,158,42)
+    for(const s of [-1,1]){
+      ctx.save()
+      ctx.scale(s,1)
+      poly(wash(-18,42,'#34201c64','#ffbd651c','#fbe3a64d'),16,-20,62,-20,70,25,10,25)
+      stroke('#55382080',3,11,20,67,20)
+      stroke('#ffe6a6ae',1.5,11,19,67,19)
+      wall(71,80,-9)
+      for(const p of [10,68]){
+        const d=p===10?1:-1
+        poly(ink,p,-16,p+d*8,-9,p+d*8,15,p,21)
+        poly(timber(18),p,-15,p+d*6,-8,p+d*6,14,p,19)
+        for(const v of [-7,0,7,14])oval(gold,p+d*3,v,1.1)
+        pillar(p,-20,41,9)
+      }
+      // Brackets under the long eaves and paired standards on the parapet.
+      for(let i=0;i<3;i++)rect(timber(29),11,-11-2*i,6+i*4,2)
+      pennant(81,-13,1.12)
+      ctx.restore()
+    }
+    rect(mortar,-6,-17,12,39)
+    pillar(0,-20,42,10)
+    lintel(78,-18)
+    rect(ink,-67,-30,134,11)
+    for(let i=-64;i<=64;i+=4)rect(i%16?timber(29):ochre,i,-29,1.8,10)
+    rect(gold,-68,-21,136,1.5)
+    if(eaves==='watch'||eaves==='beacon'){
+      // The frontier has an open firing gallery and a timber lookout.
+      rect(timber(-21),-72,-33,144,5)
+      for(let i=-69;i<=69;i+=6){
+        rect(timber(10),i-1.8,-38,4,10)
+        stroke(ochre,1,i-1,-37,i-1,-29)
+      }
+      rect(trim,-72,-33,144,1)
+      rect(ink,-22,-42,44,10)
+      for(let i=-19;i<=19;i+=9)rect(timber(35),i,-42,3,10)
+      roof(0,-40,.8,.88)
+    }else if(court){
+      // Paired corner pavilions stand above one continuous palace gallery.
+      roof(0,-25,1.05,2.1)
+      for(const s of [-1,1]){
+        rect(ink,49*s-15,-41,30,13)
+        for(let i=-12;i<=12;i+=6)rect(cloth(37),49*s+i,-40,2,12)
+        roof(49*s,-39,.76,.78)
+      }
+      emblem(0,-34,5)
+    }else{
+      roof(0,-26,eaves==='swept'?1.32:1.12,2.04)
+      if(eaves!=='swept'){
+        rect(ink,-29,-39,58,12)
+        for(let i=-24;i<=24;i+=6)rect(cloth(28),i-1,-39,2,11)
+        roof(0,-37,.85,eaves==='hall'?1.36:1.05)
+      }
+    }
+    for(const s of [-1,1]){
+      lantern(59*s,-14,1.18)
+      if(eaves!=='watch'&&eaves!=='beacon')lantern(21*s,-14,1.18)
+      if(eaves==='swept')lantern(76*s,-24,.82)
+    }
+    poly(ink,-8,-20,8,-20,8,4,0,10,-8,4)
+    poly(cloth(16),-7,-19,7,-19,7,3,0,8,-7,3)
+    emblem(0,-7,5.4)
+    ctx.restore()
+  }
+  function gate(x,y,sideways,paired) {
+    if(paired)return twinGate(x,y)
     ctx.save()
     ctx.translate(x,y)
     if (sideways) {
@@ -648,7 +718,9 @@ export function paintRamparts(ctx, {city, from, rows, dx = 80, dy = 58}) {
   const gates = []
   rows.forEach((row,j) => {
     for (let i=0;i<row.length;i++) if (row[i]==='+') {
-      gates.push([i*80+40,j*58+29,row[i-1]!=='#' && row[i+1]!=='#'])
+      const paired = row[i+1]==='+'
+      gates.push([i*80+(paired?80:40),j*58+29,row[i-1]!=='#' && row[i+1]!=='#',paired])
+      if(paired)i++
     }
   })
   // A common light source for each continuous reach. Do not blur the entire

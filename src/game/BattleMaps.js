@@ -1,3 +1,4 @@
+import {fixedReedRanks} from './SiegeScene.js';
 import { buildFrontMap } from './BattleFronts.js';
 import { CITY_POSITIONS, expeditionApproach } from './MapData.js';
 import { buildCityBattlefield } from './CityBattlefields.js';
@@ -204,10 +205,12 @@ export function makeLargeBattleMap(fromId, toId, attackColumns = [{ sourceId: fr
   const template=Math.max(0,CITY_GROUPS.findIndex(group=>group.has(name)));
   const map=buildFrontMap(toId,attackColumns,defenseColumns,template,MAX_BATTLE_GENERALS);
   if(!map)return makeLegacyBattleMap(fromId,toId,attackColumns,defenseColumns);
-  if(name==='濮阳'&&map.fronts.length===1&&map.fronts[0].sourceName==='南皮'){
-    // Keep the original painted opening and its exact preset ranks.
-    const original=makeLegacyBattleMap(fromId,toId,attackColumns,defenseColumns);
-    return {...original,fronts:map.fronts,court:map.court};
+  if(fixedReedRanks(map)){
+    // Keep the original ranks on the reed banks. Terrain, artwork and
+    // inspection use the same survey in both single and joint attacks.
+    const {deployments,defenderDeployments,attackerSpawns,defenderSpawns}=
+      makeLegacyBattleMap(fromId,toId,attackColumns,defenseColumns);
+    return {...map,deployments,defenderDeployments,attackerSpawns,defenderSpawns};
   }
   return map;
 }

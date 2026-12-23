@@ -7,7 +7,8 @@ import { bridgeRuns } from './ground.js';
 import { add, point, clamp } from './projection.js';
 import { fortifications, paintInnerCourt } from './fortress.js';
 import { battleRim } from './rim.js';
-import { isRiverTile } from '../../game/TerrainKinds.js';
+import { footprintAt } from '../../game/TerrainShapes.js';
+import { gateHouses, isRiverTile } from '../../game/TerrainKinds.js';
 import { battleTerrainStyle, battleSeason } from '../../game/BattleTerrainStyles.js';
 import { showcaseRoutes } from '../../game/ShowcaseMaps.js';
 import { brushDetails } from './detail.js';
@@ -132,10 +133,11 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
   const rockTone = {dry:0xf1d3a6,continental:0xead9cf,maritime:0xc0dce9}[profile.climate] || 0xf5fbef;
   const tint = { 晴:0xffffff, 风:0xfaf8e8, 阴:0xe2ecee, 雨:0xc3dade, 冰雹:0xd2e2f4 };
 
-  function landmark(name, p, rise, city = false) {
-    const pin=labels.addChild(atlas.tag(name,city?(defending?'#8b321c':'#153b66'):'#113d36','#ffe8af',city?18:14));
+  function landmark(name, p, rise, city = false, entrance = false) {
+    const color=city?(defending?'#8b321c':'#153b66'):entrance?'#56311d':'#113d36';
+    const pin=labels.addChild(atlas.tag(name,color,'#ffe8af',city?18:14));
     const rod=labels.addChild(new PIXI.Graphics());
-    sights.push({ p,pin,rod,rise,city });
+    sights.push({ p,pin,rod,rise,city,entrance });
   }
   function rebuild(plane) {
     const v=plane.world(1,0),w=plane.world(0,1);
@@ -189,6 +191,9 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
         if(type==='city'&&!reeds)landmark(map.cityName,p,112,true);
         return;
       }
+      // If the painting is missing, keep one building per courtyard.
+      const hall=(type==='village'||type==='camp')&&footprintAt(map,x,y)?.hall;
+      if(hall&&(hall.x!==x||hall.y!==y))return;
       let n,w,h;
       if(type==='forest'||type==='mountain'){
         const index=y*map.width+x, forest=type==='forest';
@@ -231,20 +236,24 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
       } else return;
       const sprite=new PIXI.Sprite(atlas.terrain[n]);
       const shift=n===7?point(12,6):n<7?point((hue(y+71,x)-.5)*15,(hue(x+11,y)-.5)*10):point(0,0);
-      const loc=add(p,shift);
+      const loc=hall?plane.at({x:x+(hall.side-1)/2,y:y+(hall.side-1)/2}):add(p,shift);
+      if(hall){w=61*hall.side;h=58*hall.side;}
       sprite.width=w;sprite.height=h;
-      sprite.anchor.set(.5,n<=3?.76:.79);
+      sprite.anchor.set(.5,hall ? .5 : n<=3 ? .76 : .79);
       xy(sprite,loc);
       if(hue(x,y+4)<.46&&n<8)sprite.scale.x*=-1;
       sprite.tint=type==='forest'?oakTone:type==='mountain'?rockTone:0xfffaef;
-      const foot=loc.y+h*.066;
+      const foot=loc.y+h*(hall ? .32 : .066);
       const r=.132;
       shadow.ellipse(loc.x+w*.1,foot+2,w*.51,h*r*1.3).fill({color:0x24382f,alpha:.105});
       shadow.ellipse(loc.x+w*.04,foot,w*.415,h*r).fill({color:0x1e3025,alpha:.22});
-      objects.push({sprite,x,y,p,w,h,type});
+      objects.push({sprite,x,y,p:hall?loc:p,w,h,type});
       if(type==='village'||type==='camp')dwellings.push({sprite,loc,w,h,type});
     }));
     objects.sort((a,b)=>a.p.y-b.p.y).forEach(k=>scenery.addChild(k.sprite));
+    for(const {x,y,name,pair} of gateHouses(map)){
+      landmark((pair?'双道':'')+name,plane.at({x:pair?x+.5:x,y}),-49,false,true);
+    }
     const routes=map.routes ?? (map.showcase && showcaseRoutes[map.cityName]?.routes);
     if (routes?.length) {
       for (const [label,x,y] of routes) {
@@ -262,6 +271,14 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
           const dx=map.tiles[y][x]==='bridge'?1:-1;
           const pin=labels.addChild(atlas.tag(text,'#fbe9bd','#442609',13));
           sights.push({p:point(p.x+dx*85,p.y),pin,rod:labels.addChild(new PIXI.Graphics()),rise:0,route:true});
+        } else if(map.terrainGuide){
+          // Anchor a group at its north edge so the tag leaves both lanes
+          // and all the landing bonuses visible.
+          const area=footprintAt(map,x,y);
+          const anchor=area?.cells[0]??{x,y};
+          let end=anchor.x;
+          while(area&&map.tiles[anchor.y][end+1]===area.kind)end++;
+          landmark(text,plane.at({x:(anchor.x+end)/2,y:anchor.y}),56);
         } else landmark(text,plane.at({x,y}),['camp','mountain','village'].includes(map.tiles[y][x])?65:39);
       }
     } else {
@@ -294,6 +311,7 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     for (const sight of sights) {
       const {p,rise}=sight;
       sight.covered=bodies.some(k=>Math.abs(k.p.x-p.x)<51&&Math.abs(k.p.y-18-p.y+rise)<36);
+      if(sight.entrance)sight.covered ||= cells.some(k=>Math.abs(k.p.x-p.x)<62&&Math.abs(k.p.y-p.y+rise)<34);
     }
   }
 
@@ -304,11 +322,11 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     const s=clamp(.83,5,1/scale);
     for (const sight of sights) {
       const {p,pin,rod,rise,city,covered}=sight;
-      sight.enabled=(showLabels||city) && !covered && (scale>.44||city||!!scroll);
+      sight.enabled=(showLabels||city) && !covered && (scale>.44||city||!!scroll&&!sight.entrance);
       if (!sight.enabled) continue;
       const dy=p.y-Math.max(rise,city?40*s:rise);
       xy(pin,point(p.x,dy));pin.scale.set(s/atlas.textScale);
-      if(sight.route)continue;
+      if(sight.route||sight.entrance)continue;
       rod.clear().moveTo(p.x,dy+10*s).lineTo(p.x,dy+24*s).stroke({color:0xffdd9b,width:s*1.8})
         .poly([p.x-3*s,dy+24*s,p.x,dy+27*s,p.x+3*s,dy+24*s,p.x,dy+21*s]).fill(0xffecb3).stroke({color:0x553420,width:.85*s});
     }
@@ -316,11 +334,13 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
 
   function placeLabels(camera,obstacles) {
     const {zoom,offset,width,height}=camera;
+    const taken=[...obstacles];
     for (const {pin,rod,enabled} of sights) {
       const x=pin.x*zoom+offset.x,y=pin.y*zoom+offset.y;
       const w=pin.width*zoom*.5, h=pin.height*zoom*.5;
       pin.visible=rod.visible=enabled && x>w && x<width-w && y>h && y<height-h &&
-        !obstacles.some(rect=>x+w>rect.x && x-w<rect.right && y+h>rect.y && y-h<rect.bottom);
+        !taken.some(rect=>x+w>rect.x && x-w<rect.right && y+h>rect.y && y-h<rect.bottom);
+      if(pin.visible)taken.push({x:x-w-2,y:y-h-2,right:x+w+2,bottom:y+h+2});
     }
   }
 

@@ -90,7 +90,9 @@ function trail(rows,begin,finish) {
 
 export function surveyTrails({rows,city,from}) {
   const w=rows[0].length,h=rows.length, tiles=rows.join('');
-  const apertures=[...campaignFronts[city].court.at(-2).matchAll(/\+/g)].map(m=>m.index);
+  const court=campaignFronts[city].court;
+  const apertures=[...court.at(-2).matchAll(/\+/g)].map(m=>m.index);
+  const bends=[0,w-1].filter(x=>court.some(row=>row[x]==='+'));
   const paths=[],network=new Set();
   function add(lane,spur=false){
     if(lane.length<2)return;
@@ -105,6 +107,12 @@ export function surveyTrails({rows,city,from}) {
       const inside=trail(rows.slice(0,-1),door,tiles.indexOf('C'));
       add([door+w,...(inside.length?inside:[door])]);
     }
+    // Follow the side alley all the way around the corner of the wall.
+    for(const x of bends){
+      const y=rows.findIndex(row=>row[x]==='+');
+      const outside=Array.from({length:h-y-1},(_,i)=>(h-i-1)*w+x);
+      add([...outside,...trail(rows.slice(0,-1),y*w+x,tiles.indexOf('C'))]);
+    }
     // The Dan river track and the Zhong mountain approach emerge beside
     // a gate. Turn on the open apron, clear of their forest / cliff.
     const elbow={宛城:[6,7],建业:[10,9]}[city];
@@ -116,7 +124,8 @@ export function surveyTrails({rows,city,from}) {
   const last=rows.findLastIndex(row=>/[.g]/.test(row));
   const entering=Array.from(rows[last],(t,x)=>'.g'.includes(t)?x:-1).filter(x=>x>=0);
   const columns=Array.from(rows[0],(t,i)=>'.g'.includes(t)?i:-1).filter(i=>i>=0);
-  for(const x of [apertures[0],apertures.at(-1)]){
+  const entrances=[...apertures,...bends].sort((a,b)=>a-b);
+  for(const x of new Set([entrances[0],entrances.at(-1)])){
     const bottom=entering.reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a);
     const dest=[...columns].sort((a,b)=>Math.abs(a-x)-Math.abs(b-x));
     for(const exit of dest){
@@ -177,6 +186,36 @@ function drawLanes(ctx,spec,rnd){
       brush.strokeStyle='rgb('+color+',0,0)';
       brush.stroke();
     }
+  }
+  // Keep both tracks legible where the survey specifies a two-abreast
+  // road. The raw material below still comes from this valley's painting.
+  const avenues=from ? campaignFronts[spec.city].roads[from].avenues??[] :
+    [...rows.at(-2).matchAll(/\+\+/g)].map(m=>[m.index,h-2,2]);
+  for(const [x,y,n] of avenues){
+    const mid=(x+1)*dx, start=y*dy, end=(y+n)*dy;
+    brush.save();
+    brush.beginPath();brush.rect(mid-dx,start,2*dx,end-start);brush.clip();
+    function path(offset,a,b,w,tone) {
+      brush.beginPath();brush.moveTo(mid+offset,a);
+      brush.bezierCurveTo(mid+offset+5,a+(b-a)*.32,mid+offset-4,a+(b-a)*.63,mid+offset,b);
+      brush.lineWidth=w;
+      brush.strokeStyle='rgb('+tone+',0,0)';
+      brush.stroke();
+    }
+    for(const [width,tone] of [[144,41],[127,67],[116,90]]){
+      path(0,Math.min(start+40,end-40),end-40,width,tone);
+    }
+    for(const side of [-1,1]){
+      const at=side*dx*.45;
+      path(at,start+12,end-12,49,122);
+      path(at,start+8,end-8,36,164);
+      path(at,start,end,27,139);
+      for(const rut of [-1,1]){
+        path(at+rut*10,start,end,5.5,218);
+        path(at+rut*10,start,end,2,173);
+      }
+    }
+    brush.restore();
   }
   const overlay=brush.getImageData(0,0,width,height).data;
   const plate=ctx.getImageData(0,0,width,height), a=plate.data;

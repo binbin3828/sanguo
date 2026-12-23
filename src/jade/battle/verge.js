@@ -1,15 +1,16 @@
+import { barrierAt } from '../../game/TerrainKinds.js';
 import { FRONTS } from '../../game/SiegeScene.js';
 import { battleTerrainStyle } from '../../game/BattleTerrainStyles.js';
 
 // The cropped wilderness is decoration. A soft irregular lip may reach into
 // the edge of an adjacent tile, but never over its centre or a gate sill.
-const cell=40;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 export async function paintVerge(map,load) {
   if(map.scene!==FRONTS||!map.tiles.some(row=>row.includes(null)))return null;
   const art=await load('front-verge.png');
   const {climate}=battleTerrainStyle(map.cityName,map.template);
+  const cell=map.terrainGuide?72:40;
   const region=climate==='dry'?0:['徐州','濮阳'].includes(map.cityName)||climate==='continental'?1:
     climate==='humid'||climate==='maritime'?2:3;
   const surface=document.createElement('canvas');
@@ -26,7 +27,16 @@ export async function paintVerge(map,load) {
     c.drawImage(art,...cut,0,0,size,size);
     c.restore();
   }
+  for(const f of map.fronts||[]){
+    if(!f.barrier)continue;
+    const leaf=f.barrier==='密林';
+    const part=leaf?(climate==='continental'?1:2):climate==='dry'?0:3;
+    c.drawImage(art,(part%2)*w+3,Math.floor(part/2)*h+3,w-6,h-6,f.x*cell,f.y*cell,f.width*cell,f.height*cell);
+  }
   const data=c.getImageData(0,0,surface.width,surface.height),pixels=data.data;
+  const reefs=map.fronts?.some(f=>f.barrier==='礁岩') &&
+    map.tiles.map((row,y)=>row.map((_,x)=>Number(barrierAt(map,x,y)==='礁岩')));
+  const reefAt=(x,y)=>reefs[Math.max(0,Math.min(map.height-1,y))][Math.max(0,Math.min(map.width-1,x))];
   const voidAt=(x,y)=>map.tiles[Math.max(0,Math.min(map.height-1,y))][Math.max(0,Math.min(map.width-1,x))]===null?1:0;
   // Blend the occupancy field at cell centres. Break up the contour with
   // the value of the leaves and broad strokes along each side of the ridge.
@@ -48,6 +58,21 @@ export async function paintVerge(map,load) {
       pixels[p]*=shade;
       pixels[p+1]*=shade;
       pixels[p+2]*=shade;
+      // Match the surf to the same irregular shoreline as the mask. A
+      // nearest-cell tint leaves a square of blue inside a green fringe.
+      if(reefs){
+        const north=mix(reefAt(left,top),reefAt(left+1,top),x-left);
+        const south=mix(reefAt(left,top+1),reefAt(left+1,top+1),x-left);
+        const wet=clamp(mix(north,south,y-top)/level);
+        if(wet){
+          const wave=edge+.034*Math.sin(.43*i+.31*j)+.021*Math.cos(.63*i-.72*j);
+          const surf=clamp(1-8*Math.abs(wave-.38));
+          const rock=(pixels[p]+2*pixels[p+1]+pixels[p+2])*.27;
+          pixels[p]=mix(pixels[p],rock*.88+143*surf,wet);
+          pixels[p+1]=mix(pixels[p+1],rock+7+171*surf,wet);
+          pixels[p+2]=mix(pixels[p+2],rock+10+177*surf,wet);
+        }
+      }
       pixels[p+3]=255*clamp((edge-.16)*4.8);
     }
   }

@@ -11,8 +11,9 @@ const provinces=[
   ['江东','建业 吴 庐江 会稽 柴桑 豫章']
 ].map(([region,cities])=>({region,cities:cities.split(' ')}));
 const bearings={N:'北',S:'南',W:'西',E:'东',NW:'西北',NE:'东北',SW:'西南',SE:'东南'};
-const ink={'.':'#e5c78c',g:'#aabc70',F:'#3b714c',M:'#887666',V:'#a45638',K:'#c07e32',
+const ink={'.':'#e5c78c',g:'#aabc70',F:'#3b714c',M:'#887666',V:'#ffdf68',K:'#c45622',
   '~':'#287c95',f:'#79c1b3',b:'#f5ba67','#':'#494539','+':'#ffe7aa',C:'#b01916'};
+const terrainKey=[['V','村 +10%'],['K','营 +20%'],['~','水'],['f','滩'],['b','桥'],['+','门'],['#','墙']];
 const cities = Object.keys(CITY_POSITIONS);
 let view = 'scroll';
 let shelf;
@@ -176,6 +177,8 @@ export function battleGallery(name='徐州',pair=null,difficulty='standard') {
         <button data-action="front-mode" data-mode="pair" aria-pressed="${!!pair}">两路合围</button></div>`:''}
       </div>
       ${pair&&roads.length>1?`<p role="status">${pair.first?pair.first+'军主攻，选另一条来路合围。再点主攻可取消。':'先选主攻来路，再选一路合围。两军共用粮草。'}</p>`:''}
+      <div class="front-key" aria-label="战术图地形与防御加成">${terrainKey.map(([t,label])=>
+        `<span style="--swatch:${ink[t]}">${label}</span>`).join('')}</div>
       <div class="front-cards">${cards}</div>
       </front-survey>
     </section>

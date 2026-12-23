@@ -1,3 +1,4 @@
+import { eastYards, pngIndex, yardOrigin } from './eastIndex.js';
 import { campaignFronts } from '../../game/BattleFronts.js';
 import { CITY_POSITIONS } from '../../game/MapData.js';
 import { FRONTS } from '../../game/SiegeScene.js';
@@ -5,12 +6,6 @@ import { scrollHash } from './scrollHash.js';
 import { scrollIndex } from './scrollIndex.js';
 
 const cities = Object.keys(CITY_POSITIONS);
-// These two original PNGs predate the per-road WebP build. Pin the measured
-// surveys separately so a future map edit cannot reuse an old painted gate.
-const pngIndex = {
-  濮阳: { court: 's1-b2969187', roads: { 邺: 's1-0145a5fc', 徐州: 's1-fb1ab2f1', 许昌: 's1-cfb0ad12', 南皮: 's1-36e82c26' } },
-  徐州: { court: 's1-8624144a', roads: { 濮阳: 's1-0733f205', 北海: 's1-3da178bb', 小沛: 's1-c0419546', 下邳: 's1-a0e4a50b' } }
-};
 const terrain = {
   ' ': null, '#': 'wall', '+': 'gate', '.': 'plain', g: 'grass', F: 'forest', M: 'mountain',
   K: 'camp', V: 'village', '~': 'river', f: 'ford', b: 'bridge', C: 'city'
@@ -59,9 +54,10 @@ export async function frontArt(map,load) {
   if (!paintedFront(map)) return null;
   if (!pngIndex[map.cityName]) return composeScroll(map, load);
   const xu=map.cityName==='徐州';
-  const [city,roads]=await Promise.all([
+  const [city,roads,yards]=await Promise.all([
     load(xu?'xuzhou-court.png':'puyang.png'),
-    load(xu?'xuzhou-roads.png':'puyang-roads.png')
+    map.fronts.some(f=>f.plate!=null) ? load(xu?'xuzhou-roads.png':'puyang-roads.png') : null,
+    load('front-yards.png')
   ]);
   const canvas=document.createElement('canvas');
   canvas.width=map.width*dx;
@@ -93,12 +89,17 @@ export async function frontArt(map,load) {
     c.drawImage(roads,...clip,x*dx,y*dy,width*dx,height*dy);
     // Feather the first strip of open ground into the city apron. No gate,
     // crossing or resource is moved by the blend.
-    const strip=dy*.52;
+    const strip=dy*.43;
     for(let i=1;i<=strip;i++){
       c.globalAlpha=1-i/strip;
       c.drawImage(roads,clip[0],clip[1],clip[2],2,x*dx,y*dy-i,width*dx,1);
     }
     c.globalAlpha=1;
+  }
+  for(const [i,[name,from,x,y,w,h]] of eastYards.entries()){
+    if(name!==map.cityName)continue;
+    const part=from?map.fronts.find(f=>f.sourceName===from):court;
+    if(part)c.drawImage(yards,...yardOrigin(i),w*dx,h*dy,(part.x+x)*dx,(part.y+y)*dy,w*dx,h*dy);
   }
   return canvas;
 }

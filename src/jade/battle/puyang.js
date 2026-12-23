@@ -1,5 +1,8 @@
+import { settlementSize } from '../../game/TerrainShapes.js';
 import { TILE_SIZE, dragThreshold } from './projection.js';
 import { localGuard } from '../../game/CityService.js';
+import { barrierAt, gateLane } from '../../game/TerrainKinds.js';
+import { terrainVisual } from '../../game/TerrainVisuals.js';
 import { frontRect, paintedFront } from './frontArt.js';
 import {siteAt,works} from '../../game/FieldTactics.js';
 import { threatField, occupantAt, terrainCombatModifiers, TERRAIN } from '../../game/BattleCore.js?v=20261212-joint-defense';
@@ -42,9 +45,12 @@ export function drawPassages(guide,plane,map) {
       // Gate hinges and crossing edges identify the actual traversable cells.
       const horizontal=tile==='gate'
         ? [map.tiles[y-1]?.[x],map.tiles[y+1]?.[x]].some(t=>t==='wall')
+        : tile==='bridge' && map.terrainGuide
+        ? terrainVisual(map,x,y)==='bridge-h'
         : row[x-1]===tile||row[x+1]===tile||
           (map.tiles[y-1]?.[x]==='river'&&map.tiles[y+1]?.[x]==='river');
       for(const side of [-1,1]){
+        if(tile!=='ford'&&(horizontal?map.tiles[y+side]?.[x]:row[x+side])===tile)continue;
         const edge=.5+side*.435;
         const a=horizontal?plane.world(x+.37,y+edge):plane.world(x+edge,y+.37);
         const b=horizontal?plane.world(x+.63,y+edge):plane.world(x+edge,y+.63);
@@ -179,10 +185,11 @@ export function terrainHold(view,state) {
     const kind=battle.map.tiles[y]?.[x];
     const active=state.buttons.querySelector('.tile.selected');
     const unit=active&&occupantAt(battle,+active.dataset.x,+active.dataset.y);
-    if(!kind||!unit)return;
+    const barrier=barrierAt(battle.map,x,y);
+    if(!unit||(!kind&&!barrier))return;
     const cost=tile.dataset.marchCost;
-    const lines=[kind==='city'?'内城核心':TERRAIN[kind].name];
-    if(kind==='wall')lines.push('不可通行');
+    const lines=[barrier||gateLane(battle.map,x,y)||(kind==='city'?'内城核心':TERRAIN[kind].name+settlementSize(battle.map,x,y))];
+    if(barrier||kind==='wall')lines.push('不可通行');
     else {
       if(cost)lines.push('行军耗 '+cost+' 步');
       const {attackPercent,defensePercent}=terrainCombatModifiers(unit,kind,battle);

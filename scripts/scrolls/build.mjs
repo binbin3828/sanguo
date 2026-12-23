@@ -9,6 +9,7 @@ import {paintRamparts} from './ramparts.mjs';
 import {paintLand} from './land.mjs';
 import {paintScenery} from './scenery.mjs';
 import {design} from './designs.mjs';
+import {buildYards} from './east.mjs';
 
 const {createCanvas}=createRequire(import.meta.url)('@napi-rs/canvas');
 const root=new URL('../../src/assets/jade/battle/scrolls/',import.meta.url);
@@ -23,6 +24,8 @@ export async function renderScroll(spec){
 }
 
 async function build(city){
+  if(['濮阳','徐州'].includes(city))return buildYards();
+  if(!city)await buildYards();
   const batch=segments.filter(s=>!city||s.city===city);
   if(!batch.length)throw new Error('没有找到画卷 '+city);
   const seen=new Set();

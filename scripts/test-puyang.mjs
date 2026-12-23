@@ -4,6 +4,7 @@ import test from 'node:test';
 import { GameModel } from '../src/game/GameModel.js';
 import { CITY_POSITIONS } from '../src/game/MapData.js';
 import { makeBattleMap, movementCost, battleTerrainEffects, reachableTiles, distanceField, tileAt } from '../src/game/BattleCore.js';
+import { makeLegacyBattleMap } from '../src/game/BattleMaps.js';
 import { cameraFor } from '../src/jade/battle/projection.js';
 import { puyangRect, enemyCoverage, courtBadgeX } from '../src/jade/battle/puyang.js';
 import { paintInnerCourt } from '../src/jade/battle/fortress.js';
@@ -90,7 +91,10 @@ test('濮阳 · 非矩形边界、满编合围和双方布阵互不重叠',()=>{
 });
 
 test('濮阳 · 画面上的主门、侧门、核心与过河位置落在按钮内',()=>{
-  const [l,t,w,h]=puyangRect(map);
+  const legacy=makeLegacyBattleMap(from,to);
+  const [l,t,w,h]=puyangRect(legacy);
+  assert.deepEqual([l,t,w,h],[26,172,847,1287]);
+  assert.deepEqual(puyangRect(map),[0,0,880,1276]);
   for(const [width,height] of [[320,300],[390,550],[430,675],[810,480]]){
     const cam=cameraFor(map,width,height);
     cam.view(cam.middle,cam.opening);
@@ -99,6 +103,7 @@ test('濮阳 · 画面上的主门、侧门、核心与过河位置落在按钮�
       const u=(px-l)/w*map.width,v=(py-t)/h*map.height;
       const {x,y}=cam.unproject({x:(u*a+v*c)*48+e,y:(u*b+v*d)*48+f});
       assert.equal(map.tiles[Math.round(y)][Math.round(x)],type);
+      assert.equal(legacy.tiles[Math.round(y)][Math.round(x)],type);
     }
     cam.focus(map.objective);
     assert.ok(cam.project(map.objective).y>75);

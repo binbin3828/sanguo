@@ -12,6 +12,7 @@ import { armyLayers } from './units.js';
 import { battlefieldAtlas } from './atlas.js';
 import { atmosphere } from './atmosphere.js';
 import { mapInset } from './overview.js';
+import { terrainGuide } from './terrainGuide.js';
 
 const reduced = () => presentation.quality==='light'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 const size = element => [Math.max(80,element.clientWidth), Math.max(80,element.clientHeight)];
@@ -39,6 +40,11 @@ function cameraUI(state, view) {
   hint.textContent=state.map.width+' × '+state.map.height+'　点图放大';
   frame.append(tray,hint);
   const note=$(shell,'.battle-instruction');
+  if(state.guide){
+    note.insertAdjacentHTML('beforeend','<button type="button" data-lens="terrain" title="标明地形和可移动格防御变化" aria-pressed="'+!!state.detail+'">地形</button>');
+    const hint=$(note,'.battle-instruction-text');
+    if(state.detail)hint.textContent='防御变化 · 斜纹禁行';
+  }
   note.insertAdjacentHTML('beforeend','<button type="button" data-lens="grid" title="切换地面网格"></button><button type="button" data-lens="names" title="切换武将名牌"></button>');
   if(isSiege(state.map)){
     terrainHold(view,state);
@@ -89,6 +95,13 @@ function cameraUI(state, view) {
   shell.addEventListener('click',event=>{
     const key=event.target.closest('button[data-lens]')?.dataset.lens;
     if (!key||state.marching||state.casting) return;
+    if(key==='terrain'){
+      state.detail=!state.detail;
+      $(note,'[data-lens=terrain]').setAttribute('aria-pressed',String(state.detail));
+      const hint=$(note,'.battle-instruction-text');
+      hint.textContent=state.detail?'防御变化 · 斜纹禁行':hint.title;
+      state.lastZoom=null;
+    }
     if(key==='danger'){
       state.danger=!state.danger;
       $(note,'[data-lens=danger]').setAttribute('aria-pressed',String(state.danger));
@@ -214,7 +227,7 @@ async function initialize(view,battle,month) {
   const dangerLayer=isSiege(map)?layers.shade.addChild(new PIXI.Graphics()):null;
   const worksLayer=isSiege(map)?layers.works.addChild(new PIXI.Graphics()):null;
   let threats;
-  let world,army,sky,inset,ground;
+  let world,army,sky,inset,ground,guide;
   try {
     // Only missing artwork and incompatible old maps need procedural terrain.
     if(!atlas.panorama)ground=await prepareGround(map,month);
@@ -222,6 +235,7 @@ async function initialize(view,battle,month) {
     sky=atmosphere(PIXI,atlas,renderer.stage,layers.shade,map,month);
     world=landscape(PIXI,atlas,layers,map,month,ground,battle.mode==='defend');
     world.rebuild(camera.plane);
+    if(map.terrainGuide)guide=terrainGuide(PIXI,atlas,layers,map);
     army=armyLayers(PIXI,atlas,layers,camera,world);
   } catch(error){
     renderer.destroy(true,{children:true});
@@ -230,7 +244,7 @@ async function initialize(view,battle,month) {
   }
 
   let animation,resize,last=-100,dirty=true;
-  const state={map,camera,world,army,refresh,redraw,attach,dispose,grid:true,names:1,
+  const state={map,camera,world,army,guide,refresh,redraw,attach,dispose,grid:true,names:1,
     coverage(){return threats??=enemyCoverage(state.battle);},
     showCoverage(){
       if(!dangerLayer)return;
@@ -283,6 +297,7 @@ async function initialize(view,battle,month) {
     if(worksLayer)drawWorks(worksLayer,camera.plane,state.battle);
     state.showCoverage();
     army.refresh(state.battle,state.buttons,state.busy,state.tiles);
+    guide?.refresh(state.buttons);
     dirty=true;
   }
   function redraw() {
@@ -291,8 +306,9 @@ async function initialize(view,battle,month) {
     state.content.style.transform='matrix('+camera.matrix(48).join(',')+')';
     const z=camera.zoom;
     if (z!==state.lastZoom || state.names!==state.lastNames || state.grid!==state.lastGrid) {
-      army.setStyle(state.names);
-      world.style(z,state.grid,state.names!==0);
+      army.setStyle(state.names,state.detail);
+      world.style(z,state.grid,state.names!==0&&!state.detail);
+      guide?.style(z,state.grid,!!state.detail);
       const shell=state.shell;
       conceal($(shell,'.battle-minimap-button'),camera.inOverview ||
         (isSiege(map) && z<=camera.opening*1.05));
