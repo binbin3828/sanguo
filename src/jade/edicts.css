@@ -673,7 +673,7 @@
 #app .general-profile-loadout > section { border-top: 1px solid var(--leaf-stroke); padding-top: .75em }
 #app .general-profile-section-title { color: var(--leaf-ink); font: 400 1.4em/1.2 var(--leaf-title) }
 #app .general-profile-section-title small { font: 500 .68em var(--leaf-type) }
-#app .general-equipment-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
+#app .general-equipment-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(154px,100%),1fr)); gap: 6px }
 #app .general-equipment {
   display: flex;
   align-items: center;
@@ -693,7 +693,7 @@
 }
 #app .general-equipment-art .jade-item-picture { width: 100%; height: 100%; mix-blend-mode: multiply }
 #app .general-equipment :is(small, p) { color: var(--leaf-dim); font-size: 13px }
-#app .general-equipment strong { font-size: 16px; white-space: nowrap }
+#app .general-equipment strong { font-size: 16px; overflow-wrap:anywhere }
 #app .general-equipment small { display: block; margin: 0 }
 #app .general-profile .general-skill {
   padding: .63em .76em;

@@ -49,7 +49,9 @@ import { campaignHint } from './jade/orderStories.js';
 import { autoReplenishEnabled, reinforcementPlan } from './game/Reinforcement.js';
 import { gradeExperience } from './game/CampaignGrowth.js';
 import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
-import {showSaga,sagaEnding,sagaButton} from './jade/saga.js';
+import {courtDialog,sagaEnding,rulerPortrait} from './jade/saga.js';
+import {answerCourt,titleOf} from './game/Saga.js';
+import {bondsFor} from './game/OfficerBonds.js';
 import {careerEntry,showCareer} from './jade/officerCareer.js';
 import { openingResolve, tacticCost, advisorSaving, controlSaving, grades, civilTalent, commandOf } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
@@ -1493,6 +1495,7 @@ function generalProfile(game, city, general, learning) {
     stamina && '体力恢复 +'+stamina].filter(Boolean).join(' · ');
   const {plainMove,riverMove,mountGain}=officerMovement(game,city,general);
   const assigned = game.orderFor(general.id);
+  const bonds=game.state.ruleset==='baye2'?bondsFor(general.name):[];
   const equipment = [0, 1].map(index => {
     const item = general.equipment[index];
     if (!item) return `<li class="general-equipment is-empty"><span class="general-equipment-art" aria-hidden="true"></span><span>空装备栏</span></li>`;
@@ -1514,15 +1517,15 @@ function generalProfile(game, city, general, learning) {
     </button></li>`;
   }).join('');
   return `<div class="general-profile">
-    <div class="general-profile-head campaign-chapter"><span class="profile-portrait">${generalPortrait(general)}${officerGrade(general)}</span><div><h3>${safe(general.name)} ${Number.isInteger(general.tier) && grades[general.tier] ? `<span class="study-tier t${general.tier}">${grades[general.tier]}</span>` : ''}</h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
+    <div class="general-profile-head campaign-chapter"><span class="profile-portrait">${generalPortrait(general)}${officerGrade(general)}</span><div><h3>${safe(general.name)} ${Number.isInteger(general.tier) && grades[general.tier] ? `<span class="study-tier t${general.tier}">${grades[general.tier]}</span>` : ''}</h3><p>${general.name===game.player&&game.state.saga?titleOf(game.state):safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
     <div class="general-experience">
       <div><strong>${safe(nextGrowth(general))}</strong><span>${level >= MAX_GENERAL_LEVEL ? '已满级' : `经验 ${general.experience || 0}/100`}</span></div>
       <progress aria-label="升级进度" max="100" value="${level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress>
       ${training && game.state.ruleset==='baye2'?'<small><b>'+citySpecialty(city).title+'</b> · 月末仍在本城，'+training+'</small>':''}
     </div>
-    ${officerPathsEntry(game,city,general)}
+    ${assigned?.traveler?'':officerPathsEntry(game,city,general)}
     ${officerStats(game,general)}
-    ${drillEntry(game.state,general)}
+    ${assigned?.traveler?'':drillEntry(game.state,general)}
     <div class="general-attributes">
       <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `${assigned.resolved?'已执行':'已接令'} · ${safe(reportTypeLabel(assigned.type))}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
       <div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div>
@@ -1538,6 +1541,10 @@ function generalProfile(game, city, general, learning) {
         ${skills ? `<ul class="general-skill-list">${skills}</ul>` : '<p class="command-empty">暂无可习得的计谋</p>'}
       </section>
     </div>
+    ${bonds.length?`<details class="sg-bonds">
+      <summary>自动羁绊 · ${bonds.map(b=>b.title).join('、')}</summary>
+      ${bonds.map(b=>`<p><b>${b.title}</b>　${b.names.join('、')}<br>${b.rule}</p>`).join('')}
+    </details>`:''}
     <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
     ${careerEntry(game.state,general,safe)}
   </div>`;
@@ -1678,7 +1685,8 @@ function commandDialog(game,agenda) {
     body=guide+(rows || '<p class="command-empty">'+empty+'</p>');
   }
   else if (group === 'general' || group === 'general-skill' || group === 'drill' || group==='promotion') {
-    const general = city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');
+    const moving=game.orders.find(o=>!o.resolved&&o.cityId===city.id&&o.traveler?.id===ui.generalId)?.traveler;
+    const general = moving || city.generals.find(person => person.id === ui.generalId && person.owner === city.owner && person.status === 'active');
     if (!friendly || !general) body = '<p class="command-empty">这名武将已不在本城。</p>';
     else {
       if(group==='promotion')return promotionSheet(game,city,general,ui.branchId,commandSheet,ui.directPromotion ? backLabel : '返回武将');
@@ -1694,7 +1702,7 @@ function commandDialog(game,agenda) {
         });
       }
       body = generalProfile(game, city, general, learning);
-      footerAction = btn('分配兵力', 'general-distribute', 'primary', game.onExpedition(general.id) ? '已出征' : false);
+      footerAction = btn('分配兵力', 'general-distribute', 'primary', moving ? '调动途中' : game.onExpedition(general.id) ? '已出征' : false);
     }
   }
   else if (group === 'captives') {
@@ -2149,7 +2157,7 @@ function playMenu(onPicker=false) {
       <button type="button" data-action="quality" data-guide="true" aria-haspopup="dialog">新手指引</button>
       <button type="button" data-action="open-game-help" aria-haspopup="dialog">游戏帮助</button>
       <h3>其他</h3>
-      ${ui.game.state.ruleset==='baye2'&&ui.game.state.chronicle?'<button type="button" data-action="open-saga" aria-haspopup="dialog">人物与霸业</button>':''}
+
       <button type="button" data-action="gallery59" aria-haspopup="dialog">战役与图鉴</button>
       <button type="button" data-action="return-scenarios" aria-haspopup="dialog">返回剧本</button>
     </div>
@@ -2169,7 +2177,8 @@ function gameHelpDialog() {
     <h2 id="play-help-title">游戏帮助</h2>
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>选中己城后，点「内政」发展城池，「人事」管理武将，「军事」调兵出征，「外交」与诸侯交涉。每名武将每月最多接一项政令。点城名查看城池详情，点「自动托管」可调整本城策略。</dd></div>
-      <div><dt>天下与奏报</dt><dd>「天下」管理全境。「奏报 → 待办」可补粮、救灾、答复国书。红色数字只计下月断粮、前线守粮不足、本月到期的国书及灾情。军报、政报分列战事和施政结果，纪事可重看月报与政令。</dd></div>
+      <div><dt>天下与奏报</dt><dd>「天下」管理全境。「奏报 → 待办」可补粮、救灾、答复国书。红色数字只计下月断粮、前线守粮不足、本月到期的国书及灾情。军报、政报分列战事和施政结果，纪事可回看人物故事、月报与政令。点地图左上角君主头像查看武将详情。</dd></div>
+      <div><dt>人物与封爵</dt><dd>月底同城的武将可触发故事。刘备与在野诸葛亮同城，累计三访可请他出仕。领有 10 城，一城备足 200 金可封王。封王次月起，领有 23 城且洛阳或长安备足 500 金可称帝。暂缓后三个月再议。</dd></div>
       <div><dt>战局难度</dt><dd>开局选择的难度随存档保留。在「选项 → 战局难度」可查看诸侯策略和当前局势下的用兵建议。</dd></div>
       <div><dt>主动伤敌</dt><dd>普攻、计谋和战法按实际伤兵即时获得经验，每次出手都算。伤敌 100 兵，同级得 10 点，越 5 级得 15 点，越 10 级得 20 点。群攻按伤兵数加权计算等级差，每次行动只计一次击溃奖励。20 级起经验减半。</dd></div>
       <div><dt>随军历练</dt><dd>同势力的武将一起上阵，本军有实战贡献后，低级将即使没出手也能跟着老将学。按入场等级差的平方根乘 4，四舍五入。相差 4、9、16 级分别得 8、12、16 点。多名老将取最高加成，任一方带兵不足 100 按比例折算。</dd></div>
@@ -2317,7 +2326,7 @@ function gameScreen() {
     order && MAP_ORDERS[order.type].targetLabel, safe);
   return `<div class="game-shell play-shell jade-campaign${order ? ' is-choosing' : ''}">
     ${order ? '' : `<header class="game-header play-header">
-    <div class="brand">${sagaButton(g,generalPortrait({ name: g.player }))}
+    <div class="brand">${rulerPortrait(g,safe,generalPortrait)}
       <div><div class="cp-reign"><strong style="--jw-heading-chars:${g.player.length + 3}">${safe(g.player)}的霸业</strong>
 </div>
         <small>${NAMES[s.scenarioId]} · ${s.year}年${s.month}月</small></div>
@@ -2332,6 +2341,7 @@ function gameScreen() {
       ${campaignPrimaryButton('结束本月', 'month', { className: 'play-end-month' })}
     </footer>`}
     ${ui.worldReportFromHistory && ui.worldReport ? '' : commandDialog(g,agenda)}${ui.raidReview?raidReview(g):orderPicker(g)}${distributionDialog(g)}${reportDialog(g)}${successionDialog(g)}${worldReportDialog(g)}${saveManager()}${ui.report?'':mapPanel(g, city, order)}
+    ${!order&&!ui.report&&!ui.worldReport&&!ui.saveMenu&&!ui.commandMenu&&!ui.mapPanel&&!ui.confirmMonth&&!ui.confirmScenarios?courtDialog(g,safe,generalPortrait):''}
     ${gameHelpDialog()}
     ${ui.confirmScenarios ? `<div class="month-overlay"><div class="month-dialog" role="dialog" aria-modal="true" aria-labelledby="scenarios-confirm-title"><h2 id="scenarios-confirm-title">返回剧本选择？</h2><p>当前战局尚未保存的进度将丢失。需要保留时，请先返回并存档。</p><div>${btn('继续游戏', 'cancel-scenarios', 'quiet')}${btn('返回剧本', 'confirm-scenarios', 'primary')}</div></div></div>` : ''}
     ${ui.confirmMonth && !ui.report ? monthEndDialog(g,agenda) : ''}</div>`;
@@ -3617,7 +3627,7 @@ function render() {
   }
   // Never let the second tap of an opening gesture approve an irreversible
   // action. Restrict this to valid confirmation buttons; rule blocks persist.
-  const commit = shell?.querySelector('[data-action="confirm-month"], [data-action="confirm-raid"], ' +
+  const commit = shell?.querySelector('[data-action="accept-court"], [data-action="confirm-month"], [data-action="confirm-raid"], ' +
     '[data-command-group="banish-review"] [data-action="confirm-personnel-review"], ' +
     '[data-command-group="execute-review"] [data-action="confirm-personnel-review"], .fo-break[data-action="embassy-dispatch"]');
   if (commit && !commit.disabled) {
@@ -3631,6 +3641,14 @@ function render() {
       commit.disabled=false;
       if(overlay)delete overlay.dataset.openingReview;
     },400);
+  }
+  const court=app.querySelector('.sg-court');
+  if(court){
+    court.addEventListener('cancel',e=>{
+      e.preventDefault();
+      court.querySelector('[data-action="defer-court"]').click();
+    });
+    court.showModal();
   }
   const monthEnd = app.querySelector('.month-end-dialog');
   if (monthEnd) {
@@ -4590,9 +4608,12 @@ app.addEventListener('click', event => {
         }:null,JSON.parse(t.dataset.columns||'null'));
       return;
     }
-    if(a==='open-saga') {
-      closePlayMenu();
-      showSaga(app,ui.game,{safe,generalPortrait,save:saveProgress,refresh:render});
+    if(a==='defer-court'||a==='accept-court'){
+      const dialog=t.closest('.sg-court[open]');
+      if(!dialog)return;
+      ui.toast=answerCourt(ui.game,a==='accept-court'?'accept':'defer',dialog.dataset.mark,Number(dialog.dataset.city));
+      saveProgress();
+      render();
       return;
     }
     if(a==='open-paths') {
@@ -5132,7 +5153,7 @@ app.addEventListener('click', event => {
       ui.commandMenu='general';
       saveProgress();
     }
-    else if (a === 'view-general'){
+    else if (a === 'view-general'||a==='view-ruler'){
       pages.open(t,{cityId:ownCity(t.dataset.city??ui.cityId).id,generalId:t.dataset.id,commandMenu:'general'});
     }
     else if (a === 'general-skill-info') {

@@ -1,15 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
-import {chapters,eligibleFollowers,paths,pledgeProgress,sagaOrder,settleSaga,validSaga,witnessBattle} from '../src/game/Saga.js';
+import {answerCourt,courtOffer,inviteToCourt,rematchLine,titleOf,settleSaga,validSaga,witnessBattle} from '../src/game/Saga.js';
 import {campaignSummary,campaignArchive,saveCampaignSummary} from '../src/game/CampaignChronicle.js';
-import {civicDeed} from '../src/game/OfficerCareer.js';
-import {monthAudienceEntries} from '../src/game/MonthAudience.js';
 import {readSlot,writeSlot,parseImport,exportSlot} from '../src/game/SaveStore.js';
 import {conductDiplomacy} from '../src/game/DiplomacyAI.js';
 import {advanceDiplomacy,canCombine,relation} from '../src/game/Treaties.js';
 import {realCatalog} from './real-catalog.mjs';
-import {stageView,aidPartners,vowOptions,tales} from '../src/game/SagaGoals.js';
 
 const catalog=await realCatalog();
 const game=(id=0,name='刘备')=>new GameModel(catalog,id,name,5801);
@@ -17,61 +14,6 @@ const town=(g,name)=>g.cities.find(c=>c.name===name);
 const find=(g,name)=>g.cities.flatMap(c=>c.generals).find(p=>p.name===name);
 const copy=value=>JSON.parse(JSON.stringify(value));
 
-test('同袍研习只在同驻时生效，不可改约',()=>{
-  const g=game(),control=game();
-  const pick={id:'crossing',choice:'study'};
-  assert.equal(tales.length,12);
-  assert.ok(vowOptions(g.state,eligibleFollowers(g)).some(o=>o.tale.key===pick.id&&o.together));
-  sagaOrder(g,'vow',pick);
-  assert.throws(()=>sagaOrder(g,'vow',{...pick,choice:'field'}));
-  for(const m of [g,control]){m.runAI=()=>{};m.endMonth();}
-  for(const name of ['刘备','关羽']){
-    const xp=p=>p.level*100+p.experience;
-    assert.equal(xp(find(g,name))-xp(find(control,name)),4);
-  }
-  const p=find(g,'关羽');
-  shift(g,p,g.cities.find(c=>c.id!==p.cityId));
-  assert.equal(vowOptions(g.state,eligibleFollowers(g))[0].together,false);
-});
-
-test('临阵相援按人物、距离和控制判定，计谋点不溢出',()=>{
-  const g=game();
-  sagaOrder(g,'vow',{id:'crossing',choice:'field'});
-  const units=g.state.saga.vows[0].ids.map((personId,i)=>({personId,x:2*i,y:0,troops:200,side:'player',mp:i,maxMp:2}));
-  const round=()=>aidPartners(g.state,{units,bondRules:1},()=>{});
-  units[1].x=3;round();assert.equal(units[0].mp,0);
-  units[1].x=2;units[1].status={stone:1};round();assert.equal(units[0].mp,0);
-  units[1].status={};round();assert.deepEqual(units.map(u=>u.mp),[2,2]);
-});
-
-test('本卷目标用实际政绩，库满、跳章和重复领赏不扣奖',()=>{
-  const g=game(),city=g.ownedCities()[0],actor=eligibleFollowers(g)[0];
-  const pick={id:String(city.id),path:'0',choice:'money'};
-  assert.throws(()=>sagaOrder(g,'claim',pick));
-  for(let i=0;i<4;i++)civicDeed(g.state,actor,'政务','administration');
-  assert.equal(stageView(g.state).value,4);
-  const events=[];
-  settleSaga(g,events);
-  settleSaga(g,events);
-  assert.equal(events.filter(e=>e.title?.startsWith('本卷目标')).length,1);
-  city.money=30000;
-  assert.throws(()=>sagaOrder(g,'claim',pick),/库容/);
-  assert.throws(()=>sagaOrder(g,'claim',{...pick,path:'1'}));
-  city.money=100;sagaOrder(g,'claim',pick);
-  assert.equal(city.money,160);
-  assert.throws(()=>sagaOrder(g,'claim',pick));
-  g.state.chronicle.officers[actor.id].career.damage=1600;
-  const second={...pick,path:'1',choice:'food'};
-  assert.throws(()=>sagaOrder(g,'claim',second));
-  g.state.month++;
-  const before=city.food;
-  sagaOrder(g,'claim',second);
-  assert.equal(city.food,before+300);
-  g.state.month++;
-  g.state.chronicle.officers[actor.id].career.wins=3;
-  sagaOrder(g,'claim',{...pick,path:'2'});
-  assert.equal(stageView(g.state),null);
-});
 const storage=new Map();
 globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
 const resume=g=>{
@@ -87,20 +29,26 @@ function shift(g,p,to){
   to.generals.push(p);
 }
 
-test('章回预览纯读，桃园须三人同城，恢复封顶且读档不重复',()=>{
+const answer=(g,choice='accept')=>{
+  const offer=courtOffer(g);
+  return answerCourt(g,choice,offer?.mark,offer?.city.id);
+};
+
+test('桃园须三人实际同城，月末自动恢复且读档不重复，不再存手动任务',()=>{
   const g=game(),s=g.state,p=find(g,'张飞');
-  const before=copy(s);
-  assert.ok(!chapters(g).items.find(e=>e.key==='oath').why);
-  assert.deepEqual(copy(s),before);
   p.status='captive';
-  assert.throws(()=>sagaOrder(g,'oath'),/同驻/);
+  settleSaga(g,[]);
+  assert.equal(s.saga.marks.oath,undefined);
   Object.assign(p,{status:'active',stamina:68});
-  sagaOrder(g,'oath');
+  const events=[];
+  settleSaga(g,events);
   assert.equal(p.stamina,83);
   assert.equal(find(g,'刘备').stamina,100);
-  assert.equal(s.saga.links.length,3);
+  assert.equal(events.filter(e=>e.title==='桃园结义').length,1);
+  for(const key of ['pledges','vows','claims','notifiedStage'])assert.ok(!(key in s.saga));
   const restored=resume(g);
-  assert.throws(()=>sagaOrder(restored,'oath'),/已毕/);
+  settleSaga(restored,[]);
+  assert.equal(find(restored,'张飞').stamina,83);
   assert.deepEqual(s.saga,restored.state.saga);
 });
 
@@ -112,15 +60,17 @@ test('三顾逐月访贤，途中失城即停，保证招入原武将，清理�
   seat.tracking={actor:find(g,'刘备').id,id:z.id,paused:false};
   for(let i=1;i<=3;i++){
     const old=find(g,'刘备').stamina;
-    sagaOrder(g,'visit');
-    assert.equal(find(g,'刘备').stamina,old-10);
-    assert.throws(()=>sagaOrder(g,'visit'),i<3?/本月已访/:/已毕/);
+    settleSaga(g,[]);
+    settleSaga(g,[]);
+    assert.equal(find(g,'刘备').stamina,old);
+    assert.equal(g.state.saga.events.filter(e=>e.mark?.startsWith('visit')).length,i);
     g=resume(g);
     if(i<3){
       assert.equal(find(g,'诸葛亮').status,'free');
       g.state.month++;
       const c=town(g,'徐州');c.owner='吕布';
-      assert.throws(()=>sagaOrder(g,'visit'),/同在/);
+      settleSaga(g,[]);
+      assert.ok(!g.state.saga.marks['visit'+(i+1)]);
       c.owner='刘备';
     }
   }
@@ -134,23 +84,29 @@ test('三顾逐月访贤，途中失城即停，保证招入原武将，清理�
   assert.equal(g.state.saga.events[0].mark,'visit3');
 });
 
-test('208 已出仕走隆中旧话，198 江东双璧实际扣粮，184 黄巾兄弟来自新剧本',()=>{
+test('孔明已出仕自动重温隆中旧话，其他同城故事只写纪事，不扣粮或改民忠',()=>{
   let g=game(2),z=find(g,'诸葛亮');
   z.loyalty=84;
-  sagaOrder(g,'visit');
+  settleSaga(g,[]);
   assert.equal(z.loyalty,89);
   assert.equal(g.state.chronicle.totals.searchRecruits,0);
-  assert.equal(resume(g).state.saga.events.length,1);
+  assert.ok(resume(g).state.saga.marks.visit3);
   for(const [id,ruler,chapter,companions] of [[1,'孙策','river',[]],[5,'张角','yellow',['张宝','张梁']],[6,'曹操','camp',[]]]){
     g=game(id,ruler);
     const c=g.city(find(g,ruler).cityId);
-    if(companions.length)assert.throws(()=>sagaOrder(g,chapter),/同驻/);
+    if(companions.length){
+      settleSaga(g,[]);
+      assert.ok(!g.state.saga.marks[chapter]);
+    }
     for(const name of companions)shift(g,find(g,name),c);
-    c.food=59;assert.throws(()=>sagaOrder(g,chapter),/60/);
-    c.food=500;c.loyalty=83;
-    sagaOrder(g,chapter);
-    assert.equal(c.food,440);assert.equal(c.loyalty,86);
-    assert.throws(()=>sagaOrder(g,chapter),/已毕/);
+    c.food=59;c.loyalty=83;
+    const notices=[];
+    settleSaga(g,notices);
+    settleSaga(g,notices);
+    assert.equal(c.food,59);assert.equal(c.loyalty,83);
+    const records=g.state.saga.events.filter(e=>e.mark===chapter);
+    assert.equal(records.length,1);
+    assert.ok(!notices.some(e=>e.title===records[0].title));
     if(!companions.length)assert.ok(resume(g).state.saga.marks[chapter]);
   }
 });
@@ -180,64 +136,87 @@ test('战场主将败后重逢洗雪旧怨，友军演练、旧档战斗不记',
     s[flag]=true;witnessBattle(s,battle,team,'濮阳',false);delete s[flag];
   }
   witnessBattle(s,{...battle,rival:{}},team,'濮阳',false);
-  assert.equal(s.saga.links.length,0);
+  assert.equal(s.saga.feuds.length,0);
   witnessBattle(s,battle,team,'濮阳',false);
+  battle.units.unshift({name:'刘备',side:'player',personId:team[0].id});
+  assert.match(rematchLine(s,battle),/刘备.*曹操.*濮阳/);
+  assert.equal(rematchLine(s,{...battle,rival:{}}),undefined);
   for(let i=0;i<2;i++){s.month++;witnessBattle(s,battle,team,'邺',true);}
   assert.equal(s.saga.events.filter(e=>e.kind==='reckoning').length,1);
-  assert.equal(s.saga.links.find(l=>l.kind==='comrades').count,2);
+  assert.equal(rematchLine(s,battle),undefined);
+  assert.equal(s.saga.feuds.length,0);
   s.month++;witnessBattle(s,battle,team,'许昌',false);
-  assert.ok(!s.saga.links.find(l=>l.kind==='feud').settled);
+  assert.equal(s.saga.feuds[0].place,'许昌');
   assert.ok(validSaga(s.saga));
 });
 
-test('师友不再需要逐月传授兵法，也不能手动消耗体力换经验',()=>{
-  const g=game(2);
-  const teacher=find(g,'诸葛亮'),pupil=find(g,'关平');
-  teacher.level=10;teacher.stamina=21;pupil.level=8;pupil.experience=95;
-  assert.throws(()=>sagaOrder(g,'teach',{id:teacher.id,student:pupil.id}));
-  assert.deepEqual([teacher.stamina,pupil.level,pupil.experience],[21,8,95]);
+test('三城与六城里程碑只播一次，失地不清除已获称号',()=>{
+  const g=game(),events=[];
+  for(const c of g.cities)if(g.ownedCities().length<3)c.owner=g.player;
+  settleSaga(g,events);
+  for(const c of g.cities)if(g.ownedCities().length<6)c.owner=g.player;
+  settleSaga(g,events);
+  const city=g.ownedCities()[0];
+  city.owner=null;settleSaga(g,events);
+  assert.equal(titleOf(g.state),'一方之主');
+  city.owner=g.player;settleSaga(g,events);
+  assert.deepEqual(events.filter(e=>['三城相望','一方之主'].includes(e.title)).map(e=>e.title),['三城相望','一方之主']);
 });
 
-test('夙愿只统计许愿后实际生涯增量，三席上限、撤下、完成与月报均可回读',()=>{
-  let g=game(2);
-  const [a,b,c,d]=eligibleFollowers(g);
-  civicDeed(g.state,a,'旧功','administration');
-  for(const x of [a,b,c])sagaOrder(g,'pledge',{id:x.id,path:'civil'});
-  assert.throws(()=>sagaOrder(g,'pledge',{id:d.id,path:'plot'}),/三志/);
-  const p=g.state.saga.pledges[0];
-  assert.equal(pledgeProgress(g.state,p),0);
-  for(let i=1;i<=3;i++)civicDeed(g.state,a,'新功','administration');
-  assert.equal(pledgeProgress(g.state,p),paths.civil.target);
-  const events=[];
-  settleSaga(g,events);settleSaga(g,events);
-  assert.equal(events.filter(e=>e.type==='saga'&&e.title==='将星有志').length,1);
-  assert.ok(monthAudienceEntries({month:1,events},g,()=>{}).flat().some(e=>e.title==='将星有志'));
-  g=resume(g);
-  assert.throws(()=>sagaOrder(g,'drop',{id:a.id}),/没有/);
-  sagaOrder(g,'drop',{id:b.id});
-  sagaOrder(g,'pledge',{id:b.id,path:'sword'});
-  assert.ok(!g.state.saga.pledges.find(p=>p.id===b.id).done);
+test('月末来议封王，暂缓跨年三个月，读档、军报与库金变动均不能重复或误扣',()=>{
+  const g=game(2,'曹操');
+  g.runAI=()=>{};
+  g.state.month=10;
+  for(const c of g.ownedCities())c.money=1000;
+  assert.ok(!courtOffer(g));
+  g.endMonth();
+  const restored=resume(g),s=restored.state;
+  const {city,mark}=courtOffer(restored);
+  const before=city.money;
+  assert.throws(()=>answerCourt(restored,'accept','emperor',city.id));
+  assert.throws(()=>answerCourt(restored,'accept',mark,city.id+1));
+  assert.equal(city.money,before);
+  answer(restored,'defer');
+  assert.equal(city.money,before);
+  assert.equal(s.saga.rank,0);
+  assert.throws(()=>answer(restored));
+  restored.runAI=()=>{};
+  for(let i=1;i<=3;i++){
+    restored.endMonth();
+    assert.equal(!!courtOffer(restored),i===3);
+  }
+  const g2=resume(restored);
+  const offer=courtOffer(g2);
+  for(const c of g2.ownedCities())c.money=199;
+  assert.throws(()=>answerCourt(g2,'accept',offer.mark,offer.city.id));
+  assert.equal(g2.state.saga.rank,0);
 });
 
 test('封王称帝分别收金和调整条约外关系，须隔月且不因失地反复领奖',()=>{
   const g=game(2,'曹操'),p=g.player,s=g.state;
   const [ally,foe]=[...new Set(g.cities.map(c=>c.owner).filter(o=>o&&o!==p))];
   s.diplomacy.treaties.push({a:p,b:ally,until:3000,kind:'alliance'});
-  const before=chapters(g).court,money=before.money;
-  sagaOrder(g,'rank');
+  inviteToCourt(g);
+  const before=courtOffer(g).city,money=before.money;
+  answer(g);
   assert.equal(before.money,money-200);
   assert.equal(relation(g,p,ally).relation,0);
   assert.equal(relation(g,p,foe).relation,-6);
   for(const c of g.cities)if(c.owner!==p&&g.ownedCities().length<23)c.owner=p;
   const capital=town(g,'洛阳');capital.owner=p;capital.money=2700;
-  assert.throws(()=>sagaOrder(g,'rank'),/次月/);
-  s.month++;sagaOrder(g,'rank');
+  inviteToCourt(g);assert.ok(!courtOffer(g));
+  s.month++;
+  const chang=town(g,'长安');chang.money=0;capital.money=499;
+  inviteToCourt(g);assert.ok(!courtOffer(g));
+  capital.money=500;
+  inviteToCourt(g);answer(g);
+  assert.equal(capital.money,0);
   assert.equal(s.saga.rank,2);
   assert.ok(validSaga(s.saga));
-  assert.throws(()=>sagaOrder(g,'rank'),/已毕/);
+  assert.throws(()=>answer(g));
   const events=[];settleSaga(g,events);settleSaga(g,events);
-  assert.equal(events.length,1);
-  assert.ok(s.saga.marks.hegemony);
+  assert.equal(events.filter(e=>e.title==='一方之主').length,1);
+  assert.ok(s.saga.marks.emperor);
 });
 
 test('两家并列称雄，封王令接壤诸侯预警，隔月再合讨，非邻国不入会',()=>{
@@ -252,7 +231,7 @@ test('两家并列称雄，封王令接壤诸侯预警，隔月再合讨，非�
   const roads=[[0,10],[0,20],[10,20]];
   g.adjacent=c=>roads.filter(pair=>pair.includes(c.id)).map(pair=>g.city(pair.find(other=>other!==c.id)));
   s.diplomacy.inbox=[];s.diplomacy.pairs=[];s.diplomacy.treaties=[];
-  sagaOrder(g,'rank');
+  inviteToCourt(g);answer(g);
   conductDiplomacy(g,[]);
   assert.equal(s.diplomacy.warnings[0]?.target,'曹操');
   assert.equal(s.diplomacy.treaties.filter(t=>t.target).length,0);
@@ -261,86 +240,44 @@ test('两家并列称雄，封王令接壤诸侯预警，隔月再合讨，非�
   assert.equal(s.saga.events.filter(e=>e.kind==='coalition').length,1);
 });
 
-test('旧档恢复不注入或补写往事，损坏的时间、阶段、志向与人物身份被拒绝',()=>{
+test('拒绝伪造的月份、阶段和纪事',()=>{
   const g=game();
-  const old=copy(g.state);delete old.saga;
-  const fromOld=GameModel.restore(old,catalog);assert.ok(!fromOld.state.saga);
-  assert.throws(()=>sagaOrder(fromOld,'visit'),/同在/);
-  assert.ok(!fromOld.state.saga);
-  sagaOrder(fromOld,'oath');
-  assert.equal(fromOld.state.saga.events.length,1);
-  sagaOrder(g,'oath');
-  sagaOrder(g,'pledge',{id:find(g,'关羽').id,path:'banner'});
-  for(const mutate of [b=>b.rank=2,b=>b.events[0].date++,b=>b.marks.oath--,b=>b.pledges[0].base=-1,
-    b=>b.pledges[0].name='马超',b=>b.pledges[0].path='constructor',b=>b.links[0].kind='unknown',b=>b.pledges.push({...b.pledges[0]})]){
-    const state=copy(g.state);mutate(state.saga);
-    assert.throws(()=>GameModel.restore(state,catalog),/人物故事/);
-  }
-});
-
-test('统一结局冻结纪事，分支继续游玩不改旧卷；坏卷与旧版卷互不影响',()=>{
-  const g=game(2);sagaOrder(g,'oath');
-  const record=campaignSummary(g.state,catalog.scenarios[2]);
-  sagaOrder(g,'visit');
-  assert.equal(record.saga.events.length,1);
-  saveCampaignSummary(record);
-  const old={...record,id:'older'};delete old.saga;
-  saveCampaignSummary(old);
-  saveCampaignSummary({...record,id:'broken',saga:{rank:99}});
-  const archive=campaignArchive();
-  assert.deepEqual(archive.map(o=>o.id),['older',record.id]);
-  assert.equal(archive[1].saga.events.length,1);
-});
-
-test('三城请命的赈济与募勇互斥，按所选城实际扣费，满额不吞金粮',()=>{
-  const g=game(1);
   settleSaga(g,[]);
-  assert.ok(g.state.saga.marks.foothold);
-  const charged=chapters(g).items.find(c=>c.key==='petition').seat;
-  for(const c of g.ownedCities())c.loyalty=c===charged?56:80;
-  for(const choice of ['relief','levy']){
-    const branch=resume(g),city=branch.city(charged.id);
-    const before=[city.money,city.food,city.troops,city.loyalty];
-    sagaOrder(branch,'petition',{choice});
-    assert.deepEqual([city.money,city.food,city.troops,city.loyalty],
-      [before[0]-80,before[1]-120,before[2]+(choice==='levy'?200:0),before[3]+(choice==='relief'?8:0)]);
-    assert.throws(()=>sagaOrder(resume(branch),'petition',{choice}),/已毕/);
+  for(const mutate of [b=>b.rank=2,b=>b.events[0].date++,b=>b.marks.oath--,
+    b=>b.invited=1e9,b=>b.deferred=-1,b=>b.feuds.push({a:'甲',b:'甲',place:'城'})]){
+    const state=copy(g.state);mutate(state.saga);
+    assert.throws(()=>GameModel.restore(state,catalog));
   }
-  for(const c of g.ownedCities())c.loyalty=100;
-  const old=copy(g.state);
-  assert.throws(()=>sagaOrder(g,'petition',{choice:'relief'}),/上限/);
-  assert.deepEqual(copy(g.state),old);
 });
 
-test('真实月末结算自主记功，临统一最后一场达标时无需再过一个月',()=>{
-  const g=game(1);
-  g.runAI=()=>{};
-  const world=g.endMonth();
-  assert.ok(world.events.some(e=>e.type==='saga'));
-  const actor=eligibleFollowers(g)[0];
-  sagaOrder(g,'pledge',{id:actor.id,path:'civil'});
-  for(let i=0;i<3;i++)civicDeed(g.state,actor,'政务','administration');
+test('统一结局保留最后一战与人物纪事，续玩不改已保存卷册',()=>{
+  const g=game(2);
+  settleSaga(g,[]);
   for(const c of g.cities)c.owner=g.player;
   g.checkWinner();
   assert.equal(g.state.winner,'victory');
-  assert.ok(g.state.saga.pledges[0].done);
-  const summary=campaignSummary(g.state,catalog.scenarios[1]);
-  assert.equal(summary.cityCount,38);
-  assert.ok(summary.saga.marks.hegemony);
-  assert.equal(summary.saga.events.filter(e=>e.kind==='goal').length,1);
-  saveCampaignSummary(summary);
-  assert.ok(campaignArchive()[0].saga.pledges[0].done);
+  assert.ok(!courtOffer(g));
+  const record=campaignSummary(g.state,catalog.scenarios[2]);
+  assert.equal(record.cityCount,38);
+  assert.ok(record.saga.marks.province);
+  assert.ok(record.saga.marks.oath);
+  const size=record.saga.events.length;
+  g.state.saga.events.pop();
+  assert.equal(record.saga.events.length,size);
+  saveCampaignSummary(record);
+  saveCampaignSummary({...record,id:'broken',saga:{rank:99}});
+  assert.equal(campaignArchive()[0].saga.events.length,size);
 });
 
 test('任意重复交战只保留有界回顾，永久章节独立保留',()=>{
   const g=game(),s=g.state,team=[find(g,'刘备'),find(g,'关羽')];
-  sagaOrder(g,'oath');
+  settleSaga(g,[]);
   for(let i=0;i<160;i++){
     const b={tactics:{version:1},units:[{side:'enemy',personId:'r'+i,name:'将'+i}]};
     witnessBattle(s,b,team,'平原',false);
   }
   const book=resume(g).state.saga;
   assert.equal(book.events.length,72);
-  assert.equal(book.links.length,96);
+  assert.equal(book.feuds.length,96);
   assert.ok(book.events.find(e=>e.mark==='oath'));
 });

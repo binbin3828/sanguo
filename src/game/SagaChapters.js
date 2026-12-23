@@ -1,5 +1,4 @@
-// Branches are offered only for known, serving officers. Their costs and
-// effects always belong to the actual city where the party is assembled.
+// One-time journal entries for officers stationed together.
 export const localChapters=[
   ['yellow','太平乡里',['张角','张宝','张梁'],'张梁收起兵符，张宝扶来病者。张角把草药分作三包，一包留给方才放下兵器的官军。'],
   ['harvest','青梅煮酒',['曹操','刘备'],'风起雷动。刘备拾起掉落的筷子，曹操没有追问，只把酒盏又往他那边推了推。'],
@@ -12,16 +11,3 @@ export const localChapters=[
   ['guard','辕门夜值',['典韦','许褚'],'两人都坚持自己先守。最后典韦把披风往许褚肩上一扔，说天亮前换班，莫叫火灭了。'],
   ['dawn','江东初政',['孙权','鲁肃'],'鲁肃把灯芯剪短，铺开一张沿江舆图。孙权越看越近，到天明时，两人的衣袖上全是墨。']
 ];
-export function localStories(game){
-  const s=game.state,posts=new Map();
-  for(const c of game.ownedCities())for(const g of c.generals)
-    if(g.owner===game.player&&g.status==='active'&&!game.onExpedition(g.id))posts.set(g.name,c);
-  return localChapters.flatMap(([key,title,names,story])=>{
-    const seat=posts.get(names[0]);
-    if(!names.every(name=>posts.has(name))&&!s.saga?.marks[key])return [];
-    const together=seat&&names.every(n=>posts.get(n)===seat);
-    const why=!together?'须同驻一城。':seat.food<60?'驻城须有 60 粮。':'';
-    return [{key,title,names,name:names[0],story,seat,done:!!s.saga?.marks[key],why,
-      rule:names.join('、')+'同驻一城，支出 60 粮，城中民忠 +3，诸将忠诚各 +3。',action:'共议'}];
-  });
-}

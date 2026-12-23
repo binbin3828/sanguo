@@ -13,14 +13,13 @@ async function exercise(browser,width,height){
   p.setDefaultTimeout(7000);
   const tap=q=>p.locator(q).first().tap();
   const act=name=>tap('[data-action="'+name+'"]');
-  const tab=n=>tap('[data-sg-page="'+n+'"]');
-  const order=key=>tap('[data-sg-act="'+key+'"]');
+  const back=()=>p.evaluate(()=>window.bayeBack());
   const shot=async title=>{
     await p.evaluate(()=>document.fonts.ready);
     const overflow=await p.evaluate(()=>{
-      const bad=[],root=document.querySelector('.sg-sheet[open],.sg-epilogue');
+      const bad=[],root=document.querySelector('.sg-court[open],.sg-epilogue,.sg-history,.general-profile');
       if(!root)return ['missing'];
-      for(const node of [root,...root.querySelectorAll('nav,button,.sg-body,.sg-route,li,h3,p,label,section,article')]){
+      for(const node of [root,...root.querySelectorAll('nav,button,.sg-journal,li,h3,p,label,section,article')]){
         if(node.clientWidth&&node.scrollWidth>node.clientWidth+2)bad.push(node.className+' '+node.innerText.slice(0,26));
         if(node.matches('button')&&node.clientHeight<38)bad.push('too small '+node.innerText);
       }
@@ -41,48 +40,54 @@ async function exercise(browser,width,height){
     await act('rulers');
     await tap('[data-ruler="刘备"]');
     await act('start');
-    await tap('.sg-open');
-    await shot('court');
-    await order('oath');
-    assert.match(await p.locator('.sg-reply').innerText(),/桃|三人/);
-    assert.equal(await p.locator('[data-sg-act=oath]').count(),0);
-    assert.equal(await p.locator('.sg-scene .sg-face').count(),3);
-    await shot('oath');
-    await order('visit');
-    assert.match(await p.locator('.sg-reply').innerText(),/孔明/);
-    await tab(1);
-    await p.selectOption('.sg-form select[name=path]','civil');
-    await order('pledge');
-    assert.match(await p.locator('.sg-body').innerText(),/经世/);
-    await shot('vows');
-    await tab(2);
-    assert.match(await p.locator('.sg-body').innerText(),/结义/);
-    await shot('links');
-    await tab(3);
-    assert.match(await p.locator('.sg-body').innerText(),/桃园结义/);
+    assert.equal(await p.locator('[data-action=open-saga]').count(),0);
+    await act('view-ruler');
+    assert.match(await p.locator('.general-profile-head').innerText(),/刘备/);
+    await tap('.sg-bonds summary');
+    assert.match(await p.locator('.sg-bonds').innerText(),/桃园结义/);
+    await shot('ruler');
+    await p.locator('.general-equipment-list').scrollIntoViewIfNeeded();
+    await shot('equipment');
+    await back();
+    await p.evaluate(async()=>{
+      const {GameModel}=await import('/src/game/GameModel.js');
+      const {loadCatalog}=await import('/src/game/GameData.js');
+      const {writeSlot}=await import('/src/game/SaveStore.js');
+      const data=await loadCatalog();
+      for(const [slot,name] of [[1,'刘备'],[2,'曹操']]){
+        const game=new GameModel(data,2,name,5601);
+        game.runAI=()=>{};
+        game.endMonth();
+        writeSlot(slot,game.state);
+      }
+    });
+    const load=async slot=>{
+      await p.reload();
+      await act('open-saves');
+      await tap('.save-dialog [data-slot="'+slot+'"] [data-action=load-slot]');
+    };
+    await load(1);
+    await tap('[data-action=open-command][data-id=intel]');
+    await tap('[data-action=intel-tab][data-id=history]');
+    await tap('.sg-history summary');
+    assert.match(await p.locator('.sg-history').innerText(),/桃园结义/);
+    assert.match(await p.locator('.sg-history').innerText(),/隆中旧话/);
     await shot('journal');
+    await load(2);
+    await p.locator('.sg-court[open] [data-action=accept-court]:enabled').waitFor();
+    await shot('king');
     await p.setViewportSize({width:height,height:width});
     await shot('rotate');
     await p.setViewportSize({width,height});
-    assert.ok(await p.evaluate(()=>window.bayeBack()));
-    await tap('.play-menu summary');
-    await tap('.play-menu [data-action=open-saga]');
-    await tap('.sg-sheet form button');
-    const saved=await p.evaluate(async()=>{
-      const {readCheckpoint,writeSlot}=await import('/src/game/SaveStore.js');
-      const {state}=readCheckpoint();
-      writeSlot(1,state);
-      return state.saga;
-    });
-    assert.ok(saved.marks.oath&&saved.marks.visit3);
-    assert.equal(saved.pledges.length,1);
-    await p.reload();
-    await tap('[data-action=load-slot][data-slot="1"]');
-    await tap('.sg-open');
-    await tab(1);
-    assert.match(await p.locator('.sg-body').innerText(),/经世/);
-    await tab(3);
-    await shot('restored');
+    await back();
+    assert.equal(await p.locator('.sg-court').count(),0);
+    const read=()=>p.evaluate(async()=>(await import('/src/game/SaveStore.js')).readCheckpoint().state.saga);
+    const deferred=await read();
+    assert.ok(deferred.deferred&&!deferred.rank);
+    await load(2);
+    await act('accept-court');
+    assert.equal((await read()).rank,1);
+    assert.equal(await p.locator('.sg-court').count(),0);
     await p.evaluate(async()=>{
       const {readSlot}=await import('/src/game/SaveStore.js');
       const {campaignSummary,unlockCampaignChronicle,saveCampaignSummary}=await import('/src/game/CampaignChronicle.js');
@@ -101,7 +106,7 @@ async function exercise(browser,width,height){
     await tap('.sg-epilogue [data-action=officer-career]');
     await p.locator('dialog.career-scroll[open]').waitFor();
     assert.deepEqual(errors,[]);
-    console.log(width+'×'+height,'桃园、隆中、夙愿、师友、列传、旋转、返回、存档、纪事与个人生涯通过');
+    console.log(width+'×'+height,'君主详情、自动羁绊、人物纪事、封王与暂缓、旋转、返回与结局通过');
   }catch(e){
     console.error(errors,await p.locator('body').innerText().then(s=>s.slice(0,300)));
     await p.screenshot({path:out+'/'+width+'-failure.png'});

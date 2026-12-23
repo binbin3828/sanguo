@@ -121,6 +121,12 @@ async function month({page,loc,tap,map,shot,trace},gesture){
   if(await report.locator('.aud-auto').innerText()==='暂停')await tap('.month-dispatch[open] .aud-auto');
   for(let i=0;i<200 && await report.isVisible();i++)await tap('.month-dispatch[open] .aud-next');
   assert.equal(await report.count(),0,'月报应已关闭');
+  const petition=loc('.sg-court[open]');
+  assert.equal(await petition.locator('h2').innerText(),'受封为王');
+  await shot('king');
+  if(gesture==='mouse')await page.keyboard.press('Escape');
+  else await tap('[data-action=defer-court]');
+  assert.equal(await petition.count(),0);
   const closed=await page.evaluate(calendar);
   trace.push({closed,city:await loc('.map-city.selected').getAttribute('data-city')});
   assert.deepEqual(closed,after,'月报关闭时不可再次结算');
@@ -204,7 +210,7 @@ async function modal({loc,tap,back,map,shot},action,selector,key){
     ['foreign','刘备',foreign],
     ['roster','刘备',roster]
   ];
-  for(const [action,selector] of [['open-game-help','.play-help-dialog'],['open-saga','.sg-sheet'],['gallery59','.rv-dialog']]){
+  for(const [action,selector] of [['open-game-help','.play-help-dialog'],['gallery59','.rv-dialog']]){
     for(const key of ['Escape','hardware'])cases.push([`${action}-${key}`,'刘备',ctx=>modal(ctx,action,selector,key)]);
   }
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});

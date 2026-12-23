@@ -127,7 +127,7 @@
   button.jade-key.is-main, .df-sheet [data-df-confirm], .df-choices button[aria-pressed=true],
   .ca-sheet [data-ca-locate], .op-sheet footer button.op-primary,
   .op-paper :is(.op-directions,.op-replace) button[aria-pressed=true],
-  .fo-replies button.fo-yes:enabled, .world-panel-primary:enabled, .sg-body .sg-primary,
+  .fo-replies button.fo-yes:enabled, .world-panel-primary:enabled,
   .rq-sheet .rq-next, .rq-recovery button
 ) {
   background:var(--jade-key);

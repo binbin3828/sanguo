@@ -6,8 +6,7 @@ import { difficultyOf } from './Difficulty.js';
 import { commanded, openCommand, deployCommand, updateFront, validateCommand, recordManeuver } from './SiegeCommand.js';
 import { deploymentOrder, siegeOrder } from './SiegeOrders.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
-import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
-import { studyPartners,aidPartners } from './SagaGoals.js';
+import { beginSaga,settleSaga,inviteToCourt,rematchLine,validateSaga,witness } from './Saga.js';
 import {campaignOpening,restoredOpening,validateReplay,battleDeath,chapterTick,closeWinter,timeExpired} from './ScenarioExpansion.js';
 import { damageExperience, settleCampaignGrowth, monthlyCivicExperience, rivalTrainingExperience, validateGrowth } from './CampaignGrowth.js';
 import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor, TRAIT_LEVEL } from './OfficerTraits.js';
@@ -1745,7 +1744,7 @@ export class GameModel {
   meetOfficer(city,general,found,guaranteed=false) {
     const intelligence=this.intelligence(general);
     const appeal = this.state.ruleset === 'baye2' ? this.persuasion(general) : intelligence;
-    // Only followLead can supply a guaranteed introduction, after checking the patron.
+    // Completed investigations and the final visit to Zhuge Liang guarantee recruitment.
     if (!guaranteed && (found.patron ? found.patron !== general.name : this.roll(VISIT_ROLL) >= appeal)) {
       const text = `打听到${found.name}在本城，暂未招入麾下。`;
       const detail = { status: 'lead', summary: text };
@@ -1988,7 +1987,6 @@ export class GameModel {
       if(city.regroupMonth<=monthIndex(this.state))delete city.regroupMonth;
       if (city.domesticDelegation?.paused) city.domesticDelegation.paused = false;
       const student=this.state.ruleset==='baye2' && studentFor(city);
-      const studying=studyPartners(this,city);
       for (const general of city.generals) {
         const order=this.orderFor(general.id);
         const local=this.state.ruleset==='baye2'?garrisonBenefits(city,general,order):{stamina:0,experience:0};
@@ -2000,7 +1998,7 @@ export class GameModel {
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
         const monthlyExperience = monthlyCivicExperience(this.state,general) + rivalTrainingExperience(this,general) +
-          local.experience + (studying.has(general.id)?4:0) + (general===student?6:0) +
+          local.experience + (general===student?6:0) +
           (this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : general.owner === this.player ? 8 : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
@@ -2031,6 +2029,7 @@ export class GameModel {
     })).sort((a, b) => b.after.cities - a.after.cities || a.owner.localeCompare(b.owner));
     const world = { year, month, ruler: this.player, events, factions, reports };
     delete this.state.pendingMonth;
+    inviteToCourt(this);
     this.worldHistory.unshift(world);
     this.state.worldHistory.length = Math.min(this.worldHistory.length, 12);
     return world;
@@ -2500,7 +2499,7 @@ export class GameModel {
     if (defenders.length && enemySupply) {
       openCommand(this);
       faceStartingFormations(this.battle);
-      this.logOpeningRelics();
+      this.logBattleOpening();
       openBonds(this.battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     }
     if (!defenders.length) this.finishBattle('player', '城内无可出战守军');
@@ -2582,7 +2581,7 @@ export class GameModel {
     battle.tactic = battle.deployment.tactic || 'steady';
     if(battle.deployment.delegate===true) battle.delegate=true;
     delete battle.deployment;
-    this.logOpeningRelics();
+    this.logBattleOpening();
     openBonds(battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
     this.finishBattleIfNeeded();
   }
@@ -2620,7 +2619,9 @@ export class GameModel {
     this.battleLog(`${unit.name}撤回移动，可重新选择路线。`);
   }
 
-  logOpeningRelics() {
+  logBattleOpening() {
+    const line=rematchLine(this.state,this.battle);
+    if(line)this.battleLog(line);
     for (const unit of this.battle.units) {
       const bonus = hasArt(unit) ? openingResolveBonus(unit) : 0;
       if (bonus) this.battleLog(`${unit.name}携三略出战，战意 +${bonus}。`);
@@ -3383,7 +3384,6 @@ export class GameModel {
     if (!battle.supplies.enemy) { this.finishBattle('player', '敌军粮草耗尽'); return; }
     battle.turn++;
     refreshBonds(battle,text=>this.battleLog(text),battleStoryRecorder(this.state));
-    aidPartners(this.state,battle,text=>this.battleLog(text));
     const stateChanges = new Map();
     battle.units.forEach(unit => {
       delete unit.chargeDir;

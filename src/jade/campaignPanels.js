@@ -1,3 +1,4 @@
+import { journal } from './saga.js';
 import {attributeGuide, sortRoster, rosterHint} from './officerGrade.js';
 import { affiliation, canPromote, cityFilters, citySequence, foodRisk, marchesTo, stationedOfficers, supplyOrigins, marchOrigins } from './campaignAgenda.js';
 import { cityAtlasDetail } from './cityAtlas.js';
@@ -284,7 +285,7 @@ function intelligence(game,ui,agenda,view){
       (other.length?heading('其他事项 · '+other.length)+agendaRows(game,other,view):'');
   }
   if(tab==='history'){
-    return heading('月末纪事')+(game.worldHistory.slice(0,12).map((w,i)=>
+    return journal(game.state.saga,safe,view.generalPortrait)+heading('月末纪事')+(game.worldHistory.slice(0,12).map((w,i)=>
       row(`${w.year} 年 ${w.month} 月`,`政令 ${w.reports?.length||0} · 天下 ${monthWorldEvents(w).length} · 灾情 ${monthDisasters(w,game.player).length}`,'open-world-report',i)).join('')||
       empty('月末结算后可在这里回看。'))+heading('政令留档')+archive(reports)+heading('近期纪要')+
       game.state.messages.map(m=>note(campaignHint(m))).join('');
