@@ -127,7 +127,7 @@ async function run(browser, zip, width, height, known) {
     await see(`${sheet} ${action('choose-general')}:enabled`);
     await tap(`${sheet} ${action('choose-general')}:enabled`);
     await see(`${sheet} ${action('choose-general')}[aria-pressed=true]`);
-    const submit = {exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'核对军令'};
+    const submit = {exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'下一步'};
     assert.equal(await text(`${sheet} ${action(type==='battle'?'march-review':'submit-order')}`),submit[type] || '确认下令');
     if (type === 'raid') {
       await review(action('submit-order'),`${group('raid-review')} ${action('confirm-raid')}`);

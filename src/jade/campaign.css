@@ -123,7 +123,7 @@
   --leaf-art:url("../assets/jade/edicts/realm.webp");
   --leaf-ratio:1254 / 414;
 }
-#app :is([data-command-group="company"],[data-command-group="origins"],[data-command-group="raid-review"]) { --leaf-art:url("../assets/jade/edicts/commander.webp") }
+#app :is([data-command-group="origins"],[data-command-group="raid-review"]) { --leaf-art:url("../assets/jade/edicts/commander.webp") }
 .cp-note, .cp-governor, .cp-world p, .cp-danger p, .cp-policy {
   margin: .45em 0; color:var(--cp-ink); font: 500 clamp(14px,3.9cqw,17px)/1.55 var(--jade-body);
 }

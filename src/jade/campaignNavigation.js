@@ -8,7 +8,7 @@ const initial = () => ({
   pendingItem:null, personnelReview:null, disposalSelection:[],
   generalId:null, generalSkillId:null, directPromotion:false, studyDraft:null, studySelection:[],
   studyCity:null, diplomacyAction:null, embassy:null, realm:null,
-  rescue:null, supplyDraft:null, companyDraft:null, raidReview:false,
+  rescue:null, supplyDraft:null, raidReview:false,
   cityTab:'overview', officerFilter:'all', intelTab:'tasks',
   talentFilter:'all', cityFilter:'owned', supplyTarget:null
 });
@@ -89,7 +89,7 @@ export function campaignNavigation(app,ui) {
         talents:'武将管理',academy:'培养',general:'武将',realm:'城池管理',disposal:'处置',
         items:'道具管理',give:'赏赐道具',discoveries:'访贤问宝','treasure-book':'宝物簿',
         distribution:'分配兵力',donors:'供粮城',origins:'出发城',captives:'俘虏',
-        'diplomacy-targets':'目标列表',exchange:'修改',transport:'修改',company:'编队'};
+        'diplomacy-targets':'目标列表',exchange:'修改',transport:'修改'};
       return state?.commandMenu ? names[state.commandMenu]?'返回'+names[state.commandMenu]:'上一步' : '返回地图';
     },
     restore(){

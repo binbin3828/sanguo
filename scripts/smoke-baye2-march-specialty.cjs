@@ -68,13 +68,17 @@ const {chromium} = require('playwright');
       assert.ok(path.includes(pick.route.name));
       assert.ok(path.includes(pick.route.focus));
       await layout('march-benefit');
-      await tap('march-adopt');
+      await tap('march-roster');
+      for(const id of pick.plan.ids)await page.locator('.march-officer[data-id="'+id+'"]').tap();
+      const ids=await page.locator('.march-officer[aria-pressed=true]').evaluateAll(rows=>rows.map(row=>row.dataset.id));
+      assert.deepEqual(ids.sort(),[...pick.plan.ids].sort());
+      await tap('march-intel');
       const readDraft=()=>page.evaluate(()=>({
-        ids:[...document.querySelectorAll('button[data-action=choose-commander]')].map(b=>b.dataset.id),
+        summary:document.querySelector('.expedition-summary').innerText,
         food:Number(document.querySelector('[data-carried=food]').textContent.replaceAll(',',''))
       }));
       const draft=await readDraft();
-      assert.deepEqual(draft,{ids:pick.plan.ids,food:pick.plan.food});
+      assert.equal(draft.food,pick.plan.food);
       await preview.tap();
       const detail=page.locator('.ca-detail');
       assert.equal(await detail.getAttribute('data-city'),String(pick.to));
@@ -94,7 +98,7 @@ const {chromium} = require('playwright');
         return readCheckpoint().state.orders.find(o=>o.type==='battle');
       });
       assert.equal(order.targetId,pick.to);
-      assert.deepEqual(order.personIds,draft.ids);
+      assert.deepEqual(order.personIds,pick.plan.ids);
       assert.equal(order.cargo.food,draft.food);
       assert.deepEqual(errors,[]);
       console.log(width+'×'+height+' '+pick.route.name+' → '+pick.city+' · '+pick.title+' 选城、占领收益、编成、城略返回与出征读档通过');

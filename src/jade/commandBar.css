@@ -279,37 +279,9 @@
   #app .provision-line .ink-key {padding-inline:3px;min-width:44px}
 }
 
-/* March decisions stay above the current position in the officer list. */
-#app .march-dialog {
-  --leaf-art:url("../assets/jade/edicts/commander.webp");container-type:inline-size;
-  width:min(92vw,460px);max-width:none;max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  overflow:hidden;overscroll-behavior:contain;padding:2px;margin:auto;border:3px double #966631;
-  background:var(--jade-sheet);color:var(--ink);box-shadow:0 16px 48px #061d1973;border-radius:3px;
-  font:500 16px/1.4 var(--jade-body);
-}
-#app .march-dialog[open] {display:flex;flex-direction:column}
-.march-dialog::backdrop {background:#0c211caa}
-#app .march-dialog .task-banner {min-height:clamp(75px,27cqw,112px);border-bottom:var(--jade-border)}
-#app .march-dialog h2 {font:400 clamp(25px,8.4cqw,36px)/1.15 var(--jade-font);margin:0}
-#app .march-dialog .task-banner small {font-size:clamp(13px,4cqw,17px)}
-.march-dialog-body {padding:6px 4.5% 12px;min-height:0;overflow:auto}
-#app .march-dialog .provision {padding-block:12px}
-#app .march-dialog .provision-line label {font:400 clamp(20px,6.5cqw,26px) var(--jade-font)}
-#app .march-dialog .provision-line b {font-size:clamp(19px,7cqw,30px)}
-#app .march-dialog .provision-hint {font-size:clamp(13px,4.2cqw,17px)}
-#app .march-dialog p {margin:6px 0;color:var(--jade-ink);font-size:15px}
-#app .march-dialog .provision-warning {color:var(--jade-red)}
-#app .march-dialog p:empty {display:none}
-#app .march-dialog .task-actions {display:grid;flex:none;border-top:var(--jade-border);padding:12px 4.5%;grid-template-columns:1fr 1.65fr}
-.march-dialog dl {margin:0}
-.march-dialog dl>div {display:flex;align-items:center;justify-content:space-between;gap:9px;padding-block:11px;border-bottom:var(--jade-border)}
-.march-dialog dd {font-weight:700;margin:0}
-.march-dialog .provision-line .ink-key {min-width:44px}
-@media (max-height:520px) {
-  #app .march-dialog .task-banner {min-height:42px}
-  #app .march-dialog h2 {font-size:21px}
-  #app .march-dialog .task-actions {padding-block:4px}
-}
+#app .march-check .provision {padding:5px 0 12px}
+#app .march-check .provision-line .ink-key {min-height:44px}
+#app .march-check .provision-hint {line-height:1.45;font-size:clamp(13px,3.7cqw,16px)}
 
 #app .jw-map-orders .task-head {z-index:4}
 #app .jw-map-orders[data-order=relief] .task-bar .world-map-tools {padding-inline:6px}

@@ -566,20 +566,19 @@ async function reverse({find,click,tap,back,text,count,shot,checkMap,group,state
   await shot('origins');
   await tap('choose-origin',data.id);
   assert.match(await text('.order-dialog-head'),/建业 → 寿春/);
-  await tap('march-adopt');
-  await tap('march-supplies');await tap('battle-cargo-preset','money');
+  await click('.march-officer:enabled');
+  await tap('march-review');await tap('battle-cargo-preset','money');
   await tap('battle-cargo-preset','food');
-  await click('.march-dialog [data-apply]');
-  const draft=async()=>[await text('[data-carried=food]'),await text('[data-carried=money]'),
-    await text('.commander-choice')];
+  const draft=async()=>[await text('[data-cargo-value=food]'),await text('[data-cargo-value=money]'),
+    await text('.march-chief')];
   const first=await draft();
-  await tap('march-intel');await tap('march-distribute');await back();await back();
+  await back();await tap('march-intel');await tap('march-distribute');await back();await back();await tap('march-review');
   assert.deepEqual(await draft(),first);
   await shot('march');
-  await back();await back();await checkMap('寿春');
+  await back();await back();await back();await checkMap('寿春');
   assert.deepEqual(await state(),before);
   await tap('march-origins');await tap('choose-origin',data.id);
-  await tap('march-adopt');await tap('march-review');await tap('submit-order');
+  await click('.march-officer:enabled');await tap('march-review');await tap('submit-order');
   await checkMap('寿春');
   const {orders}=await state();
   assert.equal(orders.length,1);
@@ -656,14 +655,14 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
   assert.deepEqual(await cargo(),saved);
   await back();
   await click('.edict-book footer [data-id=military]');
-  await tap('company-open');await click('[data-action=choose-company]:enabled');
-  await tap('company-start');await tap('open-map-panel','destinations');
+  assert.equal(await page.locator('[data-action=company-open]').count(),0);
+  await tap('start-map-order','battle');await tap('open-map-panel','destinations');
   await click('.world-map-dialog [data-action=map-order-target]');
+  await click('.march-officer:enabled');
   assert.match(await text('.expedition-summary'),/已选 1 \/ 10 将/);
-  await back();await back();await back();
-  await group('company');
-  await active('choose-company',await find('[data-action=choose-company]:enabled').getAttribute('data-id'));
-  await back();await back();await checkMap(data.first);
+  await tap('march-review');await back();
+  assert.match(await text('.expedition-summary'),/已选 1 \/ 10 将/);
+  await back();await back();await back();await back();await checkMap(data.first);
   assert.deepEqual(await state(),initial);
   await tap('open-command','domestic');
   await tap('menu-order','farm');await tap('roster-next');await tap('submit-order');

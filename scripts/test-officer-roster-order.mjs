@@ -28,11 +28,11 @@ function fixture() {
 const names = ({ ranked }) => ranked.map(({ general }) => general.name);
 const rank = (game, type, options = {}) => rankOfficerOrder(game, { cityId: 0, type, ...options });
 
-test('按政令排序时可用武将优先，智力算装备，出征按当前兵力', () => {
+test('按政令排序时可用武将优先，智力算装备，出征按综合能力', () => {
   const game = fixture();
   assert.deepEqual(names(rank(game, 'search')), ['军师', '书吏', '猛将', '伤员']);
   assert.deepEqual(names(rank(game, 'farm')), ['军师', '书吏', '猛将', '伤员']);
-  assert.deepEqual(names(rank(game, 'battle')), ['伤员', '猛将', '军师', '书吏']);
+  assert.deepEqual(names(rank(game, 'battle')), ['伤员', '军师', '猛将', '书吏']);
   assert.deepEqual(names(rank(game, 'govern')), ['书吏', '猛将', '军师', '伤员']);
   assert.deepEqual(names(rank(game, 'surrender', { targetId: '俘虏' })), ['军师', '书吏', '猛将', '伤员']);
   assert.equal(game.city(0).generals[0].name, '猛将');

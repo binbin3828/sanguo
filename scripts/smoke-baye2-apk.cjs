@@ -116,9 +116,9 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    assert.equal(await page.locator('.ft-matrix td').count(),36);
    assert.match(await page.locator('.ft-notes').innerText(),/步耗/);
    await page.locator('.ft-sheet [data-close]').tap();
-   await tap('march-adopt');await tap('march-roster');
+   await tap('march-roster');await page.locator('.march-officer:enabled').first().tap();await tap('march-review');
    assert.match(await page.locator('[data-battle-cargo-preview]').innerText(),/留守/);
-   assert.ok(await page.locator('[data-action=march-review]').isEnabled());
+   await page.locator('[data-action=submit-order]:enabled').waitFor();
    for(const file of ['game/OfficerTraits','game/OfficerPaths','game/HeroArts','game/LoadoutCouncil','jade/officerPaths','jade/battle/heroEffects','game/CitySpecialties','game/CityStrategy','game/CityService','game/MarchTerrain','jade/cityAtlas','jade/marchIntel','game/Diplomacy','game/DiplomacyAI','game/Treaties','game/AlliedArmies','game/ForeignAid','jade/diplomacy','game/OfficerHonors','game/OfficerBonds','game/BondStories','game/FrontSupply','game/MarchCouncil','jade/officerLegacy','game/OfficerCareer'])
      assert.ok(assets.has('src/'+file+'.js'));
    assert.ok(assets.has('src/jade/officerCareer.js'));

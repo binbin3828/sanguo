@@ -198,9 +198,8 @@ function actions(game, city, group, options) {
       scout(),
       order('recruit', `单将上限 ${fmt(max)} 兵${bonus('levy', '月兵额', '%')}`, city.loyalty < 1 ? '民忠不足' : quota < 10 ? '本月兵额已尽' : funds(1), { cost: '10 兵 1 金' }),
       entry('distribution', assigned ? `可补 ${fmt(assigned)} 兵` : '手动配兵或自动补兵', {
-        label: '分配兵力', action: 'open-command', highlight:assigned, blocked: !stationedOfficers(game,city).length && '无在城武将'
+        label: '分配兵力', wide:true, action: 'open-command', highlight:assigned, blocked: !stationedOfficers(game,city).length && '无在城武将'
       }),
-      entry('company', `已存 ${Object.keys(game.state.companies || {}).length} 支编队`, { action: 'company-open', label: '常用编队' }),
       section('行军补给'),
       entry('orders', `本城已派 ${marches.length} 路`, { action: 'city-tab', label: '出征部队' }),
       entry('supply', grain.defense ? `守城缺 ${fmt(grain.gap)} 粮` : '跨城调运粮草', { action: 'front-supply', label: '前线补给', highlight:grain.defense }),

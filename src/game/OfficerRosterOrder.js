@@ -27,8 +27,8 @@ export function rankOfficerOrder(game, { cityId, type, targetId, targetCityId, t
   let compare = (a, b) => compareOfficerCombat(game, a.general, b.general);
   const byScore = (a, b) => b.score - a.score || compareOfficerNames(a.general, b.general);
   if (type === 'battle') {
-    hint = '按当前兵力';
-    compare = (a, b) => compareOfficerTroops(game, a.general, b.general);
+    hint = '按综合能力排序';
+    compare = (a, b) => compareRoster(game, a.general, b.general);
   } else if(type==='search' && game.state?.ruleset==='baye2') {
     hint=direction==='treasure'?'按寻宝机缘':direction==='talent'?'按访贤机缘与交涉':'按寻访机缘与交涉';
     compare=(a,b)=>b.score-a.score || generalCombatScore(game,a.general)-generalCombatScore(game,b.general) ||

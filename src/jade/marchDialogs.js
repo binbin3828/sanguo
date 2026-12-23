@@ -1,86 +1,42 @@
-import {amountSlider, applyPreset, readAmount} from './provisions.js';
+import {tactics} from '../game/Companies.js';
+import {amountSlider} from './provisions.js';
 
 const fmt=n=>n.toLocaleString('zh-CN');
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
-function openMarchDialog(root,title,subtitle,content,actions) {
-  const sheet=document.createElement('dialog');
-  sheet.className='march-dialog';
-  sheet.setAttribute('aria-labelledby','march-dialog-title');
-  sheet.innerHTML=`<header class="task-head"><div class="task-banner">
-      <h2 id="march-dialog-title">${title}</h2><small>${safe(subtitle)}</small>
-    </div></header>
-    <div class="march-dialog-body">${content}</div>
-    <footer class="strategy-sheet-actions task-actions">${actions}</footer>`;
-  root.querySelector('.jade-campaign').append(sheet);
-  sheet.addEventListener('click',event=>{
-    if(event.target===sheet || event.target.closest('[data-dismiss]'))sheet.close();
-  });
-  sheet.addEventListener('close',()=>sheet.remove(),{once:true});
-  sheet.showModal();
-  return sheet;
+export function cargoPreview(plan){
+  return plan.preview.split(' · ').map(part=>`<span>${safe(part)}</span>`).join(' · ');
 }
 
-// Editing supplies never touches the order until the player accepts the draft.
-// Native cancel (Escape or Android back) discards the local copy.
-export function editMarchSupplies(root,game,order,planFor,accept) {
-  const city=game.city(order.cityId),target=game.city(order.targetId);
-  const draft={...order};
-  const plan=planFor(game,draft);
-  const recommended=draft.foodManual?planFor(game,{...draft,foodManual:false}).food:plan.food;
-  const subtitle=city.name+'出征'+target.name+' · '+(order.selectedIds.length?fmt(plan.troops)+' 兵':'按推荐阵容估算');
-  const hint=(key,label)=>`<span data-usage="${key}"></span><span>${safe(city.name)}余${label} <b data-left="${key}"></b></span>`;
-  const sheet=openMarchDialog(root,'出征辎重',subtitle,
-    amountSlider('cargo','food','军粮',plan.food,{min:Math.min(1,city.food),max:city.food,recommended,hint:hint('food','粮')})+
-    amountSlider('cargo','money','金钱',plan.money,{max:city.money,recommended:0,reset:'不带',hint:hint('money','钱')})+
-    '<p class="provision-warning" aria-live="polite"></p>',
-    '<button class="ink-key" data-dismiss>取消</button><button class="button primary" data-apply>确定配给</button>');
-  const confirm=sheet.querySelector('[data-apply]');
-  function update(current){
-    const rounds=current.review?.rounds ?? (current.need?Math.floor(current.food/current.need):0);
-    sheet.querySelector('[data-usage=food]').textContent=target.owner ?
-      (current.review?.joined?'合军约可用 ':'约可用 ')+rounds+' 回合' : '进驻后用于守城';
-    sheet.querySelector('[data-usage=money]').textContent=current.money?'战败也会留在目标城':'可作新城经费';
-    sheet.querySelector('[data-left=food]').textContent=fmt(city.food-current.food);
-    sheet.querySelector('[data-left=money]').textContent=fmt(city.money-current.money);
-    sheet.querySelector('.provision-warning').textContent=current.reason || current.warning || '';
-    confirm.disabled=!!current.reason;
-  }
-  sheet.addEventListener('input',event=>{
-    const input=event.target;
-    if(!input.matches('[data-battle-cargo]'))return;
-    const key=input.dataset.battleCargo;
-    draft[key]=readAmount(input);
-    if(key==='food')draft.foodManual=draft.food!==recommended;
-    update(planFor(game,draft));
-  });
-  sheet.addEventListener('click',event=>{
-    const preset=event.target.closest('[data-preset]');
-    if(preset){
-      event.stopPropagation();
-      applyPreset(preset);
-    }
-    if(event.target===confirm){
-      const current=planFor(game,draft);
-      if(current.reason)return;
-      sheet.close();
-      accept({food:current.food,foodManual:!!draft.foodManual,money:current.money});
-    }
-  });
-  update(plan);
+export function defenseMode(draft){
+  const choices=(items,action,selected)=>Object.entries(items).map(([id,label])=>
+    `<button data-action="${action}" data-id="${id}" aria-pressed="${id===selected}">${label}</button>`).join('');
+  const tactic=draft.tactic || 'steady';
+  const advice={steady:'围绕城池迎敌，优先击破敌方主将',charge:'向外截击，主力仍守核心',guard:'贴近核心互保，避免追远'};
+  return `<section class="march-mode realm">
+    <div class="realm-options pair">${choices({manual:'亲自指挥',delegate:'委派作战'},'command-mode',draft.delegate?'delegate':'manual')}</div>
+    ${draft.delegate?`<div class="realm-options">${choices(tactics,'command-tactic',tactic)}</div>
+      <p>${advice[tactic]}。本战可接管。</p>`:''}
+  </section>`;
 }
 
-export function reviewMarch(root,game,order,plan) {
-  const city=game.city(order.cityId),target=game.city(order.targetId);
-  const names=order.selectedIds.map(id=>city.generals.find(person=>person.id===id)?.name);
-  const details=[['主帅',names[0]],['出征将士',names.length+' 将 · '+fmt(plan.troops)+' 兵'],
-    ['军粮',fmt(plan.food)],['金钱',fmt(plan.money)],['作战方式',order.delegate?'委派快算':'亲自指挥']];
-  if(order.invited)details.push(['邀军合围',order.invited]);
-  const sheet=openMarchDialog(root,'核对军令',city.name+' 出征 '+target.name+' · 月底开战',
-    `<dl>${details.map(([label,value])=>`<div><dt>${label}</dt><dd>${safe(value)}</dd></div>`).join('')}</dl>
-    <p>${safe(plan.preview)}</p><p class="provision-warning">${safe(plan.warning||'')}</p>`,
-    '<button class="ink-key" data-dismiss>返回选将</button><button class="button primary" data-action="submit-order" disabled>下达军令</button>');
-  // The second tap of a double-tap on 核对军令 must not dispatch the order.
-  const submit=sheet.querySelector('[data-action=submit-order]');
-  setTimeout(()=>{if(sheet.open)submit.disabled=false;},400);
+export function reviewMarch(game,order,plan,joint,portrait) {
+  const city=game.city(order.cityId);
+  const party=order.selectedIds.map(id=>city.generals.find(person=>person.id===id));
+  const leader=party[0];
+  return `<section class="march-check">
+    <h3 class="leaf-topic">出征部队</h3>
+    <div class="march-line"><span class="march-chief">${portrait(leader)}<span>主帅</span><strong>${safe(leader.name)}</strong></span>
+      ${party.length>1?`<button class="ink-key" data-action="march-leader" aria-expanded="${!!order.leaderOpen}">${order.leaderOpen?'收起':'更换主帅'}</button>`:''}</div>
+    ${order.leaderOpen?`<div class="commander-choice"><small>${joint?'各路主帅均失能才判出征失败':'主帅失能则出征失败'}</small>
+      <div>${party.map(g=>`<button data-action="choose-commander" data-id="${safe(g.id)}" aria-pressed="${g===leader}">${safe(g.name)}</button>`).join('')}</div></div>`:''}
+    ${party.length>1?`<p class="march-members">随军　${party.slice(1).map(g=>safe(g.name)).join('、')}</p>`:''}
+    <p>出征 <b>${party.length} 将　${fmt(plan.troops)} 兵</b> · 每将消耗 ${game.rules.battle.stamina} 体力</p>
+    ${order.invited?`<p>邀军合围 · ${safe(order.invited)}</p>`:''}
+    <h3 class="leaf-topic">出征辎重</h3>
+    ${amountSlider('cargo','food','军粮',plan.food,{min:Math.min(1,city.food),max:city.food,recommended:plan.suggested,
+      hint:`<span data-battle-cargo-preview>${cargoPreview(plan)}</span>`})}
+    ${amountSlider('cargo','money','金钱',plan.money,{max:city.money,recommended:0,reset:'不带',
+      hint:`<span data-money-use>${plan.money?'战败也会留在目标城':'可作新城经费'}</span><span>城中余金 <b data-money-left>${fmt(city.money-plan.money)}</b></span>`})}
+  </section>`;
 }

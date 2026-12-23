@@ -31,7 +31,7 @@
 #app .realm p {margin:6px 1px 10px;font-size:14px;color:#664c2d;line-height:1.55}
 #app .realm-caption {margin:9px 0 5px;font-weight:bold}
 #app .realm-caption span {color:#765637;font-size:13px;font-weight:normal}
-#app .realm select,#app .company select {box-sizing:border-box;width:100%;min-height:44px;min-width:0;font-size:16px;color:#214636;background:#fff8edb8;border:1px solid #9675479c;padding:5px}
+#app .realm select {box-sizing:border-box;width:100%;min-height:44px;min-width:0;font-size:16px;color:#214636;background:#fff8edb8;border:1px solid #9675479c;padding:5px}
 #app .realm-options {display:grid;grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px}
 #app .realm-options.solo {grid-template-columns:1fr}
 #app .realm-options.pair {grid-template-columns:repeat(2,1fr)}
@@ -45,13 +45,6 @@
 #app .realm-options.pause button[aria-pressed=true] {color:#fff5dc;background:#8a321b;border-color:#8a321b}
 #app .month-delegation-city summary {min-height:44px;align-items:center}
 #app .month-delegation-city summary b,#app .month-delegation-heading span {color:#205544}
-#app .company {margin-block:5px 8px;border-block:1px solid #99784675;padding:0 1%}
-#app .company-toggle {display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;background:transparent;color:#205544;padding:0 2px;border:0;font-size:16px}
-#app .company-toggle span {font-size:14px}
-#app .company p {line-height:1.5;font-size:14px;margin:6px 0;color:#5f4626}
-#app .company .company-missing {color:#942e1d}
-#app .company button:disabled {opacity:.55}
-#app .company .realm-options button {min-height:44px;padding:1px;border-radius:0}
 #app .convoy-brief {color:#73401e;font-size:14px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:345px) {
   #app .realm-entry span,#app .realm-row span:nth-child(3) {font-size:12px}

@@ -126,7 +126,8 @@ async function measure(browser, viewport, task) {
       await city('寿春');
       assert.match(await p.locator('.expedition-sheet').innerText(),/寿春/);
       await mark('formation');
-      await act('采用推荐','march-adopt');
+      await tap('选择主帅','.march-officer:enabled');
+      await act('核对军令','march-review');
       await submit();
       await mark('issued');
     }

@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
       page.on('pageerror',e=>errors.push(e.message));
       const tap=key=>page.locator('[data-action="'+key+'"]').first().tap();
       const shot=async name=>{
-        const overflow=await page.locator('.strategy-order-sheet,.defense-pick,.defense-strength,.company,.strategy-order-dock').evaluateAll(nodes=>
+        const overflow=await page.locator('.strategy-order-sheet,.defense-pick,.defense-strength,.march-mode,.strategy-order-dock').evaluateAll(nodes=>
           nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
         assert.deepEqual(overflow,[]);
         if(process.env.SCREEN)await page.screenshot({path:'test-results/defense-'+name+width+'.jpg'});
@@ -58,9 +58,10 @@ const assert=require('node:assert/strict');
       assert.ok(await deploy.isDisabled());
       await list.nth(1).tap();
       await tap('defense-bulk');
-      await tap('company-toggle');
-      await page.locator('[data-action=company-tactic][data-id=guard]').tap();
-      assert.match(await page.locator('.company').innerText(),/贴近核心/);
+      await page.locator('[data-action=command-mode][data-id=delegate]').tap();
+      await page.locator('[data-action=command-tactic][data-id=guard]').tap();
+      assert.match(await page.locator('.march-mode').innerText(),/贴近核心/);
+      await page.locator('[data-action=command-mode][data-id=manual]').tap();
       await shot('tactic');
       await deploy.tap();
       await page.locator('.battle-shell:not([inert])').waitFor();

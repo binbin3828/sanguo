@@ -13,7 +13,7 @@ const assert=require('node:assert/strict');
       page.setDefaultTimeout(15000);
       const tap=action=>page.locator('[data-action="'+action+'"]').tap();
       const shot=async label=>{
-        const overflow=await page.locator('.strategy-order-sheet,.defense-pick,.defense-strength,.company,.strategy-order-dock,.battle-unit-detail,.siege-report-body,.siege-party')
+        const overflow=await page.locator('.strategy-order-sheet,.defense-pick,.defense-strength,.march-mode,.strategy-order-dock,.battle-unit-detail,.siege-report-body,.siege-party')
           .evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
         assert.deepEqual(overflow,[]);
         if (process.env.SCREEN) await page.screenshot({path:'test-results/allied-'+label+'-'+width+'.jpg'});
@@ -66,8 +66,7 @@ const assert=require('node:assert/strict');
         assert.match(await page.locator('.siege-party').innerText(),/刘备、孙权两路合围/);
         await tap('defense-bulk');
         assert.match(await page.locator('.defense-strength').innerText(),/已选 20 将/);
-        await tap('company-toggle');
-        assert.ok(await page.locator('[data-action=company-save]').isDisabled());
+        assert.equal(await page.locator('[data-action=company-save]').count(),0);
         await shot('deployment');
         await tap('deploy-defenders');
       }

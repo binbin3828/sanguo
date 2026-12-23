@@ -19,7 +19,7 @@ const chapterContents = {
   ],
   military: [
     '出征',
-    '【整军备战】', '侦察', '征兵', '分配兵力', '常用编队',
+    '【整军备战】', '侦察', '征兵', '分配兵力',
     '【行军补给】', '出征部队', '前线补给',
     '【特殊军令】', '掠夺本城'
   ],
@@ -49,7 +49,7 @@ test('四章入口顺序、插画、外交分栏与特殊处置，预览不改�
   for (const [chapter, ids] of Object.entries({
     domestic: city.id+' farm trade patrol govern exchange transport search',
     personnel: 'officers move study items treat-people captives disposal',
-    military: 'battle scout recruit distribution company orders supply raid',
+    military: 'battle scout recruit distribution orders supply raid',
     diplomacy: 'embassy embassy embassy embassy induce alienate canvass counterespionage scout rescue'
   })) {
     const html = page(chapter, {backLabel:'返回详情'});
@@ -166,6 +166,8 @@ test('政令插画按实际图集和位置去重，外交捷径与军事侦察�
       slots.set(slot,name);
     }
   }
-  assert.equal(icons.size,32);
-  assert.equal(slots.size,32);
+  assert.equal(icons.has('company'),false);
+  assert.doesNotMatch(page('military'),/常用编队|company-open/);
+  assert.equal(icons.size,31);
+  assert.equal(slots.size,icons.size);
 });
