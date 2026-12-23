@@ -5,7 +5,6 @@ import { cityOrderBook } from './cityOrders.js';
 import { campaignHint } from './orderStories.js';
 import { automationSummary, edictIllustration } from './edicts.js';
 import { careerRoster } from './officerCareer.js';
-import { studyRoster, nodes } from '../game/OfficerStudy.js';
 import { governanceSettings, policies, isFront } from '../game/Governance.js';
 import { monthWorldEvents, monthDisasters } from '../game/MonthAudience.js?v=jade';
 import { CALAMITY_NAMES } from '../game/GameModel.js?v=20261212-chronicle';
@@ -96,7 +95,7 @@ function roster(game,city,filter,view){
   const filters=tabs('officer-filter',filter,{all:'驻将 '+all.length,ready:'待命 '+ready.length,captives:'俘虏 '+captives.length},'本城武将');
   const actions=filter==='captives'
     ?link('招降俘虏','open-command','captives',captives.length?'':'暂无俘虏')+link('流放与处斩','open-disposal')
-    :link('道具管理','open-command','items')+link('武将培养','city-study')+link('分配兵力','open-command','distribution');
+    :link('道具管理','open-command','items')+link('分配兵力','open-command','distribution');
   const upgrade=promotions.length ? row(`兵种可进阶 · ${promotions.length} 将`,promotions.map(g=>g.name).join('、'),
     'promote-ready',promotions[0].id,'','','cp-upgrade','去进阶') : '';
   return filters+upgrade+`<div class="cp-tools">${actions}</div>`+
@@ -192,21 +191,16 @@ function cityFile(game,city,ui,view){
   });
 }
 
-function talentList(game,ui,view){
+function talentList(game,view){
   const {officerRoster,officerRow,generalPortrait}=view;
-  const students=studyRoster(game);
-  const focus=game.ownedCities().flatMap(c=>game.generals(c.id)).filter(g=>g.focus);
   const list=game.ownedCities().map(city=>{
-    const officers=game.generals(city.id).filter(g=>ui.talentFilter==='all'||g.focus);
+    const officers=game.generals(city.id);
     return officerRoster(sortRoster(game,officers).map(g=>officerRow(game,g,{action:'view-general',data:{city:city.id}})).join(''),
       city.name,{count:officers.length+' 将',hint:rosterHint});
   }).join('');
-  const moving=game.orders.filter(o=>!o.resolved && o.type==='move' && o.traveler?.owner===game.player &&
-    (ui.talentFilter==='all'||o.traveler.focus));
-  return row('全军培养',`待培养 ${students.length} 将 · 可批量采用推荐`,'study-roster')+
-    careerRoster(game.state,safe,fmt,generalPortrait)+
-    tabs('talent-filter',ui.talentFilter,{all:'全军名册',focus:`重点将 ${focus.length}`},'筛选名册')+
-    (list || empty('暂无重点武将。在武将详情中可设置重点培养。'))+
+  const moving=game.orders.filter(o=>!o.resolved && o.type==='move' && o.traveler?.owner===game.player);
+  return careerRoster(game.state,safe,fmt,generalPortrait)+
+    (list || empty('暂无驻城武将。'))+
     (moving.length?heading('调动途中')+moving.map(o=>note(o.personName+' → '+game.city(o.targetId).name)).join(''):'');
 }
 
@@ -221,7 +215,7 @@ function worldOverview(game,city){
     <p>同盟 ${size('同盟')}　停战 ${size('停战')}　敌城 ${size('敌城')}　无主 ${size('无主')}</p></section>`+
     `<nav class="cp-world-grid" aria-label="天下事务">`+
     tile('城池管理','太守 · 托管策略','realm','open-command','realm')+
-    tile('武将管理',`${idle} 将待命 · 培养`,'talents','open-command','talents')+
+    tile('武将管理',`${idle} 将待命`,'talents','open-command','talents')+
     tile('访贤问宝','打听 · 追查线索','discoveries','open-command','discoveries')+
     (game.state.diplomacy?tile('外交总览','诸侯 · 盟约来书','embassy','open-embassy'):'')+
     tile('城池特色','收益 · 地形道路','atlas','open-atlas','','data-city="'+city.id+'"')+
@@ -235,27 +229,25 @@ export function opportunityRows(tasks) {
 }
 
 export function agendaTitle(task){
-  const {city,kind,letter,watch,g}=task;
+  const {city,kind,letter,watch}=task;
   if(kind==='letter')return `${letter.from}来使 · ${letter.left===1?'本月到期':`余 ${letter.left} 月`}`;
   if(kind==='disaster')return `${city.name} · ${disaster(city)}`;
-  if(kind==='study')return `${city.name} · ${g.name}待培养`;
   return `${city.name} · `+(watch.shortage?`${watch.firstShortage} 月预计断粮`:`守粮约 ${watch.rounds} 回合`);
 }
 
 export function agendaAction(task){
   if(task.kind==='letter' && task.urgent)return '去答复';
   if(task.kind==='disaster' && task.steward)return '亲自安排';
-  return {food:'去补粮',disaster:'去救灾',letter:'查看国书',study:'去培养'}[task.kind];
+  return {food:'去补粮',disaster:'去救灾',letter:'查看国书'}[task.kind];
 }
 
 export function agendaRows(game,agenda,{executorReason},compact=false){
   return agenda.map(task=>{
-    const {kind,city,letter,g,watch}=task;
+    const {kind,city,letter,watch}=task;
     const label=agendaTitle(task);
     const taskRow=(detail,action,id,extra='',blocked='',classes='')=>
       row(label,detail,action,id,extra,blocked,classes,agendaAction(task));
     if(kind==='letter')return taskRow(letter.title,'read-letter',letter.id);
-    if(kind==='study')return taskRow(Object.keys(task.choices).map(k=>nodes[k].name).join('、')+' · 重点将须亲选','study-open',g.id,`data-city="${city.id}"`);
     if(kind==='disaster'){
       const cost=game.rules.govern.money;
       const reason=city.money<cost?`需 ${cost} 金，现有 ${city.money} 金`:executorReason(game,city,'govern');
@@ -316,8 +308,8 @@ export function campaignPanel(game,city,ui,agenda,view){
     tabs:tabs('intel-tab',ui.intelTab,{tasks:'待办',army:'军报',civil:'政报',history:'纪事'},'奏报分栏'),listKey:'intel-'+ui.intelTab
   });
   if(group==='world')return commandSheet(city,'天下',worldOverview(game,city),{...options,subtitle:game.player+' · 势力总览'});
-  if(group==='talents')return commandSheet(city,'武将管理',talentList(game,ui,view),{
-    ...options,subtitle:game.player+' · 全军名册',listKey:'talents-'+ui.talentFilter
+  if(group==='talents')return commandSheet(city,'武将管理',talentList(game,view),{
+    ...options,subtitle:game.player+' · 全军名册',listKey:'talents'
   });
   if(group==='origins'){
     const sources=marchOrigins(game,city,executorReason);

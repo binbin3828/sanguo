@@ -19,7 +19,6 @@ async function seed(){
   capture(home,enemy);
   const g=game.generals(home.id)[0];
   g.level=10;
-  g.focus=false;
   home.money=4000;
   home.food=20000;
   home.troops=100;
@@ -53,7 +52,7 @@ async function check(browser,width,height){
   await city(home);
   await shot('map');
   await tap('open-command','personnel');
-  for(const id of ['officers','study','captives'])await page.locator('.edict-action.is-priority[data-id='+id+']').waitFor();
+  for(const id of ['officers','captives'])await page.locator('.edict-action.is-priority[data-id='+id+']').waitFor();
   await shot('staff');
   await tap('city-tab','officers');
   await tap('promote-ready');
@@ -80,9 +79,6 @@ async function check(browser,width,height){
   await tap('branch-confirm');
   await dialog.waitFor();
   assert.equal(await task('promotion').count(),0);
-  await task('academy').tap();
-  await tap('study-apply');
-  await back();await dialog.waitFor();
   assert.equal(await task('academy').count(),0);
   await task('distribution').tap();
   await tap('distribute-all');
@@ -99,7 +95,7 @@ async function check(browser,width,height){
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
   await page.close();
-  console.log(width+' 月末七项跳转、跨城处理、清除已办和开关持久化通过');
+  console.log(width+' 月末六项跳转、跨城处理、清除已办和开关持久化通过');
 }
 
 (async()=>{

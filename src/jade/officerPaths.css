@@ -136,17 +136,15 @@
 .op-paper button>b {font:24px/1 Georgia;flex:none;color:var(--op-gold)}
 .op-art strong {display:block;font:clamp(23px,6.2vw,28px)/1.3 var(--jade-font);color:var(--op-red)}
 .op-paper .op-note {margin-top:10px;padding:7px 9px;border-left:2px solid #58806c;background:#60865d12;color:#274b37;font-size:.96em}
-.op-directions,.op-replace,.op-tools,.op-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.op-directions {grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-#app .op-paper :is(.op-directions,.op-replace,.op-tools) button {
+.op-replace,.op-tools,.op-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#app .op-paper :is(.op-replace,.op-tools) button {
   position:relative;min-height:43px;border:1px solid var(--op-line);border-radius:3px;
   background:#fff6df99;color:var(--op-green);padding:6px 2px;font-weight:bold;
 }
-#app .op-paper :is(.op-directions,.op-replace) button[aria-pressed=true] {
+#app .op-paper .op-replace button[aria-pressed=true] {
   background:var(--jade-key);color:#fff0c4;box-shadow:inset 0 0 0 2px #153f36,inset 0 0 0 3px #c99851;
 }
-.op-directions button small {display:block;font-size:13px;font-weight:500;margin-top:2px}
-.op-path-detail,.op-candidate {padding:10px 0;border-bottom:1px solid var(--op-line)}
+.op-candidate {padding:10px 0;border-bottom:1px solid var(--op-line)}
 .op-paper h5:not(.op-trait h5) {
   display:flex;align-items:center;gap:8px;margin-bottom:5px;
   font-size:clamp(22px,6.2vw,26px);color:var(--op-green);
@@ -154,11 +152,6 @@
 .op-changes {display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--op-green);font-weight:bold;margin-top:7px}
 .op-paper .op-down,.op-paper .op-warning {color:var(--op-red)}
 .op-paper .op-warning {font-weight:700;margin-top:6px}
-.op-nodes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;position:relative;text-align:center;padding:3px 0}
-.op-nodes li {display:flex;flex-direction:column;align-items:center;color:var(--op-gold);line-height:1.35}
-.op-nodes li+li {border-left:1px solid var(--op-line)}
-.op-nodes li b {font:clamp(19px,5.5vw,25px)/1.3 var(--jade-font);margin:3px 0;color:var(--op-ink)}
-.op-nodes li[data-ready=true] :is(b,small) {color:var(--op-green)}
 .op-school {margin-top:7px}
 .op-school b {color:var(--op-green)}
 .op-tools {margin-top:10px}

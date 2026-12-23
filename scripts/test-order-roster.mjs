@@ -12,20 +12,19 @@ const game = { city: () => ({ farming: 95, farmingLimit: 100 }), state: {ruleset
     assert.ok([2,5].includes(n)); return n*2;
   } };
 const ranked = ['甲','乙','丙','丁'].map((id,i) => ({
-  available: i !== 3, general: { id, focus: i===0, stamina:90, intelligence:80 }, score:3-i
+  available: i !== 3, general: { id, stamina:90, intelligence:80 }, score:3-i
 }));
 
-test('推荐沿用排序，预留重点将，跳过不可用者，不改变已选顺序', () => {
+test('推荐沿用排序，跳过不可用者，不改变已选顺序', () => {
   const draft = {type:'surrender', selectedIds:['丙']};
   const pick = d => nextOfficer(game,d,ranked,2,(_,preview) => {
     assert.equal(preview.selectedIds[0],'丙');
     return '';
   });
-  assert.equal(pick(draft).person.id,'乙');
-  assert.equal(pick({...draft,includeFocus:true}).person.id,'甲');
+  assert.equal(pick(draft).person.id,'甲');
   assert.equal(pick({...draft,selectedIds:['乙','丙']}).reason,'已选满');
   assert.deepEqual(draft,{type:'surrender',selectedIds:['丙']});
-  assert.equal(nextOfficer(game,{...draft,selectedIds:['乙','丙']},ranked,10).reason,'余下皆为重点将');
+  assert.equal(nextOfficer(game,{...draft,selectedIds:['甲','乙','丙']},ranked,10).reason,'没有其他可用武将');
 });
 
 test('开发预估封顶且显式传入倍率；外交缺情报不展示成功率', () => {
@@ -48,10 +47,9 @@ function setup(type) {
 }
 
 for (const [type,field] of [['farm','farming'],['trade','commerce']]) {
-  test(`${type}：悬浮提示与单将预计一致，兴业和惠民受各自上限约束，排序分数不变`, () => {
+  test(`${type}：悬浮提示与单将预计一致，开发受城池上限约束，排序分数不变`, () => {
     const {model,city,rows,draft,pick,count} = setup(type);
     const g = rows[0].general;
-    Object.assign(g,{level:25,studies:{mastery:{id:'harvest'},potential:{id:'benevolent'}}});
     city.loyalty = 99;
     const row = () => model.rankedGenerals(city.id,type).find(r=>r.general===g);
     const gains = [2,3,4,5].map(n=>model.developmentGain(g,n));
@@ -63,7 +61,7 @@ for (const [type,field] of [['farm','farming'],['trade','commerce']]) {
     city[field] = city[field+'Limit'] - 1;
     const before = JSON.stringify(model.state);
     assert.equal(row().score,score);
-    assert.match(row().reason,/兴业 · 预计提升 1 · 惠民 \+1$/);
+    assert.match(row().reason,/预计提升 1$/);
     assert.match(orderMetric(model,draft(0),row()),/预计 \+1$/);
     assert.match(edictDevelopment(model,city,draft(0),''),/按单将预计收益排列/);
     assert.match(edictDevelopment(model,city,draft(2),''),/预计增加 1</);
@@ -76,10 +74,9 @@ for (const [type,field] of [['farm','farming'],['trade','commerce']]) {
     const orders = model.issueOrders(city.id,type,draft(2).selectedIds);
     assert.deepEqual(orders.map(o=>o.resultDetail.status),['success','skipped']);
     assert.equal(city.money,50);
-    assert.equal(city.loyalty,100);
+    assert.equal(city.loyalty,99);
     assert.equal(count(2),0);
     const other = rows[1].general;
-    Object.assign(other,{level:25,potential:'benevolent'});
     city.loyalty = 90;
     const full = model.rankedGenerals(city.id,type).find(r=>r.general===other);
     assert.match(full.reason,/预计提升 0$/);
@@ -167,7 +164,6 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
         city.loyalty=50;
         city.money=500;
         const {ranked} = rankOfficerOrder(g,{type:'farm',cityId:city.id});
-        ranked[0].general.focus = true;
         ranked.at(-1).general.stamina = 0;
         const rival = g.cities.find(c=>c.owner==='曹操' && g.generals(c.id).length>=4);
         const captive = g.generals(rival.id).find(p=>p.name!=='曹操');
@@ -183,10 +179,9 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
       await tap('menu-order','farm');
       const people = page.locator('.order-roster [data-action=choose-general]');
       assert.ok(await people.count()>=15);
-      assert.notEqual(await find('roster-next').getAttribute('data-id'),focus);
+      assert.equal(await page.locator('[data-action=roster-reserve]').count(),0);
       await tap('roster-ready');
       assert.equal(await page.locator('.order-roster [data-action=choose-general]:disabled').count(),0);
-      await tap('roster-reserve');
       assert.equal(await find('roster-next').getAttribute('data-id'),focus);
       await tap('roster-next');
       assert.equal(await find('choose-general',focus).getAttribute('aria-pressed'),'true');

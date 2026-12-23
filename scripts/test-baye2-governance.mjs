@@ -839,13 +839,12 @@ test('本月暂停不撤销本城授权，跨月自动恢复内政和军务',()=
   assert.equal(city.replenish,'strength');
 });
 
-test('预选只用能征满的闲将，避开出征草稿、重点武将和主力，余额可手动追加',()=>{
+test('预选只用能征满的闲将，避开出征草稿和主力，余额可手动追加',()=>{
   const g=fixture(5), c=g.city(0);
   c.money=297;
   c.loyalty=44;
-  c.generals[3].focus=true;
   const draft=recruitDraft(g,c,['戊']);
-  assert.deepEqual(draft.selectedIds,['丙','乙']);
+  assert.deepEqual(draft.selectedIds,['丁','丙']);
   assert.deepEqual(recruitBudget(g,draft),{cap:880,total:1760,balance:121,next:880});
   const orders=g.issueOrders(0,'recruit',draft.selectedIds,draft);
   assert.deepEqual(orders.map(o=>o.amount),[880,880]);
@@ -853,9 +852,9 @@ test('预选只用能征满的闲将，避开出征草稿、重点武将和主�
   assert.equal(second.selectedIds.length,0);
   toggleRecruit(g,second,'丙');
   assert.equal(second.selectedIds.length,0);
-  toggleRecruit(g,second,'丁');
+  toggleRecruit(g,second,'乙');
   toggleRecruit(g,second,'戊');
-  assert.deepEqual(second.recruitAmounts,{'丁':880,'戊':330});
+  assert.deepEqual(second.recruitAmounts,{'乙':880,'戊':330});
   g.issueOrders(0,'recruit',second.selectedIds,second);
   assert.equal(c.money,0);
   assert.equal(c.troops,3370);

@@ -13,10 +13,10 @@ test('五种品级、扩展剧本和旧侦察记录沿用原有品级，未知�
   assert.equal(officerGrade({tier:99}),'');
 });
 
-test('驻将综合分计入修习后的统率，保留原始顺序与三维说明',()=>{
+test('驻将综合分计入天生统率，保留原始顺序与三维说明',()=>{
   const game={force:g=>g.force,intelligence:g=>g.intelligence};
   const a={name:'甲',level:1,force:82,intelligence:65,leadership:70};
-  const b={...a,name:'乙',force:81,research:{command:24}};
+  const b={...a,name:'乙',force:81,leadership:72};
   const officers=[a,b];
   assert.deepEqual(sortRoster(game,officers),[b,a]);
   assert.deepEqual(officers,[a,b]);

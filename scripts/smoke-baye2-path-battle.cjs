@@ -10,7 +10,6 @@ async function seed(skill){
   const {GameModel}=await import('/src/game/GameModel.js');
   const {checkpoint}=await import('/src/game/SaveStore.js');
   const {tileAt,BATTLE_SKILLS,skillError}=await import('/src/game/BattleCore.js');
-  const {studyOfficer}=await import('/src/game/OfficerStudy.js');
   const {promoteArmy}=await import('/src/game/ArmyBranches.js');
   const {tacticCost}=await import('/src/game/Cultivation.js');
   const {traitsFor,liveTraitText,fieldStudy}=await import('/src/game/OfficerTraits.js');
@@ -21,8 +20,7 @@ async function seed(skill){
   const ally=roster.find(g=>g.name==='太史慈');
   const to=game.expeditionTargets(home).find(c=>c.owner && game.battleDefenders(c).length);
   if(skill==='fire'){
-    Object.assign(caster,{level:25,troops:1200,experience:0,path:'strategy'});
-    studyOfficer(game,home.id,caster.id,{foundation:'strategy',mastery:'insight',potential:'frugal'});
+    Object.assign(caster,{level:25,troops:1200,experience:0});
     promoteArmy(game,home.id,caster.id,'marksman');
   }else{
     Object.assign(caster,{level:3,troops:720,experience:0,armsType:skill==='trap'?'玄兵':'水兵'});
@@ -82,7 +80,7 @@ async function run(browser,width,height){
     if(id==='fire'){
       const cost=content.locator('div').filter({hasText:'消耗'}).filter({hasText:'原需'}).locator('dd');
       await cost.scrollIntoViewIfNeeded();
-      assert.match(await cost.innerText(),/巧算[^。]*3 点/);
+      assert.match(await cost.innerText(),/火计[^。]*4 点/);
     }else{
       await dialog.locator('.battle-skill-unavailable').scrollIntoViewIfNeeded();
     }
@@ -95,7 +93,7 @@ async function run(browser,width,height){
   try{
     await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
     const scene=await page.evaluate(seed,'fire');
-    assert.deepEqual([scene.name,scene.base,scene.cost,scene.err],['周瑜',15,8,null]);
+    assert.deepEqual([scene.name,scene.base,scene.cost,scene.err],['周瑜',15,11,null]);
     await load();
     const trigger=action('branch-info'),panel=page.locator('#branch-panel');
     assert.equal(await page.locator('.battle-detail-name h2').innerText(),scene.name);
@@ -103,7 +101,7 @@ async function run(browser,width,height){
     await inView(panel);
     assert.equal(await trigger.getAttribute('aria-expanded'),'true');
     const details=await panel.innerText();
-    for(const value of ['神射兵','远狙','战法联动','突破 · 巧算','深谋',...scene.traits,...scene.path])
+    for(const value of ['神射兵','远狙','战法联动','百战',...scene.traits,...scene.path])
       assert.ok(details.includes(value),'战场详情缺少 '+value);
     await shot('traits');
     await panel.locator('p').last().scrollIntoViewIfNeeded();
@@ -120,7 +118,7 @@ async function run(browser,width,height){
     const text=await inspect('fire');
     // 现行四维战斗不再随机判失败，但被敌方阵法反制仍扣点和行动。
     assert.doesNotMatch(text,/失败也会消耗/);
-    for(const key of ['8 计谋点及本回合行动','原需 15 点','火计','少耗 4 点','最低 3 点','按谋攻与谋防结算','被鹰视狼顾反制时，仍消耗计谋点和本回合行动'])
+    for(const key of ['11 计谋点及本回合行动','原需 15 点','火计','少耗 4 点','最低 3 点','按谋攻与谋防结算','被鹰视狼顾反制时，仍消耗计谋点和本回合行动'])
       assert.ok(text.includes(key),'火攻说明缺少 '+key);
     await pick.tap();
     const target=async()=>{
@@ -133,7 +131,7 @@ async function run(browser,width,height){
     const forecast=page.locator('.battle-forecast');
     await target();
     await inView(forecast);
-    assert.match(await forecast.innerText(),/消耗\s+8 点/);
+    assert.match(await forecast.innerText(),/消耗\s+11 点/);
     await action('battle-preview-cancel').tap();
     await forecast.waitFor({state:'hidden'});
     await target();
@@ -148,7 +146,7 @@ async function run(browser,width,height){
       const u=readCheckpoint().state.battle.units[0];
       return [u.name,u.mp,u.acted,u.fieldPath,u.mastery,u.potential,u.branch];
     });
-    assert.deepEqual(saved,['周瑜',scene.mp-8,true,'strategy','insight','frugal','marksman']);
+    assert.deepEqual(saved,['周瑜',scene.mp-11,true,'strategy',undefined,undefined,'marksman']);
     for(const skill of ['trap','volley']){
       const junior=await page.evaluate(seed,skill);
       assert.equal(junior.err,'须与未受混乱或石化的异兵种友军相邻');
@@ -166,7 +164,7 @@ async function run(browser,width,height){
       await action('battle-skill-close').tap();
     }
     assert.deepEqual(errors,[]);
-    console.log(width+'×'+height,'特性、修习、进阶、火攻 15 → 8、触屏预览与取消、施计扣点重载、陷阱及飞矢条件通过');
+    console.log(width+'×'+height,'特性、百战、进阶、火攻 15 → 11、触屏预览与取消、施计扣点重载、陷阱及飞矢条件通过');
   }catch(e){
     console.error(width+'×'+height,errors);
     await shot('failure');

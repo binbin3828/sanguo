@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
-import {chapters,eligibleFollowers,mentors,students,paths,pledgeProgress,sagaOrder,settleSaga,validSaga,witnessBattle} from '../src/game/Saga.js';
+import {chapters,eligibleFollowers,paths,pledgeProgress,sagaOrder,settleSaga,validSaga,witnessBattle} from '../src/game/Saga.js';
 import {campaignSummary,campaignArchive,saveCampaignSummary} from '../src/game/CampaignChronicle.js';
 import {civicDeed} from '../src/game/OfficerCareer.js';
 import {monthAudienceEntries} from '../src/game/MonthAudience.js';
@@ -190,21 +190,15 @@ test('战场主将败后重逢洗雪旧怨，友军演练、旧档战斗不记',
   assert.ok(validSaga(s.saga));
 });
 
-test('师承固定一月一次，师者耗体力，弟子跨级并随存档延续',()=>{
-  let g=game(2);
+test('师友不再需要逐月传授兵法，也不能手动消耗体力换经验',()=>{
+  const g=game(2);
   const teacher=find(g,'诸葛亮'),pupil=find(g,'关平');
   teacher.level=10;teacher.stamina=21;pupil.level=8;pupil.experience=95;
-  assert.ok(mentors(g).includes(teacher)&&students(g,teacher.id).includes(pupil));
-  const payload={id:teacher.id,student:pupil.id};
-  sagaOrder(g,'teach',payload);
-  assert.deepEqual([teacher.stamina,pupil.level,pupil.experience],[6,9,7]);
-  assert.throws(()=>sagaOrder(g,'teach',payload),/授业/);
-  g=resume(g);
-  assert.equal(g.state.saga.links[0].kind,'mentor');
-  assert.equal(find(g,'关平').experience,7);
+  assert.throws(()=>sagaOrder(g,'teach',{id:teacher.id,student:pupil.id}));
+  assert.deepEqual([teacher.stamina,pupil.level,pupil.experience],[21,8,95]);
 });
 
-test('立志只统计立志后实际生涯增量，三席上限、撤下、完成与月报均可回读',()=>{
+test('夙愿只统计许愿后实际生涯增量，三席上限、撤下、完成与月报均可回读',()=>{
   let g=game(2);
   const [a,b,c,d]=eligibleFollowers(g);
   civicDeed(g.state,a,'旧功','administration');

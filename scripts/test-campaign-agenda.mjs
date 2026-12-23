@@ -5,8 +5,6 @@ import {GameModel} from '../src/game/GameModel.js';
 import {answerEnvoy,embassyOptions,proposeAI,sendEnvoy} from '../src/game/Diplomacy.js';
 import {convoyRoute,deliverConvoy} from '../src/game/Convoy.js';
 import {frontSupplyPlan} from '../src/game/FrontSupply.js';
-import {train} from '../src/game/Cultivation.js';
-import {studyOfficer,studyRoster} from '../src/game/OfficerStudy.js';
 import {monthIndex} from '../src/game/Recovery.js';
 import {reinforce} from '../src/game/Reinforcement.js';
 import {rankOfficerOrder} from '../src/game/OfficerRosterOrder.js';
@@ -226,7 +224,7 @@ test('地图调运不预支本城口粮，不给手选物资额外加粮',()=>{
   assert.deepEqual(game.state,before);
 });
 
-test('押运排序、前线调粮、预览与读档后结算都按研修后的统率',()=>{
+test('押运排序、前线调粮、预览与读档后结算都按实际统率',()=>{
   const game=start(),source=city(game,'邺'),target=city(game,'襄阳');
   for(const c of game.ownedCities())c.food=0;
   source.food=10000;
@@ -234,7 +232,7 @@ test('押运排序、前线调粮、预览与读档后结算都按研修后的�
   escort.leadership=79;
   const route=()=>convoyRoute(game,source.id,target.id,escort);
   const base=route();
-  escort.research={command:36};
+  escort.leadership=82;
   const planned=route();
   assert.equal(planned.risk,base.risk-1);
   assert.equal(planned.loss,base.loss-1);
@@ -331,25 +329,10 @@ test('指定国书按 ID 失效：排除过期、非我方、发信方灭亡，�
   assert.deepEqual(list(),[]);
 });
 
-test('重点培养只列可修习的待命将，多个节点合并，接令或完成后消失',()=>{
-  const game=start('刘备'), home=game.ownedCities()[0];
-  const [a,b,c]=game.generals(home.id);
-  a.level=b.level=c.level=15;
-  for (const g of [a,b]) train(game,home.id,g.id,'focus');
-  const studies=()=>campaignAgenda(game).filter(r=>r.kind==='study');
-  const focused=()=>assert.deepEqual(studyRoster(game,{focusOnly:true}),studyRoster(game).filter(r=>r.g.focus));
-  focused();
-  assert.deepEqual(studies().map(r=>r.g.id),[a.id,b.id]);
-  game.action(home.id,'scout',b.id,{targetId:city(game,'襄阳').id});
-  focused();
-  const [row]=studies();
-  assert.equal(studies().length,1);
-  assert.equal(row.g,a);
-  assert.equal(row.urgent,false);
-  assert.deepEqual(Object.keys(row.choices),['foundation','mastery']);
-  studyOfficer(game,home.id,a.id,row.choices);
-  assert.deepEqual(studies(),[]);
-  focused();
+test('全军升级后无需在待办逐将确认',()=>{
+  const game=start();
+  for(const city of game.ownedCities())for(const g of game.generals(city.id))g.level=25;
+  assert.ok(campaignAgenda(game).every(task=>task.kind!=='study'));
 });
 
 test('有实际托管人选的灾情保留在其他事项，缺粮、暂停、余金不足和手动抢令实时复核',()=>{
@@ -399,7 +382,6 @@ test('混合局面反复投影不改存档、命令或随机流；读档重建�
   const game=start(), target=city(game,'建业'), depot=city(game,'邺'), rear=city(game,'晋阳');
   const student=first(game,rear,'farm');
   student.level=5;
-  train(game,rear.id,student.id,'focus');
   rear.food=0;
   letter(game,'孙权');
   game.action(depot.id,'scout',first(game,depot,'scout').id,{targetId:target.id});

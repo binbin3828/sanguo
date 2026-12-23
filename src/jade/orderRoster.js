@@ -51,10 +51,8 @@ export function nextOfficer(game, draft, ranked, limit, submitReason) {
   const city = game.city(cityId);
   const count = selectedIds.length + 1;
   if (count > limit) return { reason: '已选满' };
-  const free = ranked.filter(row => row.available && !selectedIds.includes(row.general.id));
-  if (!free.length) return { reason: ranked[0]?.blocked || '没有其他可用武将' };
-  const eligible = free.filter(row => draft.includeFocus || !row.general.focus);
-  if (!eligible.length) return { reason: '余下皆为重点将' };
+  const eligible = ranked.filter(row => row.available && !selectedIds.includes(row.general.id));
+  if (!eligible.length) return { reason: ranked[0]?.blocked || '没有其他可用武将' };
   const inquiry=type==='investigate' && game.state.ruleset==='baye2';
   const needsMain=inquiry && needsInvestigator(game,draft);
   const assisting=inquiry && !needsMain;
@@ -80,7 +78,6 @@ export function rosterControls(draft, next, safe) {
     `<button type="button" data-action="${action}" aria-pressed="${!!on}">${label}</button>`;
   return `<div class="order-roster-tools">
     ${toggle('roster-ready','仅待命',draft.readyOnly)}
-    ${toggle('roster-reserve','预留重点将',!draft.includeFocus)}
     <button type="button" data-action="roster-next" ${next.person ? `data-id="${safe(next.person.id)}"` : 'disabled'}>推荐一将</button>
   </div><p class="order-roster-tip">${safe(note)}${next.person ? ' · 每次一将' : ''} · 预留只影响推荐</p>`;
 }
@@ -142,7 +139,6 @@ export function orderMetric(game, draft, row, hint) {
 export function orderRow(html, metric, general, position, safe, source='') {
   const stats = '<span class="officer-roster-stats">';
   const number = position > 0 ? `<b class="order-roster-index">${position}</b>` : '';
-  const focus = general.focus ? '<span class="order-roster-focus">重点</span>' : '';
   const record=source?`<span class="envoy-source">${safe(source)}</span>`:'';
-  return html.replace(stats, () => `${stats}${record}<span class="order-roster-metric">${safe(metric)}</span>${number}${focus}`);
+  return html.replace(stats, () => `${stats}${record}<span class="order-roster-metric">${safe(metric)}</span>${number}`);
 }

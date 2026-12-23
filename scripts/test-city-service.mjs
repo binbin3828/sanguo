@@ -60,12 +60,12 @@ test('真实月末按最终在职驻地、现兵种结算城池加成，AI 与�
   const roster=samples.map(([name,type,xp,stamina])=>{
     const g=army(game,name)[0];
     // Isolate city benefits from the separate AI training bonus below level 12.
-    Object.assign(g,{stamina:30,level:12,experience:0,armsType:type,equipment:[],focus:false});
+    Object.assign(g,{stamina:30,level:12,experience:0,armsType:type,equipment:[]});
     return [g,xp,stamina,name];
   });
   game.endMonth();
   for(const [g,xp,stamina,name] of roster) {
-    assert.equal(g.experience,8+xp,name);
+    assert.equal(g.experience,4+xp,name);
     assert.equal(g.stamina,50+stamina,name);
     const c=city(game,name);
     assert.deepEqual(garrisonBenefits(c,{...g,status:'captive'}),{experience:0,stamina:0});

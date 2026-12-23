@@ -32,7 +32,6 @@ test('政令显示名兼容旧宴请记录，未改名的政令保留原文', ()
   assert.equal(orderName('farm', '开垦'), '开垦');
   assert.equal(orderName('守城'), '守城');
   assert.equal(orderName(), '政令');
-  assert.equal(campaignHint('关羽已满级，战后可在成长修习中选择潜能。'),'关羽已满级，战后可在「武将培养」中选择潜能。');
   assert.equal(campaignHint('军情紧急，速发援兵。'),'军情紧急，速发援兵。');
 });
 
@@ -42,15 +41,12 @@ test('简版待办逐项对应标题、按钮和办理对象', () => {
   city.calamity = 'flood';
   city.famine = true;
   const letter = { id: 23, from: '孙权', left: 1, title: '议和' };
-  const g = { id: 42, name: '关羽' };
   const tasks = [
     [{ kind: 'food', city, watch: { shortage: true, firstShortage: 6, gap: 100 } },
       '江夏 · 6 月预计断粮', '去补粮', 'grain-ledger', city.id],
     [{ kind: 'disaster', city }, '江夏 · 水灾、饥荒', '去救灾', 'govern-city', city.id],
     [{ kind: 'letter', letter, urgent:true }, '孙权来使 · 本月到期', '去答复', 'read-letter', letter.id],
     [{ kind: 'letter', letter:{...letter,left:2}, urgent:false }, '孙权来使 · 余 2 月', '查看国书', 'read-letter', letter.id],
-    [{ kind: 'study', city, g, choices: { foundation: 'command' } },
-      '江夏 · 关羽待培养', '去培养', 'study-open', g.id]
   ];
   for (const [task, title, label, action, id] of tasks) {
     assert.equal(agendaTitle(task), title);

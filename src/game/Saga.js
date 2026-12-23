@@ -1,6 +1,4 @@
-import {careerLevel} from './OfficerCareer.js';
 import {vowOptions,paths as vowPaths,stageView,validGoals} from './SagaGoals.js';
-import {arts,artId} from './BattleArts.js';
 import {localChapters,localStories} from './SagaChapters.js';
 import {reviewLeads} from './Discovery.js';
 import {adjust,isProtected,standings} from './Treaties.js';
@@ -114,15 +112,6 @@ export function eligibleFollowers(game){
   const s=game.state;
   return game.ownedCities().flatMap(c=>c.generals.filter(g=>onDuty(s,g)&&service(s,g.id)?.serving&&!game.onExpedition(g.id)));
 }
-export function mentors(game){
-  const people=eligibleFollowers(game);
-  return people.filter(m=>people.some(p=>p.cityId===m.cityId&&p.level+2<=m.level));
-}
-export function students(game,id){
-  const people=eligibleFollowers(game),teacher=people.find(g=>g.id===id);
-  return teacher?people.filter(p=>p.cityId===teacher.cityId&&p.level+2<=teacher.level):[];
-}
-
 const founders=['刘备','关羽','张飞'];
 function oathSeat(game){
   return game.ownedCities().find(c=>founders.every(name=>c.generals.some(g=>g.name===name&&onDuty(game.state,g)&&!game.onExpedition(g.id))));
@@ -211,7 +200,7 @@ function courtAction(game,chapter,book){
     (offended?'有 '+offended+' 家诸侯拒贺，关系 −'+penalty+'。留意接壤诸侯合讨的消息。':'诸侯皆有约在身。'),[s.player],court.name,imperial?'emperor':'king');
 }
 
-export function sagaOrder(game,action,{id,path,student,choice}={}){
+export function sagaOrder(game,action,{id,path,choice}={}){
   const s=game.state;
   if(!supported(s)||s.battle||s.pendingMonth||s.succession||s.winner||s.rivalBattle)throw Error('当前无法议事');
   const followers=eligibleFollowers(game);
@@ -236,34 +225,16 @@ export function sagaOrder(game,action,{id,path,student,choice}={}){
     return entry(s,'goal',goal.title,city.name+'收到'+goal[choice]+(choice==='money'?'金':'粮')+'。',[],city.name).text;
   }
   if(action==='pledge'){
-    if(!person||!Object.hasOwn(paths,path)||pledges.some(p=>p.id===id))throw Error('请选尚未立志的在职武将');
+    if(!person||!Object.hasOwn(paths,path)||pledges.some(p=>p.id===id))throw Error('请选尚未许愿的在职武将');
     if(pledges.filter(p=>!p.done).length>=3)throw Error('至多同时立下三志');
     beginSaga(s);
     s.saga.pledges.push({id,name:person.name,path,base:service(s,id)[paths[path].key],start:now(s)});
-    return person.name+'立志 · '+paths[path].text;
+    return person.name+'的夙愿 · '+paths[path].text;
   }
   if(action==='drop'){
     const index=pledges.findIndex(p=>p.id===id&&!p.done);
     if(index<0)throw Error('没有可撤下的志向');
     return pledges.splice(index,1)[0].name+'已撤下未竟之志。';
-  }
-  if(action==='teach'){
-    const pupil=students(game,id).find(p=>p.id===student);
-    if(!pupil||!person||person.stamina<15||s.saga?.lastLesson===now(s))throw Error('每月可授业一次，师者须高两级且有 15 体力');
-    beginSaga(s);
-    person.stamina-=15;
-    s.saga.lastLesson=now(s);
-    const city=game.city(person.cityId).name;
-    connect(s,'mentor',person.name,pupil.name,city);
-    // Apply the same 100 XP threshold immediately, before the ordinary monthly drill.
-    pupil.experience=(pupil.experience||0)+12;
-    if(pupil.experience>=100){
-      pupil.level++;
-      pupil.experience-=100;
-      s.chronicle.officers[pupil.id].level=pupil.level;
-      careerLevel(s,pupil,arts[artId(pupil)]?.name,city);
-    }
-    return entry(s,'mentor','灯下传书',person.name+'耗 15 体力，与'+pupil.name+'覆看旧战图。'+pupil.name+'获得 12 点经验。',[person.name,pupil.name],city).text;
   }
   const chapter=chapters(game),card=chapter.items.find(c=>c.key===action);
   if(!card||card.done)throw Error('此事已毕');
@@ -326,8 +297,8 @@ export function trackCoalition(game,a,b,target){
 }
 
 const tags=[...localChapters.map(c=>c[0]),'petition','oath','visit1','visit2','visit3','king','emperor',...thresholds.map(t=>t[1])];
-const eventKinds=[...serviceKinds,'feud','reckoning','goal','mentor','stage','chapter','coalition'];
-const linkKinds=['mentor','feud','comrades','brothers','counsel'];
+const eventKinds=[...serviceKinds,'feud','reckoning','goal','stage','chapter','coalition'];
+const linkKinds=['feud','comrades','brothers','counsel'];
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const string=(x,max=64)=>typeof x==='string'&&x.length<=max;
 const array=(x,n)=>Array.isArray(x)&&x.length<=n;
@@ -339,8 +310,7 @@ export function validSaga(book,limit=1e7,officers){
   if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!tags.includes(k)||!date(m[k])))return false;
   if(m.petition&&(!m.foothold||m.petition<m.foothold))return false;
   if(!!m.king!==(book.rank>0)||!!m.emperor!==(book.rank===2)||m.emperor&&m.emperor<=m.king||
-    m.visit2&&(!m.visit1||m.visit1>=m.visit2)||m.visit3&&m.visit1&&(!m.visit2||m.visit2>=m.visit3)||
-    book.lastLesson!==undefined&&!date(book.lastLesson))return false;
+    m.visit2&&(!m.visit1||m.visit1>=m.visit2)||m.visit3&&m.visit1&&(!m.visit2||m.visit2>=m.visit3))return false;
   const seen=new Set();
   let last=limit;
   for(const e of book.events){

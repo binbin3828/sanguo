@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {combatRatings, damagePercent} from '../src/game/CombatRatings.js';
 import {commandOf, tacticCost} from '../src/game/Cultivation.js';
-import {studyStats} from '../src/game/OfficerStudy.js';
 import {BATTLE_SKILLS as skills, skillSuccessChance, skillTargetError, attackDamage, skillDamage, surroundDamage} from '../src/game/BattleCore.js';
 import {fixture} from './balance/siege.mjs';
 
@@ -17,20 +16,18 @@ function field(){
   return {game,b,a,d};
 }
 
-test('四项攻防只取有效统武智，装备、立志、研修在入场和预览各计一次',()=>{
+test('四项攻防只取有效统武智，装备在入场和预览各计一次',()=>{
   assert.deepEqual(combatRatings({leadership:89,force:99,intelligence:67}),{物攻:98,物防:89,谋攻:69,谋防:77});
   const {game,a}=field();
   const g=game.state.cities[0].generals[0];
-  g.studies={foundation:{id:'command'}};
-  g.research={command:12,vanguard:24,strategy:11};
   g.equipment=[{name:'测试兵书',intelligence:6}];
-  assert.equal(commandOf(g),84);
+  assert.equal(commandOf(g),80);
   game.state.goods=[{name:'测试兵书',intelligence:6,type:'装备'}];
   const [u]=game.battleUnits([g],'player',[{x:a.x,y:a.y}],g.owner);
-  assert.equal(u.force,82);
+  assert.equal(u.force,80);
   assert.equal(u.intelligence,86);
-  assert.equal(u.leadership,84);
-  const preview=studyStats(game,g);
+  assert.equal(u.leadership,80);
+  const preview=combatRatings({force:game.force(g),intelligence:game.intelligence(g),leadership:commandOf(g)});
   for(const [key,value] of Object.entries(combatRatings(u)))assert.equal(preview[key],value);
 });
 
@@ -80,11 +77,11 @@ test('单挑以入场兵力为准，超过四成不可选，正好四成允许�
 
 test('控制减耗遵守下限，奇门和同类控制不可重复施放',()=>{
   const {b,a,d}=field();
-  Object.assign(a,{level:25,branch:'advisor',equipmentNames:['鬼谷子','孙子兵法'],potential:'frugal'});
+  Object.assign(a,{level:25,branch:'advisor',equipmentNames:['鬼谷子','孙子兵法']});
   assert.equal(tacticCost(a,skills.bind),3);
-  assert.equal(tacticCost(a,skills.rumor),3);
-  assert.equal(tacticCost(a,skills.stone),11);
-  assert.equal(tacticCost(a,skills.fire),10);
+  assert.equal(tacticCost(a,skills.rumor),6);
+  assert.equal(tacticCost(a,skills.stone),14);
+  assert.equal(tacticCost(a,skills.fire),13);
   d.status={ward:1};
   assert.match(skillTargetError(b,a,'bind',d),/奇门/);
   d.status={bind:1};

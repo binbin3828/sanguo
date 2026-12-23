@@ -17,7 +17,7 @@ function legendChoice(city,lead,pending) {
   return '<div class="realm-options pair legend-path">'+['swift','pledge'].map(key=>
     '<button data-action="legend-route" data-id="'+key+'" '+toggle(route===key)+'><b>'+story[key]+'</b><span>'+
     (key==='swift'?'每月 +10，基础上限 45':pay)+'</span></button>').join('')+'</div>'+
-    '<small>明察另加 10。首次推进后路线固定，城池收益以完成时为准。</small>';
+    '<small>首次推进后路线固定，城池收益以完成时为准。</small>';
 }
 
 function entry(game,city,lead,index,canIssue=true) {
@@ -53,7 +53,7 @@ export function discoveryPanel(game,city,pending) {
       '<div class="realm-options pair">'+button('inquiry-period',0,'仅本月',toggle(!period))+
       button('inquiry-period',1,'逐月追查',toggle(period))+'</div><p>'+
       (period?'逐月占用主办 1 令、8 体力。手动下令优先，协办仅限本月。':'先选主办，可再选一名协办。')+
-      '</p><small>主办基础 25，走访乡老改为 15。'+skill+'，属性达 80、修习相符各 +5。协办最多 +10，主办有明察另加 10。'+
+      '</p><small>主办基础 25，走访乡老改为 15。'+skill+'，属性达 80、将略相符各 +5。协办最多 +10。'+
       (bonus?safe(city.name)+'追查每月另加 '+bonus+'。':'')+'</small></div>';
   }
   const direction=pending.direction||'balanced';

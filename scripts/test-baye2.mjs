@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {officers} from '../src/game/OfficerDefinitions.js';
-import {prepareOfficer,train} from '../src/game/Cultivation.js';
+import {prepareOfficer} from '../src/game/Cultivation.js';
 import {GameModel} from '../src/game/GameModel.js';
 import {reinforce,reinforcementPlan} from '../src/game/Reinforcement.js';
 import {attackDamage,battleTroopCapacity,normalAttackDamage,skillDamage} from '../src/game/BattleCore.js';
@@ -31,23 +31,21 @@ test('2.0 · 339 人有三维与品质，普通属性在有效范围',()=>{
     else assert.ok(stats.every(v=>v<=100),name);
   }
 });
-test('2.0 · 战术流派每月一次，切换不挪兵，城战一致',()=>{
+test('2.0 · 天生将略随武将入场，带兵上限与城内一致',()=>{
   const {game,city,generals:[g]}=fixture();
-  train(game,0,g.id,'command');
+  game.state.ruleset='baye2';
+  assert.equal(g.path,'vanguard');
   assert.equal(game.maxTroops(g),1738);
-  assert.throws(()=>train(game,0,g.id,'civil'));
   const [unit]=game.battleUnits([g],'player',[{x:0,y:0}],'刘备');
   assert.equal(battleTroopCapacity(unit),1738);
   g.troops=1738;
   game.state.month++;
-  train(game,0,g.id,'envoy');
+  assert.equal(unit.fieldPath,g.path);
   assert.equal(g.troops,1738);
   assert.equal(city.troops,301);
 });
-test('2.0 · 重点三人，旧主力模式改按综合战力补兵，避开出征者且不挪兵',()=>{
+test('2.0 · 旧主力模式改按综合战力补兵，避开出征者且不挪兵',()=>{
   const {game,city,generals:gs}=fixture();
-  for (const id of ['1','2','3']) train(game,0,id,'focus');
-  assert.throws(()=>train(game,0,'4','focus'));
   game.state.orders.push({type:'battle',personIds:['3'],resolved:false});
   city.replenish='focus';
   const plan=reinforcementPlan(game,city);
@@ -453,19 +451,7 @@ for (const side of ['player','enemy']) {
   });
 }
 
-test('在途武将保留重点名额，解除重点后可以轮换',()=>{
-  const {game,generals}=fixture();
-  const traveler=generals.pop();
-  traveler.focus=true;
-  game.orders.push({type:'move',traveler});
-  for(const p of generals.slice(0,2)) train(game,0,p.id,'focus');
-  assert.throws(()=>train(game,0,generals[2].id,'focus'),/最多三人/);
-  train(game,0,generals[0].id,'focus');
-  train(game,0,generals[2].id,'focus');
-  assert.ok(generals[2].focus);
-});
-
-test('战斗升至五级不会凭空获得研修点，预览不会提前升级',()=>{
+test('战斗升至五级不改变统率，预览不会提前升级',()=>{
   const {game,generals}=fixture();
   const g=Object.assign(generals[0],{level:4,experience:99,path:'command'});
   const unit={personId:g.id,side:'player',level:4,leadership:g.leadership};
@@ -476,15 +462,4 @@ test('战斗升至五级不会凭空获得研修点，预览不会提前升级',
   assert.equal(unit.level,5);
   assert.equal(unit.leadership,g.leadership);
   assert.equal(unit.leadership,preview.leadership);
-});
-
-test('重点培养满员时直接替换，出征者和失效名单不会被撤下',()=>{
-  const {game,generals}=fixture();
-  const active=()=>generals.filter(g=>g.focus).map(g=>g.id);
-  for(const id of ['0','1','2']) train(game,0,id,'focus');
-  game.orders.push({type:'battle',personIds:['0'],resolved:false});
-  for(const id of ['0','4']) assert.throws(()=>train(game,0,'3','focus',id));
-  assert.deepEqual(active(),['0','1','2']);
-  train(game,0,'3','focus','1');
-  assert.deepEqual(active(),['0','2','3']);
 });

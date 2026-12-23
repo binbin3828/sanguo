@@ -214,7 +214,7 @@ async function report(browser,width,height){
       const game=new GameModel(await loadCatalog(),2,'刘备',5601,'veteran');
       const home=game.cities.find(c=>c.name==='江夏'),city=game.cities.find(c=>c.name==='襄阳');
       const people=['赵云','关羽','张飞','诸葛亮'].map(name=>home.generals.find(g=>g.name===name));
-      for(const g of people)Object.assign(g,{troops:900,level:11,experience:0});
+      for(const [i,g] of people.entries())Object.assign(g,{troops:900,level:i===0?11:2,experience:0});
       for(const [i,g] of game.battleDefenders(city).entries())g.troops=i?0:1200;
       home.food=city.food=2300;
       game.orderExpedition(home,city,people,950);
@@ -233,10 +233,14 @@ async function report(browser,width,height){
     await sheet.locator('summary').tap();
     const rows=sheet.locator('dl>div');
     assert.equal(await rows.count(),growth.length);
+    assert.ok(growth.some(g=>g.mentoring===12));
     for(const [index,item] of growth.entries()){
       const row=rows.nth(index);
       assert.equal(await row.locator('dt').innerText(),item.name);
-      assert.equal(await row.locator('dd').first().innerText(),'经验 +'+item.amount);
+      const expected=(item.mentoring===item.amount?'随军':'经验')+' +'+item.amount;
+      assert.equal(await row.locator('dd span').innerText(),expected);
+      if(item.mentoring && item.mentoring<item.amount)
+        assert.equal(await row.locator('dd small').innerText(),'含随军 '+item.mentoring);
       assert.equal(await row.locator('dd').last().innerText(),(item.to>item.from?item.from+' → ':'')+item.to+' 级');
     }
     assert.ok(await sheet.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
@@ -253,8 +257,8 @@ async function report(browser,width,height){
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   try{
     for(const config of scenarios)if(!process.env.WIDTH || +process.env.WIDTH===config[0]){
-      await exercise(browser,config);
-      if([320,390,844].includes(config[0]))await report(browser,...config.slice(0,2));
+      if(!process.env.GROWTH_ONLY)await exercise(browser,config);
+      if([320,390,430,844].includes(config[0]))await report(browser,...config.slice(0,2));
     }
   }finally{zip?.close();await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

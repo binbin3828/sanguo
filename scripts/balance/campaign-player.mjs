@@ -6,7 +6,6 @@ import {audience} from '../../src/game/Captivity.js';
 import {assignPolicy,levyPerOfficer} from '../../src/game/Governance.js';
 import {answerEnvoy,foreignOffice,embassyOptions,sendEnvoy} from '../../src/game/Diplomacy.js';
 import {marchScout,recommendMarch} from '../../src/game/MarchCouncil.js';
-import {studyRoster,bulkEligible,studyBatch} from '../../src/game/OfficerStudy.js';
 import {arts} from '../../src/game/BattleArts.js';
 import {parseImport} from '../../src/game/SaveStore.js';
 import {expandedCatalog} from '../../src/game/ScenarioExpansion.js';
@@ -15,8 +14,6 @@ const count=(list,key)=>list.reduce((sum,item)=>sum+item[key],0);
 // Separate sensitivity run. Concentrate mobile units on one front, compare
 // paid reports before committing the best column, and leave a home guard.
 function concentrate(g,r,cities){
-  const study=studyRoster(g).filter(bulkEligible);
-  if(study.length)studyBatch(g,study.map(row=>row.token));
   const sent=new Set(),forward=new Map();
   const army=c=>g.availableGenerals(c.id,'battle').sort((a,b)=>b.troops-a.troops);
   const weight=c=>count(army(c),'troops')+(forward.get(c.id)||0);
@@ -87,8 +84,6 @@ function orders(g,r,m){
         if(truce){sendEnvoy(g,home,to,truce.key);r.truces++;}
       }
     }
-    const study=studyRoster(g).filter(bulkEligible);
-    if(study.length)studyBatch(g,study.map(row=>row.token));
   }
   const cities=g.ownedCities(),sent=new Set(),incoming=new Map();
   const force=c=>count(g.generals(c.id),'troops')+(incoming.get(c.id)||0);
@@ -262,7 +257,10 @@ export function play(data,job,assert,onComplete){
     if(chron.acquired.some(name=>!initial.has(name)))r.firstItem??=m;
     r.months=m;
     if([24,120,limit].includes(m) || (limit>240 && m===180) || g.state.winner){
-      r.checkpoints[m]={held:own.length,staff:staff.length,food:count(own,'food'),max,
+      const levels=people=>({count:people.length,mean:count(people,'level')/Math.max(1,people.length),
+        max:Math.max(0,...people.map(p=>p.level)),arts:people.filter(p=>p.level>=12).length});
+      const rivals=g.cities.filter(c=>c.owner && c.owner!==g.player).flatMap(c=>g.generals(c.id));
+      r.checkpoints[m]={playerLevels:levels(staff),rivalLevels:levels(rivals),held:own.length,staff:staff.length,food:count(own,'food'),max,
         factions:counts.size,largest:Math.max(0,...counts.values()),neutral:38-[...counts.values()].reduce((n,v)=>n+v,0),
         recruited:chron.totals.searchRecruits,finds:chron.totals.searchFinds,items:chron.acquired.length};
       const saved=parseImport(JSON.stringify({format:'sanguo-baye2-save',formatVersion:2,savedAt:1,state:g.state})).state;

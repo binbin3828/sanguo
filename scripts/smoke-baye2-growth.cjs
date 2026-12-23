@@ -1,0 +1,58 @@
+// Exercise actual saves and navigation in isolated contexts at three phone sizes.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+
+async function seed(){
+  const {GameModel}=await import('/src/game/GameModel.js');
+  const {loadCatalog}=await import('/src/game/GameData.js');
+  const {checkpoint}=await import('/src/game/SaveStore.js');
+  const game=new GameModel(await loadCatalog(),2,'刘备',208);
+  const city=game.ownedCities()[0];
+  const levels=[1,5,10,12,15,20,25];
+  const ids=game.generals(city.id).slice(0,levels.length).map((g,i)=>{
+    g.level=levels[i];
+    g.experience=g.level===25?0:67;
+    return g.id;
+  });
+  checkpoint(game.state);
+  return ids;
+}
+
+async function check(browser,width){
+  const page=await browser.newPage({viewport:{width,height:width===320?568:844},isMobile:true,hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':'')).first().tap();
+  try{
+    await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
+    const ids=await page.evaluate(seed);
+    const predictions=[/5 级/,/10 级.*进阶/,/12 级.*习得/,/15 级.*精通/,/20 级.*觉醒/,/25 级.*百战/,/百战.*已满级/s];
+    assert.equal(ids.length,predictions.length);
+    await page.reload();
+    await page.locator('[data-action=load-slot][data-slot="0"]').tap();
+    await tap('open-command','personnel');
+    assert.doesNotMatch(await page.locator('.command-body').innerText(),/培养|研修/);
+    await tap('city-tab','officers');
+    for(const [i,id] of ids.entries()){
+      await tap('view-general',id);
+      const panel=page.locator('.general-profile');
+      const xp=panel.locator('.general-experience');
+      assert.match(await xp.innerText(),predictions[i]);
+      assert.equal(await xp.locator('progress').evaluate(p=>p.value),i===6?100:67);
+      assert.doesNotMatch(await panel.innerText(),/培养|研修|潜能|立志|精修|改修|undefined/);
+      assert.ok(await xp.evaluate(p=>p.scrollWidth<=p.clientWidth+1));
+      assert.ok(await page.evaluate(()=>window.bayeBack()));
+      await page.locator('[data-action=view-general]').first().waitFor();
+    }
+    assert.deepEqual(errors,[]);
+    console.log(width,'武将名册、七个等级的升级预告、经验进度和返回通过');
+  }finally{await page.close();}
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+  try{
+    for(const width of [320,390,430])await check(browser,width);
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

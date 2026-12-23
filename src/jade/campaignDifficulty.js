@@ -112,7 +112,10 @@ export function battleGrowth(battle,safe) {
   const promoted=rows.filter(g=>g.to>g.from).length;
   return `<details class="df-growth">
     <summary><span>战后历练</span><small>${rows.length} 将获益${promoted?' · '+promoted+' 将升级':''}</small><i aria-hidden="true"></i></summary>
-    <dl>${rows.map(g=>`<div><dt>${safe(g.name)}</dt><dd>经验 +${g.amount}</dd>
+    <dl>${rows.map(g=>`<div><dt>${safe(g.name)}</dt><dd>
+        <span>${g.mentoring===g.amount?'随军':'经验'} +${g.amount}</span>
+        ${g.mentoring && g.mentoring<g.amount?`<small>含随军 ${g.mentoring}</small>`:''}
+      </dd>
       <dd>${g.to>g.from?`<strong>${g.from} → ${g.to} 级</strong>`:g.to+' 级'}</dd></div>`).join('')}</dl>
   </details>`;
 }

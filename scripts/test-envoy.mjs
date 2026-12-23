@@ -169,7 +169,6 @@ test('张辽招揽曲线、满忠限制与先离间后招揽的预估一致',()=
 test('招揽太守只带走本人，移除旧名单且保留原侦报',()=>{
   const {game,home,city,target,opts,actors}=setup();
   city.governor=target.name;
-  target.focus=true;
   const original=city.owner;
   const report=game.recordCityIntel(city);
   game.action(home.id,'canvass',actors[0].id,opts);
@@ -179,7 +178,6 @@ test('招揽太守只带走本人，移除旧名单且保留原侦报',()=>{
   assert.equal(city.owner,original);
   assert.notEqual(city.governor,target.name);
   assert.ok(home.generals.includes(target) && !city.generals.includes(target));
-  assert.equal(target.focus,false);
   assert.equal(target.loyalty,40);
   assert.equal(game.state.officerIntel[target.id],undefined);
   assert.ok(report.defenders.find(p=>p.id===target.id));

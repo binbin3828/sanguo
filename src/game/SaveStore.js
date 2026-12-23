@@ -1,5 +1,4 @@
-import {masteryOf,potentialOf} from './Cultivation.js';
-import {validateStudies} from './OfficerStudy.js';
+import {defaultPath} from './Cultivation.js';
 import {activeBranch, usesStraightCharge, validateBranches} from './ArmyBranches.js';
 import {hasRelic} from './Relics.js';
 import { validateDrill } from './ArmyTraining.js';
@@ -50,8 +49,7 @@ function validateBattle(state, ids, people) {
     validateResolve(unit);
     const person=roster.get(unit.personId);
     if(b.bondRules && unit.personId!=null && person?.name!==unit.name)throw Error('战场羁绊人物不符');
-    if(unit.studies!==undefined || unit.mastery!==masteryOf(person) || unit.potential!==potentialOf(person) ||
-       unit.potential!==undefined && unit.level!==person.level)throw Error('战场修习记录损坏');
+    if(unit.studies!==undefined || unit.mastery!==undefined || unit.potential!==undefined)throw Error('战场武将数据损坏');
     if(unit.branches!==undefined || unit.branch!==(person && activeBranch(person)) ||
        unit.branch && unit.branch!==activeBranch(unit))
       throw Error('战场兵种进阶损坏');
@@ -148,7 +146,7 @@ function normalizeState(snapshot) {
       if(state.ruleset==='baye2') {
         validateDrill(state,general);
         validateBranches(state,general);
-        validateStudies(state,general);
+        if(general.tier!=null && general.path!==defaultPath(general))throw Error('武将将略损坏');
         const {capturedAt,parley}=general;
         const now=state.year*12+state.month;
         if(capturedAt!==undefined && (general.status!=='captive' || !Number.isInteger(capturedAt) || capturedAt<0 || capturedAt>now))
@@ -206,7 +204,7 @@ function normalizeState(snapshot) {
         !state.cities.some(city => city.id === order.cityId) || !state.cities.some(city => city.id === order.targetId)) throw new Error('移动武将数据损坏');
     validateDrill(state,general);
     validateBranches(state,general);
-    validateStudies(state,general);
+    if(general.tier!=null && general.path!==defaultPath(general))throw Error('武将将略损坏');
     personIds.add(general.id);
     general.equipment.forEach(validItem);
   }

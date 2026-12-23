@@ -3,7 +3,7 @@ import {officers} from '../src/game/OfficerDefinitions.js';
 import {traitsFor} from '../src/game/OfficerTraits.js';
 import {skillSuccessChance, SKILLS} from '../src/game/BattleCore.js';
 import {combatRatings,damagePercent} from '../src/game/CombatRatings.js';
-import {capacity, researchLimit} from '../src/game/Cultivation.js';
+import {gradeExperience} from '../src/game/CampaignGrowth.js';
 
 const cast=Object.entries(officers).map(([name,[tier,leadership,force,intelligence]])=>{
   const ratings=Object.values(combatRatings({leadership,force,intelligence}));
@@ -30,8 +30,5 @@ for(const level of [1,10,25]){
     console.log('火攻',level,key,rows.length,avg('old'),avg('proposed'),avg('candidate'));
   }
 }
-for(const tier of [0,1,2,3,4]){
-  const limit=researchLimit({tier});
-  const extra=capacity(25,80+limit)-capacity(25,80+12);
-  console.log('品级、研修上限、普通月数、重点月数、相对25级旧版统军带兵差',tier,limit,6*limit,4*limit,extra);
-}
+
+for(const tier of [0,1,2,3,4])console.log('品级、战后历练加成',tier,gradeExperience({tier}));

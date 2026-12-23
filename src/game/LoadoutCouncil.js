@@ -4,7 +4,7 @@ import { activeBranch, normalizeArmy } from './ArmyBranches.js';
 import { artId, arts, cleansingArt, hasArt } from './BattleArts.js';
 import { MAX_GENERAL_LEVEL, SKILLS, skillLearningPath, isControlTactic, movementBudget } from './BattleCore.js';
 import { equipmentRanges, equipmentRestriction } from './ArmyTraining.js';
-import { masteryOf, tacticCost } from './Cultivation.js';
+import { tacticCost } from './Cultivation.js';
 import { fieldPath, roleOf, traitsFor } from './OfficerTraits.js';
 
 function blocked(game,city,g) {
@@ -29,11 +29,11 @@ function profile(g) {
   const art=hasArt(g) && artId(g);
   const healer=art && cleansingArt(art) || skills.some(id=>SKILLS[id].target==='ally' && SKILLS[id].power>0);
   const controls=skills.filter(isControlTactic);
-  const caster=traits.some(t=>['军师','医者','策应'].includes(t.role)) || army==='玄兵' || masteryOf(g)==='insight';
-  const guard=traits.some(t=>['护卫','坚守'].includes(t.role)) || ['shield','guard','tower'].includes(branch) || masteryOf(g)==='bastion';
+  const caster=traits.some(t=>['军师','医者','策应'].includes(t.role)) || army==='玄兵';
+  const guard=traits.some(t=>['护卫','坚守'].includes(t.role)) || ['shield','guard','tower'].includes(branch);
   const rush=['ironRide','dragonPass','swallow','mountainRaid','ridingBow','rapidMarch',
     'littleConqueror','whiteHorse','loneRider','valleyAmbush'].includes(art) ||
-    ['lancer','scout','marine'].includes(branch) || masteryOf(g)==='drive' || traits.some(t=>t.id==='break');
+    ['lancer','scout','marine'].includes(branch) || traits.some(t=>t.id==='break');
   return {army,role,branch,art,healer,caster,guard,rush,skills,traits,controls};
 }
 

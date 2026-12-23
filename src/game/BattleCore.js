@@ -7,7 +7,7 @@ import {attackBondFactor,spellBond} from './OfficerBonds.js';
 import {activeBranch,mysticBoost,advisorBoost,attacksAlongCharge} from './ArmyBranches.js';
 import {fieldCenter,blockedSteps,fieldMultiplier,isFormation} from './Formations.js';
 import { arts, cleansingArt, artId, ART_LEVEL, resolveValue, disabledBy, passDestination, pinned, chargeLength } from './BattleArts.js';
-import { capacity, tacticCost, loneDefense, DRIVE_BONUS, BASTION_GUARD } from './Cultivation.js';
+import { capacity, tacticCost } from './Cultivation.js';
 import { hasRelic, troopDamage } from './Relics.js';
 import { CLASSIC_ATTACK_ROWS } from './ClassicBattleRanges.js';
 import { isRiverTile, isWaterway } from './TerrainKinds.js';
@@ -586,13 +586,9 @@ export function branchMultiplier(battle,source,target,notes,offenseOnly=false){
   let factor=1;
   const apply=(value,text)=>{factor*=value;notes?.push(text);};
   const terrain=tileAt(battle,target.x,target.y);
-  if(source.mastery==='drive' && source.moved && source.moveDistance>=2)apply((100+DRIVE_BONUS)/100,'破锋');
   if(!offenseOnly){
     const guard=localGuard(target,terrain);
     if(guard)apply(1-guard/100,citySpecialty(target.fieldOrigin).title+'减伤 '+guard+'%');
-    const defense=loneDefense(target);
-    if(defense && isolated(battle,target))apply(1-defense/100,'孤垒');
-    if(target.mastery==='bastion' && 2*target.troops<=battleTroopCapacity(target))apply((100-BASTION_GUARD)/100,'背水');
   }
   switch(source.branch){
     case 'lancer': if(attacksAlongCharge(source,target))apply(1.25,'重骑冲阵');break;

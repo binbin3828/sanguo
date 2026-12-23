@@ -29,7 +29,7 @@ test('访贤依据交涉，寻宝依据可见机缘，浏览与推荐不改变�
   const game=fixture(),city=game.city(0);
   guest(city);
   const [first,second]=city.generals;
-  second.intelligence=88;second.level=15;second.studies={mastery:{id:'eloquence',month:1}};
+  second.intelligence=88;second.level=15;second.name='孙乾';
   assert.ok(game.intelligence(first)>game.intelligence(second));
   assert.ok(game.persuasion(first)<game.persuasion(second));
   const item={name:'白鸽',found:false,id:'bird',patron:'丁'};
@@ -47,7 +47,7 @@ test('访贤依据交涉，寻宝依据可见机缘，浏览与推荐不改变�
   assert.deepEqual(game.state,saved);
 });
 
-test('追查主办只算实际余量，无效协办不推荐，有效协办保留重点将与主力',()=>{
+test('追查主办只算实际余量，无效协办不推荐，有效协办保留主力',()=>{
   const game=fixture(),city=game.city(0);
   clue(city);
   const lead=city.inquiries[0];
@@ -62,8 +62,6 @@ test('追查主办只算实际余量，无效协办不推荐，有效协办保�
   lead.progress=60;
   assert.equal(rows().find(r=>r.general.id==='乙').reason,'协办 +5');
   assert.equal(next().person.id,'丁');
-  city.generals[3].focus=true;
-  assert.equal(next().person.id,'丙');
   assert.deepEqual(draft.selectedIds,['甲']);
   assert.equal(game.orders.length,0);
   lead.name=city.items[0].name='鬼谷子';
@@ -71,7 +69,7 @@ test('追查主办只算实际余量，无效协办不推荐，有效协办保�
   draft.legendRoute='swift';
   assert.equal(next().reason,'协办不再增加进度');
   draft.legendRoute='pledge';
-  assert.equal(next().person.id,'丙');
+  assert.equal(next().person.id,'丁');
 });
 
 test('指定伯乐时仅其可主办，协办可亲选，撤下伯乐后推荐补回主办并保留协办',()=>{

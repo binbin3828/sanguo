@@ -167,12 +167,12 @@ test('前线原本兵力充足，侦察到强敌才从腹地增援，过期情�
   assert.equal(rearSupport(view,g.city(0)),undefined);
 });
 
-test('后援押送比较实际统率，计入研修与立志，已接令者不得重复出发',()=>{
+test('后援押送比较实际统率，已接令者不得重复出发',()=>{
   const g=fixture(),rear=g.city(0),view=perspective(g,'曹操');
   g.city(1).food=0;
   const [first,trained]=g.generals(0);
   first.leadership=79;
-  Object.assign(trained,{level:5,leadership:76,research:{command:12},studies:{foundation:{id:'command'}}});
+  Object.assign(trained,{level:5,leadership:80});
   const supply=()=>rearSupport(view,rear);
   assert.equal(supply().type,'transport');
   assert.equal(supply().actor,trained);

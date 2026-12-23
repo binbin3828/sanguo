@@ -1,10 +1,10 @@
-import {chapters,eligibleFollowers,mentors,students,paths,pledgeProgress,sagaOrder,thresholds,titleOf} from '../game/Saga.js';
+import {chapters,eligibleFollowers,paths,pledgeProgress,sagaOrder,thresholds,titleOf} from '../game/Saga.js';
 import {monthIndex} from '../game/Recovery.js';
 import {stageView,vowOptions,paths as vowPaths} from '../game/SagaGoals.js';
 
 const date=n=>Math.floor((n-1)/12)+'年'+((n-1)%12+1)+'月';
 const tabs=['大事','夙愿','师友','列传'];
-const linkNames={brothers:'结义',comrades:'同袍',mentor:'师承',feud:'宿敌',counsel:'谋议'};
+const linkNames={brothers:'结义',comrades:'同袍',feud:'宿敌',counsel:'谋议'};
 const seal=(word)=>`<b class="sg-seal" aria-hidden="true">${word}</b>`;
 const portrait=(name,tool)=>`<span class="sg-face">${tool({name})}</span>`;
 const empty=text=>`<p class="sg-empty">${text}</p>`;
@@ -77,12 +77,12 @@ function pledges(game,safe,art){
   const candidates=eligibleFollowers(game).filter(g=>!drawn.has(g.id));
   const card=p=>{
     const path=paths[p.path],value=pledgeProgress(s,p);
-    return `<article class="sg-card"><header>${portrait(p.name,art)}<div><small>${date(p.done||p.start)} · ${p.done?'功成':'立志'}</small>
+    return `<article class="sg-card"><header>${portrait(p.name,art)}<div><small>${date(p.done||p.start)} · ${p.done?'功成':'未竟'}</small>
       <h3>${safe(p.name)} · ${path.name}</h3></div>${p.done?seal('成'):`<button type="button" data-sg-act="drop" data-officer="${safe(p.id)}">撤下</button>`}</header>
       <p>${path.text} · ${value} / ${path.target}</p><progress max="${path.target}" value="${value}" aria-label="${path.name}"></progress></article>`;
   };
   return `<h3 class="sg-title">军中夙愿 <small>${ongoing.length} / 3</small></h3>
-    <p>从立志时起计算，月底记入列传。每人可成一志。撤下未竟之志会清空本次进度。</p>
+    <p>从许愿时起计算，月底记入列传。每人可成一志。撤下未竟之志会清空本次进度。</p>
     ${ongoing.map(card).join('')}
     ${ongoing.length<3&&candidates.length?`<div class="sg-card sg-form">
       <label>武将<select name="officer">${officers(game,candidates,safe)}</select></label>
@@ -105,16 +105,9 @@ function vows(game,safe,art){
 }
 
 function companions(game,safe,art){
-  const book=game.state.saga,teachers=mentors(game),done=book?.lastLesson===monthIndex(game.state);
+  const book=game.state.saga;
   const history=(book?.links||[]).slice().sort((a,b)=>(b.settled||b.last)-(a.settled||a.last));
-  const teacher=teachers.find(g=>g.stamina>=15)||teachers[0];
-  if(teacher&&teachers[0]!==teacher)teachers.unshift(...teachers.splice(teachers.indexOf(teacher),1));
-  return `<h3 class="sg-title">灯下授业</h3>
-    <p>每月一次，同城师者须高出至少两级。耗师者 15 体力，弟子得 12 点经验。</p>
-    ${done?empty('本月已授业，下月再来。'):!teacher?empty('暂无合适师徒。可调派高等级武将，与后辈同驻一城。'):
-    `<div class="sg-card sg-form"><label>师者<select name="teacher">${officers(game,teachers,safe)}</select></label>
-      <label>弟子<select name="student">${officers(game,students(game,teacher.id),safe)}</select></label>
-      <button type="button" class="sg-primary" data-sg-act="teach">传授兵法</button></div>`}
+  return `
     ${vows(game,safe,art)}
     <h3 class="sg-title">相知与旧怨</h3>
     ${history.length?`<ol class="sg-journal">${history.map(l=>`<li>${portrait(l.a,art)}<div>
@@ -150,7 +143,6 @@ export function showSaga(app,game,{safe,generalPortrait,save,refresh}){
   const value=key=>body.querySelector('[name="'+key+'"]')?.value;
   dialog.addEventListener('change',e=>{
     if(e.target.name==='path')body.querySelector('.sg-requirement').textContent=paths[e.target.value].text;
-    if(e.target.name==='teacher')body.querySelector('[name="student"]').innerHTML=officers(game,students(game,e.target.value),safe);
   });
   dialog.addEventListener('click',event=>{
     if(event.target===dialog){dialog.close();return;}
@@ -165,7 +157,7 @@ export function showSaga(app,game,{safe,generalPortrait,save,refresh}){
     confirm='';
     if(action==='cancel'){render();return;}
     try{
-      const text=sagaOrder(game,action,{id:action==='claim'?value('rewardCity'):button.dataset.officer||value('officer')||value('teacher'),student:value('student'),path:button.dataset.stage??value('path'),choice:button.dataset.choice});
+      const text=sagaOrder(game,action,{id:action==='claim'?value('rewardCity'):button.dataset.officer||value('officer'),path:button.dataset.stage??value('path'),choice:button.dataset.choice});
       dirty=true;
       save();
       render(text);

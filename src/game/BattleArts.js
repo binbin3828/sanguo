@@ -1,5 +1,7 @@
 import { openingResolve } from './Cultivation.js';
 import { officers } from './OfficerDefinitions.js';
+import { extraCast } from './ScenarioPeople.js';
+import { createdOfficer } from './OfficerTraits.js';
 import {formations} from './Formations.js';
 import {heroArts} from './HeroArts.js';
 
@@ -122,10 +124,14 @@ for (const [name, [, , force, intelligence]] of Object.entries(officers)) {
 // Preserve the generic art of any officer who took the field before the
 // expanded roster, including a mid-battle promotion from level 11 to 12.
 const expanded=new Map(assigned);
+for(const [name,[,,force,intelligence]] of Object.entries(extraCast))
+  expanded.set(name,force>=intelligence?'breakingRanks':'fieldAid');
 for(const [id,{hero}] of Object.entries(additions))expanded.set(hero,id);
 export function artId(unit) {
   if(unit?.leadership==null || unit.personId===null)return false;
-  return (unit.personId!=null && unit.side && unit.buildRules!==1?assigned:expanded).get(unit.name);
+  if(unit.personId!=null && unit.side && unit.buildRules!==1)return assigned.get(unit.name);
+  if(createdOfficer(unit))return ['civil','strategy'].includes(unit.fieldPath??unit.path)?'fieldAid':'breakingRanks';
+  return expanded.get(unit.name);
 }
 export const cleansingArt = id => id==='reedSong' || id==='springCure' || id==='benevolence' || id==='fieldAid' || !!arts[id]?.cleanse;
 export const AWAKEN_LEVEL = 20;

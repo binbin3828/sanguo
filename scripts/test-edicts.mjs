@@ -13,7 +13,7 @@ const chapterContents = {
     '【人才与宝物】', '寻访'
   ],
   personnel: [
-    '武将名册', '【武将管理】', '武将调动', '武将培养', '道具管理', '宴请武将', '招降俘虏',
+    '武将名册', '【武将管理】', '武将调动', '道具管理', '宴请武将', '招降俘虏',
     '【特殊处置】', '流放与处斩'
   ],
   military: [
@@ -47,7 +47,7 @@ test('四章入口顺序、插画、外交分栏与特殊处置，预览不改�
   const before = JSON.stringify(game.state);
   for (const [chapter, ids] of Object.entries({
     domestic: city.id+' farm trade patrol govern exchange transport search',
-    personnel: 'officers move study items treat-people captives disposal',
+    personnel: 'officers move items treat-people captives disposal',
     military: 'battle scout recruit distribution orders supply raid',
     diplomacy: 'embassy embassy embassy embassy induce alienate canvass counterespionage scout rescue'
   })) {
@@ -167,6 +167,7 @@ test('政令插画按实际图集和位置去重，外交捷径与军事侦察�
   }
   assert.equal(icons.has('company'),false);
   assert.doesNotMatch(page('military'),/常用编队|company-open/);
-  assert.equal(icons.size,31);
+  assert.equal(icons.size,30);
+  assert.doesNotMatch(page('personnel'),/培养|city-study/);
   assert.equal(slots.size,icons.size);
 });

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/game/GameModel.js';
-import {prepareOfficer,train} from '../src/game/Cultivation.js';
+import {prepareOfficer} from '../src/game/Cultivation.js';
 import {armies,drillPreview,alternateArmies,switchUnlockedArmy,validateDrill} from '../src/game/ArmyTraining.js';
 import {skillLearningPath,movementBudget} from '../src/game/BattleCore.js';
 import {beginLedger,validateLedger} from '../src/game/TreasureLedger.js';
@@ -37,7 +37,7 @@ test('普通兵种不能用钱互转，持有兵符也必须先赏赐给对应�
   assert.throws(()=>switchUnlockedArmy(game,0,city.generals[1].id,'水军'),/未解锁/);
 });
 
-test('兵符预览与实战一致，退回冲突装备并保留专属战法、兵力和修习',()=>{
+test('兵符预览与实战一致，退回冲突装备并保留专属战法、兵力和将略',()=>{
   const {game,city,g,plan,apply}=fixture();
   const before=structuredClone(game.state);
   const p=plan('水军');
@@ -57,10 +57,9 @@ test('兵符预览与实战一致，退回冲突装备并保留专属战法、�
   assert.deepEqual(skillLearningPath(u),p.after.skills);
   validateDrill(game.state,g);
   validateLedger(game.state);
-  train(game,0,g.id,'command');
   apply('弓兵');
   assert.equal(city.money,100);
-  assert.equal(g.path,'command');
+  assert.equal(g.path,'vanguard');
   validateLedger(game.state);
 });
 

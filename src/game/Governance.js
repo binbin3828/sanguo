@@ -166,7 +166,7 @@ function sustainableLevy(game,city,limit) {
 export function recruitDraft(game,city,marchIds=[]) {
   const modern=game.state.ruleset==='baye2';
   const staff=game.availableGenerals(city.id,'recruit');
-  const priority=p=>Number(marchIds.includes(p.id))*2+Number(!!p.focus);
+  const priority=p=>Number(marchIds.includes(p.id));
   staff.sort((a,b)=>priority(a)-priority(b) || rosterScore(game,a)-rosterScore(game,b));
   // Keep the strongest available commander for the next march, even when
   // a weaker officer is marked for training.

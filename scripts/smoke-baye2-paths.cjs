@@ -1,4 +1,4 @@
-// Use the same local game service as the study and atlas tests. Setup grants
+// Use the same local game service as the atlas tests. Setup grants
 // levels and moves existing item instances in an isolated browser context.
 // All command handoffs, decisions and saved changes go through the real UI.
 const {chromium}=require('playwright');
@@ -21,7 +21,7 @@ async function auditGallery() {
     ...s.cities.flatMap(c=>c.generals),...s.arrivals.map(a=>a.general)
   ]).map(g=>[g.name,g]));
   const roster=city.generals=Array.from(names.values(),(g,i)=>({
-    ...g,id:'folio-'+i,cityId:city.id,status:'active',owner:city.owner,level:[1,5,12,18,25][i%5]
+    ...g,id:'folio-'+i,cityId:city.id,status:'active',owner:city.owner,level:[1,5,12,15,25][i%5]
   }));
   const generalPortrait=g=>'<span class="general-arm-frame jade-portrait" style="'+portraitStyle(g.name)+'"></span>';
   showOfficerPaths(document.getElementById('app'),game,city,roster[0].id,
@@ -54,7 +54,7 @@ async function prepare() {
   const game=new GameModel(await loadCatalog(),2,'刘备',208);
   const city=game.ownedCities()[0],officers=game.generals(city.id);
   const g=officers.find(o=>o.name==='赵云');
-  g.level=18; g.path='command'; g.troops=game.maxTroops(g);
+  g.level=15; g.troops=game.maxTroops(g);
   g.equipment.push(officers.find(p=>p.name==='张飞').equipment.pop());
   city.items.find(i=>i.name==='火药弹').found=true;
   const wu=game.cities.find(c=>c.name==='吴');
@@ -66,14 +66,11 @@ async function prepare() {
   validateLedger(game.state);
   const plan=officerPlan(game,city,g);
   checkpoint(game.state);
-  // Only the discarded setup model is changed here. Equipment comparisons
-  // run after the real UI changes direction and recalculates effective force.
-  g.path='vanguard';
   const best=recommendLoadout(game,city,g);
   const ratings=p=>combatRatings(game.battleUnits([p],'player',[{x:1,y:1}],city.owner)[0]);
   const original=ratings(g);
   return {id:g.id,name:g.name,cityId:city.id,before:g.troops,reserve:city.troops,
-    after:game.maxTroops(g),loyalty:g.loyalty,paths:plan.paths,traits:plan.traits.map(t=>liveTraitText(t,g)),busy:busy.id,
+    after:game.maxTroops(g),loyalty:g.loyalty,ability:plan.ability,traits:plan.traits.map(t=>liveTraitText(t,g)),busy:busy.id,
     roster:officers.map(p=>({id:p.id,name:p.name,traits:officerPlan(game,city,p).traits.map(t=>t.name)})),
     partner:plan.partners[0].person.name,
     awards:loadoutOptions(game,city,g).map(p=>{
@@ -137,23 +134,18 @@ async function exercise(browser,width,height) {
       await p.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
       await open();
       assert.match(await copy(),/12 级解锁/);
-      assert.match(await copy(),/18 级改为/);
+      assert.match(await copy(),/15 级改为/);
       await shot('opening');
       await tab('gear');
       assert.match(await copy(),/本城府库暂无可用装备/);
       assert.equal(await p.locator('.op-wish').count(),2);
       assert.equal(await p.locator('[data-op-go=award]').count(),0);
       await shot('wishlist');
-      await tab('path');
-      await tap('[data-op-path=envoy]');
-      assert.match(await copy(),/5 级起/);
+      await tab('branch');
       await p.setViewportSize({width:height,height:width});
       await shot('rotated');
-      assert.equal(await p.locator('[data-op-path=envoy]').getAttribute('aria-pressed'),'true');
+      assert.equal(await p.locator('[data-op-tab=branch]').getAttribute('aria-pressed'),'true');
       await p.setViewportSize({width,height});
-      await go('ask');
-      await p.keyboard.press('Escape');
-      await p.locator('.op-sheet[open] [data-op-path=envoy]').waitFor();
       await p.keyboard.press('Escape');
       await p.locator('.op-sheet[open]').waitFor({state:'hidden'});
       assert.ok(await p.locator('.general-profile').isVisible());
@@ -166,13 +158,16 @@ async function exercise(browser,width,height) {
     await reload();
     const initial=await read();
     await general();
-    assert.match(await p.locator('.op-entry').innerText(),/武将流派/);
+    assert.match(await p.locator('.op-entry').innerText(),/用兵要略/);
+    assert.doesNotMatch(await p.locator('.general-profile').innerText(),/研修|培养|精修|潜能|改修/);
+    assert.match(await p.locator('.general-experience').innerText(),/20 级.*七进七出.*觉醒/);
+    await p.screenshot({path:out+'/'+width+'-general.png'});
     await open();
     assert.equal(await title(),test.name);
     assert.equal(await p.locator('.op-picker option').count(),test.roster.length);
     for(const text of test.traits)assert.ok((await copy()).includes(text));
     assert.match(await copy(),/已精通/);
-    assert.doesNotMatch(await copy(),/18 级改为/);
+    assert.doesNotMatch(await copy(),/15 级改为/);
     assert.match(await copy(),/七进七出/);
     await shot('talent');
     await tap('[data-op-step="1"]');
@@ -186,8 +181,7 @@ async function exercise(browser,width,height) {
       assert.deepEqual(await p.locator('.op-trait h5').allTextContents(),o.traits);
     }
     await choose(test.busy);
-    await tab('path');
-    assert.match(await copy(),/已接令/);
+    await tab('branch');
     assert.equal(await p.locator('[data-op-go=ask]').count(),0);
     await tab('gear');
     assert.match(await copy(),/已接令/);
@@ -204,50 +198,26 @@ async function exercise(browser,width,height) {
     await go('art');
     await button('general-skill-back');
     await open();
-    await tab('path');
+    await tab('branch');
     await go('branch');
     await p.locator('.branch-compare').waitFor();
     await button('drill-back');
     await open();
-    await tab('path');
+    await tab('branch');
     assert.equal(await p.locator('[data-op-go=drill]').count(),0);
-    await go('study');
-    await p.locator('.lesson').waitFor();
-    await back();
-    await open();
-    await tab('path');
-    for(const plan of test.paths){
-      await tap('[data-op-path="'+plan.id+'"]');
-      assert.ok((await copy()).includes(plan.text));
-      assert.equal(await p.locator('[data-op-go="ask"]').count(),Number(!plan.active));
-    }
-    await tap('[data-op-path=vanguard]');
-    await shot('path');
-    await go('ask');
-    assert.equal(test.before,test.after,'切换战术流派不改变带兵上限');
-    assert.match(await copy(),/切换只改变战场特效，长期研修进度保留/);
-    await shot('confirmation');
-    await go('cancel');
+    await tab('talent');
+    assert.ok((await copy()).includes(test.ability[1]));
+    assert.equal(await p.locator('[data-op-path],[data-op-go=study],[data-op-go=train]').count(),0);
+    await go('gear');
+    assert.equal(await p.locator('[data-op-tab=gear]').getAttribute('aria-pressed'),'true');
     await back();
     await p.locator('.op-sheet[open]').waitFor({state:'hidden'});
-    assert.deepEqual(await read(),initial,'查阅、返回和取消不应改档');
-    await open();
-    await tab('path');
-    await tap('[data-op-path=vanguard]');
-    await go('ask');
-    await go('train');
-    await p.locator('.op-sheet[open]').waitFor();
-    assert.equal(await title(),test.name);
-    await tab('path');
-    await tap('[data-op-path=command]');
-    assert.match(await copy(),/本月已改修/);
-    assert.equal(await p.locator('[data-op-go=ask]').count(),0);
-    await back();
+    assert.deepEqual(await read(),initial,'查阅和返回不应改档');
     await reload();
-    const trained=await read();
-    assert.equal(officer(trained).path,'vanguard');
-    assert.equal(officer(trained).troops,test.after);
-    assert.equal(house(trained).troops,test.reserve+test.before-test.after);
+    const reloaded=await read();
+    assert.equal(officer(reloaded).path,'vanguard');
+    assert.equal(officer(reloaded).troops,test.after);
+    assert.equal(house(reloaded).troops,test.reserve+test.before-test.after);
     await general();
     await open();
     await tab('gear');
@@ -266,7 +236,7 @@ async function exercise(browser,width,height) {
     assert.match(await p.locator('.give-item-review').innerText(),/三略/);
     assert.equal(await p.locator('[data-action=choose-equipment-replacement][aria-pressed=true]').getAttribute('data-id'),test.best.replace);
     await button('cancel-personnel-review');
-    assert.deepEqual(await read(),trained,'取消换装不应改档');
+    assert.deepEqual(await read(),reloaded,'取消换装不应改档');
     await open();
     await tab('gear');
     await go('award');
@@ -285,7 +255,7 @@ async function exercise(browser,width,height) {
       console.log('320 宽独立名册核对四剧本 339 人的头像、特性、战法和排版，未改写战局');
     }
     assert.deepEqual(errors,[]);
-    console.log(width+' × '+height+' 将略、同阵、战法、进阶、修习、五向改修、两槽试装、确认与重载通过');
+    console.log(width+' × '+height+' 将略、同阵、战法、进阶、固定将略、两槽试装、确认与重载通过');
   }finally{await p.close();}
 }
 

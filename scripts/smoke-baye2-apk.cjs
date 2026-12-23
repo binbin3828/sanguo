@@ -50,8 +50,8 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    const paths=page.locator('.op-sheet[open]');
    assert.match(await paths.innerText(),/护主/);
    assert.match(await paths.innerText(),/七进七出/);
-   await paths.locator('[data-op-tab=path]').tap();
-   assert.equal(await paths.locator('[data-op-path]').count(),5);
+   await paths.locator('[data-op-tab=branch]').tap();
+   assert.equal(await paths.locator('[data-op-path]').count(),0);
    await paths.locator('[data-op-tab=gear]').tap();
    assert.equal(await paths.locator('.op-slot').count(),2);
    await paths.locator('[data-op-tab=team]').tap();
@@ -69,14 +69,8 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    await tap('general-skill-info','dragonPass');
    assert.match(await page.locator('.general-skill-info').innerText(),/20 级自动觉醒 · 回锋/);
    await tap('general-skill-back');
-   await tap('study-open');
-   assert.match(await page.locator('.lesson').innerText(),/5 级解锁/);
-   const potential=page.locator('[data-study=potential]');
-   assert.match(await potential.innerText(),/25 级解锁/);
-   assert.equal(await potential.locator('button:disabled').count(),5);
-   await potential.locator('summary').tap();
-   assert.match(await potential.innerText(),/主办追查/);
-   await tap('command-back');
+   assert.doesNotMatch(await page.locator('.general-profile').innerText(),/研修|培养|潜能/);
+   assert.match(await page.locator('.general-experience').innerText(),/经验/);
    assert.equal(await page.locator('[data-action=drill-open]').count(),0);
    assert.equal(await page.locator('[data-action=branch-open]').count(),1);
    await page.reload();
@@ -132,11 +126,11 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    for(const path of ['game/FieldTactics.js','jade/battle/tactics.js','jade/tactics.css','game/Saga.js','jade/saga.js','game/ScenarioExpansion.js','game/Presentation.js','jade/quality.css'])
      assert.ok(assets.has('src/'+path),path);
    assert.ok(assets.has('src/game/BattleArts.js'));
-   assert.ok(assets.has('src/game/OfficerStudy.js') && assets.has('src/jade/officerStudy.js'));
+   assert.ok(assets.has('src/game/CampaignGrowth.js') && assets.has('src/jade/officerPaths.js'));
    for (const name of ['campaign.css','campaignAgenda.js','campaignPanels.js','campaignNavigation.js',
       'orderRoster.css','orderRoster.js','worldLayers.js'])assert.ok(assets.has('src/jade/'+name),name);
    assert.deepEqual(errors,[]);
-   console.log('包内四档难度、开局与续玩、武将流派四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、武将修习及满级潜能预览、兵种进阶入口、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
+   console.log('包内四档难度、开局与续玩、用兵要略四页、38 城城略、占领预览、天下外交舆图与关系、个人荣誉与羁绊、战法觉醒说明、升级预告、兵种进阶入口、刷新续玩、粮账、前线筹粮、选城和出征参谋通过，已读取',assets.size,'项资源');
  }catch(e){console.error(e);process.exitCode=1;}
  finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -147,7 +147,7 @@
 #app .strategy-sheet-actions>button:enabled:active {filter:brightness(1.12)}
 #app :is(.strategy-command-sheet,.strategy-order-sheet,.edict-book) .command-body,
 #app .strategy-order-scroll {overscroll-behavior:contain; scrollbar-width:thin}
-#app :is(.cp-tools,.realm-options,.study-paths,.company,.order-roster-tools,.cp-filters,.commander-choice) button[aria-pressed=true] {
+#app :is(.cp-tools,.realm-options,.company,.order-roster-tools,.cp-filters,.commander-choice) button[aria-pressed=true] {
   color:var(--jade-ink); background:#e1ead7; border-color:var(--jade-ink); box-shadow:inset 0 0 0 1px var(--jade-ink); text-shadow:none;
 }
 #app :is(.realm-options,.order-roster-tools,.cp-filters) button {border-radius:2px;min-height:44px}

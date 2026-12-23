@@ -3,6 +3,7 @@ import {validMemories,tuitionStory} from './BondStories.js';
 import {bonds} from './OfficerBonds.js';
 import {monthIndex} from './Recovery.js';
 import {expansionTier,recognized} from './ScenarioPeople.js';
+import {fieldStudy,TRAIT_LEVEL} from './OfficerTraits.js';
 import {officers} from './OfficerDefinitions.js';
 
 // Per-officer history belongs to this campaign. Combat counters stay on the
@@ -132,9 +133,9 @@ export function recordTuition(s,city,student){
 
 export function careerLevel(s,g,artName,city){
   // An imported battle keeps its old rules through settlement, including the officer's diary.
-  const event={5:'可立志',10:'可进阶兵种',12:artName && '习得'+artName,15:'可精修',
-    18:(!s.battle || s.battle.buildRules===1) && '特性精通',
-    20:artName && artName+'觉醒',25:'可突破潜能'}[g.level];
+  const event={5:fieldStudy[g.path]?.[0],10:'可进阶兵种',12:artName && '习得'+artName,
+    [TRAIT_LEVEL]:(!s.battle || s.battle.buildRules===1) && '特性精通',
+    20:artName && artName+'觉醒',25:'百战 · 开战战意 +12'}[g.level];
   if(event)careerEvent(s,g,'升至 LV.'+g.level+' · '+event,'growth',city);
 }
 

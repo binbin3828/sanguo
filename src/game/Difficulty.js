@@ -73,6 +73,6 @@ export function campaignGuidance(game){
     if(exits===1)return {title:'守住'+home.name,text:'只有一条出路，攻下邻城才有退路。可先争取三个月停战，补将养兵，期满前侦察守军。'};
     return {title:'孤城自保',text:'不要让主将带走全城兵粮。先侦察邻城，给本城留足守军。'};
   }
-  if(own.every(c=>!game.expeditionTargets(c).length))return {title:'休兵整备',text:'趁边境暂时平静，修习主力、征集军粮，查看条约何时到期。'};
+  if(own.every(c=>!game.expeditionTargets(c).length))return {title:'休兵整备',text:'趁边境暂时平静，调配兵力、征集军粮，查看条约何时到期。'};
   return {title:'先取一线',text:'先看相邻城池的来路和驻军情报。后方调粮，边城留守，再与友军约定攻期。'};
 }

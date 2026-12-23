@@ -8,7 +8,6 @@ import {combatRatings} from '../src/game/CombatRatings.js';
 import {promoteRivals,activeBranch} from '../src/game/ArmyBranches.js';
 import {loadoutOptions,recommendLoadout,loadoutReason,compareLoadouts,loadoutWishlist} from '../src/game/LoadoutCouncil.js';
 import {perspective,awardRivalEquipment} from '../src/game/RivalCouncil.js';
-import {studyRivals} from '../src/game/OfficerStudy.js';
 import {prepareOfficer,tacticCost} from '../src/game/Cultivation.js';
 import {SKILLS} from '../src/game/BattleCore.js';
 import {officers} from '../src/game/OfficerDefinitions.js';
@@ -37,7 +36,6 @@ function reload(game) {
 test('武将详情显示实际坐骑增量及水面起步，试装和确认均采用整套装备的战场四维',()=>{
   const {game,city,g}=fixture({gear:['赤兔','双股剑'],vault:['方天画戟']});
   g.branches={骑兵:'scout'};
-  g.research={command:24,vanguard:36};
   const before=structuredClone(game.state);
   assert.deepEqual(officerMovement(game,city,g),{plainMove:8,riverMove:null,mountGain:2});
   const plan=compareLoadouts(game,city,g,city.items[0]).find(p=>p.replace.name==='双股剑');
@@ -232,20 +230,19 @@ test('五条方向按实战条件解释装备，军师与鬼谷子显示实际�
   assert.match(compareLoadouts(game,city,g,city.items.at(-1))[0].reason,/石阵消耗 18 → 16 点/);
 });
 
-test('两本兵书更换不同部位时，计谋消耗逐项与实装一致，保留巧算、军师和下限',()=>{
+test('两本兵书更换不同部位时，计谋消耗逐项与实装一致，保留军师和下限',()=>{
   const {game,city,g}=fixture({name:'诸葛亮',army:'玄兵',level:25,gear:['孙子兵法','白羽扇'],vault:['鬼谷子']});
   g.branches={玄兵:'advisor'};
-  g.studies={potential:{id:'frugal',month:1}};
   const initial=structuredClone(game.state);
   const plans=compareLoadouts(game,city,g,city.items[0]);
   assert.equal(plans.find(p=>p.replace.name==='孙子兵法').reason,'控制计谋耗点不变');
   const plan=plans.find(p=>p.replace.name==='白羽扇');
-  assert.equal(plan.reason,'石阵消耗 13 → 11 点');
+  assert.equal(plan.reason,'石阵消耗 16 → 14 点');
   assert.deepEqual(game.state,initial);
   const cost=()=>tacticCost(game.battleUnits([g],'player',[{x:4,y:4}],city.owner)[0],SKILLS.stone);
-  assert.equal(cost(),13);
+  assert.equal(cost(),16);
   game.manageItem(city.id,g.id,plan.item.id,'give',plan.replace.id);
-  assert.equal(cost(),11);
+  assert.equal(cost(),14);
 });
 
 test('339 将六兵种的目标配装不读取府库，排除冲突、已装备、非本方武将与消耗品',()=>{
@@ -341,75 +338,20 @@ test('诸侯不会挪用玩家物品、重复授予、覆盖未决出征和强�
   validateLedger(game.state);
 });
 
-test('诸侯按现有装备和职责补选，长弩避开重复射程，护卫与医者有各自路线',()=>{
+test('诸侯进阶保持天生将略，长弩避开重复射程，护卫与医者有各自路线',()=>{
   for(const [name,army,gear,branch,study] of [
     ['黄忠','弓兵',['诸葛连弩'],'volley','vanguard'],['华佗','玄兵',['青囊书'],'advisor','civil'],
     ['周仓','步兵',['墨子'],'shield','command'],['甘宁','水兵',['走舸'],'marine','vanguard']
   ]) {
     const {game,city,g}=fixture({name,army,gear,rival:true,level:25});
-    studyRivals(game,city);
     promoteRivals(game,city);
     assert.equal(activeBranch(g),branch,name);
     assert.equal(g.path,study,name);
-    assert.equal(g.trainedMonth,monthIndex(game.state));
-    assert.equal(g.studies.foundation.id,study==='civil'?'strategy':study,name);
     const saved=structuredClone(g);
     game.state.month++;
-    studyRivals(game,city);
     promoteRivals(game,city);
     assert.deepEqual(g,saved);
   }
-});
-
-test('诸侯择向遵守五级、城令和个人命令，尊重内政、外交与手动修习，超编原数归城',()=>{
-  for(const [name,path] of [['荀彧','civil'],['孙乾','envoy']]) {
-    const {game,city,g}=fixture({name,rival:true,gear:['护心镜']});
-    studyRivals(game,city);
-    assert.equal(g.path,path);
-    assert.equal(g.studies.foundation.id,'strategy');
-  }
-  const {game,city,g}=fixture({rival:true,level:4,gear:['赤兔']});
-  g.path='command';
-  const unchanged=()=>{
-    const state=structuredClone(game.state);
-    studyRivals(game,city);
-    assert.deepEqual(game.state,state);
-  };
-  unchanged();
-  g.level=5;
-  city.acted=true;
-  unchanged();
-  city.acted=false;
-  game.orders.push({type:'battle',personIds:[g.id]});
-  unchanged();
-  game.orders.length=0;
-  g.troops=game.maxTroops(g);
-  const total=g.troops+city.troops;
-  studyRivals(game,city);
-  assert.equal(g.path,'vanguard');
-  assert.equal(g.studies.foundation.id,'vanguard');
-  assert.equal(g.trainedMonth,monthIndex(game.state));
-  assert.equal(g.troops,game.maxTroops(g));
-  assert.equal(city.troops,600);
-  assert.equal(g.troops+city.troops,total);
-  g.equipment[0].name='青囊书';
-  unchanged();
-  game.state.month++;
-  unchanged();
-  delete g.trainedMonth;
-  g.studies.foundation.id='command';
-  studyRivals(game,city);
-  assert.equal(g.path,'command');
-  assert.equal(g.studies.foundation.month,monthIndex(game.state)-1);
-  delete g.studies;
-  g.path='strategy';
-  studyRivals(game,city);
-  assert.equal(g.path,'strategy');
-  assert.equal(g.studies.foundation.id,'strategy');
-  game.state.player=g.owner;
-  delete g.trainedMonth;
-  delete g.studies;
-  unchanged();
 });
 
 test('历史双坐骑存档保全实物，可用原剑逐步换回合规搭配',()=>{

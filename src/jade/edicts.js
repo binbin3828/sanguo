@@ -11,7 +11,7 @@ import { BANQUET_COST, BANQUET_STAMINA } from '../game/DomesticDelegation.js?v=2
 // silhouette per action. Cross-page shortcuts use the same mark as their target.
 const artSheets = {
   civil: ['farm','trade','patrol','govern', 'exchange','transport','search','plough',
-    'officers','move','study','items', 'treat-people','captives','disposal','lamp'],
+    'officers','move','items', 'treat-people','captives','disposal','lamp'],
   army: ['battle','tally','distribution','company', 'orders','supply','raid','archery',
     'outpost','talents','discoveries','atlas', 'gallery','mirror','brushes','pigeon'],
   seals: ['realm','hat','helmet','scroll', 'embassy','inbox','pacts','military',
@@ -159,14 +159,13 @@ function actions(game, city, group, options) {
     const holdings = [stored && `库存 ${stored} 件`, captured && `俘虏携带 ${captured} 件`].filter(Boolean);
     const people = game.generals(city.id);
     const canTreat = people.some(person => !game.treatTargetReason(city, person));
-    const {captives,willing,count,chance,promotions,students}=personnelReview(game,city);
+    const {captives,willing,count,chance,promotions}=personnelReview(game,city);
     const wait=modern && captives.length && !willing.length ? captiveWait(game,captives) : null;
     const canDispose = ['banish', 'execute'].some(kind => game.disposalTargets(city.id, kind).length);
     return [
       entry('officers', promotions.length ? `可进阶 ${promotions.length} 将` : `本城驻将 ${stationedOfficers(game,city).length} 人`, { action: 'city-tab', label:'武将名册', wide:true, highlight:true }),
       section('武将管理'),
       entry('move', '转城，月末抵达', { action: 'start-map-order', blocked: !game.transportTargets(city.id).length ? '无可达城池' : executor('move') }),
-      entry('study', `可培养 ${students.length} 将`, { action: 'city-study', label: '武将培养', highlight:students.length }),
       entry('items', holdings.join(' · ') || '赏赐或没收道具', { action: 'open-command', label: '道具管理', highlight:total>0 }),
       entry('treat-people', `体力 +${modern ? BANQUET_STAMINA : 50}，臣将忠诚 +1`, { action: 'open-command', label: '宴请武将',
         blocked: funds(BANQUET_COST) || (!canTreat && '无可宴请武将'), cost: `每人 ${BANQUET_COST} 金` }),

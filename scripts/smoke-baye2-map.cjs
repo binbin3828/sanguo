@@ -14,7 +14,6 @@ async function scenario({ruler,mode,light}){
   const {checkpoint}=await import('./src/game/SaveStore.js');
   const {monthIndex}=await import('./src/game/Recovery.js');
   const {proposeAI,answerEnvoy}=await import('./src/game/Diplomacy.js');
-  const {train}=await import('./src/game/Cultivation.js');
   const game=new GameModel(await loadCatalog(),2,ruler,53);
   const own=game.ownedCities();
   const city=name=>game.cities.find(c=>c.name===name);
@@ -37,7 +36,6 @@ async function scenario({ruler,mode,light}){
     letter.until=monthIndex(game.state)+1;
     letter.month=letter.until-3;
     officer.level=5;
-    train(game,first.id,officer.id,'focus');
     data.disaster=other.id;
     data.letter=letter.id;
     data.student=officer.id;
@@ -264,7 +262,7 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   await tap('open-command','world');
   await shot('world');
   await tap('open-command','talents');
-  await tap('talent-filter','focus');
+  assert.equal(await count('[data-action=talent-filter]'),0);
   await shot('talents');
   await back();await back();
   await tap('open-command','intel');
@@ -482,14 +480,9 @@ async function chores({page,find,click,tap,back,text,count,focused,shot,active,s
   await tap('open-command','intel');
   await shot('todo');
   assert.equal(await text('#command-title'),'奏报');
-  assert.match(await text('.command-body'),/紧急事项[\s\S]*去答复[\s\S]*去救灾[\s\S]*其他事项[\s\S]*查看国书[\s\S]*去培养/);
+  assert.match(await text('.command-body'),/紧急事项[\s\S]*去答复[\s\S]*去救灾[\s\S]*其他事项[\s\S]*查看国书/);
   assert.equal(await count('[data-action=read-letter]'),2);
   assert.equal(await count('[data-action=govern-city]'),1);
-  await tap('study-open',data.student);
-  assert.match(await text('.lesson-name'),new RegExp(data.officer));
-  assert.ok(await find('[data-action=study-confirm]').isDisabled());
-  await click('[data-study=foundation] button:enabled');await tap('study-confirm');
-  await active('intel-tab','tasks');
   assert.equal(await count('[data-action=study-open]'),0);
   await tap('govern-city',data.disaster);
   await tap('roster-next');await tap('submit-order');

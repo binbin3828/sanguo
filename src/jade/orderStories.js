@@ -46,8 +46,7 @@ const textOf = report => report.result || heard(report).summary || '';
 // the directions when reading them without rewriting the saved transcript.
 export function campaignHint(text) {
   return String(text ?? '').replace('军情「访贤问宝」','天下「访贤问宝」')
-    .replace('军情 · 访贤问宝','天下 · 访贤问宝')
-    .replace('战后可在成长修习中选择潜能','战后可在「武将培养」中选择潜能');
+    .replace('军情 · 访贤问宝','天下 · 访贤问宝');
 }
 const actualRelief = report => /已解除(旱灾|水灾|暴动|饥荒)/.exec(textOf(report))?.[1] ||
   /^(旱灾|水灾|暴动|饥荒)已解/.exec(heard(report).dialogue || '')?.[1];

@@ -1,6 +1,6 @@
 import { inquiryGain, leads, checkLead, searchMerit, searchReason } from './Discovery.js';
 import { planRelief } from './Convoy.js';
-import { commandOf, civicBonus } from './Cultivation.js';
+import { commandOf } from './Cultivation.js';
 import { governanceSettings, planLevy, levyOfficers, splitLevy } from './Governance.js';
 import { compareOfficerNames } from './OfficerRosterOrder.js';
 
@@ -185,7 +185,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
         if(candidates.length)return {type,candidates};
       }
     };
-    const developmentScore=p=>game.developmentGain(p,5)+Math.min(civicBonus(p),100-city.loyalty)*3;
+    const developmentScore=p=>game.developmentGain(p,5);
     while (civil && standby.length) {
       const preferred = cycle[cursor];
       const types=[preferred,...DOMESTIC_ROUTINE_ORDERS.filter(type=>type!==preferred)];

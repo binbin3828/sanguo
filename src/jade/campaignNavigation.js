@@ -6,11 +6,11 @@ const initial = () => ({
   commandMenu:null, mapPanel:null, confirmMonth:false, mapOrderDraft:null,
   pendingOrder:null, pendingDistribution:null, economyDraft:null,
   pendingItem:null, personnelReview:null, disposalSelection:[],
-  generalId:null, generalSkillId:null, directPromotion:false, studyDraft:null, studySelection:[],
-  studyCity:null, diplomacyAction:null, embassy:null, realm:null,
+  generalId:null, generalSkillId:null, directPromotion:false,
+  diplomacyAction:null, embassy:null, realm:null,
   rescue:null, supplyDraft:null, raidReview:false,
   cityTab:'overview', officerFilter:'all', intelTab:'tasks',
-  talentFilter:'all', cityFilter:'owned', supplyTarget:null
+  cityFilter:'owned', supplyTarget:null
 });
 const keys=['cityId',...Object.keys(initial())];
 const panes='.command-body, .strategy-order-scroll, .world-panel-content, .month-end-body, .jw-order-choices';
@@ -86,7 +86,7 @@ export function campaignNavigation(app,ui) {
       if(state?.pendingOrder)return '返回选将';
       if(state?.mapOrderDraft)return '返回选城';
       const names={...chapters,'realm-edit':'托管设置',relief:'粮道',city:'详情',world:'天下',intel:state?.intelTab==='tasks'?'待办':'奏报',
-        talents:'武将管理',academy:'培养',general:'武将',realm:'城池管理',disposal:'处置',
+        talents:'武将管理',general:'武将',realm:'城池管理',disposal:'处置',
         items:'道具管理',give:'赏赐道具',discoveries:'访贤问宝','treasure-book':'宝物簿',
         distribution:'分配兵力',donors:'供粮城',origins:'出发城',captives:'俘虏',
         'diplomacy-targets':'目标列表',exchange:'修改',transport:'修改'};

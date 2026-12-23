@@ -5,15 +5,15 @@ import {GameModel} from '../src/game/GameModel.js';
 import {parseImport} from '../src/game/SaveStore.js';
 import {officers} from '../src/game/OfficerDefinitions.js';
 import {officerTraits,traitsFor,traitFactor,liveTraitText,roleOf,screenValue,supportFor,studyPower,fieldPath,fieldStudy} from '../src/game/OfficerTraits.js';
-import {officerPlan,preferredStudy,companionWeight,columnAdvice} from '../src/game/OfficerPaths.js';
+import {officerPlan,companionWeight,columnAdvice} from '../src/game/OfficerPaths.js';
 import {skillDamage,skillLearningPath,skillError,availableSkills,SKILLS} from '../src/game/BattleCore.js';
-import {tacticCost} from '../src/game/Cultivation.js';
+import {tacticCost,defaultPath} from '../src/game/Cultivation.js';
 import {createBattleRun} from '../src/game/BattleSimulation.js';
 
 const catalog=await realCatalog();
 const names=Object.keys(officers);
 function unit(name,side,x,y,n=0) {
-  return {name,buildRules:1,id:side+'-'+n,personId:name,side,x,y,armsType:'步兵',level:17,
+  return {name,buildRules:1,id:side+'-'+n,personId:name,side,x,y,armsType:'步兵',level:14,
     troops:1800,initialTroops:1800,leadership:80,intelligence:85,force:80,mp:50,maxMp:50,status:{},equipmentNames:[]};
 }
 function board(){
@@ -43,7 +43,7 @@ test('四剧本与 339 人名册逐一对应，30 种特性均有归属，名册
     assert.ok(all[i].length>=1 && all[i].length<=2,name);
     if(!officers[name][0])assert.equal(all[i].length,2,name);
     assert.ok(Object.isFrozen(all[i]));
-    assert.ok(fieldStudy[preferredStudy({name})]);
+    assert.ok(fieldStudy[defaultPath({name})]);
   });
   assert.equal(roleOf({name:'周仓'}),'护卫');
   assert.equal(roleOf({name:'华佗'}),'医者');
@@ -71,11 +71,11 @@ const triggers={
 for(const trait of officerTraits){
   const {id,kind,base,peak,name}=trait;
   const who=names.find(name=>traitsFor({name}).includes(trait));
-  test(who+' · '+name+' 逐项比对触发门槛、18 级精通和界面数值',()=>{
+  test(who+' · '+name+' 逐项比对触发门槛、15 级精通和界面数值',()=>{
     const f=board(),{b,s,t,a,d}=f;
     const hero={attack:s,guard:t,tutor:s,cover:d,inspire:a}[kind];
     hero.name=who;
-    for(const [level,amount] of [[17,base],[18,peak]]){
+    for(const [level,amount] of [[14,base],[15,peak]]){
       hero.level=level;
       assert.ok(liveTraitText(trait,hero).includes(' '+amount+(trait.skill?' 点':'%')));
       if(kind==='tutor'){
@@ -85,7 +85,7 @@ for(const trait of officerTraits){
         const cost=Math.max(3,skill.cost-amount);
         assert.equal(availableSkills(b,hero).find(s=>s.id===trait.skill).cost,cost);
         assert.equal(tacticCost({...hero,buildRules:undefined},skill),skill.cost);
-        assert.equal(tacticCost({...hero,level:25,potential:'frugal',equipmentNames:['孙子兵法']},skill),Math.max(3,skill.cost-peak-5));
+        assert.equal(tacticCost({...hero,level:25,equipmentNames:['孙子兵法']},skill),Math.max(3,skill.cost-peak-2));
       }else if(['inspire','cover'].includes(kind)){
         const ally=kind==='inspire'?s:t;
         ally.moved=id==='banner';
@@ -115,7 +115,7 @@ for(const trait of officerTraits){
         if(id==='finish')before.t.troops=900;
         traitFactor(before.b,before.s,before.t,notes);
         assert.ok(!notes.some(n=>n.startsWith(name)));
-        if(level===17)triggers[id](f);
+        if(level===14)triggers[id](f);
         const live=[];
         traitFactor(b,s,t,live);
         assert.ok(live.includes(name+(kind==='attack'?' +':' −')+amount+'%'),live.join(' '));
@@ -267,8 +267,8 @@ test('江夏同阵只给本城候选，优先羁绊和缺少的职责，编成�
   const before=JSON.stringify(game.state);
   const zhao=who('赵云'),party=[zhao,who('关羽')];
   const panel=officerPlan(game,city,zhao);
-  assert.equal(panel.paths.filter(a=>a.active).length,1);
-  assert.equal(panel.paths.length,5);
+  assert.ok(Object.values(fieldStudy).includes(panel.ability));
+  assert.equal(panel.paths,undefined);
   assert.ok(panel.partners.some(row=>row.person===party[1] && /五虎/.test(row.reason)));
   assert.ok(panel.partners.every(row=>row.person!==zhao && row.person.cityId===city.id));
   assert.ok(companionWeight(who('周仓'),[party[1]])>1);
@@ -285,18 +285,18 @@ function siege(){
   const city=game.cities.find(c=>c.name==='江夏');
   const target=game.cities.find(c=>c.name==='襄阳');
   const troops=game.battleDefenders(city).slice(0,4);
-  for(const g of troops){g.troops=980;g.level=17;}
+  for(const g of troops){g.troops=980;g.level=14;}
   game.openAttackBattle(city,target,troops,900,0);
   return game;
 }
 const unpack=state=>parseImport(JSON.stringify({format:'sanguo-baye2-save',formatVersion:2,savedAt:1,state})).state;
-test('战中 17 → 18 级立刻更新特性，读档后不重领同轮经验，后续每一条指令与原局一致',()=>{
+test('战中 14 → 15 级立刻更新特性，读档后不重领同轮经验，后续每一条指令与原局一致',()=>{
   const game=siege();
   const zhao=game.battle.units.find(u=>u.name==='赵云');
   const g=game.battleGeneral(zhao);
   g.experience=zhao.experience=99;
   game.supportExperience({unit:zhao},true);
-  assert.equal(zhao.level,18);
+  assert.equal(zhao.level,15);
   assert.match(game.battle.log.map(entry=>entry.text).join(' '),/特性精通/);
   assert.match(liveTraitText(traitsFor(zhao)[0],zhao),/12%/);
   const resume=GameModel.restore(unpack(game.state),catalog);

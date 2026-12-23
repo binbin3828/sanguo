@@ -28,7 +28,7 @@ export function additionalOfficer(name,id,custom) {
     [2,...disciplines59[custom.build].slice(1),custom.arms,23]:extraCast[name];
   return {name,id,cityId:0,owner:null,status:'free',formerOwner:null,tier,leadership,force,intelligence,
     armsType,age,level:1,troops:0,stamina:100,loyalty:0,character:3,
-    specialty:'',patron:'',equipment:[],path:defaultPath({leadership,force,intelligence}),research:{},focus:false,
+    specialty:'',patron:'',equipment:[],path:defaultPath({name,leadership,force,intelligence,steward:custom?.build==='steward'}),
     ...(custom?.build==='steward'?{steward:true}:{})};
 }
 

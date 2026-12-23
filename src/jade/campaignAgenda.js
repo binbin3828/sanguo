@@ -3,7 +3,6 @@ import { grainWatch } from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
 import { isFront } from '../game/Governance.js';
 import { delegatedSteward } from '../game/DomesticDelegation.js';
-import { studyRoster, missingStudies, studyLock } from '../game/OfficerStudy.js';
 import { activeBranch, branchOptions, branchError, BRANCH_LEVEL } from '../game/ArmyBranches.js';
 import { audience, displaced, offers } from '../game/Captivity.js';
 import { leads, checkLead } from '../game/Discovery.js';
@@ -52,11 +51,6 @@ export function campaignAgenda(game) {
       rows.push({key:'letter:'+letter.id,kind:'letter',letter,urgent:letter.left<=1,priority:letter.left<=1?1:3});
     }
   }
-  for(const {g,city,locked,choices} of studyRoster(game,{focusOnly:true})){
-    if(!locked)rows.push({
-      key:'study:'+g.id,kind:'study',city,g,choices,urgent:false,priority:5
-    });
-  }
   return rows.sort((a,b)=>a.priority-b.priority || (a.letter?.left||0)-(b.letter?.left||0));
 }
 
@@ -86,13 +80,12 @@ export function captiveDelay(game,person) {
 export function personnelReview(game,city) {
   const people=stationedOfficers(game,city);
   const promotions=people.filter(g=>canPromote(game,g));
-  const students=people.filter(g=>missingStudies(g).some(key=>!studyLock(game,g,key)));
   const captives=city.generals.filter(g=>g.status==='captive');
   const willing=captives.filter(g=>!captiveDelay(game,g));
   const officers=willing.length && !city.acted ? game.availableGenerals(city.id,'surrender') : [];
   const count=officers.length ? willing.length : 0;
   const chance=count ? Math.max(...willing.map(p=>Math.max(...officers.map(g=>game.surrenderChance(g,p))))) : 0;
-  return {promotions,students,captives,willing,count,chance};
+  return {promotions,captives,willing,count,chance};
 }
 
 export function availableReinforcements(game,city) {
@@ -117,14 +110,13 @@ export function monthOpportunities(game,preferredId) {
       ready?`从${city.name}派使，归将留在本城`:sources.length?'暂不满足交换条件':'暂无待命使者',ready?'去迎回':'查条件');
   }
   for(const city of cities){
-    const {promotions,students,captives,count,chance}=personnelReview(game,city);
+    const {promotions,captives,count,chance}=personnelReview(game,city);
     if(count)add(city,'captives',`可劝降 ${count} 人`,`在押 ${captives.length} 人 · 单将最高 ${chance}%`,'去招降');
     const assigned=availableReinforcements(game,city);
     const planned=assigned ? reinforcementPlan(game,city).reduce((sum,r)=>sum+r.amount,0) : 0;
     if(assigned>planned)add(city,'distribution',`可补 ${assigned.toLocaleString('zh-CN')} 兵`,
       planned ? `已安排自动补兵 ${planned.toLocaleString('zh-CN')} 人` : `后备兵 ${city.troops.toLocaleString('zh-CN')} 人`,'去配兵');
     if(promotions.length)add(city,'promotion',`${promotions.length} 将可进阶`,`${promotions[0].name} · 选择兵种路线`,'去进阶',promotions[0]);
-    if(students.length)add(city,'academy',`${students.length} 将可培养`,students.slice(0,3).map(g=>g.name).join('、')+(students.length>3?'等':''),'去培养');
     const known=leads(city);
     if(!city.acted && known.length && !game.treasureInvestigator(city)){
       const actors=game.availableGenerals(city.id,'investigate');

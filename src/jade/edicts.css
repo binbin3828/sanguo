@@ -659,7 +659,12 @@
   color: var(--leaf-dim);
   font-size: 14px;
 }
-#app .general-experience > div { color: var(--leaf-ink); font-size: 1em }
+#app .general-experience > div {
+  display:flex;gap:6px;align-items:baseline;justify-content:space-between;
+  color:var(--leaf-ink);font:600 clamp(14px,3.8cqw,17px)/1.4 var(--leaf-type);
+}
+#app .general-experience > div strong {color:var(--jade-key)}
+#app .general-experience > div span {flex:none;color:var(--leaf-dim);font-size:.93em}
 #app .general-experience small { font-size: clamp(13px, 3.5cqw, 15px) }
 #app .general-experience progress { height: 6px; border-radius: 0; background: #99794121 }
 #app .general-experience progress::-webkit-progress-bar { background: #99794121 }
@@ -1134,23 +1139,18 @@
 #app .ledger-scout .officer-roster-stats { grid-template-columns:repeat(3,minmax(0,1fr)) minmax(7.2em,2.25fr) }
 #app .ledger-numbers dd { font-family:var(--jade-numbers) }
 
-/* Officer study, portrait width */
+/* Officer grade and attributes */
 #app .study-tier { font: bold .52em JadeDigits,serif; vertical-align:middle; border:1px solid; padding:.1em .35em; color:#32624c }
 #app .study-tier.t0 {color:#9a3024}
 #app .study-tier.t1 {color:#965a10}
 #app .study-tier.t2 {color:#724779}
 #app .study-tier.t3 {color:#255378}
-#app .study { padding:6px 0 10px; border-block:1px solid var(--leaf-stroke); color:var(--leaf-ink) }
-#app .study header {display:flex; align-items:center;justify-content:space-between;gap:4px}
-#app .study button {font-size:14px;min-width:0;min-height:48px;padding:4px;color:#25483e;background:#fffbf255;border:1px solid #976e3e80;border-radius:4px}
-#app .study button[aria-pressed=true] {color:#fff4cb; background:#164e44; border-color:#926338;opacity:1}
-#app .study header button {padding-inline:10px}
-#app .study-stats,#app .study-paths {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:4px;margin:10px 0}
+#app .officer-stats {padding:4px 0 8px;border-block:1px solid var(--leaf-stroke);color:var(--leaf-ink)}
+#app .officer-stats p {margin:4px 0 8px;color:#694622;font-size:14px}
+#app .study-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:4px;margin:10px 0}
 #app .study-stats span {font-size:14px;color:#694622;border-right:1px solid var(--leaf-stroke)}
 #app .study-stats span:last-child {border:0}
 #app .study-stats b {display:block;font: bold 24px var(--jade-numbers);color:#134c42}
-#app .study-paths small {display:block;font-size:12px;white-space:nowrap}
-#app .study p {margin:4px 0 0;line-height:1.45;font-size:13px}
 
 /* Troop training shares the campaign paper and the six roster marks. */
 #app .drill-entry button {display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 14px;min-height:48px;
@@ -1218,39 +1218,6 @@
 }
 #app .study-entry strong {font:400 20px var(--leaf-title);white-space:nowrap}
 #app .study-entry span {font:500 14px var(--leaf-type);text-align:right}
-#app .lesson {border:none;padding:0 0 4px}
-#app :is(.lesson-name,.academy-row button,.academy header) {display:flex;align-items:center;gap:10px}
-#app :is(.lesson,.academy-row) .general-arm-frame {
-  flex:0 0 48px;width:48px;height:48px;border:1px solid #987043;border-radius:4px;overflow:hidden
-}
-#app .lesson-name strong,#app .lesson-section strong {font:400 22px var(--leaf-title);color:#193e35}
-#app .lesson-section {padding:10px 0;border-top:1px solid var(--leaf-stroke)}
-#app .lesson-name {margin:0 0 12px}
-#app .lesson-section header span {font-size:14px;color:#895222}
-#app .lesson .study-paths {margin:7px 0}
-#app .lesson .study-paths button {display:grid;place-items:center;line-height:1.2;min-height:54px;font-size:15px;font-weight:700}
-#app .lesson .study-paths button:disabled:not([aria-pressed=true]) {opacity:.68}
-#app .lesson p,#app .academy p {color:#59432a;font:14px/1.5 var(--leaf-type)}
-#app .lesson details {font-size:14px}
-#app .lesson summary {min-height:42px;line-height:42px;color:#215444}
-#app .lesson-preview {padding:8px 10px;margin:0 0 8px;background:#13574410;border-block:1px solid #92713f6b;
-  color:#184e41;font:15px/1.6 var(--leaf-type)}
-#app .lesson-preview div {display:flex;gap:0 14px;flex-wrap:wrap}
-#app .lesson-preview span {white-space:nowrap}
-#app .lesson-preview p {color:#99371d}
-#app .academy header {justify-content:space-between;margin:8px 0}
-#app .academy button {min-height:46px;color:#124c40;font:600 15px var(--leaf-type);background:none;border:none;padding:0}
-#app .academy header button {border:1px solid #92713f80;padding:0 10px}
-#app .academy-row {display:flex;align-items:center;border-top:1px solid var(--leaf-stroke);padding:6px 0}
-#app .academy-row button:first-child {flex:1;min-width:0;font-size:14px;color:#644422;text-align:left;gap:7px;min-height:58px}
-#app .academy-row strong {font-size:18px;color:var(--leaf-ink)}
-#app .academy-row small {display:block;color:#185746;font-size:14px;margin-top:3px}
-#app .academy-row button:nth-child(2) {justify-content:center;min-width:46px}
-#app .academy-row button i {border-radius:50%;width:24px;height:24px;border:1px solid #956733}
-#app .academy-row button[aria-pressed=true] i {background:#984229;color:white;display:grid;place-items:center}
-#app .academy-row button[aria-pressed=true] i::after {content:'';width:6px;height:12px;border:solid #fff9df;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
-#app .academy-row button.focus-study {color:#993719}
-
 /* Officer biography, shared with the final campaign archive. */
 #app .general-profile .career-entry {
   background:linear-gradient(100deg,#e0c18d38,transparent);
@@ -1476,7 +1443,7 @@
   --portrait-size:clamp(56px,17cqw,76px);
   grid-template-rows:auto auto auto;row-gap:3px;padding-block:8px;
 }
-#app .three-stats > :is(.general-arm-frame,.roster-grade,.roster-focus,.officer-roster-action) {grid-row:1/4}
+#app .three-stats > :is(.general-arm-frame,.roster-grade,.officer-roster-action) {grid-row:1/4}
 #app .three-stats .roster-primary {
   grid-area:2/2/3/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
   align-items:center;color:var(--roll-label);font-size:clamp(13px,3.6cqw,16px);
@@ -1496,20 +1463,6 @@
 #app .officer-attribute-guide dl {display:grid;grid-template-columns:max-content 1fr;gap:7px 12px;margin:0 4px 12px}
 #app .officer-attribute-guide dt {color:#19574c;font-weight:bold}
 #app .officer-attribute-guide dd {margin:0}
-
-#app .roster-focus {
-  grid-area:1/1/3/2;place-self:start end;z-index:3;pointer-events:none;
-  margin:-3px -2px 0 0;background:#643617;color:#ffe091;border:1px solid #ffdb8d;
-  border-radius:50%;width:18px;height:18px;text-align:center;font:700 13px/16px var(--jade-numbers);
-}
-#app .can-promote .roster-focus {place-self:center end}
-
-#app .study header {flex-wrap:wrap}
-#app .study .focus-options:not([hidden]) {display:grid;gap:5px;padding:10px 0}
-#app .study .focus-options button {display:flex;align-items:center;justify-content:space-between;padding:6px 10px}
-#app .study .focus-options button:disabled {opacity:.6}
-
-#app .study-paths progress { width:84%; height:6px; accent-color:#a46526 }
 
 #app .combat-ratings {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;gap:2px;padding:6px 0;background:#ad8a4914;color:#674828;font:13px/1.5 var(--leaf-type)}
 #app .combat-ratings b {font:bold 16px var(--jade-numbers);color:#164f45}

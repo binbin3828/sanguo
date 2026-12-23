@@ -11,7 +11,7 @@ import { PUYANG } from './game/Puyang.js';
 import { difficultyDock, openingChallenge, openingAssessment, showDifficulty, battleGrowth } from './jade/campaignDifficulty.js';
 import { officerPathsEntry, showOfficerPaths } from './jade/officerPaths.js';
 import { compareLoadouts } from './game/LoadoutCouncil.js';
-import { fieldStudy,fieldPath,traitsFor,talentSaving,liveTraitText } from './game/OfficerTraits.js';
+import { fieldStudy,fieldPath,TRAIT_LEVEL,traitsFor,talentSaving,liveTraitText } from './game/OfficerTraits.js';
 import { citySpecialty, garrisonBenefits } from './game/CitySpecialties.js';
 import { localGuard, fireSaving } from './game/CityService.js';
 import { cityAtlasEntry, showCityAtlas } from './jade/cityAtlas.js';
@@ -47,12 +47,11 @@ import { agendaAction, agendaRows, agendaTitle, bindCitySwipe, campaignPanel, ci
 import { chapters as commandChapters, orderConfirmation, orderName } from './jade/campaignLabels.js';
 import { campaignHint } from './jade/orderStories.js';
 import { autoReplenishEnabled, reinforcementPlan } from './game/Reinforcement.js';
-import {talents, potentials, studyBatch, studyOfficer, studyRoster, bulkEligible} from './game/OfficerStudy.js';
+import { gradeExperience } from './game/CampaignGrowth.js';
 import {memoryButtons,bondButton,fieldBonds,showDeploymentBonds} from './jade/officerLegacy.js';
 import {showSaga,sagaEnding,sagaButton} from './jade/saga.js';
 import {careerEntry,showCareer} from './jade/officerCareer.js';
-import {academySheet, officerStudySheet, studyEntry, studyDraft, editStudyDraft} from './jade/officerStudy.js';
-import { openingResolve, tacticCost, tacticSaving, advisorSaving, controlSaving, grades, researchFields, researchPath, researchPoints, researchProgress, researchUsed, researchRate, researchLimit, RESEARCH_STEP, setResearch, civilTalent, focusRoster, FOCUS_LIMIT, FOCUS_XP, commandOf, train } from './game/Cultivation.js';
+import { openingResolve, tacticCost, advisorSaving, controlSaving, grades, civilTalent, commandOf } from './game/Cultivation.js';
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
 import { matchupPercent } from './game/BattleCore.js';
@@ -538,7 +537,6 @@ function officerRow(game, person, {
   return `<${tag} class="officer-roster-row${threeStats?' three-stats':''}${promotionReady?' can-promote':''}${scouted ? ' is-scouted' : ''}${canReplace ? ' can-replace' : ''}"${troopState ? ` data-troop-state="${troopState}"` : ''}${attributes} title="${safe([person.name,promotionReady?'可进阶':'', hint].filter(Boolean).join(' · '))}">
     ${generalPortrait(person, side)}
     ${officerGrade(person,scouted && game.state.ruleset==='baye2')}
-    ${person.focus && side==='player'?'<span class="roster-focus" aria-label="重点培养" title="重点培养">★</span>':''}
     ${promotionReady?'<span class="officer-roster-a11y">兵种可进阶</span>':''}
     <span class="officer-roster-identity">
       <span class="officer-roster-person">
@@ -1427,33 +1425,14 @@ function ratingStrip(unit) {
   return `<div class="combat-ratings" aria-label="战斗属性">${fields.join('')}</div>`;
 }
 
-function trainingPanel(game, general) {
-  const disabled = game.onExpedition(general.id);
-  const path=researchPath(general),used=researchUsed(general),limit=researchLimit(general);
-  const full=used>=limit, talent=civilTalent(general);
-  const eta=id=>Math.ceil((RESEARCH_STEP-researchProgress(general,id))/researchRate(general));
-  const roster = focusRoster(game);
-  const replace = !disabled && !general.focus && roster.length >= FOCUS_LIMIT;
-  const options = replace ? roster.map(g=>{
-    const home = game.ownedCities().find(c=>c.generals.includes(g));
-    const unavailable = !home ? '调动中' : game.onExpedition(g.id) ? '出征中' : '';
-    return `<button data-action="replace-focus" data-id="${safe(g.id)}" ${unavailable?'disabled':''}><span>${safe(g.name)} · ${safe(home?.name || '在途')}</span><b>${unavailable || '换为'+safe(general.name)}</b></button>`;
-  }).join('') : '';
-  return `<section class="study">
-    <header><strong>长期研修 · ${used}/${limit}</strong>
-      ${replace ? `<button data-action="choose-focus" aria-expanded="false" aria-controls="focus-options">☆ 更换培养 ${roster.length}/${FOCUS_LIMIT}</button>`
-        : `<button data-action="train" data-path="focus" aria-pressed="${!!general.focus}" ${disabled?'disabled':''}>${general.focus?'★ 已重点培养':'☆ 重点培养'} ${roster.length}/${FOCUS_LIMIT}</button>`}</header>
-    ${replace?`<div class="focus-options" id="focus-options" hidden><strong>选择撤下的武将</strong>${options}</div>`:''}
+function officerStats(game,general) {
+  const talent=civilTalent(general);
+  return `<section class="officer-stats" aria-label="武将属性">
     <div class="study-stats">${[commandOf(general),game.force(general),game.intelligence(general)].map((value,i)=>`<span>${['统率','武力','智力'][i]}<b>${value}</b></span>`).join('')}</div>
     ${talent?`<p>特长 · ${talent.name}　${talent.speech?'交涉 +'+talent.speech:'开垦、招商能力 +'+talent.administration}</p>`:''}
     ${ratingStrip({leadership:commandOf(general),force:game.force(general),intelligence:game.intelligence(general)})}
+    ${general.level<MAX_GENERAL_LEVEL && game.state.ruleset==='baye2'?`<p>在职每月 +${MONTHLY_GENERAL_EXPERIENCE} 经验${general.level<AWAKEN_LEVEL && gradeExperience(general)?' · '+grades[general.tier]+'战后历练 +'+gradeExperience(general):''}</p>`:''}
     ${attributeGuide()}
-    <div class="study-paths">${Object.entries(researchFields).map(([id,[,stat]])=>`<button data-action="train" data-path="${id}" aria-pressed="${path===id}" ${disabled||full||id===path?'disabled':''}>
-      ${stat} +${researchPoints(general,id)}<small>${full?'已结业':id===path?'研修中':'转修'}</small>
-      <progress max="${RESEARCH_STEP}" value="${full?RESEARCH_STEP:researchProgress(general,id)}"></progress>
-    </button>`).join('')}</div>
-    <p>${full?'已达品级上限，研修成果永久保留。':`再研修 ${eta(path)} 个月，${researchFields[path][1]} +1。转修保留原进度。`}</p>
-    <p>普通 6 个月得 1 点，重点培养 4 个月得 1 点，每月另获 ${FOCUS_XP} 经验。</p>
   </section>`;
 }
 
@@ -1469,22 +1448,10 @@ function openOfficerPaths(city,id) {
         throw Error('武将已离开本城，请重新选择');
       ui.generalId=g.id;
       ui.commandMenu='general';
-      if(action==='train'){
-        train(game,city.id,g.id,choice.id);
-        saveProgress();
-        render();
-        openOfficerPaths(city,g.id);
-        return;
-      }
       if(action==='award'){
         const current=compareLoadouts(game,city,g,choice.item).find(p=>p.replace===choice.replace);
         if(!current)throw Error('装备或指令已改变，请重选');
         ui.personnelReview={kind:'give',cityId:city.id,personId:g.id,itemId:current.item.id,replaceId:current.replace?.id};
-      } else if(action==='study'){
-        pages.push(app.querySelector('[data-action="open-paths"]'));
-        ui.studyDraft=studyDraft(game,g,city.id,'general');
-        commandScroll.delete(city.id+'-lesson');
-        ui.commandMenu='lesson';
       } else if(action==='drill'){
         openArmySwitch(g);
       } else if(action==='branch'){
@@ -1504,6 +1471,19 @@ function openArmySwitch(g){
   if(!target)throw Error('暂无可切换的兵种');
   ui.drillType=target;
   ui.commandMenu='drill';
+}
+
+function nextGrowth(g) {
+  const art=SKILLS[artId(g)]?.name;
+  const next=[
+    [5,fieldStudy[g.path]?.[0]],
+    [10,'可进阶兵种'],
+    [ART_LEVEL,art && '习得「'+art+'」'],
+    [TRAIT_LEVEL,traitsFor(g).length && '特性精通'],
+    [AWAKEN_LEVEL,art && '「'+art+'」觉醒']
+  ].find(([level,label])=>g.level<level && label);
+  if(next)return next[0]+' 级 · '+next[1];
+  return (g.level<MAX_GENERAL_LEVEL?'25 级 · ':'')+'百战 · 开战战意 +12';
 }
 
 function generalProfile(game, city, general, learning) {
@@ -1535,23 +1515,19 @@ function generalProfile(game, city, general, learning) {
   }).join('');
   return `<div class="general-profile">
     <div class="general-profile-head campaign-chapter"><span class="profile-portrait">${generalPortrait(general)}${officerGrade(general)}</span><div><h3>${safe(general.name)} ${Number.isInteger(general.tier) && grades[general.tier] ? `<span class="study-tier t${general.tier}">${grades[general.tier]}</span>` : ''}</h3><p>${safe(general.owner)} · ${safe(armyTitle(general))} · LV.${level}</p></div></div>
+    <div class="general-experience">
+      <div><strong>${safe(nextGrowth(general))}</strong><span>${level >= MAX_GENERAL_LEVEL ? '已满级' : `经验 ${general.experience || 0}/100`}</span></div>
+      <progress aria-label="升级进度" max="100" value="${level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress>
+      ${training && game.state.ruleset==='baye2'?'<small><b>'+citySpecialty(city).title+'</b> · 月末仍在本城，'+training+'</small>':''}
+    </div>
     ${officerPathsEntry(game,city,general)}
-    <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
-    ${careerEntry(game.state,general,safe)}
-    ${trainingPanel(game,general)}
-    ${studyEntry(general)}
+    ${officerStats(game,general)}
     ${drillEntry(game.state,general)}
     <div class="general-attributes">
       <div><small>体力 / 忠诚</small><strong>${general.stamina} / ${general.loyalty}</strong><span>${assigned ? `${assigned.resolved?'已执行':'已接令'} · ${safe(reportTypeLabel(assigned.type))}` : city.acted ? '本月不可接令' : '本月未接令'}</span></div>
       <div><small>带兵 / 上限</small><strong>${fmt(general.troops)}</strong><span>最多 ${fmt(game.maxTroops(general))} 兵</span></div>
     </div>
     <div class="general-movement">平原移动力 ${plainMove}${mountGain ? `（含坐骑 +${mountGain}）` : ''}${riverMove!=null && riverMove!==plainMove ? ` · 水面起步 ${riverMove}` : ''}</div>
-    <div class="general-experience">
-      <div><strong>战场经验</strong><span>${level >= MAX_GENERAL_LEVEL ? '等级已满' : `${general.experience || 0} / 100`}</span></div>
-      <progress max="100" value="${level >= MAX_GENERAL_LEVEL ? 100 : general.experience || 0}"></progress>
-      ${training && game.state.ruleset==='baye2'?'<small><b>'+citySpecialty(city).title+'</b> · 月末仍在本城，'+training+'</small>':''}
-      <small>战斗造成损兵可获得经验。己方在职武将每月另获 ${MONTHLY_GENERAL_EXPERIENCE} 经验，达到 100 升一级，最高 ${MAX_GENERAL_LEVEL} 级。</small>
-    </div>
     <div class="general-profile-loadout">
       <section aria-labelledby="general-equipment-title">
         <h3 id="general-equipment-title" class="general-profile-section-title">装备 <small>${general.equipment.length} / 2</small></h3>
@@ -1562,6 +1538,8 @@ function generalProfile(game, city, general, learning) {
         ${skills ? `<ul class="general-skill-list">${skills}</ul>` : '<p class="command-empty">暂无可习得的计谋</p>'}
       </section>
     </div>
+    <section class="general-introduction" aria-label="武将简介"><strong>简介</strong><p>${safe(generalIntroduction(game, general))}</p></section>
+    ${careerEntry(game.state,general,safe)}
   </div>`;
 }
 
@@ -1579,8 +1557,6 @@ function commandDialog(game,agenda) {
   const panel=campaignPanel(game,city,ui,agenda,{commandSheet,officerRow,officerRoster,cityDevelopment,btn,
     executorReason,scoutingSource,generalPortrait,reportTypeLabel,reportIndex,disposal:DISPOSAL_ACTIONS,backLabel});
   if(panel)return panel;
-  if(group==='academy')return academySheet(game,city,ui.studySelection,{commandSheet,generalPortrait,safe,studyCity:ui.studyCity,backLabel});
-  if(group==='lesson')return officerStudySheet(game,ui.studyDraft,{commandSheet,generalPortrait,safe,backLabel});
   if(group==='embassy')return diplomacySheet(game,city,ui.embassy,{commandSheet,btn});
   if(group==='rescue') return commandSheet(city,'换俘赎将',rescueList(game,city),{
     group,subtitle:city.name+' · 城库 '+city.money+' 金',backAction:'command-back',backLabel
@@ -1887,14 +1863,14 @@ function mapCityDock(game, city, urgent) {
   </div>`;
   const notices = {};
   if (friendly) {
-    const {count,promotions,students}=personnelReview(game,city);
+    const {count,promotions}=personnelReview(game,city);
     const treasure=cityTreasureCounts(city).total;
     const grain=foodRisk(game,city);
     const lost=displaced(game).length;
     notices.domestic = city.calamity || city.famine ? ['救灾',1,'处',true]
       : grain.shortage ? ['缺粮',1,'处',true] : ['线索',leads(city).length,'条'];
     notices.personnel = count ? ['招降',count,'人'] : treasure ? ['宝物',treasure,'件']
-      : promotions.length ? ['进阶',promotions.length,'将'] : ['培养',students.length,'将'];
+      : ['进阶',promotions.length,'将'];
     notices.military = grain.defense ? ['缺粮',1,'处',true] : ['待配兵',availableReinforcements(game,city),'人'];
     notices.diplomacy = mail ? ['来使',mail,'封',true] : ['被俘',lost,'人',true];
   }
@@ -2193,15 +2169,16 @@ function gameHelpDialog() {
     <h2 id="play-help-title">游戏帮助</h2>
     <dl class="play-help-topics">
       <div><dt>选城与下令</dt><dd>选中己城后，点「内政」发展城池，「人事」管理武将，「军事」调兵出征，「外交」与诸侯交涉。每名武将每月最多接一项政令。点城名查看城池详情，点「自动托管」可调整本城策略。</dd></div>
-      <div><dt>天下与奏报</dt><dd>「天下」管理全境。「奏报 → 待办」可补粮、救灾、答复国书和培养武将。红色数字只计下月断粮、前线守粮不足、本月到期的国书及灾情。军报、政报分列战事和施政结果，纪事可重看月报与政令。</dd></div>
+      <div><dt>天下与奏报</dt><dd>「天下」管理全境。「奏报 → 待办」可补粮、救灾、答复国书。红色数字只计下月断粮、前线守粮不足、本月到期的国书及灾情。军报、政报分列战事和施政结果，纪事可重看月报与政令。</dd></div>
       <div><dt>战局难度</dt><dd>开局选择的难度随存档保留。在「选项 → 战局难度」可查看诸侯策略和当前局势下的用兵建议。</dd></div>
-      <div><dt>战后历练</dt><dd>每将每月首次有效参战，按伤敌、承伤、控场、救治、护卫、协同或夺核等贡献，一次获得最多 48 点经验。对方入场不足 400 兵时按比例折算。撤军、空城和演练不计。20 级起最多获得 12 点。</dd></div>
-      <div><dt>每月成长</dt><dd>在职武将每月获得 8 点基础经验。完成有效内政等任务，当月另获 16 点，20 级起另获 4 点。其他势力的武将未满 12 级时，每月自主训练额外获得 6 点经验，SS、SSS 或武力达到 109 的武将改为额外获得 16 点。</dd></div>
+      <div><dt>主动伤敌</dt><dd>普攻、计谋和战法按实际伤兵即时获得经验，每次出手都算。伤敌 100 兵，同级得 10 点，越 5 级得 15 点，越 10 级得 20 点。群攻按伤兵数加权计算等级差，每次行动只计一次击溃奖励。20 级起经验减半。</dd></div>
+      <div><dt>随军历练</dt><dd>同势力的武将一起上阵，本军有实战贡献后，低级将即使没出手也能跟着老将学。按入场等级差的平方根乘 4，四舍五入。相差 4、9、16 级分别得 8、12、16 点。多名老将取最高加成，任一方带兵不足 100 按比例折算。</dd></div>
+      <div><dt>战后历练</dt><dd>伤敌、承伤、控场、救治、护卫、协同或夺核可得最多 52 点个人历练。SSS、SS、S、A 额外获得 8、6、4、2 点。个人和随军历练每将每月各一次。敌方不足 400 兵时按比例折算，20 级起按四分之一结算。撤军、空城和演练不计。</dd></div>
+      <div><dt>每月成长</dt><dd>在职每月获得 4 点经验。完成有效内政等任务另获 16 点，20 级起另获 4 点。其他势力未满 12 级的武将，从初入乱世到乱世枭雄，每月分别多得 0、2、2、4 点，SS 和 SSS 分别多得 0、6、8、10 点。</dd></div>
       <div><dt>诸侯交涉</dt><dd>在己城点「外交 → 诸侯交涉」，或从「天下 → 外交总览」查看各方关系。国书有答复期限，议和与结盟立即止战。盟友可沿双方道路互援，约定合讨后，同月攻同城可两路合围，先发者得城。毁约会失信于各家。</dd></div>
-      <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。兵种进阶后，施展战法还可触发流派效果。点战法旁的 ⓘ 查看触发条件与觉醒效果。</dd></div>
-      <div><dt>长期研修</dt><dd>点武将详情中的统率、武力或智力选择方向。三项共用上限，转修保留各自进度，满级仍可研修。普通每 6 个月加 1 点，重点培养每 4 个月加 1 点。战术流派可独立切换。</dd></div>
+      <div><dt>战法</dt><dd>战意满 100 后，在战场「计谋」中施展。没有专属战法的武将，初始武力不低于智力时习得陷阵突击，否则习得同袍相济。兵种进阶后，施展战法还可触发兵种效果。点战法旁的 ⓘ 查看触发条件与觉醒效果。</dd></div>
       <div><dt>攻防与施计</dt><dd>普攻和冲锋等招式看物攻、物防，火攻等计谋看谋攻、谋防。符合条件即可生效，鹰视狼顾可反制。战场点兵种查看四项攻防，确认施计前可查看伤害和消耗。</dd></div>
-      <div><dt>武将培养</dt><dd>点「人事 → 武将培养」查看本城武将。在「武将流派」可查看特性与同阵搭档、对比换装。5 级立志并开启流派效果、10 级兵种进阶、12 级习得战法、15 级精修、18 级特性精通、20 级战法自动觉醒，25 级潜能突破。可在「天下 → 武将管理 → 全军培养」一次补选立志、精修和突破。最多指定三名重点武将，由你亲选培养方向。</dd></div>
+      <div><dt>武将成长</dt><dd>从「人事 → 武将名册」查看将略、配装和同阵搭档。武将天生具备特性，5 级将略生效，10 级可选进阶兵种，12 级习得战法，15 级特性精通，20 级战法觉醒，25 级获得「百战」，开战战意 +12。</dd></div>
       <div><dt>兵符转职</dt><dd>在「人事 → 道具」赏赐兵符，水战兵符解锁水军，铁骑兵符解锁极兵（武力至少 90），太玄兵符解锁玄兵（智力至少 90）。每将每月可使用一枚新兵符。未接令时，在「武将详情 → 切换兵种」可免费切回原兵种或已解锁兵种。各兵种的进阶路线独立保留，不兼容的装备退回本城府库。</dd></div>
       <div><dt>访贤问宝</dt><dd>「内政 · 寻访」每城每月可派一人。在「天下 → 访贤问宝」可免费打听武将，或委派主办逐月追查。主办、协办各耗 1 令和 8 体力。手动下令优先。</dd></div>
       <div><dt>月末结算</dt><dd>点「结束本月」推进时间，寻访、招揽和出征等指令会在月末结算。</dd></div>
@@ -2286,7 +2263,7 @@ function monthEndDialog(game,agenda) {
   const requests=fronts.filter(f=>f.columns.length);
   const counts=orderCounts(game);
   const urgent=agenda.filter(t=>t.urgent);
-  const other=agenda.filter(t=>!t.urgent && t.kind!=='study');
+  const other=agenda.filter(t=>!t.urgent);
   const opportunities=showMonthReminders ? monthOpportunities(game,ui.cityId) : [];
   const total=urgent.length+other.length+opportunities.length;
   const dispatched=game.orders.filter(o=>o.frontSupply && !o.resolved);
@@ -2728,15 +2705,14 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
       <div class="battle-detail-name">
         <h2>${safe(unit.name)}</h2>
         ${unit.side === 'enemy' ? '<span class="battle-detail-faction">敌军</span>' : alliedUnit(battle,unit) ? '<span class="battle-detail-faction">盟军</span>' : ''}
-        ${unit.buildRules||activeBranch(unit)||unit.mastery||unit.potential?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
+        ${unit.buildRules||activeBranch(unit)?`<button class="battle-detail-arms branch-trigger" data-action="branch-info" aria-controls="branch-panel" aria-expanded="false">${armyTitle(unit)}</button>
           <section class="battle-detail-panel" id="branch-panel" aria-labelledby="branch-title" hidden>
             <header><h3 id="branch-title">${armyTitle(unit)}${unit.branch?' · '+branches[unit.branch].title:''}</h3><button type="button" data-action="branch-close" aria-label="关闭进阶说明">×</button></header>
             ${ratingStrip(unit)}
-            ${unit.buildRules?traitsFor(unit).map(t=>`<p><strong>${unit.level>=18?'精通 · ':''}${safe(t.name)}</strong>　${safe(liveTraitText(t,unit))}</p>`).join(''):''}
+            ${unit.buildRules?traitsFor(unit).map(t=>`<p><strong>${unit.level>=TRAIT_LEVEL?'精通 · ':''}${safe(t.name)}</strong>　${safe(liveTraitText(t,unit))}</p>`).join(''):''}
             ${fieldPath(unit)?`<p><strong>${fieldStudy[fieldPath(unit)][0]}</strong>　${fieldStudy[fieldPath(unit)][1]}</p>`:''}
             ${unit.branch?`<p>${branches[unit.branch].text}</p><p>战法联动 · ${schoolText(unit.branch)}</p>`:''}
-            ${unit.potential?`<p><strong>突破 · ${potentials[unit.potential][0]}</strong>　${potentials[unit.potential][1]}</p>`:''}
-            ${unit.mastery?`<p><strong>${talents[unit.mastery][0]}</strong>　${talents[unit.mastery][1]}</p>`:''}
+            ${unit.level>=MAX_GENERAL_LEVEL?'<p><strong>百战</strong>　开战战意 +12。</p>':''}
           </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
         <span class="battle-level">LV.${safe(unit.level || 1)}</span>
         ${states.length ? `<div class="battle-status-control">
@@ -2818,7 +2794,6 @@ function skillInfoContent(skill, reason, caster) {
     advisorSaving(caster,base) && '军师省 1 点',
     controlSaving(caster,base) && '鬼谷子省 2 点',
     talent && talent.name+'省 '+saving+' 点',
-    tacticSaving(caster) && '巧算省 '+tacticSaving(caster)+' 点',
     hasRelic(caster,'孙子兵法') && '孙子兵法省 2 点',
     fire && '浔阳火营省 '+fire+' 点'
   ].filter(Boolean).join('，')+'。'+(cost===3?'减耗后最低 3 点。':'') : '';
@@ -2840,7 +2815,7 @@ function skillInfoContent(skill, reason, caster) {
       ${battleSkillDiagram(skill)}
       <dl class="skill-info-details">
         <div><dt>效果</dt><dd>${safe(effects)}${skill.target==='enemy' && (skill.power || skill.id==='fireArrows') && skill.id!=='duel' ? (isPhysical(skill.id)?' 按物攻与物防结算。':' 按谋攻与谋防结算。'):''}</dd></div>
-        ${branch ? `<div><dt>流派</dt><dd><strong>${branches[branch].name}</strong><br>${schoolText(branch)}</dd></div>` : ''}
+        ${branch ? `<div><dt>兵种</dt><dd><strong>${branches[branch].name}</strong><br>${schoolText(branch)}</dd></div>` : ''}
         ${awakening ? `<div><dt>觉醒</dt><dd><strong>${caster.level>=AWAKEN_LEVEL?'已觉醒':AWAKEN_LEVEL+' 级自动觉醒'} · ${awakening.name}</strong><br>${awakening.description}</dd></div>` : ''}
         <div><dt>消耗</dt><dd>${skill.resolveCost ? `消耗 100 战意与本次行动，必定成功。首回合 ${openingResolve(caster)}，此后每轮 +8。命中 +15，救治 +12，击溃再加 15。受击 +8，每轮两次为限。绝技不回充。` : `${cost} 计谋点及本回合行动。${cost<base.cost?`原需 ${base.cost} 点。`:''}${reductions}${refund?`施计成功后白羽扇返还 ${refund} 点。`:''}`}</dd></div>
         <div><dt>条件</dt><dd><ul>${[...extra,...conditions].map(condition => `<li>${safe(condition)}</li>`).join('')}</ul></dd></div>
@@ -3857,18 +3832,10 @@ function openPromotion(trigger,city,g) {
     branchId:branchOptions(g.armsType)[0],directPromotion:true});
 }
 
-function openAcademy(trigger,studyCity) {
-  const studySelection=studyRoster(ui.game).filter(row=>bulkEligible(row) && (studyCity==null || row.city.id===studyCity)).map(row=>row.token);
-  pages.open(trigger,{cityId:studyCity ?? ui.cityId,commandMenu:'academy',studyCity,studySelection});
-}
-
 function handleAgenda(trigger,task){
-  const {city,kind,letter,g}=task;
+  const {city,kind,letter}=task;
   if(kind==='letter')return enterEmbassy(trigger,{tab:'inbox',letterId:letter.id});
-  if(kind==='study'){
-    const draft=studyDraft(ui.game,g,city.id,ui.commandMenu);
-    pages.open(trigger,{cityId:city.id,commandMenu:'lesson',studyDraft:draft});
-  }else if(kind==='food')pages.open(trigger,{cityId:city.id,mapPanel:'food'});
+  if(kind==='food')pages.open(trigger,{cityId:city.id,mapPanel:'food'});
   else{
     const blocked=city.money<ORDER_RULES.govern.money?'救灾需要 '+ORDER_RULES.govern.money+' 金':executorReason(ui.game,city,'govern');
     if(blocked){
@@ -4907,7 +4874,6 @@ app.addEventListener('click', event => {
       ui.intelTab=t.dataset.id;
       nextFocus='.cp-tabs [aria-pressed="true"]';
     }
-    else if(a==='talent-filter')ui.talentFilter=t.dataset.id;
     else if(a==='open-disposal')pages.open(t,{commandMenu:'disposal'});
     else if(a==='toggle-month-reminders' && ui.confirmMonth){
       showMonthReminders=!showMonthReminders;
@@ -4919,7 +4885,6 @@ app.addEventListener('click', event => {
       if(!task)throw Error('该事项已处理或已失效');
       const {city,kind,person}=task;
       if(kind==='promotion')openPromotion(t,city,person);
-      else if(kind==='academy')openAcademy(t,city.id);
       else if(kind==='search')pages.open(t,{cityId:city.id,pendingOrder:{type:'search',cityId:city.id,selectedIds:[]}});
       else pages.open(t,{cityId:city.id,commandMenu:kind});
     }
@@ -5165,62 +5130,6 @@ app.addEventListener('click', event => {
     else if (a==='drill-confirm' && ui.commandMenu==='drill' && ui.drillType===t.dataset.type){
       ui.toast=switchUnlockedArmy(ui.game,ui.cityId,ui.generalId,ui.drillType);
       ui.commandMenu='general';
-      saveProgress();
-    }
-    else if(a==='study-roster' || a==='city-study'){
-      openAcademy(t,a==='city-study'?ui.cityId:null);
-    }
-    else if(a==='study-open'){
-      const cityId=t.dataset.city!=null?Number(t.dataset.city):ui.cityId;
-      const id=t.dataset.id||ui.generalId;
-      const g=ui.game.generals(cityId).find(p=>p.id===id);
-      if(!g || ownCity(cityId).owner!==ui.game.player)throw Error('这名武将已不在本城');
-      pages.open(t,{cityId,commandMenu:'lesson',studyDraft:studyDraft(ui.game,g,cityId,ui.commandMenu)});
-      commandScroll.delete(cityId+'-lesson');
-    }
-    else if(a==='study-choice' && ui.commandMenu==='lesson'){
-      const {key,id}=t.dataset;
-      const g=ui.game.generals(ui.studyDraft.cityId).find(p=>p.id===ui.studyDraft.id);
-      editStudyDraft(ui.game,g,ui.studyDraft,key,id);
-    }
-    else if(a==='study-confirm' && ui.commandMenu==='lesson'){
-      const {cityId,id,choices,origin}=ui.studyDraft;
-      ui.toast=studyOfficer(ui.game,cityId,id,choices);
-      pages.back();
-      if(origin==='academy'){
-        const allowed=new Set(studyRoster(ui.game).filter(bulkEligible).map(row=>row.token));
-        ui.studySelection=ui.studySelection.filter(token=>allowed.has(token));
-      }
-      saveProgress();
-    }
-    else if(a==='study-toggle' && ui.commandMenu==='academy'){
-      const row=studyRoster(ui.game).find(row=>row.g.id===t.dataset.id && bulkEligible(row));
-      if(row)ui.studySelection=ui.studySelection.includes(row.token)?
-        ui.studySelection.filter(token=>token!==row.token):[...ui.studySelection,row.token];
-    }
-    else if(a==='study-all' && ui.commandMenu==='academy'){
-      const all=studyRoster(ui.game).filter(row=>bulkEligible(row) && (ui.studyCity==null || row.city.id===ui.studyCity)).map(row=>row.token);
-      ui.studySelection=all.every(token=>ui.studySelection.includes(token))?[]:all;
-    }
-    else if(a==='study-apply' && ui.commandMenu==='academy'){
-      ui.toast=studyBatch(ui.game,ui.studySelection);
-      ui.studySelection=[];
-      saveProgress();
-    }
-    else if (a === 'choose-focus') {
-      const options = app.querySelector('.focus-options');
-      options.hidden = !options.hidden;
-      t.setAttribute('aria-expanded',String(!options.hidden));
-      if (!options.hidden) options.scrollIntoView({block:'nearest'});
-      return;
-    }
-    else if (a === 'replace-focus') {
-      train(ui.game,ui.cityId,ui.generalId,'focus',t.dataset.id);
-      saveProgress();
-    }
-    else if (a === 'train'){
-      if(t.dataset.path==='focus')train(ui.game,ui.cityId,ui.generalId,'focus');
-      else setResearch(ui.game,ui.cityId,ui.generalId,t.dataset.path);
       saveProgress();
     }
     else if (a === 'view-general'){
@@ -5479,7 +5388,6 @@ app.addEventListener('click', event => {
       nextFocus=`[data-action="${a}"][data-id="${t.dataset.id}"]`;
     }
     else if (a === 'roster-ready' && ui.pendingOrder) ui.pendingOrder.readyOnly = !ui.pendingOrder.readyOnly;
-    else if (a === 'roster-reserve' && ui.pendingOrder) ui.pendingOrder.includeFocus = !ui.pendingOrder.includeFocus;
     else if (a === 'roster-next' && ui.pendingOrder) {
       const row = [...t.closest('.order-roster').querySelectorAll('[data-action="choose-general"]:enabled[aria-pressed="false"]')]
         .find(button => button.dataset.id === t.dataset.id);

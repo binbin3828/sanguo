@@ -101,7 +101,7 @@ async function exercise(browser,width,height){
     await tap('.sg-epilogue [data-action=officer-career]');
     await p.locator('dialog.career-scroll[open]').waitFor();
     assert.deepEqual(errors,[]);
-    console.log(width+'×'+height,'桃园、隆中、立志、师友、列传、旋转、返回、存档、纪事与个人生涯通过');
+    console.log(width+'×'+height,'桃园、隆中、夙愿、师友、列传、旋转、返回、存档、纪事与个人生涯通过');
   }catch(e){
     console.error(errors,await p.locator('body').innerText().then(s=>s.slice(0,300)));
     await p.screenshot({path:out+'/'+width+'-failure.png'});

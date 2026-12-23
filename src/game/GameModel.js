@@ -9,8 +9,8 @@ import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,del
 import { beginSaga,settleSaga,validateSaga,witness } from './Saga.js';
 import { studyPartners,aidPartners } from './SagaGoals.js';
 import {campaignOpening,restoredOpening,validateReplay,battleDeath,chapterTick,closeWinter,timeExpired} from './ScenarioExpansion.js';
-import { settleCampaignGrowth, monthlyCivicExperience, rivalTrainingExperience, validateGrowth } from './CampaignGrowth.js';
-import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor } from './OfficerTraits.js';
+import { damageExperience, settleCampaignGrowth, monthlyCivicExperience, rivalTrainingExperience, validateGrowth } from './CampaignGrowth.js';
+import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor, TRAIT_LEVEL } from './OfficerTraits.js';
 import {artOutcome} from './ArtTactics.js';
 import { citySpecialty, specialtyEffect, garrisonBenefits } from './CitySpecialties.js';
 import { borderWatch, fireSaving, musterLocalUnits, validateLocalUnits } from './CityService.js';
@@ -37,8 +37,7 @@ import { strikePlan } from './StrikePlan.js';
 import { compareRoster } from './OfficerRosterOrder.js';
 import { reinforce } from './Reinforcement.js';
 import { distributeForMarch } from './MarchDistribution.js';
-import { studyRivals } from './OfficerStudy.js';
-import { FOCUS_XP, openingResolve, potentialOf, tacticCost, civicBonus, trainingBonus, masteryOf, battleMaxMp, commandOf, capacity, developmentAbility, civilTalent, administrationBonus, advanceResearch } from './Cultivation.js';
+import { openingResolve, tacticCost, battleMaxMp, commandOf, capacity, developmentAbility, civilTalent, administrationBonus } from './Cultivation.js';
 import { openingResolveBonus, tacticRefund, troopDamage } from './Relics.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
@@ -91,9 +90,23 @@ const combatExperience = (level, targetLevel, troops) =>
   Math.max(0, Math.floor(Math.sqrt(troops) / 4) + targetLevel - level) + 2;
 const strikeExperience = (level, targetLevel, troops, routed) =>
   combatExperience(level, targetLevel, troops) + (routed ? level < targetLevel ? 24 : level === targetLevel ? 16 : 8 : 0);
+// Calculate before applying the strike. Preview and execution must agree if
+// promotion changes the amount of damage taken on the counterattack.
+function attackExperience(battle,unit,target,strike){
+  const {hit,damage,secondary}=strike;
+  if(!battle.growthRules)return strikeExperience(unit.level||1,target.level||1,hit.losses,!hit.escaped && damage>target.troops);
+  const hits=[{level:target.level,losses:hit.losses,routed:hit.losses===target.troops}];
+  if(secondary.length){
+    // A guard can both intercept the strike and be hit by its splash.
+    const totals=new Map();
+    for(const extra of secondary)totals.set(extra.unit,(totals.get(extra.unit)||0)+extra.losses);
+    for(const [defender,losses] of totals)hits.push({level:defender.level,losses,routed:losses===defender.troops});
+  }
+  return damageExperience(unit.level,hits);
+}
 export { MAX_GENERAL_LEVEL };
 export const GENERAL_LEVEL_EXPERIENCE = 100;
-export const MONTHLY_GENERAL_EXPERIENCE = 8;
+export const MONTHLY_GENERAL_EXPERIENCE = 4;
 const classicRules = Object.freeze({
   farm: { label: '开垦', money: 50, stamina: 8 },
   trade: { label: '招商', money: 50, stamina: 8 },
@@ -414,13 +427,12 @@ export class GameModel {
   get worldHistory() { return this.state.worldHistory; }
   good(name) { return this.state.goods.find(good => good.name === name); }
   itemBonus(general, key) { return (general.equipment || []).reduce((sum, item) => sum + (this.good(item.name)?.[key] || 0), 0); }
-  force(general) { return general.force + trainingBonus(general,'vanguard') + this.itemBonus(general, 'force'); }
-  intelligence(general) { return general.intelligence + trainingBonus(general,'strategy') + this.itemBonus(general, 'intelligence'); }
+  force(general) { return general.force + this.itemBonus(general, 'force'); }
+  intelligence(general) { return general.intelligence + this.itemBonus(general, 'intelligence'); }
   maxTroops(general) { return general.leadership != null ? capacity(general.level,commandOf(general)) : general.level * 130 + this.force(general) * 10 + this.intelligence(general) * 10; }
   developmentGain(general, multiplier = 2 + this.roll(4)) {
     const iq = this.state.ruleset==='baye2'?developmentAbility(this,general):this.intelligence(general);
-    const gain=Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
-    return masteryOf(general)==='harvest' ? Math.floor(gain*1.2) : gain;
+    return Math.floor(iq / 10) * multiplier + Math.floor(iq / 2);
   }
   itemUseError(general, good) {
     if (!good) return '道具配置缺失';
@@ -561,7 +573,6 @@ export class GameModel {
   captureGeneral(general, location) {
     clearParley(general);
     if(this.state.ruleset==='baye2') general.capturedAt=monthIndex(this.state);
-    general.focus = false;
     recordCampaignOfficer(this.state, general);
     if(general.owner===this.player)witness(this.state,general,'captured',location);
     leaveService(this.state, general, '被俘', location);
@@ -572,7 +583,6 @@ export class GameModel {
   }
   releaseGeneral(general, reason = '离队') {
     clearParley(general);
-    general.focus = false;
     recordCampaignOfficer(this.state, general);
     leaveService(this.state, general, reason);
     general.owner = null;
@@ -619,8 +629,7 @@ export class GameModel {
     const defenders = city.generals.filter(person => person.status === 'active' && person.owner === owner)
       .map(person => {
         const { id, name, armsType, level, troops, loyalty, character } = person;
-        // Intelligence is an immutable snapshot. Capture final attributes once,
-        // without copying the training plan or reapplying its bonuses in the roster.
+        // Keep scouted attributes fixed even if the officer changes equipment later.
         return { id, name, armsType, level, troops, loyalty, character,
           ...(Number.isInteger(person.tier) ? {tier:person.tier} : {}),
           ...(person.leadership!=null ? {leadership:commandOf(person)} : {}),
@@ -699,8 +708,7 @@ export class GameModel {
     return targets.sort((a, b) => a.distance - b.distance || a.city.id - b.city.id);
   }
   persuasion(officer) {
-    const base=this.intelligence(officer)+(this.state.ruleset==='baye2'?civilTalent(officer)?.speech||0:0);
-    return base+(masteryOf(officer)==='eloquence'?8:0);
+    return this.intelligence(officer)+(this.state.ruleset==='baye2'?civilTalent(officer)?.speech||0:0);
   }
   diplomacyThreshold(officer,target,type) {
     const diff=this.persuasion(officer)-this.intelligence(target);
@@ -860,7 +868,6 @@ export class GameModel {
       const sourceCity = targetCity;
       sourceCity.generals.splice(sourceCity.generals.indexOf(target), 1);
       if (sourceCity.governor === target.name) sourceCity.governor = sourceCity.generals.find(person => person.owner === targetOwner && person.status === 'active')?.name || targetOwner;
-      target.focus = false;
       if(target.owner===this.player)witness(this.state,target,'betrayed',targetCity.name,officer.owner);
       leaveService(this.state, target, '改投' + officer.owner, targetCity.name);
       target.owner = officer.owner;
@@ -884,7 +891,7 @@ export class GameModel {
         if (general.owner === targetOwner && general.status === 'active') {
           if(general.owner===this.player)witness(this.state,general,'betrayed',targetCity.name);
           leaveService(this.state, general, '随城自立', targetCity.name);
-          general.focus=false; general.owner = target.name;
+          general.owner = target.name;
         }
       }
       return { status: 'success', label: '太守自立', text: `策反成功：${target.name}反叛${targetOwner}，在${targetCity.name}自立。该城守将转而效忠新主。` };
@@ -1010,8 +1017,7 @@ export class GameModel {
         const field=type==='farm'?'farming':'commerce';
         const room=Math.max(0,city[field+'Limit']-city[field]);
         const low=Math.min(room,gains[0]), high=Math.min(room,gains[3]);
-        reason='开发能力 '+ability+(masteryOf(general)==='harvest'?' · 兴业':'')+' · 预计提升 '+low+(high>low?'～'+high:'')+
-          (high>0 && civicBonus(general) && city.loyalty<100?' · 惠民 +'+Math.min(100-city.loyalty,civicBonus(general)):'');
+        reason='开发能力 '+ability+' · 预计提升 '+low+(high>low?'～'+high:'');
       } else if (type==='search' && this.state.ruleset==='baye2') {
         ({score,reason}=searchMerit(this,city,general,options.direction));
       } else if (type === 'search' || type === 'investigate') {
@@ -1378,17 +1384,14 @@ export class GameModel {
         case 'farm':
         case 'trade': {
           const [field,label]=type==='farm'?['farming','农业']:['commerce','商业'];
-          const before=city[field], loyalty=city.loyalty;
+          const before=city[field];
           city[field]=clamp(before+this.developmentGain(general),0,city[field+'Limit']);
           const gain=city[field]-before;
-          const bonus=gain>0 ? Math.min(civicBonus(general),Math.max(0,100-loyalty)) : 0;
-          if(bonus) city.loyalty+=bonus;
           if(gain>0)civicDeed(this.state,general,city[field]===city[field+'Limit']?label+'发展至上限':'','administration');
-          const morale=bonus?'，惠民使民忠增加 '+bonus:'';
-          this.report(order, label+' '+before+' → '+city[field]+'，实际增加 '+gain+morale+'；支出 '+rule.money+' 金。',
-            { status:'success', dialogue:'本城'+label+'已增 '+gain+morale+'。',
-              metrics:[change(label,before,city[field]),...(bonus?[change('民忠',loyalty,city.loyalty)]:[]),metric('支出',rule.money,'金')] });
-          this.log(general.name+'在'+city.name+rule.label+'，'+label+'升至 '+city[field]+morale+'。');
+          this.report(order, label+' '+before+' → '+city[field]+'，实际增加 '+gain+'；支出 '+rule.money+' 金。',
+            { status:'success', dialogue:'本城'+label+'已增 '+gain+'。',
+              metrics:[change(label,before,city[field]),metric('支出',rule.money,'金')] });
+          this.log(general.name+'在'+city.name+rule.label+'，'+label+'升至 '+city[field]+'。');
           break;
         }
         case 'recruit':
@@ -1994,21 +1997,18 @@ export class GameModel {
           (general.equipment.some(item => item.name === '青囊书') ? 4 : 0);
         delete general.foughtThisMonth;
         general.stamina = Math.min(100, general.stamina + staminaRecovery);
-        if(this.state.ruleset==='baye2'){
-          const gain=advanceResearch(general);
-          if(gain && general.owner===this.player)this.log(general.name+'研修有成，'+gain+' +1。');
-        }
         if (!general.owner || general.status !== 'active' || general.level >= MAX_GENERAL_LEVEL) continue;
         if(general===student)recordTuition(this.state,city,general);
         const monthlyExperience = monthlyCivicExperience(this.state,general) + rivalTrainingExperience(this,general) +
-          local.experience + (studying.has(general.id)?4:0) + (general===student?6:0) + (general.focus ? FOCUS_XP : 0) +
-          (general.owner === this.player || this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : 0) +
+          local.experience + (studying.has(general.id)?4:0) + (general===student?6:0) +
+          (this.state.ruleset==='baye2' ? MONTHLY_GENERAL_EXPERIENCE : general.owner === this.player ? 8 : 0) +
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
         if (general.experience < GENERAL_LEVEL_EXPERIENCE) continue;
         general.level++;
-        general.experience -= GENERAL_LEVEL_EXPERIENCE;
+        general.experience = general.level===MAX_GENERAL_LEVEL && this.state.ruleset==='baye2'
+          ? 0 : general.experience-GENERAL_LEVEL_EXPERIENCE;
         careerLevel(this.state, general, SKILLS[artId(general)]?.name);
       }
     }
@@ -2281,7 +2281,6 @@ export class GameModel {
     if (this.state.ruleset==='baye2'){
       conductDiplomacy(this,events);
       for(const city of this.cities){
-        studyRivals(this,city);
         promoteRivals(this,city);
       }
       return runRivalCouncil(this,events,battleFoodConsumption,MAX_BATTLE_GENERALS);
@@ -2513,17 +2512,14 @@ export class GameModel {
     return generals.map((general, index) => {
       const force = this.force(general), intelligence = this.intelligence(general);
       const level = general.level || 1;
-      const mastery=masteryOf(general), potential=potentialOf(general);
-      const mp = battleMaxMp({ force, intelligence, level, mastery });
+      const mp = battleMaxMp({ force, intelligence, level });
       return { id: `${side}-${firstIndex + index}`, personId: general.id, name: general.name, side, force, intelligence, level,
-        ...(builds ? {buildRules:1,fieldPath:general.path} : {}),
+        ...(builds ? {buildRules:1,fieldPath:general.path,initialLevel:level} : {}),
         experience: general.experience ?? 0,
         ...(hasArt(general) ? {resolve:openingResolve(general), hitsTaken:0} : {}),
         leadership: general.leadership == null ? undefined : commandOf(general), specialty: general.specialty, equipmentNames: general.equipment?.map(item => item.name), isRuler: general.name === ruler,
         armsType: general.armsType === '水兵' ? '水军' : general.armsType || '步兵', speed: this.itemBonus(general, 'speed'),
         troops: general.troops, initialTroops: general.troops, mp, maxMp: mp,
-        ...(mastery?{mastery}:{}),
-        ...(potential?{potential}:{}),
         ...(activeBranch(general)?{branch:activeBranch(general)}:{}),
         ...spawns[index], moved: false, acted: false, status: {} };
     });
@@ -2658,6 +2654,11 @@ export class GameModel {
   battleExperience(attacker, total, effect = null) {
     const general = this.battleGeneral(attacker);
     if (!general || !total) return;
+    if(this.state.ruleset==='baye2'){
+      const remaining=(MAX_GENERAL_LEVEL-general.level)*GENERAL_LEVEL_EXPERIENCE-(general.experience||0);
+      total=Math.min(total,remaining);
+      if(total<=0)return;
+    }
     general.experience = (general.experience || 0) + total;
     let leveled = false;
     if (general.experience >= GENERAL_LEVEL_EXPERIENCE) {
@@ -2668,13 +2669,15 @@ export class GameModel {
         attacker.maxMp = battleMaxMp(attacker);
         const art=artId(attacker);
         if (!this.battle.rival) careerLevel(this.state, general, SKILLS[art]?.name, this.city(this.battle.toId)?.name);
-        if (attacker.buildRules && general.level===18)this.battleLog(general.name+'特性精通 · '+traitsFor(attacker).map(t=>t.name).join('、')+'。');
+        if (attacker.buildRules && general.level===5 && fieldPath(attacker))
+          this.battleLog(general.name+'领悟「'+fieldStudy[fieldPath(attacker)][0]+'」。');
+        if (attacker.buildRules && general.level===TRAIT_LEVEL && traitsFor(attacker).length)this.battleLog(general.name+'特性精通 · '+traitsFor(attacker).map(t=>t.name).join('、')+'。');
         if (art && general.level===ART_LEVEL) {
           attacker.resolve=openingResolve(attacker, false);
           attacker.hitsTaken=0;
           this.battleLog(general.name+'习得'+SKILLS[art].name+'。');
         }
-        if (attacker.side==='player' && general.level===MAX_GENERAL_LEVEL && general.leadership!=null) this.battleLog(general.name+'已满级，战后可在成长修习中选择潜能。');
+        if (attacker.side==='player' && general.level===MAX_GENERAL_LEVEL && general.leadership!=null) this.battleLog(general.name+'获称「百战」，下次开战战意 +12。');
         if (art && general.level===AWAKEN_LEVEL) this.battleLog(general.name+'的'+SKILLS[art].name+'已觉醒。');
         leveled = true;
         if (effect) effect.promotion = { unitId: attacker.id, level: general.level, maxMp: attacker.maxMp };
@@ -2682,7 +2685,8 @@ export class GameModel {
     }
     attacker.experience = general.experience;
     if (effect) effect.experience = { unitId: attacker.id, gained: total, value: attacker.experience };
-    this.battleLog(`${general.name}获得战场经验 ${total}${leveled ? `，升至 ${general.level} 级` : ''}（${general.experience}/${GENERAL_LEVEL_EXPERIENCE}）。`);
+    const progress=general.level>=MAX_GENERAL_LEVEL?'已满级':general.experience+'/'+GENERAL_LEVEL_EXPERIENCE;
+    this.battleLog(`${general.name}获得战场经验 ${total}${leveled ? `，升至 ${general.level} 级` : ''}（${progress}）。`);
   }
 
   beginBattleEffects() { this.battleEffects = []; }
@@ -2793,7 +2797,7 @@ export class GameModel {
     let counterHit;
     if (chance) {
       const general = this.battleGeneral(attacker);
-      const total = strikeExperience(attacker.level || 1, target.level || 1, losses, !impact.escaped && damage > target.troops);
+      const total = attackExperience(battle,attacker,target,strike);
       const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >= GENERAL_LEVEL_EXPERIENCE;
       const recipient = promoted ? { ...attacker, ...this.promotionStats(general, general.level + 1) } : attacker;
       counterHit = troopDamage(recipient, attackDamage(battle, strike.responder, recipient, COUNTER_DAMAGE_MULTIPLIER));
@@ -2839,7 +2843,8 @@ export class GameModel {
     if (error) throw new Error(error);
     if (unit.previous) recordManeuver(this,unit,unit.previous);
     const strike = strikePlan(this.battle,unit,target,multiplier,battleStoryRecorder(this.state));
-    const {damage,hit,secondary} = strike;
+    const {hit,secondary} = strike;
+    const attackXP=attackExperience(this.battle,unit,target,strike);
     const assist=hit.losses && supportFor(this.battle,unit,'inspire');
     const cover=hit.losses && hit.losses<target.troops && supportFor(this.battle,target,'cover');
     const protectedByMirror = heartMirrorReady(target);
@@ -2853,7 +2858,7 @@ export class GameModel {
       if(effect)effect.spentField=strike.mark.sourceId;
       this.battleLog('十胜十败，'+target.name+'露出破绽，'+(next?'还可追击一次。':'标记消失。'));
     }
-    this.battleExperience(unit, strikeExperience(unit.level || 1, target.level || 1, hit.losses, !hit.escaped && damage > before), effect);
+    this.battleExperience(unit,attackXP,effect);
     unit.acted = true;
     const facing = unit.facing;
     for (const hit of secondary) {
@@ -2994,6 +2999,7 @@ export class GameModel {
         this.battleLog(`${unit.name}施展${skill.name}，对方损失 ${removed} 粮。`);
       }
       let experience = 0,care=0;
+      const damageHits=[];
       const level = unit.level || 1;
       const boost=studyPower(unit,skill,skillId);
       if(boost)this.battleLog(unit.name+' · '+fieldStudy[fieldPath(unit)][0]+'，'+skill.name+'效果提高 '+boost+'%。');
@@ -3016,7 +3022,7 @@ export class GameModel {
             const damage = surroundDamage(battle, ally, recipient);
             const prior = recipient.troops;
             const losses = Math.min(damage, prior - remaining);
-            experience += strikeExperience(ally.level || 1, recipient.level || 1, losses, !impact.escaped && damage > prior);
+            if(!battle.growthRules)experience += strikeExperience(ally.level || 1, recipient.level || 1, losses, !impact.escaped && damage > prior);
             recipient.troops -= losses;
             recordImpact(battle,ally,recipient,prior,skill.name);
             creditImpact(this.state, ally, recipient, prior);
@@ -3048,7 +3054,10 @@ export class GameModel {
         if (change < 0) takeHit(recipient);
         if (change || cleansed || afflicted) effective = true;
         if (recipient.side !== unit.side && !alive(recipient)) defeated = true;
-        if (skillId !== 'surround') experience += combatExperience(level, recipient.level || 1, Math.abs(change));
+        if(battle.growthRules){
+          if(change<0 && recipient.side!==unit.side)
+            damageHits.push({level:recipient.level,losses:-change,routed:!alive(recipient)});
+        }else if(skillId!=='surround')experience+=combatExperience(level,recipient.level||1,Math.abs(change));
         const details = [cleansed ? '解除异常' : '', change > 0 ? `补充 ${change} 兵` : change < 0 ? `损失 ${-change} 兵` : '', skillId==='longRoar' ? alive(recipient) && '陷入震慑' : (alive(recipient) || condition==='rout') && SKILL_CONDITION_TEXT[condition]].filter(Boolean);
         if (details.length) this.battleLog(`${unit.name}施展${skill.name}，${recipient.name}${details.join('，')}。`);
         if (effect) {
@@ -3070,9 +3079,9 @@ export class GameModel {
         this.battleLog(`${unit.name}穿阵而过，抵达敌后。`);
       }
       if (!skill.resolveCost) resolveAction(unit,effective,defeated,skill.target === 'ally');
-      const lastTarget = affected.at(-1);
-      const reward=skillId === 'surround' ? Math.floor(experience / 2)
-        : combatExperience(level, lastTarget.level || 1, experience);
+      const reward=battle.growthRules
+        ? damageHits.length ? damageExperience(level,damageHits) : effective ? 4 : 0
+        : skillId==='surround' ? Math.floor(experience/2) : combatExperience(level,affected.at(-1).level||1,experience);
       this.battleExperience(unit,reward+Math.min(10,care),effect);
     }
     if (awakening) {

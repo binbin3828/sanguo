@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
     page.on('console',m=>{if(m.type()==='log')console.log(m.text())});
     if(zip)await mount(page,zip,errors);
     await page.goto(zip?root+'index.html':process.env.GAME_URL || 'http://127.0.0.1:8080/');
-    const runs=await page.evaluate(async({chosenRuler,difficulty,rearOnly,buyRelief,strategy,advice,supply,trace,potential,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic,treasures})=>{
+    const runs=await page.evaluate(async({chosenRuler,difficulty,rearOnly,buyRelief,strategy,advice,supply,trace,maxLevel,awakened,graduates,veterans,months,seed,full,hold,sets,push,crown,scenario,verify,minor,defenseTactic,treasures})=>{
       const {canAct}=await import('./src/game/BattleCore.js');
       const {createBattleRun}=await import('./src/game/BattleSimulation.js');
       const {planAutoBattleAction}=await import('./src/game/AutoBattle.js');
@@ -78,15 +78,9 @@ const assert=require('node:assert/strict');
           }
         };
         if(graduates){
-          const {studyBatch,studyRivals,studyRoster,bulkEligible}=await import('./src/game/OfficerStudy.js');
-          record.talents={};
-          if(potential)record.potentials={};
           for(const city of game.cities)if(city.owner){
-            for(const g of game.generals(city.id))g.level=potential?25:awakened?20:15;
-            studyRivals(game,city);
+            for(const g of game.generals(city.id))g.level=maxLevel?25:awakened?20:15;
           }
-          const selected=studyRoster(game).filter(bulkEligible);
-          studyBatch(game,selected.map(row=>row.token));
         }
         if(veterans){
           // Stress the late-game layer separately from a normal opening.
@@ -336,10 +330,6 @@ const assert=require('node:assert/strict');
                 }
                 if(full && game.battle) {
                   const opening=game.battle;
-                  if(graduates)for(const u of opening.units){
-                    if(potential && u.potential)record.potentials[u.potential]=(record.potentials[u.potential]||0)+1;
-                    if(u.mastery)record.talents[u.mastery]=(record.talents[u.mastery]||0)+1;
-                  }
                   if(veterans)for(const u of opening.units){
                     if(u.branch)record.branches[u.branch]=(record.branches[u.branch]||0)+1;
                   }
@@ -475,7 +465,7 @@ const assert=require('node:assert/strict');
         }finally{Math.random=rnd}
       }
       return runs;
-    },{chosenRuler:process.env.RULER||'',difficulty:process.env.DIFFICULTY||'standard',rearOnly:process.env.REAR_ONLY==='1',buyRelief:process.env.BUY_RELIEF==='1',strategy:process.env.STRATEGY==='1',advice:process.env.ADVICE==='1',supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',potential:process.env.POTENTIAL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213),treasures:process.env.TREASURES==='1'});
+    },{chosenRuler:process.env.RULER||'',difficulty:process.env.DIFFICULTY||'standard',rearOnly:process.env.REAR_ONLY==='1',buyRelief:process.env.BUY_RELIEF==='1',strategy:process.env.STRATEGY==='1',advice:process.env.ADVICE==='1',supply:process.env.SUPPLY==='1',trace:process.env.TRACE==='1',maxLevel:process.env.MAX_LEVEL==='1',awakened:process.env.AWAKENED==='1',graduates:process.env.GRADUATES==='1',veterans:process.env.VETERANS==='1',defenseTactic:process.env.DEFENSE_TACTIC||'',minor:process.env.MINOR==='1',verify:process.env.VERIFY==='1',scenario:process.env.SCENARIO==null?null:Number(process.env.SCENARIO),crown:process.env.CROWN==='1',push:process.env.PUSH==='1',sets:Number(process.env.SEEDS||1),hold:process.env.HOLD==='1',full:process.env.FULL==='1',months:Number(process.env.MONTHS||24),seed:Number(process.env.SEED||20261213),treasures:process.env.TREASURES==='1'});
     assert.equal(runs.length,(process.env.SCENARIO==null?4:1)*Number(process.env.SEEDS||1));
     assert.deepEqual(errors,[]);
     if(process.env.CROWN==='1') {

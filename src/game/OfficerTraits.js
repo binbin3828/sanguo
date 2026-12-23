@@ -60,8 +60,17 @@ for(const [name,ids] of Object.entries({
   卢植:['guide','ward'],皇甫嵩:['break','flame'],朱儁:['siege'],朱灵:['finish'],龚都:['rescue']
 }))register.set(name,ids.map(id=>library.find(t=>t.id===id)));
 export const officerTraits=Object.freeze(library);
-export const traitsFor=g=>register.get(g?.name)||[];
-const callings={周瑜:'军师',华佗:'医者',贾诩:'军师',陆逊:'军师',典韦:'护卫',赵云:'突击',曹操:'策应',刘备:'医者',诸葛亮:'军师',司马懿:'军师',郭嘉:'军师',徐庶:'策应',周仓:'护卫',曹仁:'坚守',张飞:'坚守',荀彧:'策应',鲁肃:'策应',黄月英:'军师',姜维:'突击',张辽:'突击'};
+// Created officers have no catalogue name. Their starting aptitude determines
+// one trait, both on the campaign map and on the deployed unit.
+export function createdOfficer(g){
+  const id=g?.personId??g?.id;
+  return id==='created-king' || id==='created-vassal';
+}
+const createdTraits=new Map(Object.entries({command:'post',strategy:'trap',vanguard:'break',civil:'relief'})
+  .map(([path,id])=>[path,Object.freeze([library.find(t=>t.id===id)])]));
+export const traitsFor=g=>register.get(g?.name) ||
+  (createdOfficer(g) && createdTraits.get(g.fieldPath??g.path)) || [];
+const callings={Bobby哥:'突击',郭大侠:'军师',周瑜:'军师',华佗:'医者',贾诩:'军师',陆逊:'军师',典韦:'护卫',赵云:'突击',曹操:'策应',刘备:'医者',诸葛亮:'军师',司马懿:'军师',郭嘉:'军师',徐庶:'策应',周仓:'护卫',曹仁:'坚守',张飞:'坚守',荀彧:'策应',鲁肃:'策应',黄月英:'军师',姜维:'突击',张辽:'突击'};
 export const roleOf=g=>Object.hasOwn(callings,g?.name)?callings[g.name]:traitsFor(g)[0]?.role||'突击';
 for(const list of register.values())Object.freeze(list);
 
@@ -72,7 +81,8 @@ const equipped=(g,name)=>g.equipmentNames?.includes(name) ?? g.equipment?.some(i
 const water=tile=>tile==='river'||tile==='ford'||tile==='bridge';
 const hill=tile=>tile==='forest'||tile==='mountain';
 const terrain=(b,u)=>b.map?.tiles?.[u.y]?.[u.x];
-const strength=(u,t)=>u.level>=18?t.peak:t.base;
+export const TRAIT_LEVEL=15;
+const strength=(u,t)=>u.level>=TRAIT_LEVEL?t.peak:t.base;
 const learning=g=>g?.buildRules===1 || (!g?.side && !!g?.path && g?.leadership!=null);
 export const fieldPath=g=>learning(g) && g.level>=5 ? (g.side?g.fieldPath:g.path):undefined;
 export const fieldStudy=Object.freeze({
@@ -93,7 +103,7 @@ export function addTraitSkills(g,ids) {
 }
 export function talentSaving(g,skill) {
   if(!learning(g)||!skill.cost)return 0;
-  const talent=traitsFor(g).find(t=>t.label===skill.name);
+  const talent=traitsFor(g).find(t=>t.skill && t.label===skill.name);
   return talent?strength(g,talent):0;
 }
 
@@ -216,5 +226,5 @@ export function screenValue(b,unit) {
 }
 
 export function liveTraitText(t,g){
-  return g.level<18?t.text:t.text.replace(' '+t.base+(t.skill?' 点':'%'),' '+t.peak+(t.skill?' 点':'%'));
+  return g.level<TRAIT_LEVEL?t.text:t.text.replace(' '+t.base+(t.skill?' 点':'%'),' '+t.peak+(t.skill?' 点':'%'));
 }

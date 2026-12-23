@@ -51,7 +51,6 @@
 #app .order-roster .officer-roster-stats > :is(.officer-roster-stat,.officer-roster-troops) { display: none }
 #app .order-roster .order-roster-metric { color: #164e3e; font-weight: bold }
 #app .order-roster :disabled .order-roster-metric { color: #834128 }
-#app .order-roster .order-roster-focus { color: #873920; font-size: 12px }
 #app .order-roster .officer-roster-stats .order-roster-index {
   display: inline-grid;
   place-items: center;
