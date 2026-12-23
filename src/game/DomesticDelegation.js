@@ -1,7 +1,7 @@
 import { inquiryGain, leads, checkLead, searchMerit, searchReason } from './Discovery.js';
 import { planRelief } from './Convoy.js';
 import { commandOf, civicBonus } from './Cultivation.js';
-import { governanceSettings, planLevy } from './Governance.js';
+import { governanceSettings, planLevy, levyOfficers, splitLevy } from './Governance.js';
 import { compareOfficerNames } from './OfficerRosterOrder.js';
 
 export const BANQUET_COST = 100;
@@ -137,15 +137,24 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
     let cursor = city.domesticDelegation?.cursor ?? city.councilCursor ?? 0;
 
     let levyReason = '';
+    let recruits=0;
     if (settings.recruit) {
-      const {member,amount,blocked} = planLevy(game,city,standby,remaining,rules.recruit.stamina);
-      if (member) {
-        reserve('recruit',member,amount/10);
-        orders.at(-1).amount = amount;
-        standby.splice(standby.indexOf(member),1);
-      } else levyReason = blocked;
+      const ready=standby.filter(m=>m.stamina>=rules.recruit.stamina).length;
+      const deployed=game.orders.some(o=>o.type==='battle' && o.cityId===city.id && !o.resolved);
+      const frontier=policy==='frontier' && !deployed && game.totalTroops(city)<2200;
+      const limit=ready<3 ? 1 : Math.min(ready<5?2:3,settings.rivalLevyLimit ?? (policy==='military'||frontier?2:1));
+      const {members,amount,blocked}=planLevy(game,city,standby,remaining,rules.recruit.stamina,limit);
+      if(blocked) levyReason=blocked;
+      else {
+        recruits=amount;
+        splitLevy(amount,levyOfficers(city,amount)).forEach((share,i)=>{
+          const member=members[i];
+          reserve('recruit',member,share/10);
+          orders.at(-1).amount=share;
+          standby.splice(standby.indexOf(member),1);
+        });
+      }
     }
-    const recruits=orders.find(o=>o.type==='recruit')?.amount || 0;
     let reliefReason='', sent=0;
     if(settings.routeId!=null) {
       const {escort,amount,target,reason}=planRelief(game,city,settings,standby,committed,recruits);
@@ -194,7 +203,7 @@ export function planDomesticDelegation(game, city, rules, settings = governanceS
       cursor = (cursor+1)%cycle.length;
     }
     const cost = orders.reduce((sum,o)=>sum+o.cost,0);
-    return {cityId:city.id,cityName:city.name,orders,policy,civil,idle:civil?standby.length:0,untreated,cursor,cost,levyReason,
+    return {cityId:city.id,cityName:city.name,orders,policy,civil,idle:civil?standby.length:0,untreated,cursor,cost,levyReason,recruits,
       reliefReason,balance:city.money-cost,foodWarning:outlook.needed>0,shortage:outlook.needed};
   }
 

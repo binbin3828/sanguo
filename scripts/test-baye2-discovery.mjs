@@ -53,7 +53,7 @@ test('追查主办只算实际余量，无效协办不推荐，有效协办保�
   const lead=city.inquiries[0];
   const draft={cityId:0,type:'investigate',targetId:lead.id,selectedIds:[]};
   const rows=()=>rankOfficerOrder(game,draft).ranked;
-  const next=()=>nextOfficer(game,draft,rows(),2,null,()=>'');
+  const next=()=>nextOfficer(game,draft,rows(),2,()=>'');
   lead.progress=90;
   assert.ok(rows().every(r=>r.reason==='主办 +10'));
   draft.selectedIds=['甲'];
@@ -85,7 +85,7 @@ test('指定伯乐时仅其可主办，协办可亲选，撤下伯乐后推荐�
   draft.selectedIds=['甲'];
   assert.equal(rows().filter(r=>r.available).length,4);
   draft.selectedIds=['乙'];
-  const next=nextOfficer(game,draft,rows(),2,null,(_,preview)=>{
+  const next=nextOfficer(game,draft,rows(),2,(_,preview)=>{
     assert.deepEqual(preview.selectedIds,['甲','乙']);
     return '';
   });

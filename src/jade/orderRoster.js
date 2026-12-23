@@ -46,7 +46,7 @@ export function maxExecutingCount(game, { type, cityId, selectedIds }) {
 
 // Draft-only filters. A recommendation appends one officer, never replaces a
 // commander, an investigator or an envoy the player already picked.
-export function nextOfficer(game, draft, ranked, limit, maxRecruitAmount, submitReason) {
+export function nextOfficer(game, draft, ranked, limit, submitReason) {
   const { type, selectedIds, cityId } = draft;
   const city = game.city(cityId);
   const count = selectedIds.length + 1;
@@ -70,13 +70,6 @@ export function nextOfficer(game, draft, ranked, limit, maxRecruitAmount, submit
     return { reason: candidate.reason || '暂无合适使者' };
   const preview = { ...draft, selectedIds: needsMain?[candidate.general.id,...selectedIds]:[...selectedIds,candidate.general.id] };
   if (maxExecutingCount(game, preview) < count) return { reason: '预计已达上限' };
-  if(type==='recruit' && draft.recruitTotal!=null) {
-    if(draft.recruitTotal>maxRecruitAmount(city,limit)) return {reason:'征兵超限'};
-    if(count<limit) return {person:candidate.general};
-  } else if (type === 'recruit') {
-    const max = maxRecruitAmount(city, count);
-    preview.recruitAmount = draft.recruitManual ? Math.min(draft.recruitAmount, max) : max;
-  }
   const reason = submitReason(game, preview);
   return reason ? { reason } : { person: candidate.general };
 }

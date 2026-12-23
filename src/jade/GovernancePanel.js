@@ -41,7 +41,7 @@ export function governanceList(game) {
   return `<section class="realm"><button class="realm-default" data-action="realm-edit" data-id="new">新占城池 <strong>${policyName(game.state.newCityPolicy)}</strong></button>
     ${front.length?'<button class="supply-entry" data-action="front-supply">前线补给 <strong>调粮与互济</strong></button>':''}
     ${region('front',front)}${region('rear',rear)}
-    <p>共 ${cities.length} 城，${active.length} 城已开启内政托管。兵额已扣除后备与本月归队伤兵，粮期按现有驻军估算。</p></section>`;
+    <p>共 ${cities.length} 城，${active.length} 城已开启内政托管。缺额已扣除后备、在途兵力与本月归队伤兵，粮期按现有驻军估算。</p></section>`;
 }
 
 export function governanceDraft(game,id) {

@@ -3,7 +3,7 @@ import { WORLD_MAP_POSITIONS, EXPEDITION_ROUTES, CITY_POSITIONS } from '../game/
 import { campaignFronts } from '../game/BattleFronts.js';
 import { marchTerrain } from '../game/MarchTerrain.js';
 import { MAX_GENERAL_LEVEL } from '../game/BattleCore.js';
-import { levyQuota } from '../game/Governance.js';
+import { levyPerOfficer } from '../game/Governance.js';
 import { recoverySummary } from '../game/Recovery.js';
 import { leads } from '../game/Discovery.js';
 import { stationedOfficers } from './campaignAgenda.js';
@@ -91,8 +91,7 @@ export function cityOutlook(game,city) {
   if (e.disaster) lines.push('防灾 '+city.disaster+' / 100');
   if (e.upkeep) lines.push('驻军每月耗粮 '+game.garrisonFoodConsumption(city));
   if (e.levy) {
-    const quota = levyQuota(city);
-    lines.push('本月剩余兵额 '+quota.remaining+' / '+quota.limit);
+    lines.push('单将可征 '+levyPerOfficer(city)+' 兵');
   }
   if (e.recovery) {
     const {total,due} = recoverySummary(city,game.state);

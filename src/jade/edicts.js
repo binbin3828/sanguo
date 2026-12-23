@@ -1,6 +1,6 @@
 import {chapterBar, ledgerMark, positionSeal} from './commandBar.js';
 import {administrationBonus} from '../game/Cultivation.js';
-import { governanceSettings, policies, levyQuota } from '../game/Governance.js';
+import { governanceSettings, policies, maxRecruitAmount } from '../game/Governance.js';
 import { checkLead, leads, searchReason } from '../game/Discovery.js';
 import { audience, displaced } from '../game/Captivity.js';
 import { cityFilters, citySequence, availableReinforcements, foodRisk, marchDestinations, personnelReview, stationedOfficers } from './campaignAgenda.js';
@@ -189,14 +189,13 @@ function actions(game, city, group, options) {
     // shortcut to the troop allocator in that case.
     const target = !neighbors.length ? (game.expeditionTargets(city).length ? '已有邀军令' : '无可攻打的邻城')
       : !ready ? executor('battle') : !city.food ? '请先补粮' : '';
-    const quota = modern ? levyQuota(city).remaining : Infinity;
-    const max = Math.min(quota, city.loyalty * 20, city.money * 10);
+    const max = maxRecruitAmount(city,1,modern);
     const marches = game.orders.filter(o => o.type === 'battle' && !o.resolved && !o.ai && o.cityId === city.id);
     return [
       entry('battle', `可出征 ${ready} 将 · 目标 ${neighbors.length} 城`, { action: 'start-map-order', wide: true, highlight: !target, cost: target, rule: target ? null : rules.battle, label: '出征' }),
       section('整军备战'),
       scout(),
-      order('recruit', `单将上限 ${fmt(max)} 兵${bonus('levy', '月兵额', '%')}`, city.loyalty < 1 ? '民忠不足' : quota < 10 ? '本月兵额已尽' : funds(1), { cost: '10 兵 1 金' }),
+      order('recruit', `单将上限 ${fmt(max)} 兵${bonus('levy', '单将', '%')}`, city.loyalty < 1 ? '民忠不足' : funds(1), { cost: '10 兵 1 金' }),
       entry('distribution', assigned ? `可补 ${fmt(assigned)} 兵` : '手动配兵或自动补兵', {
         label: '分配兵力', wide:true, action: 'open-command', highlight:assigned, blocked: !stationedOfficers(game,city).length && '无在城武将'
       }),

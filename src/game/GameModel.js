@@ -28,7 +28,7 @@ import { conductDiplomacy } from './DiplomacyAI.js';
 import { rememberMarch } from './RivalStrategy.js';
 import { runRivalCouncil, perspective, awardRivalEquipment } from './RivalCouncil.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from './Convoy.js';
-import { assignPolicy, governorFor, levyQuota, levyOfficers, splitLevy, resetAdministration, validateGovernance } from './Governance.js';
+import { assignPolicy, governorFor, levyPerOfficer, levyOfficers, splitLevy, resetAdministration, validateGovernance } from './Governance.js';
 import { audience, parleyChance, clearParley, decline } from './Captivity.js';
 import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
@@ -1248,21 +1248,28 @@ export class GameModel {
       !Object.values(cargo).some(Boolean) || cargo.food > city.food || cargo.money > city.money || cargo.troops > city.troops)) {
       throw new Error('请选择道路可达的己方城池，并输入不超过本城库存的粮、金或后备兵');
     }
-    // AI and delegated orders still pass the per-officer amount.
-    const perOfficer = Number(options.recruitAmount);
-    const recruitTotal = type === 'recruit' ? options.recruitTotal ?? perOfficer * selected.length : 0;
-    if (type === 'recruit' && options.recruitTotal != null) {
-      const needed = levyOfficers(city,recruitTotal);
-      if (needed) selected.splice(needed);
+    let shares=[], totalCost=rule.money*selected.length;
+    if (type==='recruit') {
+      const cap=levyPerOfficer(city,modern);
+      if(options.recruitAmounts!==undefined) {
+        const amounts=options.recruitAmounts;
+        if(!amounts || typeof amounts!=='object' || Array.isArray(amounts) ||
+          Object.keys(amounts).length!==selected.length || selected.some(p=>!Object.hasOwn(amounts,p.id)) ||
+          options.recruitTotal!=null || options.recruitAmount!=null) throw Error('请核对每名武将的征兵数量');
+        shares=selected.map(p=>amounts[p.id]);
+      } else if(options.recruitTotal!=null) {
+        // Legacy total-only callers select enough officers for the batch.
+        const needed=levyOfficers(city,options.recruitTotal,modern);
+        if(needed)selected.splice(needed);
+        shares=splitLevy(options.recruitTotal,selected.length);
+      } else {
+        // AI and delegated orders specify a fixed amount per officer.
+        shares=selected.map(()=>Number(options.recruitAmount));
+      }
+      if(!shares.length || shares.some(n=>!Number.isSafeInteger(n) || n<10 || n%10 || n>cap))
+        throw Error(`每名武将征兵须为 10 的倍数，且不超过民忠上限 ${cap} 兵`);
+      totalCost=shares.reduce((sum,n)=>sum+n/10,0);
     }
-    const shares = type === 'recruit' ? splitLevy(recruitTotal,selected.length) : [];
-    if (type === 'recruit' && (!shares.length || shares[0] > city.loyalty * 20 ||
-        (options.recruitTotal == null && perOfficer % 10 !== 0))) {
-      throw new Error(`每名武将征兵须为 10 的倍数，且不超过民忠上限 ${city.loyalty * 20} 兵`);
-    }
-    if (this.state.ruleset === 'baye2' && type === 'recruit' && recruitTotal > levyQuota(city).remaining)
-      throw Error('超过本城本月可募兵额');
-    const totalCost = type === 'recruit' ? recruitTotal / 10 : rule.money * selected.length;
     if (city.money < totalCost) throw new Error(`${selected.length} 名武将执行${rule.label}需要 ${totalCost} 金`);
     if (type === 'farm' && city.farming >= city.farmingLimit) throw new Error('农业已达上限');
     if (type === 'trade' && city.commerce >= city.commerceLimit) throw new Error('商业已达上限');
@@ -1386,7 +1393,6 @@ export class GameModel {
         }
         case 'recruit':
           city.troops += recruitAmount;
-          if (this.state.ruleset === 'baye2') city.drafted = (city.drafted || 0) + recruitAmount;
           order.amount = recruitAmount;
           order.cost = orderCost;
           this.report(order, `征得 ${recruitAmount} 兵，已入城池后备兵，现有后备兵 ${city.troops}，支出 ${orderCost} 金。`,
@@ -1887,7 +1893,19 @@ export class GameModel {
           if (order.resolved) reports.push(this.reports[0]);
         }
       }
-      const settings = this.city(plan.cityId).domesticDelegation;
+      const city=this.city(plan.cityId);
+      if(plan.recruits) {
+        const assigned=reinforce(this,city,undefined,plan.recruits);
+        if(assigned) {
+          const last=reports.findLast(r=>r.type==='recruit' && r.cityId===city.id);
+          last.result+='本批已补驻军 '+assigned+' 兵，现余后备 '+city.troops+'。';
+          const metrics=last.resultDetail.metrics;
+          metrics.find(m=>m.label==='现有后备兵').value=city.troops;
+          metrics.push(metric('本批已补驻军',assigned,'兵'));
+          this.log(city.name+'当月补给驻军 '+assigned+' 名新兵。');
+        }
+      }
+      const settings = city.domesticDelegation;
       if(!settings) continue;
       if (this.state.ruleset === 'baye2') settings.cursor = plan.cursor;
       else settings.nextDevelopment = plan.nextDevelopment;
@@ -1964,6 +1982,7 @@ export class GameModel {
       if (recovered && city.owner === this.player) this.log(`${city.name}有 ${recovered} 名伤兵康复，已归后备。`);
       city.acted = false;
       delete city.drafted;
+      if(city.regroupMonth<=monthIndex(this.state))delete city.regroupMonth;
       if (city.domesticDelegation?.paused) city.domesticDelegation.paused = false;
       const student=this.state.ruleset==='baye2' && studentFor(city);
       const studying=studyPartners(this,city);
@@ -3491,6 +3510,8 @@ export class GameModel {
       if (chance <= this.intelligence(general) && destinations.length) {
         const destination = destinations[this.roll(destinations.length, 'war')];
         if (destination !== origin) this.stationExpedition(origin, destination, [general]);
+        if(this.state.ruleset==='baye2' && owner!==this.player)
+          destination.regroupMonth=monthIndex(this.state)+1;
         escaped.push({ name: general.name, cityId: destination.id });
         continue;
       }

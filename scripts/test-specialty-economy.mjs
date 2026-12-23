@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { recommendMarch } from '../src/game/MarchCouncil.js';
 import { realCatalog } from './real-catalog.mjs';
 import { GameModel } from '../src/game/GameModel.js';
 import { createBattleRun } from '../src/game/BattleSimulation.js';
 import { parseImport } from '../src/game/SaveStore.js';
 import { perspective } from '../src/game/RivalCouncil.js';
-import { assignPolicy, levyQuota, resetAdministration } from '../src/game/Governance.js';
+import { assignPolicy, recruitDraft, recruitBudget, levyPerOfficer, resetAdministration } from '../src/game/Governance.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from '../src/game/Convoy.js';
 import { admitWounded, recoverySummary, recoverTroops } from '../src/game/Recovery.js';
 import { investigateArea, inquiryGain, leads, followLead, searchChances, searchReason } from '../src/game/Discovery.js';
@@ -110,45 +111,38 @@ test('AI 在吴缺粮且只剩四金时可以买一粮，使用相同城市与�
   assert.equal(c.food,1);
 });
 
-test('安定按人口的百分之四整十征兵，城内共用额度，跨月恢复且过年不衰减',()=>{
+test('安定允许换将再征，旧档不刷新已用武将，人口照常增长',()=>{
   const game=start(0,'马腾'), c=city(game,'安定');
   const [a,b]=game.availableGenerals(c.id,'recruit');
-  assert.deepEqual([c.population,c.money,c.troops],[22969,107,1500]);
-  assert.deepEqual(levyQuota(c),{limit:910,remaining:910,reason:'人口'});
-  assert.throws(()=>game.action(c.id,'recruit',a.id,{recruitTotal:920}),/可募兵额/);
+  c.drafted=910;
   game.action(c.id,'recruit',a.id,{recruitTotal:910});
-  assert.deepEqual([c.population,c.money,c.troops,levyQuota(c).remaining],[22969,16,2410,0]);
-  assert.throws(()=>game.action(c.id,'recruit',b.id,{recruitTotal:10}),/可募兵额/);
   const copy=reload(game), next=copy.city(c.id);
-  assert.equal(levyQuota(next).remaining,0);
+  assert.throws(()=>copy.action(c.id,'recruit',a.id,{recruitTotal:10}));
+  copy.action(c.id,'recruit',b.id,{recruitTotal:160});
+  assert.deepEqual([next.population,next.money,next.troops],[22969,0,2570]);
   copy.runAI=()=>{};
-  copy.endMonth();
-  assert.equal(levyQuota(next).remaining,920);
-  for(let month=1;month<12;month++)copy.endMonth();
-  assert.deepEqual([next.population,levyQuota(next).remaining],[23569,940]);
+  for(let month=0;month<12;month++)copy.endMonth();
+  assert.equal(next.population,23569);
 });
 
-test('小沛的动员同时提高两类兵额，玩家及委任共用月限，易主和读档不重置',()=>{
+test('小沛动员按将加成，手动委任一致，切换策略不提高上限',()=>{
   const game=start(1,'刘备'), c=city(game,'小沛');
   const [a,b]=game.generals(c.id);
   Object.assign(c,{money:3000,population:20000,loyalty:80,food:8000});
-  assert.equal(levyQuota(c).limit,920);
-  const high={...c,population:300000,governor:''};
-  assert.equal(levyQuota(high).limit,1840);
-  assert.equal(levyQuota({...high,domesticDelegation:{enabled:true,policy:'military'}}).limit,2300);
-  game.action(c.id,'recruit',a.id,{recruitAmount:600});
+  assert.equal(levyPerOfficer(c),1840);
+  assert.equal(levyPerOfficer({...c,domesticDelegation:{enabled:true,policy:'military'}}),1840);
+  game.action(c.id,'recruit',a.id,{recruitAmount:1840});
   const copy=reload(game), next=copy.city(c.id);
-  assert.equal(levyQuota(next).remaining,320);
-  assert.throws(()=>copy.action(c.id,'recruit',b.id,{recruitAmount:330}),/募兵额/);
+  assert.throws(()=>copy.action(c.id,'recruit',b.id,{recruitAmount:1850}),/民忠/);
   next.troops=0;
   for(const person of copy.generals(c.id)) person.troops=0;
   assignPolicy(copy,c.id,{recruit:true});
-  assert.equal(copy.domesticDelegationPlans().find(p=>p.cityId===c.id).orders[0].amount,320);
+  assert.equal(copy.domesticDelegationPlans().find(p=>p.cityId===c.id).orders[0].amount,1840);
   copy.applyDomesticDelegation();
-  assert.equal(next.troops,320);
+  assert.equal(next.troops,1840);
   next.owner='曹操';
   resetAdministration(copy,next);
-  assert.equal(levyQuota(next).remaining,0);
+  assert.equal(levyPerOfficer(next),1840);
 });
 
 test('下邳治水在防灾预览与实际治理中同增三点，满值和解灾仍按原规则',()=>{
@@ -299,25 +293,23 @@ test('经典规则不套用 2.0 城池特色，空城不会预支经营加成',(
   }
 });
 
-test('四剧本实库小沛先受人口或民忠限制，按原有资金与单将限额核定实征数量',()=>{
-  for (const [id,ruler,oldQuota,newQuota,cash] of [
-    [0,'陶谦',1040,1200,81],[1,'刘备',920,1110,59],[2,'曹操',600,690,69],[3,'曹丕',600,690,96]
-  ]) {
+test('四剧本实库小沛按民忠加成，空城不加成',()=>{
+  for (const [id,ruler,cash] of [[0,'陶谦',81],[1,'刘备',59],[2,'曹操',69],[3,'曹丕',96]]) {
     const game=start(id,ruler), c=city(game,'小沛');
-    assert.equal(c.money,cash);
-    assert.equal(levyQuota({...c,owner:null}).limit,oldQuota);
+    const oldQuota=c.loyalty*20,newQuota=Math.floor(c.loyalty*23/10)*10;
+    assert.equal(levyPerOfficer({...c,owner:null}),oldQuota);
     if(id>=2) {
       // No occupying governor in the last two scenarios. Test the public
       // limits for a fresh occupation before making any appointments.
       assert.equal(c.owner,null);
-      assert.equal(levyQuota(c).limit,oldQuota);
-      assert.equal(levyQuota({...c,owner:ruler}).limit,newQuota);
+      assert.equal(levyPerOfficer(c),oldQuota);
+      assert.equal(levyPerOfficer({...c,owner:ruler}),newQuota);
     } else {
-      assert.equal(levyQuota(c).limit,newQuota);
+      assert.equal(levyPerOfficer(c),newQuota);
       const user=game.generals(c.id)[0];
       const amount=Math.min(c.money*10,newQuota);
       game.action(c.id,'recruit',user.id,{recruitAmount:amount});
-      assert.equal(levyQuota(c).remaining,newQuota-amount);
+      assert.equal(levyPerOfficer(c),newQuota);
       assert.equal(c.money,cash-amount/10);
     }
   }
@@ -370,5 +362,22 @@ test('190 与 208 实库的城略收支可用原农业、商业、驻军数复�
     assert.equal(game.seasonalHarvest(city(game,'南皮'),10),harvestNanpi);
     assert.equal(game.garrisonFoodConsumption(city(game,'寿春')),upkeep);
     assert.equal(game.quarterlyTax(city(game,'徐州'),3),tax);
+  }
+});
+
+test('建业、汉中、江夏按预选征兵后可当月分兵出征，征兵者留守',()=>{
+  for(const [id,ruler,home,destination,amount] of [[2,'孙权','建业','寿春',1760],[3,'刘禅','汉中','天水',900],[2,'刘备','江夏','庐江',720]]){
+    const game=new GameModel(catalog,id,ruler,5901,'standard');
+    const c=city(game,home), target=city(game,destination);
+    const draft=recruitDraft(game,c);
+    const money=c.money;
+    assert.equal(recruitBudget(game,draft).total,amount);
+    game.issueOrders(c.id,'recruit',draft.selectedIds,draft);
+    assert.equal(c.money,money-amount/10);
+    game.distributeAll(c.id);
+    const plan=recommendMarch(game,c,target);
+    assert.ok(plan.ids.length>0,home);
+    assert.ok(plan.ids.every(id=>!draft.selectedIds.includes(id)));
+    game.queueExpedition(c.id,target.id,plan.ids,{food:plan.food});
   }
 });

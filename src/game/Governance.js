@@ -1,7 +1,7 @@
 import { companies } from './Companies.js';
 import { specialtyEffect } from './CitySpecialties.js';
 import { incomingSupplies } from './Convoy.js';
-import { commandOf } from './Cultivation.js';
+import { rosterScore } from './OfficerRosterOrder.js';
 import { recoverySummary } from './Recovery.js';
 import { autoReplenishEnabled } from './Reinforcement.js';
 
@@ -9,7 +9,7 @@ export const policies = {
   balanced: ['均衡发展','兼顾寻访、开垦与招商，每月最多寻访一次。'],
   farming: ['农业重镇','优先开垦保粮，粮足后兼顾招商与寻访。'],
   commerce: ['商业重镇','优先招商筹款，商贸兴旺后转寻访和开垦。'],
-  military: ['军事重镇','增加可募兵额，重视军费与粮草。募兵须另授权。'],
+  military: ['军事重镇','三将待命时可派两将募兵，重视军费与粮草。募兵须另授权。'],
   frontier: ['前线要塞','提前治理隐患，屯粮备战。主力补兵须另授权。'],
   talent: ['访贤寻宝','按交涉能力访贤，可优先派高智者寻宝。']
 };
@@ -111,6 +111,7 @@ export function resetAdministration(game, city) {
   delete city.tracking;
   delete city.inquiries;
   delete city.searchMisses;
+  delete city.regroupMonth;
   delete city.replenish;
   delete city.domesticDelegation;
   const policy = game.state.newCityPolicy;
@@ -130,57 +131,88 @@ export function splitLevy(total,count) {
   return Array.from({length:count},(_,i)=>10*(Math.floor(lots/count)+(i<lots%count?1:0)));
 }
 
-function levyPerOfficer(city) {
-  return Math.floor(city.loyalty * 2) * 10;
+export function levyPerOfficer(city,modern=true) {
+  const bonus=modern && city.owner ? specialtyEffect(city,'levy') : 0;
+  return Math.floor(city.loyalty*2*(100+bonus)/100)*10;
 }
 
-export function levyOfficers(city,total) {
-  const capacity = levyPerOfficer(city);
+export function levyOfficers(city,total,modern=true) {
+  const capacity = levyPerOfficer(city,modern);
   return capacity > 0 && Number.isSafeInteger(total) && total > 0 ? Math.ceil(total / capacity) : 0;
 }
 
-export function recruitLimits(city,count=1) {
-  const quota = levyQuota(city);
-  const perOfficer = levyPerOfficer(city);
+export function recruitLimits(city,count=1,modern=true) {
+  const perOfficer = levyPerOfficer(city,modern);
   const officers = perOfficer * Math.max(0,count);
   const funds = Math.floor(city.money) * 10;
-  const max = Math.min(officers, funds, quota.remaining);
-  return { quota, perOfficer, officers, funds, max };
+  return { perOfficer, officers, funds, max:Math.min(officers,funds) };
 }
 
-export function maxRecruitAmount(city,count=1) {
-  return recruitLimits(city,count).max;
+export function maxRecruitAmount(city,count=1,modern=true) {
+  return recruitLimits(city,count,modern).max;
 }
 
-// Population represents a monthly pool, not a permanent loss. An occupation
-// changes policy but does not refill the pool before the month closes.
-export function levyQuota(city) {
-  const governor=city.generals.find(g=>g.status==='active' && g.owner===city.owner && g.name===city.governor);
-  const leadership=governor && Number.isFinite(governor.leadership) ? commandOf(governor) : 50;
-  const policy=city.domesticDelegation;
-  const bonus=policy?.enabled && !policy.paused && policy.policy==='military' ? 1.25 : 1;
-  const population=Math.floor(city.population*0.04);
-  const mobilized=Math.floor(city.loyalty*(150+leadership)*bonus/10);
-  // Small towns are usually population-bound. Apply the same multiplier to
-  // either bottleneck, then round down once to legal ten-person batches.
-  const levy=city.owner ? specialtyEffect(city,'levy') : 0;
-  const limit=Math.floor(Math.min(population,mobilized)*(100+levy)/1000)*10;
-  return {limit,remaining:Math.max(0,limit-(city.drafted||0)),reason:population<mobilized?'人口':'民忠与太守统率'};
-}
-
-export function planLevy(game,city,standby,gold,cost) {
-  const vacancy=troopVacancy(game,city);
-  const quota=levyQuota(city);
-  const member=standby.slice().reverse().find(m=>m.stamina>=cost);
-  const blocked=vacancy<10?'缺额不足十人':!member?'无可征兵武将':!quota.remaining?'本月兵额已尽':
-    !gold?'预留后金钱不足':city.famine || city.calamity?'灾情未平':'';
-  if(blocked) return {blocked};
-  // Find the largest ten-person batch whose upkeep is covered through harvest.
-  let low=0, high=Math.floor(Math.min(vacancy,quota.remaining,city.loyalty*20,gold*10)/10);
+// Price the whole batch against the same vacancy and harvest forecast.
+function sustainableLevy(game,city,limit) {
+  let low=0, high=Math.floor(Math.min(troopVacancy(game,city),limit)/10);
   while(low<high) {
     const mid=Math.ceil((low+high)/2);
     if(game.foodOutlook(city,city.food,mid*10).needed) high=mid-1;
     else low=mid;
   }
-  return low ? {member,amount:low*10} : {blocked:'粮草难以支撑'};
+  return low*10;
+}
+
+export function recruitDraft(game,city,marchIds=[]) {
+  const modern=game.state.ruleset==='baye2';
+  const staff=game.availableGenerals(city.id,'recruit');
+  const priority=p=>Number(marchIds.includes(p.id))*2+Number(!!p.focus);
+  staff.sort((a,b)=>priority(a)-priority(b) || rosterScore(game,a)-rosterScore(game,b));
+  // Keep the strongest available commander for the next march, even when
+  // a weaker officer is marked for training.
+  const commander=staff.reduce((best,p)=>!best || rosterScore(game,p)>rosterScore(game,best)?p:best,null);
+  const ids=staff.filter(p=>p!==commander).map(p=>p.id);
+  if(commander)ids.push(commander.id);
+  // A partial last batch still spends a whole command. Leave it to the player.
+  const cap=levyPerOfficer(city,modern);
+  const limit=Math.min((city.money-50)*10,(ids.length-1)*cap);
+  const affordable=sustainableLevy(game,city,limit);
+  const count=cap ? Math.floor(affordable/cap) : 0;
+  const preset=Object.fromEntries(ids.slice(0,count).map(id=>[id,cap]));
+  return {
+    type:'recruit',cityId:city.id,preset,recruitAmounts:{...preset},
+    get selectedIds(){return Object.keys(this.recruitAmounts);}
+  };
+}
+
+// The selected amounts are the source of truth. Editing a row releases only
+// that officer's budget, never another officer's allocation.
+export function recruitBudget(game,draft) {
+  const city=game.city(draft.cityId);
+  const cap=levyPerOfficer(city,game.state.ruleset==='baye2');
+  const total=Object.values(draft.recruitAmounts).reduce((sum,n)=>sum+n,0);
+  const balance=city.money-total/10;
+  const next=Math.min(cap,Math.max(0,Math.floor(balance)*10));
+  return {cap,total,balance,next};
+}
+
+export function toggleRecruit(game,draft,id) {
+  const amounts=draft.recruitAmounts;
+  if(Object.hasOwn(amounts,id)) {
+    delete amounts[id];
+    return;
+  }
+  const {next}=recruitBudget(game,draft);
+  if(next && game.availableGenerals(draft.cityId,'recruit').some(p=>p.id===id)) amounts[id]=next;
+}
+
+export function planLevy(game,city,standby,gold,cost,limit) {
+  const members=standby.slice().reverse().filter(m=>m.stamina>=cost).slice(0,limit);
+  const capacity=levyPerOfficer(city);
+  const blocked=troopVacancy(game,city)<10?'缺额不足十人':!members.length?'无可征兵武将':!capacity?'民忠不足':
+    !gold?'预留后金钱不足':city.famine || city.calamity?'灾情未平':'';
+  if(blocked) return {blocked};
+  const amount=sustainableLevy(game,city,Math.min(members.length*capacity,gold*10));
+  if(!amount)return {blocked:'粮草难以支撑'};
+  return {members,amount};
 }

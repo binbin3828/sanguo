@@ -17,7 +17,7 @@ const ranked = ['甲','乙','丙','丁'].map((id,i) => ({
 
 test('推荐沿用排序，预留重点将，跳过不可用者，不改变已选顺序', () => {
   const draft = {type:'surrender', selectedIds:['丙']};
-  const pick = d => nextOfficer(game,d,ranked,2,null,(_,preview) => {
+  const pick = d => nextOfficer(game,d,ranked,2,(_,preview) => {
     assert.equal(preview.selectedIds[0],'丙');
     return '';
   });
@@ -35,27 +35,6 @@ test('开发预估封顶且显式传入倍率；外交缺情报不展示成功�
   assert.equal(nextOfficer(game,{type:'farm',selectedIds:['甲','乙']},ranked,10).reason,'预计已达上限');
 });
 
-test('征兵按新人数试算并重验费用，不覆盖原手调数额', () => {
-  const draft = {type:'recruit',selectedIds:['乙'],recruitManual:true,recruitAmount:100};
-  const pick = nextOfficer(game,draft,ranked,10,(_,n)=>100/n,(_,preview)=>{
-    assert.equal(preview.recruitAmount,50);
-    return '金币不足';
-  });
-  assert.equal(pick.reason,'金币不足');
-  assert.equal(draft.recruitAmount,100);
-});
-
-test('总额征兵按所需人数推荐，选满一将即停，超单将上限可补第二将',()=>{
-  const draft={type:'recruit',selectedIds:[],recruitTotal:650};
-  const next=limit=>nextOfficer(game,draft,ranked,limit,(_,n)=>n*1600,()=> '');
-  assert.equal(next(1).person.id,'乙');
-  draft.selectedIds.push('乙');
-  assert.equal(next(1).reason,'已选满');
-  draft.recruitTotal=1610;
-  assert.equal(next(2).person.id,'丙');
-  assert.equal(draft.recruitTotal,1610);
-});
-
 const catalog = await realCatalog();
 function setup(type) {
   const model = new GameModel(catalog,2,'孙权',5454);
@@ -63,7 +42,7 @@ function setup(type) {
   city.money = 200;
   const rows = model.rankedGenerals(city.id,type).filter(r=>r.available);
   const draft = n => ({type,cityId:city.id,selectedIds:rows.slice(0,n).map(r=>r.general.id)});
-  const pick = n => nextOfficer(model,draft(n),rows,Infinity,null,()=> '');
+  const pick = n => nextOfficer(model,draft(n),rows,Infinity,()=> '');
   const count = n => maxExecutingCount(model,draft(n));
   return {model,city,rows,draft,pick,count};
 }
@@ -229,12 +208,14 @@ if (process.env.ROSTER_CHROME) test('Chrome 触屏：内政、招降、征兵与
       await shot('surrender');
       await tap('cancel-order'); await page.locator('[data-command-group=captives] .task-back').tap();
       await page.locator('.edict-book [data-id=military]').tap(); await tap('menu-order','recruit');
-      await page.locator('[data-recruit-input]').fill('1100');
-      await tap('roster-next'); await tap('roster-next');
-      assert.ok(await find('roster-next').isDisabled());
-      assert.match(await page.locator('.strategy-order-summary').innerText(),/已选 2 将/);
-      const chosen = await page.locator('.order-roster [aria-pressed=true][data-action=choose-general]').last().boundingBox();
-      assert.ok(chosen.y+chosen.height <= (await page.locator('.strategy-order-dock').boundingBox()).y+1);
+      assert.equal(await find('roster-next').count(),0);
+      const selected=page.locator('.levy-person[aria-pressed=true]');
+      if(await selected.count())await tap('recruit-reset');
+      await page.locator('.levy-person:enabled').first().tap();
+      await page.locator('.levy-person:enabled').nth(1).tap();
+      assert.match(await page.locator('.levy-heading').innerText(),/已选 2 将/);
+      assert.equal(await selected.count(),2);
+      assert.ok(await find('submit-order').isEnabled());
       await shot('recruit');
       await tap('cancel-order'); await tap('start-map-order','scout');
       await page.locator('.map-city:not(:disabled)').first().tap();

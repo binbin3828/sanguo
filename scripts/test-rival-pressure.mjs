@@ -43,16 +43,16 @@ function field(difficulty,{rear=false,parallel=false,defense=300}={}) {
   return {g,city,target,view,plan,run};
 }
 
-test('四档敌军都按两万人口最多征八百，扣除本月已征兵额并照实付金',()=>{
+test('四档敌军按将征兵，旧兵额不影响扣费和补给',()=>{
   for(const tier of tiers)for(const drafted of [0,150,800]){
     const {g,city,run}=field(tier,{defense:5000});
     city.population=20000;
     city.drafted=drafted;
     run(99);
     const orders=g.orders.filter(o=>o.ai && o.cityId===city.id && o.type==='recruit');
-    const left=800-drafted;
+    const left=Math.floor(Math.min(1600,g.generals(city.id).reduce((n,p)=>n+g.maxTroops(p),0)-1200)/10)*10;
     assert.deepEqual(orders.map(o=>o.amount),left?[left]:[],tier);
-    assert.deepEqual([city.drafted,city.money,city.troops,city.population],[800,1000-left/10,left,20000],tier);
+    assert.deepEqual([city.drafted,city.money,city.troops,city.population,g.totalTroops(city)],[drafted,1000-left/10,0,20000,1200+left],tier);
   }
 });
 
@@ -385,4 +385,23 @@ test('决战仅剩一城且久无战果时，腹地可据新侦报越过一万�
   city.recon.month=now;
   g.adjacent=()=>[];
   assert.equal(plan(),undefined);
+});
+
+test('薄弱前线按难度增派，归建首月和过期侦报不触发额外动员',()=>{
+  function levy(tier,troops,{age,regroup=false}={}){
+    const {g,city,target,run}=field(tier,{defense:5000});
+    city.generals=town(0,'徐州','曹操',[0,0,0,0,0,0,0]).generals;
+    city.troops=troops;
+    if(regroup)city.regroupMonth=monthIndex(g.state);
+    if(age!=null)city.recon={ruler:city.owner,enemy:target.owner,target:target.id,month:monthIndex(g.state)-age,troops:5000,arms:[]};
+    run(99);
+    return g.orders.filter(o=>o.cityId===city.id && o.type==='recruit').length;
+  }
+  assert.equal(levy('novice',500),1);
+  for(const [tier,threshold] of [['standard',2200],['veteran',2800],['expert',3200]]){
+    assert.equal(levy(tier,threshold),1,tier);
+    assert.equal(levy(tier,threshold-1,{age:3}),2,tier);
+    assert.equal(levy(tier,500,{regroup:true}),1,tier);
+  }
+  assert.equal(levy('expert',500,{age:1}),3);
 });

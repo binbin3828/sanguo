@@ -5,7 +5,7 @@ import {tellOrders} from '../src/jade/orderStories.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
-import { assignPolicy, automationOn, toggleAutomation, levyQuota, maxRecruitAmount, troopVacancy, resetAdministration } from '../src/game/Governance.js';
+import { assignPolicy, automationOn, toggleAutomation, recruitDraft, recruitBudget, toggleRecruit, levyPerOfficer, maxRecruitAmount, troopVacancy, resetAdministration } from '../src/game/Governance.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from '../src/game/Convoy.js';
 import { companyRoll, saveCompany } from '../src/game/Companies.js';
 import { reinforce, reinforcementPlan } from '../src/game/Reinforcement.js';
@@ -148,23 +148,23 @@ test('募兵与补兵独立授权，预览与结算一致，暂停仅一月，�
   const stock=copy.city(0).money;
   const total=copy.totalTroops(copy.city(0));
   copy.endMonth();
-  assert.equal(copy.city(0).troops,plan.orders[0].amount);
+  assert.equal(copy.city(0).troops,0);
   assert.equal(copy.totalTroops(copy.city(0)),total+plan.orders[0].amount);
   assert.equal(copy.city(0).money,stock-plan.cost+50);
   assert.equal(copy.city(0).drafted,undefined);
 });
 
-test('每城募兵共用人口额度，批量超额原子拒绝，手动先扣，按整十补缺',()=>{
+test('征兵按将限制，批量超额原子拒绝，手动先扣，按整十补缺',()=>{
   const game=fixture();
   const city=game.city(0);
   city.population=5000;
-  assert.equal(levyQuota(city).remaining,200);
-  assert.throws(()=>game.issueOrders(0,'recruit',['甲','乙'],{recruitAmount:110}),/可募兵额/);
+  city.drafted=200;
+  assert.throws(()=>game.issueOrders(0,'recruit',['甲','乙'],{recruitAmount:1610}),/民忠上限/);
   assert.deepEqual([city.troops,city.money,game.orders.length],[400,2000,0]);
   game.action(0,'recruit','甲',{recruitAmount:60});
-  assert.equal(levyQuota(GameModel.restore(game.state).city(0)).remaining,140);
+  assert.equal(GameModel.restore(game.state).availableGenerals(0,'recruit').length,2);
   assignPolicy(game,0,{recruit:true});
-  assert.equal(game.domesticDelegationPlans()[0].orders[0].amount,140);
+  assert.equal(game.domesticDelegationPlans()[0].orders[0].amount,1600);
   city.troops+=troopVacancy(game,city)-57;
   city.recovery={[208*12+1]:35};
   assert.equal(game.domesticDelegationPlans()[0].orders[0].amount,20);
@@ -202,12 +202,12 @@ test('旧档自动取消指定太守，君主优先，调离后由在城智者�
   city.generals[1].leadership=98;
   city.domesticDelegation={enabled:true,governor:'person:乙'};
   city.governor='乙';
-  const quota=levyQuota(city).limit;
+  const quota=levyPerOfficer(city);
   const loaded=GameModel.restore(game.state);
   const home=loaded.city(0);
   assert.equal(home.governor,'甲');
   assert.equal(home.domesticDelegation.governor,undefined);
-  assert.ok(levyQuota(home).limit<quota);
+  assert.equal(levyPerOfficer(home),quota);
   const ruler=home.generals[2];
   ruler.name=home.owner;
   loaded.updateGovernors();
@@ -747,13 +747,13 @@ test('孤城口粮未断仍提示守城粮，十四回合边界留一粮，空�
   assert.equal(watch().firstShortage,2);
 });
 
-test('人口额度不超过单将上限时只用首将，额外武将保留体力和政令',()=>{
+test('征兵量不超过单将上限时只用首将，额外武将保留体力和政令',()=>{
   for(const [population,amount] of [[16250,650],[32500,1300]])for(const ids of [['甲'],['甲','乙'],['甲','乙','丙']]){
     const g=fixture(),c=g.city(0);
     c.population=population;
-    const orders=g.issueOrders(0,'recruit',ids,{recruitTotal:maxRecruitAmount(c,ids.length)});
+    const orders=g.issueOrders(0,'recruit',ids,{recruitTotal:amount});
     assert.deepEqual(orders.map(o=>[o.amount,o.cost]),[[amount,amount/10]]);
-    assert.deepEqual([c.troops,c.money,levyQuota(c).remaining],[400+amount,2000-amount/10,0]);
+    assert.deepEqual([c.troops,c.money],[400+amount,2000-amount/10]);
     assert.deepEqual(c.generals.filter(p=>p.status==='active').map(p=>p.stamina),[88,100,100]);
     assert.deepEqual(new Set(g.availableGenerals(0,'farm').map(p=>p.id)),new Set(['乙','丙']));
   }
@@ -778,7 +778,7 @@ test('总数征兵遵守金币、单将民忠和最低份额，拒绝时不扣�
   assert.deepEqual([c.money,c.troops,g.orders.length],[65,400,0]);
   c.money=2000;
   assert.equal(maxRecruitAmount(c,1),1600);
-  assert.equal(maxRecruitAmount(c,2),1840);
+  assert.equal(maxRecruitAmount(c,2),3200);
   assert.throws(()=>g.issueOrders(0,'recruit',['甲'],{recruitTotal:1610}));
   assert.deepEqual(g.issueOrders(0,'recruit',ids,{recruitTotal:10}).map(o=>o.amount),[10]);
 });
@@ -837,4 +837,80 @@ test('本月暂停不撤销本城授权，跨月自动恢复内政和军务',()=
   assert.equal(city.domesticDelegation.policy,'frontier');
   assert.equal(city.domesticDelegation.recruit,true);
   assert.equal(city.replenish,'strength');
+});
+
+test('预选只用能征满的闲将，避开出征草稿、重点武将和主力，余额可手动追加',()=>{
+  const g=fixture(5), c=g.city(0);
+  c.money=297;
+  c.loyalty=44;
+  c.generals[3].focus=true;
+  const draft=recruitDraft(g,c,['戊']);
+  assert.deepEqual(draft.selectedIds,['丙','乙']);
+  assert.deepEqual(recruitBudget(g,draft),{cap:880,total:1760,balance:121,next:880});
+  const orders=g.issueOrders(0,'recruit',draft.selectedIds,draft);
+  assert.deepEqual(orders.map(o=>o.amount),[880,880]);
+  const second=recruitDraft(g,c);
+  assert.equal(second.selectedIds.length,0);
+  toggleRecruit(g,second,'丙');
+  assert.equal(second.selectedIds.length,0);
+  toggleRecruit(g,second,'丁');
+  toggleRecruit(g,second,'戊');
+  assert.deepEqual(second.recruitAmounts,{'丁':880,'戊':330});
+  g.issueOrders(0,'recruit',second.selectedIds,second);
+  assert.equal(c.money,0);
+  assert.equal(c.troops,3370);
+  const lone=fixture(1);
+  assert.equal(recruitDraft(lone,lone.city(0)).selectedIds.length,0);
+  c.loyalty=0;
+  c.money=999;
+  assert.equal(maxRecruitAmount(c,5),0);
+});
+
+test('逐将征兵不足额时用余金，取消、换将、手调不改动其他武将，按 ID 结算',()=>{
+  const g=fixture(5),c=g.city(0);
+  c.money=270;
+  c.loyalty=52;
+  const before=structuredClone(g.state);
+  const draft=recruitDraft(g,c);
+  assert.deepEqual(draft.recruitAmounts,{'戊':1040,'丁':1040});
+  toggleRecruit(g,draft,'丙');
+  assert.equal(draft.recruitAmounts.丙,620);
+  toggleRecruit(g,draft,'乙');
+  assert.equal(draft.selectedIds.length,3);
+  toggleRecruit(g,draft,'戊');
+  assert.deepEqual(draft.recruitAmounts,{'丁':1040,'丙':620});
+  toggleRecruit(g,draft,'乙');
+  draft.recruitAmounts.丙=120;
+  assert.deepEqual(recruitBudget(g,draft),{cap:1040,total:2200,balance:50,next:500});
+  assert.deepEqual(g.state,before);
+  const orders=g.issueOrders(0,'recruit',['乙','丁','丙'],draft);
+  assert.deepEqual(orders.map(o=>[o.personId,o.amount,o.cost]),[['乙',1040,104],['丁',1040,104],['丙',120,12]]);
+  assert.deepEqual([c.money,c.troops],[50,2600]);
+  assert.deepEqual(g.generals(0).map(p=>p.stamina),[100,88,88,88,100]);
+});
+
+test('每将金额独立核验，少人、多报、超限或资金不足时整批拒绝',()=>{
+  const g=fixture(),c=g.city(0);
+  c.money=100;
+  const before=structuredClone(g.state);
+  for(const amounts of [{甲:10},{甲:10,丙:10},{甲:10,乙:10,丙:10},null,[],...[0,-10,15,'10',NaN,1610,1000].map(乙=>({甲:10,乙}))]){
+    assert.throws(()=>g.issueOrders(0,'recruit',['甲','乙'],{recruitAmounts:amounts}));
+    assert.deepEqual(g.state,before);
+  }
+  const orders=g.issueOrders(0,'recruit',['甲','乙'],{recruitAmounts:{甲:10,乙:10}});
+  assert.deepEqual(orders.map(o=>o.amount),[10,10]);
+  assert.equal(c.money,98);
+});
+
+test('军事重镇可用两将，自动补兵单独授权，当月仅分新增兵力',()=>{
+  for(const replenish of ['off','strength']){
+    const g=fixture(5), c=g.city(0);
+    assignPolicy(g,0,{policy:'military',recruit:true,replenish});
+    const plan=g.domesticDelegationPlans()[0];
+    assert.deepEqual(plan.orders.map(o=>o.amount),[1600,1600]);
+    g.applyDomesticDelegation();
+    assert.equal(c.money,1680);
+    assert.equal(g.totalTroops(c),4100);
+    assert.equal(c.troops,replenish==='off'?3600:400);
+  }
 });

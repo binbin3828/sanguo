@@ -15,6 +15,7 @@ export function orderName(type, fallback) {
 export function orderConfirmation({type,direction}) {
   if(type==='exchange')return direction==='buy'?'确认买粮':'确认卖粮';
   if(type==='transport')return '确认运输';
+  if(type==='recruit')return '确认征兵';
   if(type==='raid')return '核对掠夺';
   return '确认下令';
 }

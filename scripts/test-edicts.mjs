@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { realCatalog } from './real-catalog.mjs';
 import { GameModel } from '../src/game/GameModel.js';
-import { levyQuota } from '../src/game/Governance.js';
 import { cityTreasureCounts, edictBook } from '../src/jade/edicts.js';
 
 const catalog = await realCatalog();
@@ -131,14 +130,14 @@ test('寻访已下令仍可入口追查。失效线索和未发现宝物不提�
   assert.equal(cityTreasureCounts(city).total,0);
 });
 
-test('兵额与金钱共同限制征兵；缺粮仍可查看出征地图', () => {
+test('旧兵额不限制征兵；缺粮仍可查看出征地图', () => {
   const { city, page } = scenario();
   city.money = 2;
   city.food = 0;
   assert.match(page('military'), /单将上限 20 兵/);
   assert.match(page('military'), /data-id="battle" data-action="start-map-order">[\s\S]*请先补粮/);
-  city.drafted = levyQuota(city).limit;
-  assert.match(page('military'), /data-id="recruit" data-action="menu-order" disabled[\s\S]*本月兵额已尽/);
+  city.drafted = 9990;
+  assert.match(page('military'), /data-id="recruit" data-action="menu-order">/);
 });
 
 test('刘备单城无路可调，扩张后重新计算城数和路线', () => {

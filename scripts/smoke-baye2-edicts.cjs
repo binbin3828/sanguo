@@ -125,9 +125,10 @@ async function run(browser, zip, width, height, known) {
   async function order(type) {
     const sheet = type === 'battle' ? '.expedition-sheet' : `[data-order-type="${type}"]`;
     await see(`${sheet} ${action('choose-general')}:enabled`);
+    if(type==='recruit' && await loc(`${sheet} [data-action=recruit-reset]`).isVisible())await tap(`${sheet} [data-action=recruit-reset]`);
     await tap(`${sheet} ${action('choose-general')}:enabled`);
     await see(`${sheet} ${action('choose-general')}[aria-pressed=true]`);
-    const submit = {exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'下一步'};
+    const submit = {recruit:'确认征兵', exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'下一步'};
     assert.equal(await text(`${sheet} ${action(type==='battle'?'march-review':'submit-order')}`),submit[type] || '确认下令');
     if (type === 'raid') {
       await review(action('submit-order'),`${group('raid-review')} ${action('confirm-raid')}`);

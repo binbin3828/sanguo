@@ -289,8 +289,8 @@
 .edict-meter i { position: absolute; inset: 0 auto 0 0; background: #ebc27a }
 .edict-meter i:nth-child(2) { background: #d29438 }
 .edict-meter i:last-child { background: #24564c }
-#app :is(.strategy-order-instructions, .strategy-recruit) { margin: 0 1.5% 2% }
 #app .strategy-order-instructions {
+  margin: 0 1.5% 2%;
   display: flex;
   align-items: center;
   gap: .3em .64em;
@@ -714,29 +714,28 @@
   #app .general-equipment small { display: inline; margin-left: .55em }
 }
 
-/* Provisioning, conscription, trade and automatic / manual troop assignment */
-#app :is(.economy-form, .strategy-recruit, .battle-cargo, .commander-choice, .strategy-distribution-body) {
+/* Provisioning, trade and automatic / manual troop assignment */
+#app :is(.economy-form, .battle-cargo, .commander-choice, .strategy-distribution-body) {
   color: var(--leaf-ink);
   font-size: clamp(14px, 3.85cqw, 17px);
 }
-#app :is(.strategy-recruit, .battle-cargo, .commander-choice, .treasure-lead) {
+#app :is(.battle-cargo, .commander-choice, .treasure-lead) {
   border: 0;
   border-block: 1px solid var(--leaf-stroke);
   border-radius: 0;
   background: #c3934613;
 }
-#app .strategy-recruit { padding: .65em .55em }
-#app .strategy-recruit label, #app .economy-form label { font-size: 1em; color: var(--leaf-ink) }
-#app :is(.strategy-recruit, .strategy-distribution-body, .economy-form) p {
+#app .economy-form label { font-size: 1em; color: var(--leaf-ink) }
+#app :is(.strategy-distribution-body, .economy-form) p {
   color: var(--leaf-dim);
   font-size: 1em;
   line-height: 1.55;
 }
-#app :is(.strategy-recruit, .strategy-distribution-body) label strong {
+#app .strategy-distribution-body label strong {
   color: var(--leaf-green);
   font: bold 1.24em var(--jade-latin), var(--leaf-type);
 }
-#app :is(.strategy-recruit, .strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead) button {
+#app :is(.strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead) button {
   border: 1px solid #ac8852;
   border-radius: 4px;
   background: #fff9ec75;
@@ -744,26 +743,26 @@
   font-size: .96em;
   min-height: 44px;
 }
-#app :is(.strategy-recruit, .economy-form, .commander-choice) button:is(.selected, [aria-pressed="true"]) {
+#app :is(.economy-form, .commander-choice) button:is(.selected, [aria-pressed="true"]) {
   background: var(--leaf-green);
   color: #fff4df;
   border-color: #24483e;
   box-shadow: inset 0 0 0 1px #e9c77c8f;
 }
-#app :is(.strategy-recruit, .strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead)
+#app :is(.strategy-distribution-body, .economy-form, .commander-choice, .battle-cargo, .treasure-lead)
   button:not(:disabled):is(:active, :hover) {
   border-color: #694720;
   filter: brightness(.95);
 }
-#app :is(.strategy-recruit, .economy-form, .commander-choice, .battle-cargo, .treasure-lead) small {
+#app :is(.economy-form, .commander-choice, .battle-cargo, .treasure-lead) small {
   color: var(--leaf-dim);
   font-size: .88em;
 }
-#app .strategy-recruit .recruit-limit, #app .battle-cargo-preview.is-invalid {
+#app .battle-cargo-preview.is-invalid {
   color: #9c3617;
   font-weight: bold;
 }
-#app .strategy-recruit input, #app .strategy-distribution-body input, #app .economy-form input, #app .battle-cargo input {
+#app .strategy-distribution-body input, #app .economy-form input, #app .battle-cargo input {
   margin: 0;
   border: 0;
   min-height: 44px;

@@ -3,7 +3,7 @@ import {GameModel,battleFoodConsumption} from '../../src/game/GameModel.js';
 import {createBattleRun} from '../../src/game/BattleSimulation.js';
 import {defenseLimit} from '../../src/game/AlliedArmies.js';
 import {audience} from '../../src/game/Captivity.js';
-import {assignPolicy,levyQuota} from '../../src/game/Governance.js';
+import {assignPolicy,levyPerOfficer} from '../../src/game/Governance.js';
 import {answerEnvoy,foreignOffice,embassyOptions,sendEnvoy} from '../../src/game/Diplomacy.js';
 import {marchScout,recommendMarch} from '../../src/game/MarchCouncil.js';
 import {studyRoster,bulkEligible,studyBatch} from '../../src/game/OfficerStudy.js';
@@ -102,7 +102,7 @@ function orders(g,r,m){
     for(const c of cities){
       const levy=g.availableGenerals(c.id,'recruit').sort((a,b)=>a.troops-b.troops)[0];
       const room=g.generals(c.id).reduce((n,p)=>n+g.maxTroops(p)-p.troops,0)-c.troops;
-      const amount=Math.floor(Math.min(room,levyQuota(c).remaining,c.loyalty*20,(c.money-120)*10)/10)*10;
+      const amount=Math.floor(Math.min(room,levyPerOfficer(c),(c.money-120)*10)/10)*10;
       if(levy && amount>=100 && c.food>350 && !g.foodOutlook(c,c.food,amount).needed){
         g.action(c.id,'recruit',levy.id,{recruitAmount:amount});
         r.levied=(r.levied||0)+amount;
@@ -171,7 +171,17 @@ export function play(data,job,assert,onComplete){
   const lostRoutes=new Map(),initial=new Set(g.state.chronicle.acquired);
   let previous=r.initial;
   function observe(){
-    g.onCouncil=({orders,decision})=>{
+    g.onCouncil=({orders,decision,cityId})=>{
+      const levy=orders.filter(o=>o.type==='recruit');
+      if(levy.length){
+        r.levyCities=(r.levyCities||0)+1;
+        if(levy.length>1)r.multiLevy=(r.multiLevy||0)+1;
+        r.aiRecruits=(r.aiRecruits||0)+count(levy,'amount');
+      }
+      if(g.city(cityId).regroupMonth===g.state.year*12+g.state.month){
+        r.regrouping=(r.regrouping||0)+1;
+        assert.ok(levy.length<=1,'败将归建后首月最多派一将募兵');
+      }
       r.decisions[decision]=(r.decisions[decision]||0)+1;
       for(const o of orders){
         if(o.type==='scout')r.scouts++;

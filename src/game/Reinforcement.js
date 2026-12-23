@@ -41,11 +41,15 @@ export function reinforcementPlan(game,city,rivalMode) {
   return rows.filter(r=>r.amount>0);
 }
 
-export function reinforce(game,city,rivalMode) {
+export function reinforce(game,city,rivalMode,limit=city.troops) {
   const rows=reinforcementPlan(game,city,rivalMode);
-  for(const {person,amount} of rows) {
+  let assigned=0;
+  for(const row of rows) {
+    const amount=Math.min(row.amount,limit-assigned);
     city.troops-=amount;
-    person.troops+=amount;
+    row.person.troops+=amount;
+    assigned+=amount;
+    if(assigned>=limit)break;
   }
-  return rows.reduce((n,r)=>n+r.amount,0);
+  return assigned;
 }

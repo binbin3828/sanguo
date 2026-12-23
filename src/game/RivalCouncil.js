@@ -98,6 +98,19 @@ function march(game,view,city,foodCost,maxOfficers) {
   return plan.reason;
 }
 
+function rivalLevyLimit(view,city,front) {
+  const tier=view.state.difficulty;
+  const now=monthIndex(view.state);
+  const troops=view.totalTroops(city);
+  const threshold={standard:2200,veteran:2800,expert:3200}[tier] || 0;
+  if(!front || troops>=threshold || city.regroupMonth===now ||
+    view.orders.some(o=>o.type==='battle' && o.cityId===city.id && !o.resolved))return 1;
+  const intel=city.recon;
+  if(tier==='expert' && intel?.ruler===city.owner && now>=intel.month && now-intel.month<=2 &&
+    intel.troops>troops && view.expeditionTargets(city).some(t=>t.id===intel.target && t.owner && t.owner===intel.enemy))return 3;
+  return 2;
+}
+
 export function runRivalCouncil(game,events,foodCost,maxOfficers) {
   // Budget rear relief before the border cities decide whether to buy grain.
   const cities=game.cities.filter(c=>c.owner && c.owner!==game.player && !c.acted);
@@ -147,11 +160,13 @@ export function runRivalCouncil(game,events,foodCost,maxOfficers) {
       if(order.owner!==view.player && !order.resolved && order.traveler)
         office.orders.push({traveler:{name:order.traveler.name}});
     }
+    settings.rivalLevyLimit=rivalLevyLimit(office,city,front);
     const plan=planDomesticDelegation(office,city,view.rules,settings);
     for(const o of plan.orders) {
       if(o.type==='banquet') view.treatGeneral(city.id,o.personId);
       else issue(view,city,o.type,{id:o.personId},{recruitAmount:o.amount,targetId:o.targetId,direction:o.direction});
     }
+    if(plan.recruits)reinforce(view,city,settings.replenish,plan.recruits);
     city.councilCursor=plan.cursor;
     game.onCouncil?.({decision,cityId:city.id,start,end:{money:city.money,food:city.food,troops:view.totalTroops(city,true)},
       orders:game.orders.slice(before),banquets:plan.orders.filter(o=>o.type==='banquet').length});

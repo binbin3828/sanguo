@@ -110,6 +110,7 @@ function normalizeState(snapshot) {
     validateRecovery(city,state);
     const validMonth=n=>Number.isInteger(n) && n>0 && n<=monthIndex(state);
     if(city.lastGrantMonth!==undefined && !validMonth(city.lastGrantMonth))throw Error('城池赏赐月份损坏');
+    if(city.regroupMonth!==undefined && (!Number.isInteger(city.regroupMonth) || !validMonth(city.regroupMonth-1)))throw Error('败军归建月份损坏');
     const validCampaign=r=>r && Number.isInteger(r.target) && r.target>=0 && r.target<38 && r.target!==city.id &&
       typeof r.ruler==='string' && !!r.ruler && validMonth(r.month);
     const validReport=r=>validCampaign(r) && typeof r.enemy==='string';

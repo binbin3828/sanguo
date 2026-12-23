@@ -141,7 +141,7 @@ test('未达到综合实力门槛时，侦察前后均不能推荐或手选劝�
     const {ranked,hint}=rankOfficerOrder(game,draft);
     assert.ok(ranked.every(r=>!r.available));
     assert.match(orderMetric(game,draft,ranked[0],hint),/未达 60 ∶ 40/);
-    const advice=nextOfficer(game,draft,ranked,Infinity,null,()=>{throw Error('城数不足不可推荐');});
+    const advice=nextOfficer(game,draft,ranked,Infinity,()=>{throw Error('城数不足不可推荐');});
     assert.match(advice.reason,/未达 60 ∶ 40/);
     assert.equal(advice.person,undefined);
   };

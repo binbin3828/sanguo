@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { realCatalog } from './real-catalog.mjs';
 import { GameModel, MAX_GENERAL_LEVEL } from '../src/game/GameModel.js';
 import { cityAtlasEntry, cityOutlook } from '../src/jade/cityAtlas.js';
-import { levyQuota } from '../src/game/Governance.js';
+import { levyPerOfficer } from '../src/game/Governance.js';
 import { monthIndex } from '../src/game/Recovery.js';
 
 const catalog=await realCatalog();
@@ -43,8 +43,7 @@ test('城略按当前库存、季度和征兵记录估算，税款封顶、跨�
   game.state.month=12;
   assert.equal(cityOutlook(game,c),'6 月收粮 0 · 3 月商税 0 金');
   x.drafted=20;
-  const quota=levyQuota(x);
-  assert.equal(cityOutlook(game,x),'本月剩余兵额 '+quota.remaining+' / '+quota.limit);
+  assert.equal(cityOutlook(game,x),'单将可征 '+levyPerOfficer(x)+' 兵');
   const now=monthIndex(game.state);
   r.recovery={[now]:17,[now+1]:8};
   assert.equal(cityOutlook(game,r),'伤兵休养 25 人，本月底归队 17 人');
