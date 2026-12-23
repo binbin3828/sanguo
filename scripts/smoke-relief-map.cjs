@@ -20,7 +20,18 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
       await tap('start');
       await tap('open-command','world');await tap('open-command','realm');
       await tap('realm-edit',30);
-      await tap('relief-map');
+      const toggle=page.locator('.office-row[data-action^=relief-]');
+      assert.equal(await toggle.getAttribute('aria-checked'),'false');
+      await toggle.tap();
+      await tap('cancel-map-order');
+      assert.equal(await toggle.getAttribute('aria-checked'),'false');
+      await toggle.tap();
+      const header=page.locator('.jw-map-orders .task-bar');
+      assert.equal(await header.locator('.play-menu').count(),0);
+      const list=header.locator('[data-id=destinations]');
+      assert.equal((await list.innerText()).trim(),'城池列表');
+      const titleBox=await header.locator('h2').boundingBox();
+      assert.ok(titleBox.x+titleBox.width<=(await list.boundingBox()).x);
       await shot('map');
       if(width===390){
         await page.setViewportSize({width:740,height:360});
@@ -29,7 +40,7 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
         await page.setViewportSize({width,height:844});
       }
       const cancel=page.locator('[data-action="cancel-map-order"]');
-      assert.equal((await cancel.innerText()).trim(),'返回托管');
+      assert.equal((await cancel.innerText()).trim(),'取消');
       const area=await cancel.boundingBox();
       assert.ok(area.height>=44 && area.x<24 && area.y>0.75*page.viewportSize().height);
       await tap('open-map-panel','destinations');
@@ -55,8 +66,11 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
       assert.equal(await editor.locator('input:not([type=range]),[data-action=grain-step]').count(),0);
       assert.equal(await amount(target),'3000');
       assert.equal(await amount(reserve),'500');
+      const risk=page.locator('[data-key="allowRisk"][data-id="yes"]');
+      assert.equal(await risk.getAttribute('aria-pressed'),'true');
+      await page.locator('[data-key="allowRisk"][data-id="no"]').tap();
       assert.match(await page.locator('.grain-estimate').innerText(),/险路未授权/);
-      await page.locator('[data-key="allowRisk"][data-id="yes"]').tap();
+      await risk.tap();
       const estimate=()=>page.locator('.grain-estimate b').allInnerTexts();
       assert.deepEqual(await estimate(),['450','500','1,552']);
       await shot('defaults');
@@ -84,12 +98,13 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
       await page.locator('[data-action="city"][data-city="汉中"]').tap();
       assert.equal(await amount(target),'2600');
       await tap('relief-save');
+      assert.equal(await toggle.getAttribute('aria-checked'),'true');
       await tap('relief-map');await tap('cancel-map-order');
       await tap('realm-save');await tap('realm-edit',30);
       await tap('relief-edit');
       assert.equal(await amount(target),'2600');
       assert.equal(await amount(reserve),'700');
-      assert.equal(await page.locator('[data-key="allowRisk"][data-id="yes"]').getAttribute('aria-pressed'),'true');
+      assert.equal(await risk.getAttribute('aria-pressed'),'true');
 
       await shot('settings');
       assert.equal(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
@@ -101,7 +116,7 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
       await page.locator('[data-action="city"][data-city="巴郡"]').tap();
       assert.equal(await amount(page.getByLabel('巴郡目标存粮',{exact:true})),'3000');
       assert.equal(await amount(reserve),'700');
-      assert.equal(await page.locator('[data-key="allowRisk"][data-id="yes"]').getAttribute('aria-pressed'),'false');
+      assert.equal(await risk.getAttribute('aria-pressed'),'true');
       await tap('command-back');
       await page.locator('[data-action="city"][data-city="成都"]').tap();
       assert.equal(await amount(page.getByLabel('成都目标存粮',{exact:true})),'1000');
@@ -109,6 +124,7 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
       await tap('command-back');await tap('cancel-map-order');
       await tap('relief-off');await tap('realm-save');await tap('realm-edit',30);
       assert.equal(await page.locator('[data-action="relief-edit"]').count(),0);
+      assert.equal(await toggle.getAttribute('aria-checked'),'false');
       assert.equal(await editor.locator('[data-grain-limit]').count(),0);
       await tap('command-back');
       await page.locator('.realm-row').filter({hasText:'成都'}).tap();

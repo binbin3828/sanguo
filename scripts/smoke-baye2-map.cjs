@@ -62,6 +62,10 @@ async function scenario({ruler,mode,light}){
     own.at(-1).food=0;
     data.end=own.at(-1).name;
   }
+  if(mode==='stamp'||mode==='grain'){
+    const {assignPolicy}=await import('./src/game/Governance.js');
+    assignPolicy(game,first.id,{enabled:false,paused:false,recruit:false,routeId:mode==='grain'?other.id:null});
+  }
   checkpoint(game.state);
   if(light){
     localStorage.setItem('sanguo-baye2-presentation',JSON.stringify({quality:'light',pace:'skip',music:0,sound:0,intro:false}));
@@ -183,7 +187,18 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   assert.match(await text('.cp-count'),/5\/38/);
   assert.match(await find('.world-city-owned-hints [data-id=enemies]').getAttribute('aria-label'),/敌城 2.*无主 1/);
   assert.equal(await count('.world-city-stats button'),0);
-  assert.equal(await count('.world-city-owned-hints button'),4);
+  assert.equal(await count('.world-city-owned-hints button:not([role=switch])'),4);
+  assert.equal(await count('.world-city-owned-hints [role=switch]'),1);
+  // A clipped rectangular border loses its diagonal edges. Match the three
+  // inset layers of the secondary map keys without grouping their tap targets.
+  const frame=node=>[null,'::before','::after'].map(layer=>{
+    const style=getComputedStyle(node,layer);
+    return [style.clipPath,style.backgroundColor,style.backgroundImage,style.borderWidth,style.content];
+  });
+  const strip=await find('.world-city-owned-hints').evaluate(frame);
+  assert.ok(strip.every(([clip])=>clip.startsWith('polygon(')));
+  assert.deepEqual(strip,await find('.play-footer .strategy-footer-key').evaluate(frame),
+    '城池操作栏的铜边和四角应与天下按钮一致');
   assert.equal(await count('.cp-alert'),0);
   await tap('open-map-panel','ready');
   await active('officer-filter','ready');
@@ -242,8 +257,8 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   await back();
   await checkMap(data.first);
   await tap('realm-edit',data.id);
-  await click('.office-options summary');
-  await click('[data-action=realm-option][data-key=policy]:not([data-id=manual])');
+  await click('[data-key=enabled]');
+  if(await page.locator('.policy-grid').count())await click('[data-key=policy][data-id=commerce]');
   await back();
   assert.deepEqual(await state(),before);
   await tap('open-command','world');
@@ -261,12 +276,148 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   assert.deepEqual(await state(),before);
 }
 
+async function automation({find,click,tap,shot,back,text}){
+  const entry=find('.automation-entry');
+  const check=async (state,detail)=>{
+    assert.equal(await entry.getAttribute('data-state'),state);
+    assert.match(await entry.innerText(),detail);
+    await shot(state);
+  };
+  await tap('open-command','domestic');
+  await check('off',/未开启/);
+  await entry.tap();
+  assert.match(await text('.realm-edit'),/推荐「前线要塞」/);
+  await tap('realm-option','frontier');
+  await click('[data-key=replenish]');
+  await shot('settings');
+  await tap('realm-save');
+  await check('active',/前线要塞 · 自动补兵/);
+  await tap('step-city','1');
+  assert.equal(await entry.getAttribute('data-state'),'off');
+  await tap('filter-city');
+  await click('[data-action=switch-city]:has-text("建业")');
+  await entry.tap();
+  await tap('realm-pause');
+  await tap('realm-save');
+  await check('paused',/下月恢复/);
+  await entry.tap();
+  await tap('realm-close');
+  await back();
+  assert.equal(await find('[data-action=realm-close]').isVisible(),true);
+  await back();
+  assert.equal(await entry.getAttribute('data-state'),'paused');
+  await entry.tap();
+  await tap('realm-close');
+  await tap('realm-save');
+  assert.equal(await entry.getAttribute('data-state'),'off');
+  await entry.tap();
+  await tap('realm-restore');
+  assert.equal(await find('[data-key=replenish]').getAttribute('aria-checked'),'true');
+  assert.equal(await find('[data-id=frontier]').getAttribute('aria-pressed'),'true');
+  await click('[data-key=enabled]');
+  await tap('realm-save');
+  await check('military',/内政亲理 · 自动补兵/);
+  await tap('close-command');
+  await click('.play-city-main');
+  assert.equal(await text('.cp-policy-mark'),'仅军务');
+  await shot('city');
+  await tap('step-city','1');
+  assert.equal(await text('.cp-policy-mark'),'未托管');
+}
+
+async function stamp({page,find,tap,click,data,shot,back}){
+  const badge=find('.world-city-owned-hints .office-compact');
+  assert.equal(await badge.getAttribute('aria-checked'),'false');
+  await tap('realm-edit',data.id);
+  const control=find('[data-key=enabled]');
+  const checked=()=>control.getAttribute('aria-checked');
+  const options=page.locator('.policy-grid button');
+  assert.equal(await checked(),'false');
+  assert.equal(await options.count(),6);
+  assert.equal(await page.locator('.policy-grid [aria-pressed=true]').count(),0);
+  assert.equal(await find('[data-action=realm-save]').innerText(),'开启托管');
+  await click('[data-key=replenish]');
+  await shot('supply-draft');
+  await tap('realm-save');
+  assert.equal(await badge.getAttribute('aria-checked'),'true');
+  await tap('open-command','military');
+  await tap('open-command','distribution');
+  assert.equal(await find('[data-action=auto-replenish]').getAttribute('aria-checked'),'true');
+  assert.match(await find('[data-action=distribute-all]').innerText(),/自动补兵/);
+  assert.match(await find('[data-action=menu-distribute-general] .officer-roster-stats').innerText(),/统.*武.*智/s);
+  await shot('supply');
+  await tap('auto-replenish');
+  await back();
+  await back();
+  assert.equal(await badge.getAttribute('aria-checked'),'false');
+  await tap('realm-edit',data.id);
+  const slide=async right=>{
+    const box=await control.locator('.office-track').boundingBox();
+    const x=box.x+(right?16:52),y=box.y+17;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+(right?36:-36),y,{steps:5});
+    await page.mouse.up();
+  };
+  await slide(true);
+  assert.equal(await checked(),'true');
+  assert.deepEqual(await options.allInnerTexts(),['均衡发展','农业重镇','商业重镇','军事重镇','前线要塞','访贤寻宝']);
+  assert.equal(await options.first().getAttribute('aria-pressed'),'true');
+  await slide(true);
+  assert.equal(await checked(),'true');
+  await slide(false);
+  assert.equal(await options.count(),6);
+  assert.equal(await page.locator('.policy-grid [aria-pressed=true]').count(),0);
+  await control.press('Space');
+  assert.equal(await checked(),'true');
+  await control.press('Enter');
+  assert.equal(await checked(),'false');
+  await control.locator('.office-track').tap();
+  assert.equal(await checked(),'true');
+  await control.evaluate(button=>Promise.all(button.closest('.realm').getAnimations({subtree:true})
+    .filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished)));
+  await shot('balanced');
+  await click('[data-key=policy][data-id=talent]');
+  await shot('talent');
+  await tap('realm-save');
+  assert.equal(await badge.getAttribute('aria-checked'),'true');
+  await shot('enabled');
+  await page.locator('.world-city-owned-hints').screenshot({path:output+'/switch-'+page.viewportSize().width+'.png'});
+  const track=await badge.locator('.office-track').boundingBox();
+  await page.mouse.move(track.x+36,track.y+12);
+  await page.mouse.down();
+  await page.mouse.move(track.x+10,track.y+12,{steps:5});
+  await page.mouse.up();
+  assert.equal(await badge.getAttribute('aria-checked'),'false');
+  await badge.tap();
+  assert.equal(await badge.getAttribute('aria-checked'),'true');
+  await tap('realm-edit',data.id);
+  assert.equal(await checked(),'true');
+  assert.equal(await options.last().getAttribute('aria-pressed'),'true');
+  await shot('policy-active');
+  assert.match(await find('.realm-edit').innerText(),/本月暂停[\s\S]*关闭托管/);
+  await control.tap();
+  assert.equal(await options.count(),6);
+  assert.equal(await page.locator('.policy-grid [aria-pressed=true]').count(),0);
+  await click('[data-key=recruit]');
+  await tap('realm-save');
+  assert.equal(await badge.getAttribute('aria-checked'),'true');
+  await tap('realm-edit',data.id);
+  assert.equal(await checked(),'false');
+  assert.equal(await find('[data-key=recruit]').getAttribute('aria-checked'),'true');
+  await back();
+}
+
+async function grain({find}){
+  assert.equal(await find('.world-city-owned-hints .office-compact').getAttribute('aria-checked'),'true');
+}
+
 async function labels({page,click,tap,text,shot,back,checkMap,group,state,data}){
   const before=await state();
   const list=selector=>page.locator(selector).evaluateAll(nodes=>nodes.map(e=>e.innerText.trim()));
   assert.deepEqual(await list('.play-command-grid button'),['内政','人事','军事\n待配兵','外交']);
   assert.deepEqual(await list('.play-footer button'),['天下','奏报','结束本月']);
-  assert.match(await text('.world-city-owned-hints [data-action=realm-edit]'),/托管\s*[开关]/);
+  assert.match(await text('.world-city-owned-hints [data-action=realm-edit]'),/^托管$/);
   await tap('open-command','world');
   await shot('world');
   const tiles=page.locator('.cp-world-grid button');
@@ -572,6 +723,16 @@ async function treaty({find,click,text,shot,data}){
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   const zip=process.env.APK?archive(process.env.APK):null;
   const cases=[
+    ['auto-small','孙权','stamp',320,640,automation],
+    ['auto','孙权','stamp',390,844,automation],
+    ['auto-large','孙权','stamp',430,932,automation],
+    ['auto-wide','孙权','stamp',844,390,automation],
+    ['stamp-small','孙权','stamp',320,640,stamp],
+    ['stamp-large','孙权','stamp',430,932,stamp],
+    ['stamp','孙权','stamp',390,844,stamp],
+    ['grain-small','孙权','grain',320,568,grain],
+    ['grain-wide','孙权','grain',844,390,grain],
+    ['grain-large','孙权','grain',430,932,grain],
     ['narrow','孙权','plain',320,568,inspect],
     ['labels-small','孙权','plain',320,568,labels],
     ['labels-safe','孙权','plain',390,844,labels,{safe:true}],

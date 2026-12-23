@@ -64,14 +64,12 @@
   content:""; width:11cqw; height:1px; background:var(--jade-rule);
 }
 .task-context::before {transform:rotate(180deg)}
-#app .task-back:active, #app .task-bar button:active, #app .cp-switch button:active {background:#af884d26}
+#app .task-back:active, #app .task-bar button:active {background:#af884d26}
 #app .jade-lords .rv-start {display:block; padding-top:6px}
 #app .rv-start .jade-key {width:100%}
 #app .jade-tales .jade-sky h1 {font-size:clamp(27px,min(8.4vw,4.5dvh),35px)}
 #app .jade-entry .jade-key.is-main {min-height:clamp(56px,min(18vw,9dvh),84px); letter-spacing:.065em}
 #app .jade-entry .jade-key small {letter-spacing:.025em;color:#f3d9a1}
-#app .jade-key.is-main::after {background:var(--jade-key)}
-#app .jade-key.is-main::before {background:var(--jade-edge)}
 #app .jade-opening .jade-key.is-main {min-height:44px}
 #app .jade-campaign .cp-count {color:var(--jade-ink)}
 #app .play-city-dock .world-city-stats {grid-template-columns:repeat(4,1fr);background:none}
@@ -85,11 +83,22 @@
 #app .jade-campaign .play-footer .play-end-month {padding-inline:0;letter-spacing:.05em}
 #app .world-city-detail, #app .world-city-owned-hints button {color:var(--jade-ink)}
 #app .ca-sheet [data-ca-step], #app .op-picker [data-op-step] {font:700 14px var(--jade-body);padding:0}
-#app .task-banner .cp-switch {margin-left:0;gap:3px}
-#app .task-banner .cp-switch strong {margin-right:5px}
-#app .task-banner .cp-switch button {font:600 13px var(--jade-body); text-shadow:0 0 4px #fff9ed,0 0 5px #fff9ed}
-#app .task-banner .cp-switch button + button {position:relative}
-#app .task-banner .cp-switch button + button::before {content:"";border-left:var(--jade-border);position:absolute;left:-2px;top:32%;bottom:32%}
+#app .task-banner:has(.cp-switch) {touch-action:pan-y pinch-zoom;user-select:none;padding-inline-start:2cqw}
+#app .cp-switch {
+  display:grid;grid-template-columns:44px clamp(92px,24cqw,114px) 44px;
+  align-items:center;text-align:center;
+}
+#app .cp-switch:not([data-filter="owned"]) {grid-template-columns:44px clamp(112px,30cqw,140px) 44px}
+#app .cp-city-name {display:grid;justify-items:center;justify-content:center;gap:4px;text-shadow:0 1px 4px #fff9ed}
+#app .cp-city-name small {white-space:nowrap;font-size:clamp(12px,3.25cqw,15px)}
+#app .cp-switch button {
+  display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;
+  border:0;border-radius:50%;background:none;color:var(--jade-ink);
+}
+#app .cp-switch svg {width:34px;filter:drop-shadow(0 1px 1px #79512840)}
+#app .cp-switch button:last-child svg {transform:scaleX(-1)}
+#app .cp-switch button:enabled:active {--disc:var(--jade-ink);color:#ffebbc;scale:.92}
+#app .cp-switch button:disabled {opacity:.35}
 #app .world-target-hint .play-menu-panel {top:auto;bottom:100%;right:0;z-index:10}
 #app .world-target-hint .jw-menu {position:relative;z-index:5}
 #app .world-target-hint .play-icon-button {color:var(--jade-ink)}
@@ -109,11 +118,28 @@
   padding-bottom:calc(16px + env(safe-area-inset-bottom));
 }
 #app .strategy-sheet-actions.has-single-action {grid-template-columns:minmax(0,1fr);gap:0}
+/* Plain buttons have no inner label layer. Keep the corners at their original
+   size and stretch only the four straight edges around the wave pattern. */
+#app :is(
+  button.button:is(.primary,.is-primary), button.battle-end-turn,
+  .save-dialog .save-slot-actions button:is([data-action=save-slot],[data-action=load-slot]),
+  .campaign-ending-footer button:is(:last-child,.chronicle-save):enabled,
+  button.jade-key.is-main, .df-sheet [data-df-confirm], .df-choices button[aria-pressed=true],
+  .ca-sheet [data-ca-locate], .op-sheet footer button.op-primary,
+  .op-paper :is(.op-directions,.op-replace) button[aria-pressed=true],
+  .fo-replies button.fo-yes:enabled, .world-panel-primary:enabled, .sg-body .sg-primary,
+  .rq-sheet .rq-next, .rq-recovery button
+) {
+  background:var(--jade-key);
+  background-size:calc(100% - 8px) calc(100% - 8px),auto;
+  border:0;
+  border-image:url('../assets/jade/key-frame.svg') 9 / 9px stretch;
+  clip-path:var(--campaign-cut-corners);
+  border-radius:0; box-shadow:none; color:#fff1c9;
+}
 #app :is(.strategy-sheet-actions,.month-end-actions,.dispatch-report-footer,.report-dialog,.save-decision,.campaign-ending-footer) > button:is(.button.primary,.campaign-primary-key),
 #app .battle-forecast-actions .button.primary {
-  position:relative; isolation:isolate; clip-path:var(--jade-cut); border-radius:0;
-  background:var(--jade-key); color:#fff3cf; border:1px solid #153f36;
-  box-shadow:inset 0 0 0 1px #ddb569,inset 0 0 0 2px #856736;
+  position:relative; isolation:isolate; color:#fff3cf;
   font:400 clamp(19px,5.8cqw,24px)/1.2 var(--jade-font); letter-spacing:.04em;
   text-shadow:none; min-height:clamp(48px,6.25dvh,54px);
 }
@@ -135,14 +161,13 @@
 @media(max-height:670px) {
   #app .task-head .task-bar {min-height:46px}
   #app .task-head .task-banner {min-height:58px;gap:0}
-  #app .task-banner .cp-switch {margin-block:-3px}
   #app .task-head .task-subtitle {min-height:32px}
 }
 @media(max-height:490px) {
   #app .task-head .task-bar {min-height:44px}
   #app .task-head .task-banner {flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:32px;padding-block:0}
   #app .task-head .task-subtitle {min-height:26px;padding-block:2px}
-  #app .task-banner .cp-switch {margin-block:0}
+  #app .cp-city-name {gap:0}
   #app .task-banner strong {font-size:19px}
   #app .task-bar > h2 {font-size:clamp(18px,6.2cqw,24px)}
   #app .task-banner::before, #app .task-subtitle::before {

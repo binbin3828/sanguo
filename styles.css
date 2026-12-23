@@ -3746,7 +3746,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .world-city-hints { grid-template-columns:repeat(3,minmax(0,1fr)); border-color:#a67e526b }
 .world-city-neighbors { grid-template-columns:repeat(2,minmax(0,1fr)) }
 .world-city-hints button + button { border-color:#a67e526b }
-:is(.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key) {
+:is(.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key,.world-city-owned-hints) {
   --play-key-rim:#ddad72;
   --play-key-bevel:#94613a;
   --play-key-face:linear-gradient(165deg,#a96e4352,#8c542a36),var(--campaign-wood-grain) center / 420px auto #392519;
@@ -3756,6 +3756,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 }
 :is(.campaign-entry-secondary .campaign-secondary,.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key)::before,
 :is(.campaign-entry-secondary .campaign-secondary,.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key)::after,
+.world-city-owned-hints::before,
+.world-city-owned-hints::after,
 .campaign-primary-key::before,
 .campaign-primary-key::after,
 .campaign-key-copy::before {
@@ -3768,7 +3770,8 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
     0 calc(100% - var(--play-key-cut)),0 var(--play-key-cut));
   background:var(--play-key-bevel);
 }
-:is(.campaign-entry-secondary .campaign-secondary,.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key)::after {
+:is(.campaign-entry-secondary .campaign-secondary,.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key)::after,
+.world-city-owned-hints::after {
   --play-key-inset:3px;
   background:var(--play-key-face);
 }

@@ -155,27 +155,65 @@
 }
 .leaf-topic::before {content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--jade-red)}
 .leaf-topic::after {content:"";flex:1;height:1px;background:var(--jade-rule)}
-#app .office-options {border-bottom:var(--jade-border);padding:0 0 4px}
-#app .realm :is(.office-row,.office-options summary,.relief-entry) {
-  display:flex;align-items:center;gap:8px;width:100%;text-align:left;cursor:pointer;
-  list-style:none; min-height:clamp(52px,7.35dvh,72px);padding:5px 1px;font-weight:700;
+#app .realm .office-row {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  text-align:left;cursor:pointer;min-height:clamp(56px,7.8dvh,72px);padding:5px 1px;
+  border-bottom:var(--jade-border);font-weight:700;user-select:none;-webkit-user-select:none;
 }
-.office-options summary::-webkit-details-marker {display:none}
-#app .realm :is(.office-row,.office-options summary,.relief-entry)>span {flex:1}
-#app .realm :is(.office-row,.office-options summary,.relief-entry) b {color:var(--jade-ink);font-size:15px}
-#app .realm .office-row {border-bottom:var(--jade-border)}
+#app .realm .office-heading {
+  min-height:50px;border:0;font-size:clamp(15px,4.25cqw,18px);letter-spacing:.08em;color:var(--jade-ink);
+}
+.office-heading .office-label {display:flex;align-items:center;gap:9px}
+.office-heading .office-label::before {content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--jade-red)}
+.office-heading::after {content:"";height:1px;flex:1;background:var(--jade-rule)}
+.office-track {
+  --travel:34px;--slide:0px;order:1;box-sizing:border-box;position:relative;flex:none;
+  width:68px;height:34px;border-radius:18px;border:1px solid #946f3e;
+  background:linear-gradient(#dac9ac,#f0e3c9);color:#614a2e;
+  box-shadow:inset 0 0 0 1px #fbebc9,inset 0 2px 5px #6b461e55,0 1px 0 #fff9e7;
+  touch-action:pan-y;cursor:grab;
+}
+.office-track span {
+  position:absolute;right:5px;top:0;width:26px;text-align:center;
+  font:700 15px/32px var(--jade-body);letter-spacing:0;
+}
+.office-track i {
+  position:absolute;top:3px;left:3px;width:26px;height:26px;box-sizing:border-box;
+  transform:translateX(var(--slide));border-radius:50%;border:1px solid #aa793b;
+  background:linear-gradient(145deg,#fffcf1 30%,#edd9ad);
+  box-shadow:inset 0 0 0 2px #fff7df,inset 0 0 0 3px #c79c536e,0 1px 3px #3b230b66;
+}
+.office-track i::before {
+  content:"";position:absolute;inset:9px;transform:rotate(45deg);
+  border:1px solid #b08950;background:#d6be92;
+}
+.office-row[aria-checked=true] .office-track {
+  --slide:var(--travel);color:#fff4d4;border-color:#846332;
+  background:linear-gradient(#0d483c,#226653);
+  box-shadow:inset 0 0 0 1px #d5b36c,inset 0 2px 5px #032e29,0 1px 0 #fff9e7;
+}
+.office-row[aria-checked=true] .office-track span {left:5px;right:auto}
+.office-row[aria-checked=true] .office-track i::before {background:var(--jade-ink)}
+#app .realm .office-row:focus-visible {outline:none}
+#app .realm .office-row:focus-visible .office-track {outline:2px solid var(--jade-ink);outline-offset:2px}
+.office-row:active .office-track {cursor:grabbing}
+#app .realm-edit .policy-grid {margin-top:2px}
+#app .realm-edit .policy-grid button[aria-pressed=true] {
+  background:#144e42;color:#fff4d4;box-shadow:inset 0 0 0 2px #144e42,inset 0 0 0 3px #d4b875;
+}
 #app .grain-sheet .realm-options [aria-pressed=true]::before {content:"✓ ";font:700 14px Arial}
-#app .realm-edit small {display:block;color:var(--jade-muted);font:500 clamp(13px,3.7cqw,15px)/1.45 var(--jade-body);margin-top:3px}
-#app .realm .relief-entry {
-  border-left:3px solid var(--jade-ink); background:linear-gradient(90deg,#dae6ce,transparent);
-  margin-top:9px; padding:6px 10px; min-height:clamp(60px,8.5dvh,88px);
+#app .realm-edit small, #app .auto-supply small {display:block;color:var(--jade-muted);font:500 clamp(13px,3.7cqw,15px)/1.45 var(--jade-body);margin-top:3px}
+#app .realm .automation-note {color:var(--jade-muted);font-size:clamp(13px,3.7cqw,15px);text-wrap:balance}
+@media (max-height:700px) {
+  #app .realm-edit .office-row {min-height:48px;padding-block:2px}
+  #app .realm-edit .office-heading {min-height:44px}
+  #app .realm-edit .office-row small {margin-top:1px}
+  #app .realm-edit .automation-note,#app .realm-edit .policy-grid+p {margin-block:3px}
+  #app .realm-edit .office-heading~.leaf-topic {padding-block:6px 1px}
 }
-#app .relief-entry .edict-art {width:clamp(32px,11cqw,46px)}
-#app .relief-entry strong {font:400 clamp(20px,6cqw,26px)/1.16 var(--jade-font);color:var(--jade-ink)}
-#app .relief-entry:disabled {opacity:.67}
-#app .relief-actions {display:flex;border-bottom:var(--jade-border);align-items:center}
-#app .relief-actions button {flex:1;color:var(--jade-ink)}
-#app .realm [data-action=relief-off] {color:var(--jade-red)}
+#app .realm .office-row:disabled {opacity:.67;cursor:default}
+#app .relief-actions {display:flex;gap:8px;margin-block:6px}
+#app .relief-actions button {flex:1}
 #app .grain-sheet p {padding:5px 1px; font-size:clamp(15px,4.2cqw,18px); color:var(--ink);line-height:1.65}
 #app .grain-estimate {font:700 clamp(15px,4.25cqw,18px)/1.4 var(--jade-body);color:var(--ink);margin:0 0 8px}
 #app .realm-edit :is(button:enabled,summary):active {background-color:#b28e5329}
@@ -187,3 +225,10 @@
 #app .task-help header button {width:44px;height:44px;background:none;color:var(--ink);font:26px Georgia;border:0}
 #app .task-help h2 {font:26px var(--jade-font);margin:0}
 #app .task-help p {margin:10px 0}
+#app .realm-edit .policy-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+#app .realm-edit .policy-grid button[aria-pressed=true]::before {content:"✓ ";font:700 14px Arial}
+#app .realm-edit .automation-controls {border-top:var(--jade-border);padding-block:12px}
+#app .automation-controls [data-action=realm-close] {color:var(--jade-red)}
+@media(max-height:490px) {
+  #app .realm-edit .policy-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+}

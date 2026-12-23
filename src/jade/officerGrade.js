@@ -1,5 +1,5 @@
-import {compareOfficerNames, generalCombatScore} from '../game/OfficerRosterOrder.js';
-import {commandOf, grades} from '../game/Cultivation.js';
+import {compareRoster} from '../game/OfficerRosterOrder.js';
+import {grades} from '../game/Cultivation.js';
 import {officers} from '../game/OfficerDefinitions.js';
 import {extraCast} from '../game/ScenarioPeople.js';
 
@@ -26,9 +26,7 @@ export function attributeGuide(){
   </details>`;
 }
 
-// Display order only. AI, battle deployment and reinforcement use their own rankings.
-export const rosterHint='统＋武＋智＋等级×5';
+export {rosterHint} from '../game/OfficerRosterOrder.js';
 export function sortRoster(game,people){
-  const score=g=>generalCombatScore(game,g)+(g.leadership==null?0:commandOf(g));
-  return [...people].sort((a,b)=>score(b)-score(a) || compareOfficerNames(a,b));
+  return [...people].sort((a,b)=>compareRoster(game,a,b));
 }

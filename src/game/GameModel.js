@@ -34,6 +34,7 @@ import { admitWounded, recoverTroops, monthIndex } from './Recovery.js';
 import { newStreams, restoreStreams, draw } from './CampaignRandom.js';
 import { validateFields, validateResolve, cleansingArt, ART_LEVEL, AWAKEN_LEVEL, artId, resolveAction, resolveValue, newRound, takeHit, passDestination, disabledBy, hasArt, fireproof, pinned, chargeLength } from './BattleArts.js';
 import { strikePlan } from './StrikePlan.js';
+import { compareRoster } from './OfficerRosterOrder.js';
 import { reinforce } from './Reinforcement.js';
 import { distributeForMarch } from './MarchDistribution.js';
 import { studyRivals } from './OfficerStudy.js';
@@ -52,7 +53,6 @@ import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
 import { localLegend, leads, checkLead, reviewLeads, searchReason, searchMerit, VISIT_ROLL, investigateArea, followLead } from './Discovery.js';
 import { treasureRumour } from './TreasureClues.js';
-import { compareOfficerCombat } from './OfficerRosterOrder.js';
 import { BANQUET_COST, BANQUET_STAMINA, DOMESTIC_ROUTINE_ORDERS, planDomesticDelegation } from './DomesticDelegation.js?v=20261212-delegation-rest';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -387,6 +387,12 @@ export class GameModel {
     validateSaga(game.state);
     validateTactics(game.state);
     validateCommand(game.state);
+    if (game.state.ruleset==='baye2') {
+      for (const city of game.ownedCities()) {
+        delete city.domesticDelegation?.governor;
+        city.governor=governorFor(game,city)?.name || '';
+      }
+    }
     game.state.version = 8;
     return game;
   }
@@ -1106,9 +1112,8 @@ export class GameModel {
       vacancy: Math.max(0, this.maxTroops(person) - person.troops),
       onExpedition: this.onExpedition(person.id),
       amount: 0
-    })).sort((a, b) => compareOfficerCombat(this, a.person, b.person));
-    // On a hostile border, leave room for the main officers to march together.
-    // Once assigned here their troops cannot be taken back by the march screen.
+    })).sort((a, b) => compareRoster(this, a.person, b.person));
+    // Keep a border garrison so the highest-ranked officer can still march.
     if (this.state.ruleset === 'baye2' && (march || (city.troops > 0 && this.expeditionTargets(city).some(t => t.owner)))) {
       return distributeForMarch(this, city, rows, march ?? {});
     }

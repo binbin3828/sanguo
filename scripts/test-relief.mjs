@@ -17,33 +17,33 @@ function setup(){
   return {g,from,to,via,set,shipments};
 }
 
-test('新粮道按受援城预填存粮，险路仍需授权，预览不改变存档',()=>{
+test('新粮道按受援城预填存粮，默认允许走险路，预览不改变存档',()=>{
   const {g,from,to,via}=setup();
   const before=JSON.stringify(g.state);
   const front=reliefDraft(g,from,to);
   assert.equal(front.targetFood,3000);
   assert.equal(front.reserveFood,500);
-  assert.equal(front.allowRisk,false);
-  assert.match(grainPreview(g,front).note,/险路未授权/);
-  assert.equal(grainPreview(g,{...front,allowRisk:true}).note,'预计送出 450 粮，云南余 500 粮');
+  assert.equal(front.allowRisk,true);
+  assert.match(grainPreview(g,{...front,allowRisk:false}).note,/险路未授权/);
+  assert.equal(grainPreview(g,front).note,'预计送出 450 粮，云南余 500 粮');
   const rear=reliefDraft(g,from,via);
   assert.equal(rear.targetFood,1000);
   assert.equal(rear.reserveFood,500);
   // A front-line origin makes this road dangerous, but Chengdu is still inland.
   const reverse=reliefDraft(g,to,via);
   assert.equal(reverse.targetFood,1000);
-  assert.match(grainPreview(g,reverse).note,/险路未授权/);
+  assert.equal(reverse.allowRisk,true);
   assert.equal(JSON.stringify(g.state),before);
 });
 
 test('同城续用草稿，换城时只沿用出发城的留粮，已存的零值不会被预填值覆盖',()=>{
   const {g,from,to,via,set}=setup();
-  const draft={...reliefDraft(g,from,to),allowRisk:true,targetFood:2500,reserveFood:700};
+  const draft={...reliefDraft(g,from,to),allowRisk:false,targetFood:2500,reserveFood:700};
   assert.deepEqual(reliefDraft(g,from,to,draft),draft);
   const changed=reliefDraft(g,from,via,draft);
   assert.equal(changed.targetFood,1000);
   assert.equal(changed.reserveFood,700);
-  assert.equal(changed.allowRisk,false);
+  assert.equal(changed.allowRisk,true);
   assert.equal(reliefDraft(g,via,to,draft).reserveFood,500);
   set({routeId:to.id,allowRisk:true,targetFood:0,reserveFood:0});
   const loaded=GameModel.restore(JSON.parse(JSON.stringify(g.state)),catalog);
@@ -57,7 +57,9 @@ test('同城续用草稿，换城时只沿用出发城的留粮，已存的零�
 
 test('星落五丈原 · 云南授权后按库存支援汉中，读档后仍由祝融夫人押送',()=>{
   const {g,from,to,set,shipments}=setup();
-  set({routeId:to.id,targetFood:3000,reserveFood:700});
+  set({routeId:to.id,targetFood:3000,reserveFood:700,allowRisk:false});
+  const loaded=GameModel.restore(JSON.parse(JSON.stringify(g.state)),catalog);
+  assert.equal(reliefDraft(loaded,loaded.city(from.id),loaded.city(to.id)).allowRisk,false);
   assert.deepEqual(shipments(),[]);
   set({allowRisk:true});
   assert.equal(shipments()[0].food,250);

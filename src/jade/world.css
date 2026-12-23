@@ -445,10 +445,17 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   background: transparent; border: 0; gap: 8px;
   padding: clamp(4px,.8dvh,10px) var(--jw-side) calc(clamp(6px,1.2dvh,14px) + env(safe-area-inset-bottom));
 }
-.jade-campaign .play-footer .strategy-footer-key {
+.jade-campaign .world-city-owned-hints,
+.jade-campaign .play-footer .strategy-footer-key,
+#app .month-end-dialog .month-end-actions .campaign-secondary {
   --play-key-rim: #a07a3e;
   --play-key-bevel: #fff5dc;
   --play-key-face: var(--jw-grain) #f3e9d4;
+}
+#app .month-end-dialog .month-end-actions .campaign-secondary {
+  background:var(--play-key-rim); color:var(--ink); border:0; border-radius:0; box-shadow:none;
+}
+.jade-campaign .play-footer .strategy-footer-key {
   color: #332418; min-height: var(--jw-action); gap: 4px;
   font: 400 clamp(19px,5vw,26px)/1 var(--jw-heading);
 }
@@ -461,15 +468,19 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   color: var(--jade-red); font: bold 13px/1.1 var(--jade-numbers); letter-spacing: -.04em;
 }
 .jade-campaign .strategy-footer-key:has(b) .jw-banner { width: 24px }
-.jade-campaign .play-footer .play-end-month.campaign-primary-key {
+#app .jade-campaign .campaign-primary-key {
   --play-key-rim: #16352e;
   --play-key-bevel: #b9914b;
   --play-key-inner: #173a34;
-  --play-key-face: linear-gradient(#18312bbd,#0e2825ce), var(--jw-scroll) center 18% / 100% 690%;
+}
+/* Resolve the wave asset relative to the jade stylesheets. */
+.jade-campaign .campaign-primary-key .campaign-key-copy::before {
+  background: var(--jade-key);
+}
+.jade-campaign .play-footer .play-end-month.campaign-primary-key {
   min-height: var(--jw-action); font: 400 clamp(23px,6.4vw,30px)/1 var(--jw-heading);
   padding-block: 2px; color: #fff1c9; letter-spacing: .045em;
 }
-.jade-campaign .play-end-month .campaign-key-copy::before { background: var(--play-key-face) }
 .jade-campaign .play-footer button:active { filter: brightness(1.13) }
 
 /* Inspection sheets and target list */

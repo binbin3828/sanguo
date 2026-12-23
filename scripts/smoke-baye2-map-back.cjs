@@ -98,6 +98,19 @@ async function month({page,loc,tap,map,shot,trace},gesture){
   assert.deepEqual(interim,before,'确认前不得结月或产生月报');
   assert.ok(await dialog.isVisible(),'应停留在月末确认页');
   assert.equal(await loc('.dispatch-report[open]').count(),0);
+  // A rectangular inset shadow is clipped away at the four diagonal edges.
+  const frame=button=>{
+    const layer=(node,pseudo)=>{
+      const s=getComputedStyle(node,pseudo);
+      return [s.display!=='none',s.clipPath,s.backgroundColor,s.backgroundImage,s.boxShadow];
+    };
+    return [layer(button),layer(button,'::before'),layer(button,'::after'),
+      layer(button.querySelector('.campaign-key-copy'),'::before')];
+  };
+  const reference=await start.evaluate(frame);
+  assert.ok(reference.every(([visible,clip])=>visible && clip.startsWith('polygon(')));
+  assert.deepEqual(await dialog.locator('[data-action=confirm-month]').evaluate(frame),reference,
+    '确认结束本月应完整保留地图主按钮的四层切角');
   await shot('preview');
   await tap('.month-end-dialog[open] [data-action=confirm-month]');
   const report=loc('.month-dispatch[open]');

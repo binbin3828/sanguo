@@ -10,13 +10,9 @@
   display:grid;align-content:center;justify-content:center;gap:3px;color:#453021;
   font:700 clamp(14px,4.25vw,19px)/1.12 var(--jade-body);white-space:nowrap;
 }
-#app .df-choices button:before {
+#app .df-choices button:not([aria-pressed=true]):before {
   content:"";position:absolute;inset:1px;z-index:-1;--corner:4px;
   clip-path:var(--jade-cut);background:var(--jade-sheet);
-}
-#app .df-choices button[aria-pressed=true] {background:#9e682e;color:#fff4ce}
-#app .df-choices button[aria-pressed=true]:before {
-  background:var(--jade-key);box-shadow:inset 0 0 0 1px #143d34,inset 0 0 0 2px #d3b976;
 }
 #app .df-choices span {font-size:clamp(12px,3.25vw,15px);color:#85532a;letter-spacing:.1em}
 #app .df-choices button[aria-pressed=true] span {color:#ffdc91}
@@ -79,7 +75,7 @@
 #app .df-sheet footer button {
   flex:1;min-height:44px;padding:3px 6px;background:#fbefd8;color:#503418;border:1px solid #9e713e;font:21px/1.35 var(--jade-font);
 }
-#app .df-sheet footer [data-df-confirm] {flex:2;background:var(--jade-key);color:#fff2c8;box-shadow:inset 0 0 0 2px #18382e,inset 0 0 0 3px #d5b27c}
+#app .df-sheet footer [data-df-confirm] {flex:2}
 #app .df-sheet button:active {filter:brightness(.93)}
 #app .play-menu-panel {max-height:calc(100dvh - var(--jw-bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);overflow-y:auto;overscroll-behavior:contain}
 #app .play-menu-panel [data-action="open-difficulty"] span {color:var(--jade-ink);font-size:15px}

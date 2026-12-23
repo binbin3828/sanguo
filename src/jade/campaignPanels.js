@@ -3,11 +3,10 @@ import { affiliation, canPromote, cityFilters, citySequence, foodRisk, marchesTo
 import { cityAtlasDetail } from './cityAtlas.js';
 import { cityOrderBook } from './cityOrders.js';
 import { campaignHint } from './orderStories.js';
-import { edictIllustration } from './edicts.js';
+import { automationSummary, edictIllustration } from './edicts.js';
 import { careerRoster } from './officerCareer.js';
 import { studyRoster, nodes } from '../game/OfficerStudy.js';
 import { governanceSettings, policies, isFront } from '../game/Governance.js';
-import { allocationModes } from '../game/Reinforcement.js';
 import { monthWorldEvents, monthDisasters } from '../game/MonthAudience.js?v=jade';
 import { CALAMITY_NAMES } from '../game/GameModel.js?v=20261212-chronicle';
 
@@ -34,10 +33,40 @@ export function citySwitcher(game,city,filter){
   if(city.owner!==game.player)return '';
   const list=citySequence(game,filter);
   const unavailable=list.length<2 && (!list.length || list.includes(city));
-  const step=(dir,label)=>`<button ${key('step-city',dir)} aria-label="${label}" ${unavailable?'disabled':''}>${label}</button>`;
-  return `<nav class="cp-switch" aria-label="切换己方城池，当前${cityFilters[filter]}">
-    <strong>${safe(city.name)}</strong>${step(-1,'上一城')}${step(1,'下一城')}
-    ${filter!=='owned'?`<span>${cityFilters[filter]}</span>`:''}</nav>`;
+  const step=(dir,label)=>`<button ${key('step-city',dir)} aria-label="${label}" title="${label}" ${unavailable?'disabled':''}>
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="15" fill="var(--disc,#fff7e4)" stroke="#a87a3e"/>
+      <circle cx="16" cy="16" r="12.5" fill="none" stroke="#d4b47c" stroke-width=".8"/>
+      <path fill="currentColor" d="M19 8.5 17.8 13 14.2 16 17.8 19 19 23.5 10 16Z"/>
+    </svg></button>`;
+  return `<nav class="cp-switch" data-filter="${safe(filter)}" aria-label="切换己方城池，当前${cityFilters[filter]}">
+    ${step(-1,'上一城')}
+    <div class="cp-city-name" aria-live="polite" aria-atomic="true">
+      <strong>${safe(city.name)}</strong>
+      <small>${filter!=='owned'?cityFilters[filter]+' · ':''}${game.availableCount(city.id)} 将待命</small>
+    </div>
+    ${step(1,'下一城')}</nav>`;
+}
+
+export function bindCitySwipe(root){
+  let start;
+  root.addEventListener('touchstart',event=>{
+    const banner=event.target.closest('.task-banner');
+    start=event.touches.length===1 && banner?.querySelector('.cp-switch')
+      ? {banner,touch:event.touches[0]} : null;
+  },{passive:true});
+  root.addEventListener('touchcancel',()=>{start=null});
+  root.addEventListener('touchend',event=>{
+    if(!start)return;
+    const {banner,touch}=start;
+    start=null;
+    const end=event.changedTouches[0];
+    if(!banner.isConnected || end.identifier!==touch.identifier)return;
+    const dx=end.clientX-touch.clientX;
+    if(Math.abs(dx)<40 || Math.abs(dx)<1.5*Math.abs(end.clientY-touch.clientY))return;
+    if(event.cancelable)event.preventDefault();
+    banner.querySelector(`.cp-switch button[data-id="${dx<0?1:-1}"]`)?.click();
+  },{passive:false});
 }
 
 export function cityFilterPanel(game,filter,selected){
@@ -79,10 +108,10 @@ function roster(game,city,filter,view){
 
 function policy(game,city){
   const d=governanceSettings(city);
-  const parts=[d.paused?'本月暂停':d.enabled?policies[d.policy]?.[0]:'民政亲理',
-    d.recruit?'委任募兵':'募兵亲理',allocationModes[d.replenish]+'补兵',
+  const parts=[d.paused?'本月暂停':d.enabled?policies[d.policy]?.[0]:'内政手动',
+    d.recruit?'委任募兵':'募兵亲理',d.replenish==='off'?'补兵关闭':'自动补兵',
     d.routeId!=null && '运粮至'+game.city(d.routeId)?.name];
-  return row('城池方针',parts.filter(Boolean).join(' · '),'realm-edit',city.id);
+  return row('托管策略',parts.filter(Boolean).join(' · '),'realm-edit',city.id);
 }
 
 function ledger(game,city,view){
@@ -143,19 +172,21 @@ function cityFile(game,city,ui,view){
   else if(tab==='orders')body=ledger(game,city,view);
   else{
     const {harvest,upkeep,forecast}=game.nextFoodLedger(city);
+    const status=automationSummary(city);
     const tax=game.quarterlyTax(city);
     const problem=disaster(city);
-    body=`<div class="cp-governor"><span>太守 <strong>${safe(city.governor||'暂无')}</strong></span>${safe(problem|| (isFront(game,city)?'前线':'后方'))}</div>`+
+    body=`<div class="cp-governor"><span>太守 <strong>${safe(city.governor||'暂无')}</strong></span>
+      <span class="cp-policy-mark" data-state="${status.state}">${status.policy || (status.state==='off'?'未托管':status.tag)}</span>${safe(problem|| (isFront(game,city)?'前线':'后方'))}</div>`+
       strip([['总兵力',game.totalTroops(city)],['后备兵',city.troops],['粮草',city.food],['金钱',city.money]])+
       cityDevelopment(city)+heading('下月收支')+
       row(`预计余粮 ${fmt(forecast)} · 城金 ${fmt(city.money+tax)}`,`收粮 +${fmt(harvest)}　驻军 −${fmt(upkeep)}　商税 +${fmt(tax)}`,'open-map-panel','food')+
-      `<div class="cp-tools">${neighbors}${link('城池方针','realm-edit',city.id)}${link('查看待命','officer-filter','ready')}</div>`;
+      `<div class="cp-tools">${neighbors}${link('托管策略','realm-edit',city.id)}${link('查看待命','officer-filter','ready')}</div>`;
   }
   const primary=tab==='atlas'?`<button class="button primary" data-action="open-atlas" data-city="${city.id}">各城特色</button>`:
     own?`<button class="button primary" data-action="open-command" data-id="${tab==='officers'?'personnel':tab==='orders'?'military':'domestic'}">${tab==='officers'?'人事管理':tab==='orders'?'军事指令':'内政指令'}</button>`:
     btn('地图定位','locate-city','primary');
   return commandSheet(city,'城池详情',body,{
-    group:'city',subtitle:own?`${game.availableCount(city.id)} 将待命`:`${city.name} · ${affiliation(game,city)}`,
+    group:'city',subtitle:own?'':`${city.name} · ${affiliation(game,city)}`,
     extra:citySwitcher(game,city,ui.cityFilter),tabs:pane,listKey:`city-${tab}-${filter}`,
     backAction:'command-back',backLabel:view.backLabel,primary
   });
@@ -189,7 +220,7 @@ function worldOverview(game,city){
     ${strip([['占城',cities.length],['驻军',sum(cities,c=>game.totalTroops(c))],['粮草',sum(cities,c=>c.food)],['金钱',sum(cities,c=>c.money)]])}
     <p>同盟 ${size('同盟')}　停战 ${size('停战')}　敌城 ${size('敌城')}　无主 ${size('无主')}</p></section>`+
     `<nav class="cp-world-grid" aria-label="天下事务">`+
-    tile('城池管理','太守 · 托管方针','realm','open-command','realm')+
+    tile('城池管理','太守 · 托管策略','realm','open-command','realm')+
     tile('武将管理',`${idle} 将待命 · 培养`,'talents','open-command','talents')+
     tile('访贤问宝','打听 · 追查线索','discoveries','open-command','discoveries')+
     (game.state.diplomacy?tile('外交总览','诸侯 · 盟约来书','embassy','open-embassy'):'')+

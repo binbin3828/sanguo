@@ -1,6 +1,5 @@
 import {MAX_BATTLE_GENERALS} from './BattleCore.js';
 import {marchGuard,marchReview,recommendMarch} from './MarchCouncil.js';
-import {shareRecruits} from './Reinforcement.js';
 
 const strength=row=>row.person.troops+row.amount;
 const troops=rows=>rows.reduce((n,r)=>n+strength(r),0);
@@ -24,12 +23,11 @@ function distribute(game,city,rows,target,selected,recruits){
   // Cover the garrison deficit out of reserves. Existing and previously
   // accepted troops stay with their officers, even when only one can march.
   const guard=Math.min(recruits,capacity(home),Math.max(0,keep-troops(home)));
-  const column=front.map(row=>({row,need:row.vacancy-row.amount,amount:0}));
-  shareRecruits(column,recruits-guard);
   let left=recruits;
-  for(const {row,amount} of column){
-    row.amount+=amount;
-    left-=amount;
+  for(const row of front){
+    const n=Math.min(left-guard,row.vacancy-row.amount);
+    row.amount+=n;
+    left-=n;
   }
   for(const row of home){
     const n=Math.min(left,row.vacancy-row.amount);

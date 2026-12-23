@@ -44,11 +44,8 @@
  background:linear-gradient(110deg,#97693f,#b7905b 41%,#ffe1ac 68%,#895623);
  min-height:clamp(44px,6.1dvh,62px);padding:5px 9px;isolation:isolate;position:relative;clip-path:var(--jade-cut);
 }
-.jade-key::before,.jade-key::after {content:'';position:absolute;inset:1px;z-index:-1;--corner:7px;clip-path:var(--jade-cut);background:linear-gradient(115deg,#fdf4e3,#fff3dd);box-shadow:inset 0 0 0 3px #faeacc,inset 0 0 0 4px #c39a6380}
-.jade-key::after{display:none}
-.jade-key.is-main {color:#fff1c8;background:#14362e;text-shadow:0 1px 1px #061b14}
-.jade-key.is-main::before {inset:2px;background:linear-gradient(120deg,#dbbc7b,#ab8050 45%,#f2cb8a);box-shadow:none}
-.jade-key.is-main::after {display:block;inset:3px;--corner:6px;background:var(--jade-wave) center/100% 100% no-repeat,linear-gradient(110deg,#1a493f,#122f2b);box-shadow:none}
+.jade-key:not(.is-main)::before {content:'';position:absolute;inset:1px;z-index:-1;--corner:7px;clip-path:var(--jade-cut);background:linear-gradient(115deg,#fdf4e3,#fff3dd);box-shadow:inset 0 0 0 3px #faeacc,inset 0 0 0 4px #c39a6380}
+.jade-key.is-main {text-shadow:0 1px 1px #061b14}
 .jade-entry .jade-key.is-main{min-height:clamp(57px,8.1dvh,89px);font-size:clamp(23px,3.4vh,35px);letter-spacing:.12em}
 .jade-entry .jade-key small {font:700 clamp(13px,1.7dvh,19px)/1.1 var(--jade-body);color:#f4cd8c;letter-spacing:.07em}
 .jade-opening .jade-key:disabled{filter:saturate(.3);opacity:.63}

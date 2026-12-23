@@ -354,18 +354,8 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 }
 .battling .battle-shell .battle-action-bar button:not(.battle-end-turn):disabled { opacity:.52; filter:grayscale(.8); mix-blend-mode:multiply }
 .battling .battle-shell .battle-side .battle-action-bar .battle-turn-controls>button.battle-end-turn {
-  --jc-edge:6px;
-  --jc-cut:polygon(var(--jc-edge) 0,calc(100% - var(--jc-edge)) 0,100% var(--jc-edge),100% calc(100% - var(--jc-edge)),calc(100% - var(--jc-edge)) 100%,var(--jc-edge) 100%,0 calc(100% - var(--jc-edge)),0 var(--jc-edge));
-  isolation:isolate; color:#ffedba; clip-path:var(--jc-cut); background:#123b32;
   font:400 clamp(16px,4.7vw,23px)/1.2 var(--jade-font);
   text-shadow:0 1px 2px #031d15;
-}
-.battling .battle-side button.battle-end-turn::before,.battling .battle-side button.battle-end-turn::after {
-  content:''; position:absolute; inset:3px; z-index:-1; --jc-edge:4.25px;
-  clip-path:var(--jc-cut); background:var(--jade-edge);
-}
-.battling .battle-side button.battle-end-turn::after {
-  inset:4px; --jc-edge:3.66px; background:var(--jade-key);
 }
 .battling .battle-side .battle-action-bar button:not(:disabled):active { transform:translateY(1px); filter:brightness(1.12) }
 .battling .battle-side .battle-action-bar button:not(.battle-end-turn,:disabled):active::before { transform:scale(.92) }
@@ -1090,8 +1080,6 @@ front-survey[data-view=terrain] .front-thumbnail canvas {display:none}
 .battling #app .battle-shell .battle-side .battle-action-bar button:is([aria-pressed=true],.active):not(:disabled) {
   background:linear-gradient(0deg,#dfc79736,transparent);color:var(--jade-red);box-shadow:none;
 }
-.battling #app .battle-shell .battle-side .battle-action-bar button.battle-end-turn::before {inset:1px}
-.battling #app .battle-shell .battle-side .battle-action-bar button.battle-end-turn::after {inset:2.5px}
 .battling #app .battle-side .battle-action-bar button:not(.battle-end-turn) {
   font:400 clamp(15px,4.5vw,19px)/1.22 var(--jade-font);
 }

@@ -1,6 +1,6 @@
 import {chapterBar, ledgerMark, positionSeal} from './commandBar.js';
 import {administrationBonus} from '../game/Cultivation.js';
-import { levyQuota } from '../game/Governance.js';
+import { governanceSettings, policies, levyQuota } from '../game/Governance.js';
 import { checkLead, leads, searchReason } from '../game/Discovery.js';
 import { audience, displaced } from '../game/Captivity.js';
 import { cityFilters, citySequence, availableReinforcements, foodRisk, marchDestinations, personnelReview, stationedOfficers } from './campaignAgenda.js';
@@ -28,6 +28,28 @@ export function edictIllustration(type) {
   const art = orderArt.get(type);
   if (!art) return '';
   return `<i class="edict-art" data-sheet="${art.sheet}" data-illustration="${type}" aria-hidden="true" style="background-position:${art.x}% ${art.y}%"></i>`;
+}
+
+export function automationSummary(city) {
+  const d=governanceSettings(city);
+  const tasks=[d.recruit && '募兵',d.replenish!=='off' && '补兵',d.routeId!=null && '运粮'].filter(Boolean);
+  const policy=d.enabled?policies[d.policy][0]:'内政亲理';
+  const military=tasks.length>1?`军务 ${tasks.length} 项`:tasks.length?'自动'+tasks[0]:'军务手动';
+  if(d.paused)return {state:'paused',tag:'本月暂停',detail:(d.enabled?policy:military)+' · 下月恢复',action:'查看设置'};
+  if(d.enabled)return {state:'active',tag:'托管中',policy,detail:policy+' · '+military,action:'调整策略'};
+  if(tasks.length)return {state:'military',tag:'仅军务',detail:policy+' · '+military,action:'调整设置'};
+  return {state:'off',tag:'未开启',detail:'内政亲理 · 军务手动',action:'设置托管'};
+}
+
+function automationEntry(city,blocked) {
+  const {state,tag,detail,action}=automationSummary(city);
+  return `<button type="button" class="edict-action is-wide has-cta automation-entry" data-state="${state}"
+    data-id="${city.id}" data-action="realm-edit" ${blocked?'disabled':''}>
+    ${edictIllustration('realm')}
+    <span class="automation-title"><strong>自动托管</strong><b>${tag}</b></span>
+    <span class="edict-detail">${blocked||detail}</span>
+    <span class="order-cta ink-key${state==='off'?' campaign-primary-key':''}"><span class="campaign-key-copy">${action}</span></span>
+  </button>`;
 }
 
 function resources(game, city, group) {
@@ -80,13 +102,14 @@ function actions(game, city, group, options) {
     const price = cost ?? (rule?.money ? `${rule.money} 金` : '');
     const stamina = rule?.stamina ? `${rule.stamina} 体力` : '';
     const summary = reason || [price, stamina].filter(Boolean).join(' · ');
-    const cta = !reason && ({battle:'选目标城',raid:'查看代价',disposal:'查看处置',realm:'查看方针',officers:'查看名册',pacts:'查看盟约'})[tab || key];
+    const cta = !reason && ({battle:'选目标城',raid:'查看代价',disposal:'查看处置',officers:'查看名册',pacts:'查看盟约'})[tab || key];
     const classes = ['edict-action', cta && 'has-cta', wide && 'is-wide', caution && 'is-caution', highlight && 'is-priority'].filter(Boolean).join(' ');
-    return `<button type="button" class="${classes}" data-id="${key==='realm'?city.id:key}" data-action="${action}"${tab ? ` data-tab="${tab}"` : ''}${reason ? ' disabled' : ''}>
+    return `<button type="button" class="${classes}" data-id="${key}" data-action="${action}"${tab ? ` data-tab="${tab}"` : ''}${reason ? ' disabled' : ''}>
       ${edictIllustration(tab || key)}<strong>${label || orderName(key,rule?.label)}</strong>${reason ? lock : ''}
       <span class="edict-detail">${detail}</span>
       ${summary ? `<span class="edict-price">${summary}</span>` : ''}
-      ${cta ? `<span class="order-cta ink-key${caution?'':' main-key'}">${cta}</span>` : ''}
+      ${cta ? caution ? `<span class="order-cta ink-key">${cta}</span>`
+        : `<span class="order-cta ink-key campaign-primary-key"><span class="campaign-key-copy">${cta}</span></span>` : ''}
     </button>`;
   };
   const order = (key, detail, blocked, extra) => entry(key, detail, {
@@ -109,9 +132,7 @@ function actions(game, city, group, options) {
     const relief = city.calamity || city.famine;
     const development = (key, name, room, extra) => order(key, room > 0 ? `${name}还可增 ${fmt(room)}${extra}` : `提升${name}`, room <= 0 && `${name}已满`);
     return [
-      modern && entry('realm',city.domesticDelegation?.paused ? '已暂停托管' : game.domesticDelegationEnabled(city.id) ? '已开启托管' : '亲自下令', {
-        label:'托管设置', action:'realm-edit', wide:true, highlight:true
-      }),
+      modern && automationEntry(city,ownReason),
       section('城池发展'),
       development('farm', '农业', city.farmingLimit - city.farming, bonus('food', '夏秋收粮', '%')),
       development('trade', '商业', city.commerceLimit - city.commerce, bonus('money', '季度商税', '%')),
@@ -176,7 +197,7 @@ function actions(game, city, group, options) {
       section('整军备战'),
       scout(),
       order('recruit', `单将上限 ${fmt(max)} 兵${bonus('levy', '月兵额', '%')}`, city.loyalty < 1 ? '民忠不足' : quota < 10 ? '本月兵额已尽' : funds(1), { cost: '10 兵 1 金' }),
-      entry('distribution', assigned ? `可补 ${fmt(assigned)} 兵` : '手动或智能配兵', {
+      entry('distribution', assigned ? `可补 ${fmt(assigned)} 兵` : '手动配兵或自动补兵', {
         label: '分配兵力', action: 'open-command', highlight:assigned, blocked: !stationedOfficers(game,city).length && '无在城武将'
       }),
       entry('company', `已存 ${Object.keys(game.state.companies || {}).length} 支编队`, { action: 'company-open', label: '常用编队' }),
@@ -238,7 +259,9 @@ export function edictBook(game, city, group, options) {
       <div class="chapter-steps" role="group" aria-label="切换己方城池，当前${cityFilters[filter]}">
         <button class="ink-key" data-action="filter-city" aria-haspopup="dialog">${ledgerMark('换城')}换城</button>
         <button class="ink-key" data-action="step-city" data-id="1" ${next?'':'disabled'}>下一城${filter!=='owned'?`<small>${cityFilters[filter]}</small>`:''}</button>
-        <button class="ink-key main-key task-back" data-action="close-command" aria-label="${safe(backLabel)}">${backLabel==='返回地图'?'回地图':safe(backLabel)}</button>
+        <button class="ink-key campaign-primary-key task-back" data-action="close-command" aria-label="${safe(backLabel)}">
+          <span class="campaign-key-copy">${backLabel==='返回地图'?'回地图':safe(backLabel)}</span>
+        </button>
       </div>
     </footer>
   </section></div>`;

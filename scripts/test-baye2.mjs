@@ -44,21 +44,22 @@ test('2.0 · 战术流派每月一次，切换不挪兵，城战一致',()=>{
   assert.equal(g.troops,1738);
   assert.equal(city.troops,301);
 });
-test('2.0 · 重点三人，主力模式避开出征者且不挪兵',()=>{
+test('2.0 · 重点三人，旧主力模式改按综合战力补兵，避开出征者且不挪兵',()=>{
   const {game,city,generals:gs}=fixture();
   for (const id of ['1','2','3']) train(game,0,id,'focus');
   assert.throws(()=>train(game,0,'4','focus'));
   game.state.orders.push({type:'battle',personIds:['3'],resolved:false});
   city.replenish='focus';
   const plan=reinforcementPlan(game,city);
-  assert.ok(plan[0].person.focus);
+  assert.equal(plan[0].person.name,'赵云');
+  assert.ok(!plan.some(r=>r.person.id==='3'));
   assert.equal(city.troops,301);
   assert.equal(reinforce(game,city),301);
   assert.equal(gs[3].troops,100);
   assert.equal(reinforce(game,city),0);
   assert.ok(gs.every(p=>p.troops>=100));
 });
-test('2.0 · 均衡补员取整守恒且不超编',()=>{
+test('2.0 · 旧均衡存档补员守恒且不超编',()=>{
   for(const pool of [0,1,11,1500,8000,11000]){
     const {game,city,generals}=fixture();
     city.troops=pool;

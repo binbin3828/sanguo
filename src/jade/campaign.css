@@ -69,7 +69,6 @@
 }
 #app .world-city-owned-hints button:first-child { text-align:left;justify-content:flex-start }
 #app .world-city-owned-hints button:last-child { text-align:right;justify-content:flex-end }
-#app .world-city-owned-hints button:last-child b { font:700 1em var(--jade-body); color:var(--jade-ink) }
 #app .world-city-hints.world-city-neighbors {
   display: grid; grid-template-columns: .8fr 1fr 1.3fr; gap:6px; padding:5px 0;
 }
@@ -94,15 +93,6 @@
 }
 
 /* City index and order book share the same arrows and range filter. */
-#app .cp-switch {
-  display:flex; align-items:center; margin-left:-15px; width:max-content;
-}
-#app .cp-switch button {
-  min-width:44px; min-height:44px; margin:0; padding:0; border:0; color:var(--jade-ink);
-  background:none; font:26px/1.1 Georgia,serif;
-}
-#app .cp-switch span {font:600 13px var(--jade-body);color:var(--jade-muted)}
-#app .cp-switch button:disabled {opacity:.35}
 #app .cp-filters { display:grid; grid-template-columns:repeat(2,1fr); gap:8px }
 #app .cp-filters button { min-height:48px; color:var(--cp-ink); background:#fff8eb; border:var(--cp-line); font:600 16px/1.3 var(--jade-body) }
 #app .cp-filters button[aria-pressed="true"] { background:var(--jade-ink); color:#fff4cd }
@@ -137,8 +127,14 @@
 .cp-note, .cp-governor, .cp-world p, .cp-danger p, .cp-policy {
   margin: .45em 0; color:var(--cp-ink); font: 500 clamp(14px,3.9cqw,17px)/1.55 var(--jade-body);
 }
-.cp-governor { display:flex; align-items:center; justify-content:space-between; font-weight:600; color:var(--jade-red) }
+.cp-governor { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; justify-content:space-between; font-weight:600; color:var(--jade-red) }
 .cp-governor span { color:var(--cp-wood) }
+.cp-governor .cp-policy-mark {
+  margin-left:auto;color:var(--jade-ink);border:1px solid currentColor;border-radius:2px;
+  padding:1px 5px;font:600 clamp(13px,3.5cqw,16px)/1.35 var(--jade-body);
+}
+.cp-governor .cp-policy-mark[data-state=off] {color:var(--jade-muted);border-color:#a8814c88}
+.cp-governor .cp-policy-mark[data-state=paused] {color:#89521c}
 .cp-governor strong { font-size:1.25em; color:var(--cp-ink) }
 #app .cp-heading {
   display:block; margin: .7em 0 .14em; color:var(--jade-ink);
@@ -174,7 +170,7 @@
 #app .cp-tools :is(button,.world-panel-primary):disabled { color:#695745; opacity:1; background:#ddcbb135 }
 #app .cp-tools button small { color:#903320; font-size:13px; font-weight:500 }
 #app .cp-tools .world-panel-primary:enabled { flex:1.6; background:var(--jade-ink); color:#fff2c9 }
-#app :is(.cp-tools button,.cp-tabs button,.cp-entry,.cp-switch button,.cp-filters button):enabled:active {
+#app :is(.cp-tools button,.cp-tabs button,.cp-entry,.cp-filters button):enabled:active {
   background-color:#c1924b37; box-shadow: inset 0 0 0 1px #95682b80;
 }
 #app .cp-strip {

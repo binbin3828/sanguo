@@ -19,7 +19,7 @@ function guandu(scoutFirst=true){
   return {game,city,target,draft,scout};
 }
 
-test('官渡濮阳侦察南皮后，智能分配能让主力一起出战，留足兵粮',()=>{
+test('官渡濮阳侦察南皮后，自动补兵能让主力一起出战，留足兵粮',()=>{
   const {game,city,target,draft,scout}=guandu();
   const before=JSON.stringify(game.state);
   const total=game.totalTroops(city);
@@ -44,7 +44,7 @@ test('官渡濮阳侦察南皮后，智能分配能让主力一起出战，留�
   assert.equal(game.battleDefenders(city).reduce((sum,p)=>sum+p.troops,0),held);
 });
 
-test('先在城内分配只补后备兵，保住五将原兵且张辽徐晃可同时出征',()=>{
+test('城内自动补兵优先张辽，保住五将原兵且留足守军供多人出征',()=>{
   const {game,city,target,draft}=guandu();
   const total=game.totalTroops(city);
   const staff=game.generals(city.id);
@@ -66,7 +66,9 @@ test('先在城内分配只补后备兵，保住五将原兵且张辽徐晃可�
   assert.equal(JSON.stringify(game.state),after);
   assert.equal(game.totalTroops(city),total);
   const plan=recommendMarch(game,city,target);
-  assert.deepEqual(staff.filter(p=>plan.ids.includes(p.id)).map(p=>p.name).sort(),['张辽','徐晃']);
+  assert.equal(plan.ids.length,2);
+  assert.ok(plan.ids.includes(staff.find(p=>p.name==='张辽').id));
+  assert.equal(staff.find(p=>p.name==='张辽').troops,1400);
   assert.equal(plan.review.combined,1500);
   assert.equal(plan.review.home,500);
   assert.ok(plan.review.home>=plan.review.keep);
@@ -186,7 +188,7 @@ test('不同带兵量、余粮和后备兵下，不削弱原阵容，不重复�
   }
 });
 
-test('九剧本各城智能分配与预览一致，不抽调原兵，重复执行无变化',()=>{
+test('九剧本各城自动补兵与预览一致，不抽调原兵，重复执行无变化',()=>{
   let cities=0;
   for(const s of data.scenarios)for(const ruler of s.rulers){
     const game=new GameModel(s.id>=4?data:base,s.id,ruler,seed,'standard');
@@ -210,7 +212,7 @@ test('九剧本各城智能分配与预览一致，不抽调原兵，重复执�
   assert.equal(cities,285);
 });
 
-test('九剧本逐路核对智能分配，原可多人出战时不降为单将，不增加城粮风险',()=>{
+test('九剧本逐路核对自动补兵，原可多人出战时不降为单将，不增加城粮风险',()=>{
   let checks=0;
   for(const s of data.scenarios)for(const ruler of s.rulers){
     const fresh=()=>new GameModel(s.id>=4?data:base,s.id,ruler,seed,'standard');

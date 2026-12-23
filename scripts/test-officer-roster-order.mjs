@@ -54,7 +54,7 @@ test('外交按指定目标的预计成功率，劝降君主使用本月侦察�
   assert.deepEqual(names(induce), ['军师', '书吏', '猛将', '伤员']);
 });
 
-test('智能分配优先补综合分高的未满编武将，跳过出征和已满编武将', () => {
+test('自动补兵优先补综合战力高的未满编武将，跳过出征和已满编武将', () => {
   const game = fixture();
   const city = game.city(0);
   const [fighter, strategist, clerk, injured] = city.generals;
@@ -83,7 +83,7 @@ test('智能分配优先补综合分高的未满编武将，跳过出征和已�
   assert.throws(() => game.distributeAll(1), /无法在该城/);
 });
 
-test('没有后备兵时智能分配不动驻将，手动卸兵后只分配退回的兵', () => {
+test('没有后备兵时自动补兵不动驻将，手动卸兵后只分配退回的兵', () => {
   const game = fixture();
   const city = game.city(0);
   const [fighter, strategist, clerk, injured] = city.generals;

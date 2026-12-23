@@ -5,10 +5,10 @@ import {tellOrders} from '../src/jade/orderStories.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/game/GameModel.js';
-import { assignPolicy, levyQuota, maxRecruitAmount, troopVacancy, resetAdministration } from '../src/game/Governance.js';
+import { assignPolicy, automationOn, toggleAutomation, levyQuota, maxRecruitAmount, troopVacancy, resetAdministration } from '../src/game/Governance.js';
 import { convoyRoute, deliverConvoy, incomingSupplies } from '../src/game/Convoy.js';
 import { companyRoll, saveCompany } from '../src/game/Companies.js';
-import { reinforcementPlan } from '../src/game/Reinforcement.js';
+import { reinforce, reinforcementPlan } from '../src/game/Reinforcement.js';
 
 function fixture(count=3) {
   const ruler='刘备';
@@ -196,21 +196,28 @@ test('分城方针适用范围与新占城隔离，军务不会随城继承',()=
   assert.throws(()=>GameModel.restore(game.state),/征兵记录/);
 });
 
-test('单城任命实际影响可募额，太守外调时由在城武将接替',()=>{
+test('旧档自动取消指定太守，君主优先，调离后由在城智者代理',()=>{
   const game=fixture();
   const city=game.city(0);
   city.generals[1].leadership=98;
+  city.domesticDelegation={enabled:true,governor:'person:乙'};
+  city.governor='乙';
   const quota=levyQuota(city).limit;
-  assignPolicy(game,0,{governor:'person:乙'});
-  assert.equal(city.governor,'乙');
-  assert.ok(levyQuota(city).limit>quota);
   const loaded=GameModel.restore(game.state);
+  const home=loaded.city(0);
+  assert.equal(home.governor,'甲');
+  assert.equal(home.domesticDelegation.governor,undefined);
+  assert.ok(levyQuota(home).limit<quota);
+  const ruler=home.generals[2];
+  ruler.name=home.owner;
   loaded.updateGovernors();
-  assert.equal(loaded.city(0).governor,'乙');
+  assert.equal(home.governor,home.owner);
   loaded.adjacent=c=>c.id===0?[loaded.city(1)]:[];
-  loaded.action(0,'move','乙',{targetId:1});
-  assert.equal(loaded.city(0).governor,'甲');
-  assert.throws(()=>assignPolicy(loaded,0,{governor:'person:无'}),/本城/);
+  loaded.action(0,'move',ruler.id,{targetId:1});
+  assert.equal(home.governor,'甲');
+  loaded.runAI=()=>{};
+  loaded.endMonth();
+  assert.equal(loaded.city(1).governor,home.owner);
 });
 
 test('编队实名与顺序随档，离城和体力不足不自动补位，守城只看可战人员',()=>{
@@ -218,7 +225,7 @@ test('编队实名与顺序随档，离城和体力不足不自动补位，守�
   const city=game.city(0);
   saveCompany(game,city,'river',['丙','乙','甲'],'guard');
   assignPolicy(game,0,{replenish:'company',company:'river'});
-  assert.equal(reinforcementPlan(game,city)[0].person.name,'丙');
+  assert.equal(reinforcementPlan(game,city)[0].person.name,'甲');
   const restored=GameModel.restore(game.state);
   const home=restored.city(0);
   home.generals[1].stamina=19;
@@ -774,4 +781,60 @@ test('总数征兵遵守金币、单将民忠和最低份额，拒绝时不扣�
   assert.equal(maxRecruitAmount(c,2),1840);
   assert.throws(()=>g.issueOrders(0,'recruit',['甲'],{recruitTotal:1610}));
   assert.deepEqual(g.issueOrders(0,'recruit',ids,{recruitTotal:10}).map(o=>o.amount),[10]);
+});
+
+test('立即与月末自动补兵按驻城综合战力降序，兼容旧模式',()=>{
+  const game=fixture(5), city=game.city(0);
+  const stats=[[80,90,90,2],[80,90,90,3],[80,90,91,1],[80,91,50,1],[81,50,50,1]];
+  game.generals(0).forEach((p,i)=>{
+    const [leadership,force,intelligence,level]=stats[i];
+    Object.assign(p,{leadership,force,intelligence,level});
+    p.troops=game.maxTroops(p)-10;
+  });
+  city.troops=43;
+  const expected=[['乙',10],['甲',10],['丙',10],['丁',10],['戊',3]];
+  const amounts=rows=>rows.map(r=>[r.person.name,r.amount]);
+  assert.deepEqual(amounts(game.distributionPlan(0).rows),expected);
+  assert.deepEqual(reinforcementPlan(game,city),[]);
+  for(const mode of ['strength','company','focus','fair']){
+    city.replenish=mode;
+    assert.deepEqual(amounts(reinforcementPlan(game,city)),expected);
+  }
+  const other=GameModel.restore(structuredClone(game.state));
+  assert.equal(reinforce(game,city),43);
+  assert.equal(other.distributeAll(0).assigned,43);
+  assert.deepEqual(game.generals(0).map(p=>p.troops),other.generals(0).map(p=>p.troops));
+});
+
+test('地图托管开关关闭后跨月保留策略，读档恢复原有军务和粮道',()=>{
+  const game=fixture(), city=game.city(0);
+  toggleAutomation(game,city);
+  assert.equal(city.domesticDelegation.policy,'balanced');
+  assignPolicy(game,0,{enabled:false,policy:'talent',recruit:true,replenish:'strength',
+    routeId:1,targetFood:2700,reserveFood:600,allowRisk:true});
+  toggleAutomation(game,city);
+  assert.equal(automationOn(city),false);
+  game.endMonth();
+  const copy=GameModel.restore(game.state), home=copy.city(0);
+  assert.equal(automationOn(home),false);
+  toggleAutomation(copy,home);
+  assert.equal(automationOn(home),true);
+  assert.equal(home.replenish,'strength');
+  assert.equal(home.domesticDelegation.enabled,false);
+  assert.equal(home.domesticDelegation.recruit,true);
+  assert.equal(home.domesticDelegation.routeId,1);
+  assert.equal(home.domesticDelegation.targetFood,2700);
+  assert.equal(home.domesticDelegation.reserveFood,600);
+  assert.equal(home.domesticDelegation.allowRisk,true);
+});
+
+test('本月暂停不撤销本城授权，跨月自动恢复内政和军务',()=>{
+  const game=fixture(), city=game.city(0);
+  assignPolicy(game,0,{enabled:true,policy:'frontier',recruit:true,replenish:'strength',paused:true});
+  assert.equal(automationOn(city),false);
+  game.endMonth();
+  assert.equal(automationOn(city),true);
+  assert.equal(city.domesticDelegation.policy,'frontier');
+  assert.equal(city.domesticDelegation.recruit,true);
+  assert.equal(city.replenish,'strength');
 });

@@ -9,7 +9,7 @@ const catalog = await realCatalog();
 const chapterTitles = { domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交' };
 const chapterContents = {
   domestic: [
-    '托管设置', '【城池发展】', '开垦', '招商', '出巡安民', '防灾救灾',
+    '自动托管', '【城池发展】', '开垦', '招商', '出巡安民', '防灾救灾',
     '【物资调度】', '粮食买卖', '物资运输',
     '【人才与宝物】', '寻访'
   ],
@@ -64,9 +64,9 @@ test('四章入口顺序、插画、外交分栏与特殊处置，预览不改�
     assert.equal([...body.matchAll(/data-id="([^"]+)"/g)].map(m => m[1]).join(' '), ids);
     assert.equal(body.match(/data-illustration=/g).length, ids.split(' ').length);
     assert.equal(html.split(city.name).length, 2);
-    assert.match(html, /data-action="close-command" aria-label="返回详情"[^>]*>返回详情</);
+    assert.match(footer, /class="[^"]*campaign-primary-key[^"]*" data-action="close-command" aria-label="返回详情">\s*<span class="campaign-key-copy">返回详情<\/span>/);
   }
-  assert.match(page('domestic'), /data-action="close-command" aria-label="返回地图"[^>]*>回地图</);
+  assert.match(page('domestic'), /data-action="close-command" aria-label="返回地图">\s*<span class="campaign-key-copy">回地图<\/span>/);
   const diplomacy = page('diplomacy');
   assert.deepEqual([...diplomacy.matchAll(/data-action="open-embassy"(?: data-tab="(\w+)")?/g)].map(m => m[1]),
     ['pacts', undefined, 'inbox', 'military']);

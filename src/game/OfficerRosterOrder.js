@@ -12,6 +12,10 @@ export const generalCombatScore = (game, general) =>
   game.force(general) + game.intelligence(general) + (general.level || 1) * 5;
 export const compareOfficerCombat = (game, a, b) =>
   generalCombatScore(game, b) - generalCombatScore(game, a) || compareOfficerNames(a, b);
+// The garrison roster and both player reinforcement paths share this ranking.
+export const rosterHint='统＋武＋智＋等级×5';
+export const rosterScore = (game,g) => generalCombatScore(game,g) + (g.leadership==null ? 0 : commandOf(g));
+export const compareRoster = (game,a,b) => rosterScore(game,b)-rosterScore(game,a) || compareOfficerNames(a,b);
 export const compareOfficerTroops = (game, a, b) =>
   b.troops - a.troops || compareOfficerCombat(game, a, b);
 

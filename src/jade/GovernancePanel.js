@@ -1,13 +1,12 @@
+import { officeSwitch } from './officeSwitch.js';
 import { ledgerMark, positionSeal } from './commandBar.js';
 import { amountSlider } from './provisions.js';
 import { taskBanner } from './page.js';
-import { edictIllustration } from './edicts.js';
 import {campaignRounds,defenseRounds} from '../game/FrontSupply.js';
 import { convoyRoute } from '../game/Convoy.js';
-import { companies } from '../game/Companies.js';
-import { commandOf, developmentAbility } from '../game/Cultivation.js';
-import { policies, governorFor, isFront, governanceSettings, troopVacancy, levyQuota } from '../game/Governance.js';
-import { allocationModes } from '../game/Reinforcement.js';
+import { commandOf } from '../game/Cultivation.js';
+import { policies, isFront, hasAutomation, governanceSettings, troopVacancy } from '../game/Governance.js';
+import { autoReplenishEnabled } from '../game/Reinforcement.js';
 import { leads } from '../game/Discovery.js';
 
 const fmt = n => n.toLocaleString('zh-CN');
@@ -37,12 +36,12 @@ export function governanceList(game) {
       ${notes.length?`<em>${notes.join('　')}</em>`:''}</button>`;
   };
   const region = (id,list)=>list.length ? `<div class="realm-region">
-    <strong>${groupNames[id]} · ${list.length}</strong><button data-action="realm-edit" data-id="${id}">批量设方针</button></div>
+    <strong>${groupNames[id]} · ${list.length}</strong><button data-action="realm-edit" data-id="${id}">批量设策略</button></div>
     ${list.map(row).join('')}` : '';
   return `<section class="realm"><button class="realm-default" data-action="realm-edit" data-id="new">新占城池 <strong>${policyName(game.state.newCityPolicy)}</strong></button>
     ${front.length?'<button class="supply-entry" data-action="front-supply">前线补给 <strong>调粮与互济</strong></button>':''}
     ${region('front',front)}${region('rear',rear)}
-    <p>共 ${cities.length} 城，${active.length} 城委派民政。兵额已扣除后备与本月归队伤兵，粮期按现有驻军估算。</p></section>`;
+    <p>共 ${cities.length} 城，${active.length} 城已开启内政托管。兵额已扣除后备与本月归队伤兵，粮期按现有驻军估算。</p></section>`;
 }
 
 export function governanceDraft(game,id) {
@@ -64,7 +63,7 @@ export function reliefDraft(game,source,target,previous) {
   // The reserve belongs to the sending city. Preserve an explicit zero, too.
   const {targetFood,reserveFood:minimum}=recommendedGrain(game,target);
   const reserveFood=draft?.reserveFood ?? (saved.routeId==null ? minimum : saved.reserveFood);
-  return {...saved,routeId:target.id,allowRisk:false,reserveFood,targetFood};
+  return {...saved,routeId:target.id,allowRisk:true,reserveFood,targetFood};
 }
 
 const grainLabels=(city,target)=>({
@@ -77,20 +76,20 @@ export function reliefRules(game,d) {
   return `<p><strong>${safe(labels.targetFood)}</strong><br>希望受援城存下的粮食总量。每月底按缺口补粮，滑至最左端时只补下次收粮前缺的口粮。</p>
     <p><strong>${safe(labels.reserveFood)}</strong><br>运粮后出发城至少要留下的粮食。每月最多运出半仓，滑至最左端仍会预留驻军口粮。</p>
     <p>在途和其他城已安排的粮队会抵扣需求。优先派统率高的待命武将，实际人选和损失率按月底情况确定。</p>
-    <p>险路须单独授权。换城后需重新确认。遇劫时会损失部分粮草，未获授权或粮道中断时暂停发粮。</p>
-    <p>保存粮道立即生效。预估按当前已保存的方针计算。</p>`;
+    <p>新选支援城时默认允许走险路，遇劫会损失部分粮草。选「仅走安全路线」后，遇到险路就暂停发粮。</p>
+    <p>保存粮道立即生效。预估按当前已保存的策略计算。</p>`;
 }
 
 function reliefEntry(game,city,d) {
   const target=d.routeId==null?null:game.city(d.routeId);
   const route=target && convoyRoute(game,city.id,target.id);
   const reachable=game.transportTargets(city.id).length;
-  const info=!target?'月底按需送粮':!route?'粮道中断':d.paused?'本月暂停':route.risk&&!d.allowRisk?'险路未授权':'支援'+safe(target.name);
-  return `<button class="relief-entry" data-action="${target?'relief-edit':'relief-map'}" ${!reachable&&!target?'disabled':''}>
-    ${edictIllustration('supply')}<span><strong>自动运粮</strong><small>${info}</small></span>
-    <b class="ink-key">${target?'查看粮道':reachable?'地图选城':'无相连己城'}</b></button>
-    ${target?`<div class="relief-actions"><button data-action="relief-map" ${reachable?'':'disabled'}>更换受援城</button>
-      <button data-action="relief-off">关闭自动运粮</button></div>`:''}`;
+  const info=!target?(reachable?'选择支援城':'无相连己城'):!route?'粮道中断':d.paused?'本月暂停':route.risk&&!d.allowRisk?'险路未授权':'支援'+safe(target.name);
+  const toggle=officeSwitch({key:'grain',label:'自动运粮',hint:info,checked:!!target,
+    action:target?'relief-off':'relief-map',disabled:!reachable&&!target});
+  return `${toggle}
+    ${target?`<div class="relief-actions"><button class="ink-key" data-action="relief-edit">查看粮道</button>
+      <button class="ink-key" data-action="relief-map" ${reachable?'':'disabled'}>更换支援城</button></div>`:''}`;
 }
 
 const option = (key,value,text,selected)=>`<button data-action="realm-option" data-key="${key}" data-id="${value}" aria-pressed="${selected}">${text}</button>`;
@@ -127,7 +126,7 @@ export function reliefSheet(game,d,{commandSheet,btn,backLabel}) {
       <h3 class="leaf-topic">押运安排</h3>
       <p data-grain-escort>${escort}</p>`:
       '<p class="grain-danger">道路不通或受援城已易主，己方粮道恢复后自动续运。</p>'}
-    <div class="realm-options pair">${option('allowRisk','no','仅走安全路线',!d.allowRisk)}${option('allowRisk','yes','允许走险路',d.allowRisk)}</div>
+    <div class="realm-options pair">${option('allowRisk','yes','允许走险路',d.allowRisk)}${option('allowRisk','no','仅走安全路线',!d.allowRisk)}</div>
     <h3 class="leaf-topic">粮仓储备</h3>
     <div class="grain-limits">${limit('targetFood')}${limit('reserveFood')}</div>
     <small>每月最多送出半仓（${fmt(Math.floor(city.food/2))} 粮），按未遇劫估算。</small>
@@ -141,45 +140,54 @@ export function reliefSheet(game,d,{commandSheet,btn,backLabel}) {
   });
 }
 
+export function autoReplenishRow(mode, draft=false) {
+  const enabled=autoReplenishEnabled(mode);
+  return officeSwitch({key:'replenish',label:draft?'自动补兵':'月末自动补兵',hint:'仅用本城后备兵',
+    checked:enabled,action:draft?'realm-option':'auto-replenish',value:enabled?'off':'strength'});
+}
+
 export function governanceEditor(game,d) {
   const single = typeof d.scope === 'number';
   const city = single && game.city(d.scope);
-  const name = single ? '托管设置' : groupNames[d.scope];
+  const name = single ? '自动托管设置' : groupNames[d.scope];
   const manual = single ? !d.enabled : d.policy==='manual';
-  const selector = `<div class="realm-options">${Object.entries(policies).map(([id,[name]])=>option('policy',id,name,!manual && d.policy===id)).join('')}</div>`;
-  const info = manual ? '本城民政由你亲自下令。' : d.policy ? policies[d.policy][1] : '选定方针后统一委派民政。';
-  const choices = single ? `<div class="realm-caption">民政 <span>只用未接令武将</span></div>` :
-    d.scope==='new' ? '<p>今后收复或归降的城池采用此方针，军务默认亲理。</p>' :
+  const saved=single && governanceSettings(city);
+  const configured=single && hasAutomation(saved);
+  const pending=single && hasAutomation(d);
+  const recommended=single && (isFront(game,city)?'frontier':'balanced');
+  const selector = `<div class="realm-options policy-grid">${Object.entries(policies).map(([id,[name]])=>option('policy',id,name,!manual && d.policy===id)).join('')}</div>`;
+  const info = manual ? (single ? `推荐「${policyName(recommended)}」。点选策略后保存生效，军务可单独设置。` : '内政由你手动下令，军务仍可单独启用。') : d.policy ? policies[d.policy][1] : '选定策略后统一托管内政。';
+  const choices = single ? '' : d.scope==='new' ? '<p>今后收复或归降的城池采用此策略，军务默认亲理。</p>' :
     `<p>${game.ownedCities().filter(c=>isFront(game,c)===(d.scope==='front')).map(c=>safe(c.name)).join('、')}</p>
-      <p>只改民政方针。各城的军务授权和本月暂停状态保持原样。</p>`;
-  const leading=single && governorFor(game,city,d.governor);
-  const candidates=single ? game.generals(city.id).filter(p=>!game.onExpedition(p.id)) : [];
-  const modes=[['default','君主优先，智者代理'],['command','自动任命 · 统率最高'],['civil','自动任命 · 开发能力最高'],
-    ...candidates.map(p=>['person:'+p.id,`${p.name}　统 ${commandOf(p)}　开发 ${developmentAbility(game,p)}`])];
-  if(single && !modes.some(([id])=>id===d.governor)) modes.push([d.governor,'原太守离城 · 暂由他人代理']);
-  const governor=single?`<label class="realm-caption">太守任命<span>${leading ? '拟任 '+safe(leading.name) : '暂缺'}</span></label>
-    <select aria-label="太守任命" data-realm-governor>${modes.map(([value,text],i)=>`<option value="${i}" ${value===d.governor?'selected':''}>${safe(text)}</option>`).join('')}</select>`:'';
-  const policy=`<div class="realm-options solo">${option('policy','manual','亲自下令',manual)}</div>${selector}
+      <p>只改内政策略，各城的军务设置保持原样。</p>`;
+  const manualOption=single?'':`<div class="realm-options solo">${option('policy','manual','关闭内政托管',manual)}</div>`;
+  const policy=`${manualOption}${selector}
     <p>${info}</p>
     ${single && d.enabled && d.policy==='talent'?`<div class="realm-options pair">${option('treasures','no','优先访贤',!d.treasures)}${option('treasures','yes','优先寻宝',d.treasures)}</div>`:''}`;
+  const controls=single && configured ? `<div class="realm-options pair automation-controls">
+    <button data-action="realm-pause" ${pending?'':'disabled'}>${d.paused?'恢复执行':'本月暂停'}</button>
+    <button data-action="realm-close">关闭托管</button>
+    </div>` : '';
   const body = `<section class="realm realm-edit">${single?`
     <dl class="cp-strip">${[['总兵力',game.totalTroops(city)],['后备兵',city.troops],['粮草',city.food],['金钱',city.money]].map(([name,value])=>`<div><dt>${ledgerMark(name)}${name}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
-    <h3 class="leaf-topic">民政方针</h3>
-    <details class="office-options"><summary><span>${manual?'亲自下令':policyName(d.policy)}<small>太守 ${safe(leading?.name||'暂缺')} · 只用待命武将</small></span><b class="ink-key">更改方针</b></summary>
-      ${governor}${policy}</details>
-    <h3 class="leaf-topic">军务授权</h3>
-    <button class="office-row" data-action="realm-option" data-key="recruit" data-id="${d.recruit?'no':'yes'}" aria-pressed="${d.recruit}">
-      <span>自动募兵<small>本月可募 ${fmt(levyQuota({...city,governor:leading?.name,domesticDelegation:d}).remaining)} 兵，粮不足即停</small></span><b>启用</b></button>
-    <details class="office-options"><summary><span>自动补兵<small>${allocationModes[d.replenish]} · 只用本城后备兵</small></span><b class="ink-key">选择方式</b></summary>
-      <div class="realm-options supply">${Object.entries(allocationModes).map(([id,label])=>option('replenish',id,label,d.replenish===id)).join('')}</div>
-      ${d.replenish==='company'?`<p>依编队顺序补兵，其余按战力。</p><div class="realm-options supply">${Object.entries(companies).map(([id,label])=>option('company',id,label,d.company===id)).join('')}</div>`:''}</details>
+    <p class="automation-note">${d.paused && pending?'本月暂停内政和军务，下月自动恢复。':'月末自动执行，手动命令优先。'}</p>
+    ${!configured && city.domesticDelegation?.resume?'<button class="supply-entry" data-action="realm-restore">沿用上次托管设置<strong>载入</strong></button>':''}
+    ${officeSwitch({key:'enabled',label:'内政自动策略',heading:true,checked:d.enabled})}
+    ${policy}
+    <h3 class="leaf-topic">军务自动执行</h3>
+    ${officeSwitch({key:'recruit',label:'自动募兵',hint:'兵力不足时自动募兵，粮不足即停',checked:d.recruit})}
+    ${autoReplenishRow(d.replenish,true)}
     ${reliefEntry(game,city,d)}
-    <h3 class="leaf-topic">执行安排</h3>
-    <button class="office-row" data-action="realm-option" data-key="paused" data-id="${d.paused?'no':'yes'}" aria-pressed="${d.paused}">
-      <span>本月暂停<small>暂停民政与军务，下月自动恢复</small></span><b>暂停</b></button>`:choices+policy}
+    ${controls}`:choices+policy}
     </section>`;
   const banner=single ? taskBanner(city.name,`太守 ${city.governor || '暂缺'} · 待命 ${game.availableCount(city.id)} 将`,'',positionSeal(game,city)) : '';
-  return {name,body,modes,banner,subtitle:single ? city.name+' · 太守 '+(city.governor || '暂缺') : '城池管理',valid:!!d.policy};
+  if(single && d.closing)return {name,banner,valid:true,submit:'确认关闭',body:`<section class="realm realm-edit">
+    <h3 class="leaf-topic">关闭本城托管？</h3>
+    <p>停止自动内政、募兵、补兵和运粮，下月也不会恢复。保留上次保存的策略和军务设置，未保存的调整将舍弃。</p>
+    </section>`};
+  const submit=!single?'保存策略':!pending && configured?'保存调整':!configured?'开启托管':
+    d.paused!==saved.paused?(d.paused?'确认暂停':'恢复执行'):'保存调整';
+  return {name,body,banner,submit,subtitle:single ? city.name+' · 太守 '+(city.governor || '暂缺') : '城池管理',valid:!!d.policy && (!single || configured || pending)};
 }
 
 export function frontSupplySheet(game,city,draft,{commandSheet,btn,backLabel}){
@@ -209,7 +217,7 @@ export function frontSupplySheet(game,city,draft,{commandSheet,btn,backLabel}){
       (offers||(!f.need?'':f.isolated?'<button class="supply-entry" data-action="grain-ledger" data-id="'+f.id+'">查看本城粮账 <strong>就地买粮</strong></button>':'<small>暂无更多粮队，可手动输送或就地买粮。</small>'))+'</section>';
   }).join('');
   const guide='<p>先补驻军口粮，再备 '+campaignRounds+' 回合军粮。缺口已扣在途粮，守粮预警不计险路来粮。</p>';
-  const rules='<p>月底送达。后方最多调半仓。前线留足口粮和 '+campaignRounds+' 回合军粮，最多调三分之一，帮急缺城补至 '+defenseRounds+' 回合。灾城、暂停托管或已安排运粮的城池不调粮。</p>';
+  const rules='<p>月底送达。后方最多调半仓。前线留足口粮和 '+campaignRounds+' 回合军粮，最多调三分之一，帮急缺城补至 '+defenseRounds+' 回合。灾城或已安排运粮的城池不调粮。</p>';
   return commandSheet(city,'前线补给','<div class="realm supply-plan">'+guide+
     (!fronts.length?'<p>当前没有与敌城接壤的前线。可从「内政 → 物资运输」调粮。</p>':'')+
     (total.length?'<button class="supply-entry" data-action="supply-all">已选 '+selected.length+' / '+total.length+' 路<strong>'+
