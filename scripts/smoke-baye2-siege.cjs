@@ -55,6 +55,7 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
       if(pair)await tap('front-practice',':not([data-from="梓潼"])');
       await page.locator('.battle-shell:not([inert])').waitFor();
       await page.waitForTimeout(450);
+      assert.equal(await page.getByRole('button',{name:/战术/}).count(),0);
       await check('start','.battle-instruction-text');
       const brief=await page.locator('.battle-instruction-text').innerText();
       assert.match(brief,/敌军/);
@@ -79,9 +80,11 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
       assert.equal(await recommend.getAttribute('aria-pressed'),'false');
       if(width!==390)await recommend.tap();
       assert.equal(chosen,await page.locator('.defense-strength').innerText());
+      assert.equal(await page.getByRole('button',{name:/战术/}).count(),0);
       await check('deployment','.defense-formation,.defense-formation strong,.defense-formation span');
       await tap('deploy-defenders');
       await page.locator('.battle-shell:not([inert])').waitFor();
+      assert.equal(await page.getByRole('button',{name:/战术/}).count(),0);
       await check('hold','.battle-instruction-text');
       assert.match(await page.locator('.battle-instruction-text').innerText(),/我军/);
       await tap('battle-auto-toggle');

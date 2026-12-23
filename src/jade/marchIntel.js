@@ -42,6 +42,6 @@ export function routeAdvice(city, target, party, safe, proposed = false, columns
   const lineup=columnAdvice(party);
   const lead = party.length ? (proposed ? '建议 · ' : '本阵 · ') : '';
   const hold = local ? ' · '+(local===vanguard?'夺城后留驻':safe(local.name)+'宜留驻') : '';
-  return `<aside class="march-route-advice"><button type="button" class="ft-open" data-action="tactic-map" data-from="${city.id}" data-to="${target.id}" data-columns="${safe(JSON.stringify(columns))}" aria-haspopup="dialog">战术图</button><b>${name}</b> ${metric}
+  return `<aside class="march-route-advice"><button type="button" class="ft-open" data-action="march-survey" data-from="${city.id}" data-to="${target.id}" data-columns="${safe(JSON.stringify(columns))}" aria-haspopup="dialog">战术图</button><b>${name}</b> ${metric}
     <small>${lead}${text}${hold}</small>${lineup?`<small class="march-lineup">${safe(lineup)}</small>`:''}</aside>`;
 }

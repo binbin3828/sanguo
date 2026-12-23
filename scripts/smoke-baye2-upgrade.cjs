@@ -50,10 +50,8 @@ async function readSaved(){
     assert.deepEqual(await page.evaluate(readSaved),before);
     await tap('[data-action=load-slot][data-slot="0"]');
     await page.locator('.jade-war-canvas').waitFor();
-    await act('tactic-map');
+    assert.equal(await page.locator('[data-action=tactic-map],[data-action=march-survey]').count(),0);
     const tactics=before[1].tactics;
-    assert.equal(await page.locator('.ft-work').count(),tactics?.sites?.length||0);
-    await tap('.ft-sheet [data-close]');
     await act('battle-auto-toggle');
     await page.locator('.battle-playback [data-rate="3"]').tap();
     await page.locator('.dispatch-report[open]').waitFor({timeout:300000});

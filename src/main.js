@@ -59,7 +59,7 @@ import { openingResolve, tacticCost, advisorSaving, controlSaving, grades, civil
 import { loadCatalog } from './game/GameData.js?v=20261202-rules16';
 import { works,siteAt,upkeep as fieldUpkeep } from './game/FieldTactics.js';
 import { matchupPercent } from './game/BattleCore.js';
-import { combatReview,openSurvey,siteLabel,siteDetails } from './jade/battle/tactics.js';
+import { combatReview,openMarchSurvey,siteLabel,siteDetails } from './jade/battle/tactics.js';
 import { itemPicture, portraitStyle, setCreatedPortraits } from './jade/art.js';
 import { mountBattlefield, releaseBattlefield } from './jade/battle/field.js';
 import { campaignArchive, campaignChronicleUnlocked, campaignCollectionTotals, campaignSummary, saveCampaignSummary, unlockCampaignChronicle } from './game/CampaignChronicle.js?v=20261212-chronicle-unlock';
@@ -3045,8 +3045,7 @@ function defenseDeployment(game, battle) {
   }));
   return `<div class="order-overlay strategy-order-overlay"><section class="order-dialog strategy-order-sheet expedition-sheet" role="dialog" aria-modal="true" aria-labelledby="defense-title">
     <header class="task-head defense-head">
-      <div class="task-bar"><button data-action="save">存档</button><h2 style="--title-chars:5" id="defense-title">守卫${safe(city.name)}</h2>
-        <button type="button" data-action="tactic-map" aria-haspopup="dialog">战术</button></div>
+      <div class="task-bar"><button data-action="save">存档</button><h2 style="--title-chars:5" id="defense-title">守卫${safe(city.name)}</h2></div>
       <div class="task-subtitle">${attackers}</div>
     </header>
     <div class="strategy-order-scroll">
@@ -3229,7 +3228,6 @@ function battleScreen() {
         <div class="battle-map-toolbar">
           <span class="jade-turn" data-side="${ui.battleReplay && !ui.unitId || autoEnemyTurnPending ? 'enemy' : 'player'}">${ui.battleReplay && !ui.unitId || autoEnemyTurnPending ? '敌军' : '我军'}回合</span>
           <span class="battle-enemy-supplies" role="status">${enemySupplyDisplay(b.enemySupplyIntel)}</span>
-          ${isSiege(b.map)?'<button data-action="tactic-map" aria-haspopup="dialog" aria-label="战术图与兵种克制" '+(ui.battleAnimating||autoBattleEnabled?'disabled':'')+'>战术</button>':''}
           <button data-action="battle-overview" aria-label="查看全图" ${ui.battleAnimating || autoBattleEnabled ? 'disabled' : ''}>全图</button>
           <button data-action="battle-focus-player" aria-label="${b.mode==='attack' && b.attackSourceIds?.length > 1 ? '切换我军路线' : '定位我军'}" ${ui.battleAnimating ? 'disabled' : ''}>${b.mode==='attack' && b.attackSourceIds?.length > 1 ? '换路' : '我军'}</button>
           <button data-action="battle-focus-city" aria-label="定位城池核心" ${ui.battleAnimating ? 'disabled' : ''}>核心</button>
@@ -4597,15 +4595,8 @@ app.addEventListener('click', event => {
         }});
       return;
     }
-    if(a==='tactic-map'){
-      const battle=ui.game.battle;
-      openSurvey(app,ui.game,Number(t.dataset.from),Number(t.dataset.to),safe,
-        battle&&!battle.deployment&&!ui.battlePreview?site=>{
-          ui.battleFocus={x:site.x,y:site.y};
-          ui.battleInspectId=null;
-          ui.battleInspectTile={...ui.battleFocus,hint:site.broken?'此格设施已经失效':'点「兵种效果」查看设施规则'};
-          render();
-        }:null,JSON.parse(t.dataset.columns||'null'));
+    if(a==='march-survey' && !ui.game.battle){
+      openMarchSurvey(app,ui.game,Number(t.dataset.from),Number(t.dataset.to),safe,JSON.parse(t.dataset.columns||'null'));
       return;
     }
     if(a==='defer-court'||a==='accept-court'){

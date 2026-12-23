@@ -106,7 +106,7 @@ const {mount,archive,root}=require('./apk-mount.cjs');
    await panel.locator('.march-choice').first().tap();
    await tap('march-intel');
    assert.match(await page.locator('.march-conquest').innerText(),/占领后/);
-   await tap('tactic-map');
+   await tap('march-survey');
    assert.equal(await page.locator('.ft-matrix td').count(),36);
    assert.match(await page.locator('.ft-notes').innerText(),/步耗/);
    await page.locator('.ft-sheet [data-close]').tap();

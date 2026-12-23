@@ -31,9 +31,7 @@ const assert=require('node:assert/strict');
       const ctx=c.getContext('2d');
       return ctx.getImageData(0,0,c.width,c.height).data.some((n,i)=>i%4===3&&n>0);
     });
-    await act('tactic-map');
-    assert.match(await page.locator('.ft-work').innerText(),/樊堤箭塔/);
-    await tap('.ft-sheet [data-close]');
+    assert.equal(await page.locator('[data-action=tactic-map],[data-action=march-survey]').count(),0);
     await act('battle-auto-toggle');
     await page.locator('.battle-playback [data-rate="3"]').tap();
     await page.locator('.ft-review summary').tap({timeout:300000});
@@ -49,6 +47,6 @@ const assert=require('node:assert/strict');
     console.log('主动屏蔽',Array.from(dropped));
     for(const suffix of ['.woff2','.wav','.mp3','pixi.min.js'])assert.ok([...dropped].some(n=>n.endsWith(suffix)),suffix);
     assert.deepEqual(errors,[]);
-    console.log('缺少字体、音乐、音效、PixiJS，关闭 WebGL 后平面战斗、战术图、自动作战战报、正式开局及重载通过');
+    console.log('缺少字体、音乐、音效、PixiJS，关闭 WebGL 后平面战斗、自动作战战报、正式开局及重载通过');
   }finally{await browser.close();zip.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
