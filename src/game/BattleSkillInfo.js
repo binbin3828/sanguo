@@ -1,3 +1,4 @@
+import {activeMastery} from './Unrivaled.js';
 import {isFormation} from './Formations.js';
 import {isPhysical} from './CombatRatings.js';
 import { ARMY_ORDER, TERRAIN_ORDER, SKILL_MASKS } from './Balance16BattleData.js?v=20261202-rules16';
@@ -47,7 +48,7 @@ export function skillUnavailableReason(battle, unit, id, selected = null) {
     return terrainHint(skill.sourceTerrain, tileAt(battle, unit.x, unit.y), '自身');
   if (error || skill.target === 'none') return error;
 
-  const mask = skill.mask || SKILL_MASKS[id];
+  const mask = activeMastery(unit,id)?.mask || skill.mask || SKILL_MASKS[id];
   const center = Math.floor(mask.length / 2);
   const ally = skill.target === 'ally';
   const side = ally ? '友军' : '敌军';

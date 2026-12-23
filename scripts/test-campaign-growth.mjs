@@ -5,8 +5,8 @@ import {GameModel} from '../src/game/GameModel.js';
 import {createBattleRun} from '../src/game/BattleSimulation.js';
 import {parseImport} from '../src/game/SaveStore.js';
 import {monthIndex} from '../src/game/Recovery.js';
-import {careerFor,civicDeed,creditGuard,creditImpact} from '../src/game/OfficerCareer.js';
-import {damageExperience,mentoringExperience,settleCampaignGrowth,monthlyCivicExperience,rivalTrainingExperience,validateGrowth} from '../src/game/CampaignGrowth.js';
+import {careerFor,civicDeed,creditGuard,creditImpact,takeAwakenings} from '../src/game/OfficerCareer.js';
+import {damageExperience,experienceRemaining,experienceToNext,mentoringExperience,settleCampaignGrowth,monthlyCivicExperience,rivalTrainingExperience,validateGrowth} from '../src/game/CampaignGrowth.js';
 import {artId,awakeningPlan,hasArt} from '../src/game/BattleArts.js';
 import {garrisonBenefits} from '../src/game/CitySpecialties.js';
 
@@ -39,6 +39,34 @@ function fixture({level=1,levels={},targetLevel=level,xp=0,enemy=1200,remote=fal
   };
   return {game,home,city,b,s,t,doctor,staff,guard,partner,idle,award,impact};
 }
+
+test('高等级经验逐级提高，战中升级保留溢出，满级只播报一次无双觉醒',()=>{
+  assert.equal(experienceRemaining({level:20,experience:0}),870);
+  for(const [index,cost] of [100,120,140,160,200,250].entries()){
+    const level=19+index;
+    const {game,s}=fixture({level,xp:cost-2});
+    assert.equal(experienceToNext(level),cost);
+    game.battleExperience(s,3);
+    const g=game.battleGeneral(s);
+    assert.equal(g.level,level+1);
+    assert.equal(g.experience,level===24?0:1);
+    assert.deepEqual([s.level,s.experience],[g.level,g.experience]);
+    if(level===24)game.battleExperience(s,30);
+    assert.deepEqual(takeAwakenings(game.state).map(x=>x.name),level===24?['赵云']:[]);
+    assert.deepEqual(takeAwakenings(game.state),[]);
+  }
+});
+
+test('战后历练最多补齐最后一级，玩家与对手同时满级只播报我军',()=>{
+  const {game,s,t,impact,award}=fixture({level:24,xp:247});
+  impact(s,t,576);
+  assert.deepEqual(award(),[{name:'赵云',from:24,to:25,amount:3}]);
+  for(const unit of [s,t]){
+    const g=game.battleGeneral(unit);
+    assert.deepEqual([g.level,g.experience],[25,0]);
+  }
+  assert.deepEqual(takeAwakenings(game.state).map(x=>x.name),['赵云']);
+});
 
 test('实战贡献覆盖伤敌、承伤、控场、护卫、相邻督战和救治，实物和随机流保持不变',()=>{
   const {game,s,t,doctor,staff,guard,partner,idle,award,impact}=fixture();
@@ -90,7 +118,7 @@ test('逐次复算和反复救治不能突破单将月限，低兵力按入场�
   g.owner='孙权';
   assert.deepEqual(award(),[]);
   assert.equal(g.experience,15);
-  for(const [level,xp,amount,to,after] of [[20,0,15,20,15],[24,94,6,25,0],[25,0,0,25,0]]){
+  for(const [level,xp,amount,to,after] of [[20,0,15,20,15],[24,244,6,25,0],[25,0,0,25,0]]){
     const trial=fixture({level,xp});
     trial.impact(trial.s,trial.t,600);
     const [entry]=trial.award(),hero=trial.game.battleGeneral(trial.s);
@@ -150,6 +178,21 @@ test('战后新达 12 级可于下一战施放战法，跨越 15、20 级的生�
   }
 });
 
+test('月末待命获得 3 点经验，有效开垦共获 5 点，20 级起共获 4 点',()=>{
+  const game=new GameModel(data,0,'刘备',5601);
+  game.runAI=()=>{};
+  const city=game.ownedCities()[0];
+  city.money=200;
+  const [junior,senior,idle]=game.generals(city.id);
+  for(const g of [junior,senior,idle])Object.assign(g,{experience:0,equipment:[]});
+  junior.level=19;
+  senior.level=20;
+  game.action(city.id,'farm',junior.id);
+  game.action(city.id,'farm',senior.id);
+  game.endMonth();
+  assert.deepEqual([idle.experience,junior.experience,senior.experience],[3,5,4]);
+});
+
 test('战后不再发驻训经验，有效内政仅当月发一次，跨年读档不重发',()=>{
   const {game,s,t,impact}=fixture();
   game.state.month=12;
@@ -165,18 +208,18 @@ test('战后不再发驻训经验，有效内政仅当月发一次，跨年读�
   civicDeed(game.state,v,'','administration');
   civicDeed(game.state,v,'','administration');
   civicDeed(game.state,g,'','administration');
-  assert.equal(monthlyCivicExperience(game.state,g),16);
-  assert.equal(monthlyCivicExperience(game.state,v),16);
+  assert.equal(monthlyCivicExperience(game.state,g),2);
+  assert.equal(monthlyCivicExperience(game.state,v),2);
   assert.equal(monthlyCivicExperience(game.state,{...g,status:'captive'}),0);
-  assert.equal(monthlyCivicExperience(game.state,{...v,level:20}),4);
+  assert.equal(monthlyCivicExperience(game.state,{...v,level:20}),1);
   const total=g=>100*(g.level-1)+(g.experience||0);
   let prior=total(g);
-  for(const xp of [16,0,0,0]){
+  for(const xp of [2,0,0,0]){
     assert.equal(monthlyCivicExperience(game.state,g),xp);
     assert.equal(monthlyCivicExperience(game.state,find(reload(game),g.name)),xp);
     game.endMonth();
     const local=garrisonBenefits(city,g).experience;
-    assert.equal(total(g)-prior,xp+4+local);
+    assert.equal(total(g)-prior,xp+3+local);
     prior=total(g);
     assert.equal(monthlyCivicExperience(game.state,v),0);
   }
@@ -203,15 +246,15 @@ test('诸侯成长按难度和品级分档，装备不会改变经验，升至 1
   delete game.state.practice;
   game.runAI=()=>{};
   game.settleMonthlyAIGrowth=()=>{};
-  Object.assign(elite,{level:11,experience:90,equipment:[]});
+  Object.assign(elite,{level:11,experience:91,equipment:[]});
   const local=garrisonBenefits(game.city(elite.cityId),elite).experience;
   game.endMonth();
   assert.equal(elite.level,12);
-  assert.equal(elite.experience,90+4+6+local-100);
+  assert.equal(elite.experience,91+3+6+local-100);
   assert.equal(bonus(elite),0);
   const prior=elite.experience;
   game.endMonth();
-  assert.equal(elite.experience-prior,4+local);
+  assert.equal(elite.experience-prior,3+local);
 });
 
 test('旧档中两级共 200 经验的历史战报仍可读取，不重新发奖',()=>{
@@ -331,7 +374,7 @@ test('随军按双方实兵和起始等级折算，未出战和未接战不发�
     impact(s,t,20);
     assert.equal(award().find(r=>r.name===idle.name)?.mentoring??0,expected);
   }
-  const {game,s,t,idle,impact,award}=fixture({level:24,xp:99,levels:{赵云:25}});
+  const {game,s,t,idle,impact,award}=fixture({level:24,xp:249,levels:{赵云:25}});
   impact(s,t,40);
   assert.deepEqual(award().find(r=>r.name===idle.name),{name:idle.name,amount:1,mentoring:1,from:24,to:25});
   assert.equal(game.battleGeneral(idle).experience,0);

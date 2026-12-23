@@ -1106,3 +1106,27 @@ front-survey[data-view=terrain] .front-thumbnail canvas {display:none}
   .battling #app .puyang .battle-briefing {gap:9px}
   .battling #app .battle-shell .battle-briefing h1 {font-size:23px}
 }
+
+/* Shared by field, post-battle and monthly promotions. */
+.unrivaled-banner {
+  position:fixed; inset:max(14px,env(safe-area-inset-top)) 0 auto; margin:auto;
+  width:min(94vw,445px); box-sizing:border-box; z-index:9999; pointer-events:none;
+  display:flex; align-items:center; gap:12px; padding:12px 15px 13px 10px;
+  color:#fff2cf; background:radial-gradient(ellipse at 12% 70%,#37685a,transparent 60%),#0c312e;
+  border:1px solid #a47030; outline:1px solid #e3c17d; outline-offset:-5px;
+  clip-path:polygon(0 12px,12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px));
+  animation:unrivaled-arrival 3.4s ease both;
+}
+.unrivaled-banner .general-arm-frame {
+  margin:0; flex:none; width:clamp(72px,22vw,105px); height:auto; aspect-ratio:1;
+  mask-image:radial-gradient(ellipse 52% 63% at 50% 50%,#000 69%,transparent 100%);
+}
+.unrivaled-banner div {display:grid; gap:3px; font-size:clamp(13px,3.6vw,16px); line-height:1.42}
+.unrivaled-banner strong {font:normal clamp(26px,7.8vw,36px)/1.15 Brush,serif; color:#ffda83; letter-spacing:.09em}
+.unrivaled-banner b {font-size:1.08em}
+@keyframes unrivaled-arrival {
+  from {opacity:0; transform:translateY(-8px)}
+  8%,90% {opacity:1; transform:none}
+  to {opacity:0}
+}
+@media(prefers-reduced-motion:reduce){.unrivaled-banner{animation:none}}

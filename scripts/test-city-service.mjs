@@ -65,7 +65,7 @@ test('真实月末按最终在职驻地、现兵种结算城池加成，AI 与�
   });
   game.endMonth();
   for(const [g,xp,stamina,name] of roster) {
-    assert.equal(g.experience,4+xp,name);
+    assert.equal(g.experience,3+xp,name);
     assert.equal(g.stamina,50+stamina,name);
     const c=city(game,name);
     assert.deepEqual(garrisonBenefits(c,{...g,status:'captive'}),{experience:0,stamina:0});

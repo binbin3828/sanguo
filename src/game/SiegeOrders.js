@@ -294,7 +294,7 @@ function projectedReply(b,u,action) {
     const id=action.skillId,s=BATTLE_SKILLS[id];
     for(const v of skillRecipients(b,u,id,target)){
       const damage=skillDamage(b,u,v,id);
-      lose(v,tacticHit(v,s,damage),skillStatus(v,id));
+      lose(v,tacticHit(v,s,damage),skillStatus(v,id,u));
     }
     if(id==='dragonPass')changes.set(u.id,{...u,...passDestination(u,target)});
   }

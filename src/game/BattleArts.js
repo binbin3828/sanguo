@@ -1,3 +1,4 @@
+import {activeMastery} from './Unrivaled.js';
 import { openingResolve } from './Cultivation.js';
 import { officers } from './OfficerDefinitions.js';
 import { extraCast } from './ScenarioPeople.js';
@@ -215,6 +216,8 @@ export function supportValue(battle,unit,target,id) {
 }
 
 export function validateResolve(unit) {
+  if(unit.afterPass!==undefined && (unit.afterPass!==true || unit.acted || unit.moved || unit.side!=='player' ||
+    !activeMastery(unit,artId(unit))?.step))throw Error('穿阵移动记录损坏');
   if ((unit.resolve !== undefined && (!Number.isInteger(unit.resolve) || unit.resolve<0 || unit.resolve>100)) ||
       (unit.hitsTaken !== undefined && (!Number.isInteger(unit.hitsTaken) || unit.hitsTaken<0 || unit.hitsTaken>2)) ||
       (unit.exposed !== undefined && (unit.exposed!==true || artId(unit)!=='tigerFury')) ||
@@ -246,10 +249,10 @@ export function validateFields(battle){
     const u=battle.units.find(unit=>unit.id===f?.sourceId);
     if(f?.id==='tenVictories'){
       const target=battle.units.find(unit=>unit.id===f.markedId);
-      if(!target || target.side===f.side || ![1,2].includes(f.charges))throw Error('战场阵法记录损坏');
+      if(!target || target.side===f.side || ![1,2].includes(f.charges) && f.charges!== (activeMastery(u,f.id)?.charges??2))throw Error('战场阵法记录损坏');
     } else if(f?.charges!=null || f?.markedId!=null)throw Error('战场阵法记录损坏');
     if(!u || !hasArt(u) || !Object.hasOwn(formations,f.id) || u.side!==f.side || artId(u)!==f.id ||
-      ![1,2].includes(f.rounds) || seen.has(u.id) ||
+      (![1,2].includes(f.rounds) && f.rounds!==(activeMastery(u,f.id)?.rounds??2)) || seen.has(u.id) ||
       f.id==='eightGates' && (!Number.isInteger(f.x) || !Number.isInteger(f.y) || !battle.map.tiles[f.y]?.[f.x] || battle.map.tiles[f.y][f.x]==='wall'))
       throw Error('战场阵法记录损坏');
     seen.add(u.id);

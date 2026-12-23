@@ -78,7 +78,7 @@ function feedbackLabels(effect, entries, frame, readingScale) {
   const label = (text, point, tone = 'condition') => labelElement(frame, { text, tone }, point);
   if (effect.failed) return [label(effect.spentField?'鹰视反制 · 阵破':'施计失败', effect.from)];
   if (effect.field) {
-    const labels={hawkWatch:'反制待发',tenVictories:'破绽 · 两次',weiBanner:'魏武 · 攻防',riverWall:'江东 · 固守',eightGates:'八阵 · 困敌'};
+    const labels={hawkWatch:'反制待发',tenVictories:effect.field.charges===3?'破绽 · 三次':'破绽 · 两次',weiBanner:'魏武 · 攻防',riverWall:'江东 · 固守',eightGates:'八阵 · 困敌'};
     return [label(labels[effect.field.id],effect.to)];
   }
   const labels = [];

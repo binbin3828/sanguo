@@ -1,3 +1,4 @@
+import {planAfterPass} from './BattleCore.js';
 import { screenValue } from './OfficerTraits.js';
 import { commanded } from './SiegeCommand.js';
 import { deploymentOrder, siegeOrder } from './SiegeOrders.js';
@@ -193,6 +194,8 @@ export function planAutoBattleAction(battle, preferredId = null) {
   const players = battle.units.filter(unit => unit.side === 'player' && canAct(unit));
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   if (!players.length || !enemies.length) return null;
+  const passing=players.find(u=>u.afterPass && canAct(u));
+  if(passing)return planAfterPass(battle,passing);
   const capture=takeOpenCore(battle,players);
   if(capture)return capture;
   const preferred = players.find(unit => unit.id === preferredId && unit.moved);

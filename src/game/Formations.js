@@ -1,3 +1,4 @@
+import {activeMastery} from './Unrivaled.js';
 import {isRiverTile} from './TerrainKinds.js';
 
 export const formations = {
@@ -19,8 +20,9 @@ const inside=(center,p)=>d(center,p)<=2;
 export const isFormation=id=>Object.hasOwn(formations,id);
 
 export function makeField(id,source,target) {
-  const record={id,side:source.side,sourceId:source.id,rounds:2};
-  if(id==='tenVictories')Object.assign(record,{markedId:target.id,charges:2});
+  const perk=activeMastery(source,id);
+  const record={id,side:source.side,sourceId:source.id,rounds:perk?.rounds??2};
+  if(id==='tenVictories')Object.assign(record,{markedId:target.id,charges:perk?.charges??2});
   if(id==='eightGates')Object.assign(record,{x:target.x,y:target.y});
   return record;
 }

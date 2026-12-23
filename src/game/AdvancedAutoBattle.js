@@ -1,3 +1,4 @@
+import {planAfterPass} from './BattleCore.js';
 import {artOutcome} from './ArtTactics.js';
 import {tacticCost} from './Cultivation.js';
 import {tacticRefund,troopDamage} from './Relics.js';
@@ -249,6 +250,10 @@ function projectArt(battle,unit,skill,target,changes) {
   if (plan?.exposed) caster.exposed=true;
   if (plan?.food) caster.supplied=true;
   changes.set(unit.id,caster);
+  for (const {unitId,value} of plan?.resolve || []) {
+    const before=changes.get(unitId) || battle.units.find(u=>u.id===unitId);
+    changes.set(unitId,{...before,resolve:value});
+  }
   for (const {unitId,value} of plan?.points || []) {
     const before=changes.get(unitId) || battle.units.find(u=>u.id===unitId);
     changes.set(unitId,{...before,mp:value});
@@ -275,7 +280,7 @@ function skillOptions(battle, unit, skill, targets, threats) {
     let value = 0;
     for (const recipient of skillRecipients(battle,unit,skill.id,target,affected)) {
       const power = skillDamage(battle, unit, recipient, skill.id);
-      const status = skillStatus(recipient,skill.id);
+      const status = skillStatus(recipient,skill.id,unit);
       if (skill.target === 'ally') {
         if (skill.id === 'bridgeStand' || skill.guards) {
           value += supportValue(battle,unit,recipient,skill.id);
@@ -433,6 +438,8 @@ export function planAdvancedAutoBattleAction(battle) {
   const enemies = battle.units.filter(unit => unit.side === 'enemy' && alive(unit));
   const active = players.filter(canAct);
   if (!active.length || !enemies.length) return null;
+  const passing=players.find(u=>u.afterPass && canAct(u));
+  if(passing)return planAfterPass(battle,passing);
   const core = battle.map.objective;
   const protectedUnit = battle.mode === 'attack' ? players.find(unit => unit.id === commanderId) : null;
   const formations = active.map(unit => ({ unit, moves: reachableTiles(battle, unit) }));

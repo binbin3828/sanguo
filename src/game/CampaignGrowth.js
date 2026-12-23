@@ -1,5 +1,6 @@
 // A review belongs to the actual officer and month, irrespective of side,
 // owner, appointment or number of sieges fought before the next monthly tick.
+import {activeMastery} from './Unrivaled.js';
 import {expansionTier,recognized} from './ScenarioPeople.js';
 import {officers} from './OfficerDefinitions.js';
 import {monthIndex} from './Recovery.js';
@@ -10,7 +11,18 @@ import {MAX_GENERAL_LEVEL} from './BattleCore.js';
 const formal=s=>s.ruleset==='baye2' && !s.practice && !s.artPractice && s.cities?.length===38;
 const known=g=>g && g.tier!=null && g.tier===(officers[g.name]?.[0]??expansionTier(g.name,g.id));
 const eligible=g=>known(g) && g.status==='active' && g.owner && g.level<MAX_GENERAL_LEVEL;
-const xpPerLevel=100;
+// The threshold belongs to the level being left. All sources preserve overflow.
+const veteranCosts=[120,140,160,200,250];
+export const experienceToNext=level=>veteranCosts[level-AWAKEN_LEVEL]??100;
+export function experienceRemaining(g){
+  let room=-(g.experience||0);
+  for(let level=g.level;level<MAX_GENERAL_LEVEL;level++)room+=experienceToNext(level);
+  return Math.max(0,room);
+}
+export function recordPromotion(s,g,city){
+  const id=artId(g);
+  careerLevel(s,g,arts[id]?.name,city,activeMastery(g,id));
+}
 const fieldLimit=72;
 // A small grade advantage for participating in combat, never for waiting.
 export const gradeExperience=g=>[8,6,4,2,0][g.tier]??0;
@@ -59,7 +71,7 @@ export function settleCampaignGrowth(game,winner,reason,retreated){
   for(const {u,g,points,level} of roster){
     if(g.level>=MAX_GENERAL_LEVEL)continue;
     const scale=Math.min(1,opposition[u.side]/400)*(level>=AWAKEN_LEVEL?.25:1);
-    const room=(MAX_GENERAL_LEVEL-g.level)*xpPerLevel-(g.experience||0);
+    const room=experienceRemaining(g);
     const earned=points && g.reviewMonth!==now ? Math.floor((16+points/2+gradeExperience(g))*scale) : 0;
     const personal=Math.min(room,earned);
     let mentoring=0;
@@ -81,19 +93,21 @@ export function settleCampaignGrowth(game,winner,reason,retreated){
     if(mentoring)g.mentorMonth=now;
     const from=g.level;
     g.experience=(g.experience||0)+amount;
-    while(g.experience>=xpPerLevel && g.level<MAX_GENERAL_LEVEL){
-      g.experience-=xpPerLevel;
+    while(g.experience>=experienceToNext(g.level) && g.level<MAX_GENERAL_LEVEL){
+      g.experience-=experienceToNext(g.level);
       ++g.level;
-      if(!b.rival)careerLevel(s,g,arts[artId(g)]?.name,site);
+      if(!b.rival)recordPromotion(s,g,site);
     }
     if(!b.rival && g.owner===s.player)out.push({name:g.name,amount,from,to:g.level,...(mentoring?{mentoring}:{})});
   }
   return out;
 }
 
+export const civicExperienceForLevel=level=>level>=AWAKEN_LEVEL ? 1 : 2;
+
 export function monthlyCivicExperience(s,g){
   if(!formal(s) || !eligible(g) || g.civicPracticeMonth!==monthIndex(s))return 0;
-  return g.level>=AWAKEN_LEVEL ? 4 : 16;
+  return civicExperienceForLevel(g.level);
 }
 
 // Small early catch-up only. Equipment cannot qualify a general for extra XP.
@@ -103,6 +117,14 @@ export function rivalTrainingExperience(game,g){
   if(!formal(s) || g.owner===s.player || g.level>=12 || !eligible(g))return 0;
   const rates=rivalExperienceRates[s.difficulty??'standard'];
   return rates[g.tier<=1?1:0];
+}
+
+// A report omits starting XP, which can be anywhere below the first threshold.
+function plausiblePromotion({from,to,amount}){
+  let spent=0;
+  for(let level=from;level<to;level++)spent+=experienceToNext(level);
+  return amount+experienceToNext(from)>spent &&
+    (to===MAX_GENERAL_LEVEL ? amount<=spent : amount<spent+experienceToNext(to));
 }
 
 export function validateGrowth(s){
@@ -136,6 +158,6 @@ export function validateGrowth(s){
         !Number.isInteger(r.amount) || r.amount<1 || r.amount>maxRecordedAward ||
         r.mentoring!==undefined && (!Number.isInteger(r.mentoring) || r.mentoring<1 ||
           r.mentoring>Math.min(r.amount,mentoringExperience(MAX_GENERAL_LEVEL-1))) ||
-        r.to-r.from<Math.floor(r.amount/xpPerLevel) || r.to-r.from>Math.ceil(r.amount/xpPerLevel))))
+        !plausiblePromotion(r))))
     throw Error('战报历练记录损坏');
 }

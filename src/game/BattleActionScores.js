@@ -156,7 +156,7 @@ export function fieldScore(battle,source,target,id) {
     const allies=battle.units.filter(u=>alive(u) && u.side===source.side && u.id!==source.id &&
       !u.status?.stone && !u.status?.confusion && distance(u,target)<=4);
     const support=allies.reduce((n,u)=>n+(!u.acted && distance(u,target)<=2?1.2:.65),0);
-    return Math.min(target.troops*.24,240*Math.min(2,support));
+    return Math.min(target.troops*.24,240*Math.min(field.charges,support));
   }
   if(id==='eightGates')return members.reduce((s,u)=>s+Math.min(240,75+u.troops*.09)+
     (distance(u,battle.map.objective)<=2?100:0),0);

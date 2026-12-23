@@ -1,3 +1,4 @@
+import {activeMastery} from './Unrivaled.js';
 import {combatRatings, usesRatings, damagePercent, isControlTactic} from './CombatRatings.js';
 import { addTraitSkills, traitFactor, studyPower } from './OfficerTraits.js';
 import { heroPower } from './HeroArts.js';
@@ -204,7 +205,7 @@ export function battleMovementBudget(battle, unit) {
 export function reachableTiles(battle, unit) {
   if (!canAct(unit) || unit.moved || pinned(unit)) return [];
   // The reference only admits steps that leave positive movement power.
-  const budget = battleMovementBudget(battle, unit) - 1;
+  const budget = unit.afterPass ? 3 : battleMovementBudget(battle, unit) - 1;
   const allies = new Set();
   const enemies = new Set();
   const controlled = new Set();
@@ -250,6 +251,16 @@ export function reachableTiles(battle, unit) {
     moves.push({x:end.x,y:end.y,cost:end.cost,path:path.reverse()});
   }
   return moves;
+}
+
+// A second march can take the objective but never grants a second strike.
+export function planAfterPass(battle,unit) {
+  const goal=battle.map.objective;
+  const enemies=battle.units.filter(u=>u.side!==unit.side && alive(u));
+  const score=p=>-distance(goal,p)*3-8*enemies.filter(e=>distance(e,p)===1).length
+    +(distance(p,goal)===0?1000:0);
+  const best=reachableTiles(battle,unit).reduce((p,t)=>score(t)>score(p)?t:p,unit);
+  return best===unit?{type:'wait',unitId:unit.id}:{...best,type:'move',unitId:unit.id};
 }
 
 export function battleRangeRule(battle) {
@@ -310,7 +321,7 @@ export function skillRangeContains(battle, unit, skillId, target) {
 function skillRangeError(battle, unit, skillId, target) {
   const skill = BATTLE_SKILLS[skillId];
   if (!skill || !unit || !target || skill.target === 'none' ||
-      !maskContains(skill.mask || SKILL_MASKS[skillId], unit, target)) return '目标不在施展范围';
+      !maskContains(activeMastery(unit,skillId)?.mask || skill.mask || SKILL_MASKS[skillId], unit, target)) return '目标不在施展范围';
   const blockedByWalls = WALL_BLOCKED_SKILLS.has(skillId) || skill.throughWall === false ||
     ['redCliffs','eightGates','tenVictories'].includes(skillId) ||
     (unit.buildRules && (skillId === 'trap' || skillId === 'volley' && armyIndex(unit) === WATER_ARMY));
@@ -389,6 +400,7 @@ export function rangeCells(battle, unit, skillId = null) {
 
 export function attackError(battle, unit, target, { ignoreAction = false } = {}) {
   if (!battle || !alive(unit) || (!ignoreAction && unit.acted)) return '该部队已行动';
+  if (unit.afterPass && !ignoreAction) return '穿阵后仅可移动或待机';
   if (actionBlocked(unit)) return '该部队当前无法行动';
   if (!alive(target) || unit.side === target.side) return '请选择敌军';
   if (!attackRangeContains(battle, unit, target)) return '目标不在攻击范围';
@@ -420,6 +432,7 @@ export function castingError(battle,unit,skillId,level) {
   const skill = BATTLE_SKILLS[skillId];
   if (!skill || !level) return '此武将未习得该计谋';
   if ((unit.level || 1) < level) return `需要等级 ${level}`;
+  if (unit.afterPass) return '穿阵后仅可移动或待机';
   if (!canAct(unit)) return '该部队当前无法行动';
   if (unit.status?.silence) return '武将被禁咒';
   if (unit.buildRules && level===3 && (skillId==='volley' || skillId==='trap' && unit.level<6)) {
@@ -490,13 +503,13 @@ export function skillRecipients(battle,source,id,target,eligible) {
   switch(skill.focus){
     case 'camp':return [target,...others.filter(u=>distance(u,target)===1)];
     case 'follow':return source.moved?[target,...others.slice(0,1)]:[target];
-    case 'blades':return [target,...others.slice(0,2)];
+    case 'blades':return [target,...others.slice(0,(activeMastery(source,id)?.blades??3)-1)];
     case 'chain':{
-      const chain=[target];
-      for(let i=0;i<chain.length && chain.length<3;i++){
+      const chain=[target],limit=activeMastery(source,id)?.chain??3;
+      for(let i=0;i<chain.length && chain.length<limit;i++){
         for(const u of others){
           if(!chain.includes(u) && distance(chain[i],u)===1)chain.push(u);
-          if(chain.length===3)break;
+          if(chain.length===limit)break;
         }
       }
       return chain;
@@ -574,7 +587,7 @@ export function attackDamage(battle, source, target, multiplier = 1, ignoreCover
   const defense = Math.max(1, terrainDefense * defenseFactor);
   const base = Math.trunc(Math.fround(Math.fround(attack / defense) * Math.floor(source.troops / 8)));
   const damage = Math.trunc(Math.fround(base * MATCHUPS[a][b])) + 10;
-  return Math.max(1, Math.round(damage * multiplier * fieldMultiplier(battle,source,target) * (source.status?.dread ? .75 : 1)));
+  return Math.max(1, Math.round(damage * multiplier * fieldMultiplier(battle,source,target) * (source.status?.dread ? .75 : 1) * (target.status?.dread===2 ? 1.1 : 1)));
 }
 
 export function heartMirrorReady(unit) {
@@ -686,14 +699,14 @@ export function isolated(battle,target) {
 
 // Shared by both AIs and the live cast. An ordinary hostile spell cannot
 // remove a fixed-duration roar. A friendly cleansing spell still can.
-export function skillStatus(recipient,skillId) {
+export function skillStatus(recipient,skillId,source) {
   const skill=BATTLE_SKILLS[skillId], previous=recipient.status || {};
   if (skill.condition && !effectiveCondition(recipient,skill)) return previous;
-  if(skill.resolveCost && skill.condition) return {...previous,[skill.condition]:1};
+  if(skill.resolveCost && skill.condition) return {...previous,[skill.condition]:activeMastery(source,skillId)?.dread??1};
   if(cleansingArt(skillId)) return previous.ward?{ward:previous.ward}:{};
   if(skill.resolveCost || skillId==='surround') return previous;
   const result=skill.condition?{[skill.condition]:1}:{};
-  if(skill.target==='enemy' && previous.dread) result.dread=1;
+  if(skill.target==='enemy' && previous.dread) result.dread=previous.dread;
   return result;
 }
 
@@ -710,6 +723,13 @@ function artStrike(battle,source,target,scale,ignoreCover=false,defenseFactor=1)
 }
 
 export function skillDamage(battle, source, target, skillId, amount = BATTLE_SKILLS[skillId].power) {
+  const base=baseSkillDamage(battle,source,target,skillId,amount);
+  const perk=BATTLE_SKILLS[skillId].resolveCost && activeMastery(source,skillId);
+  return perk?.percent && (!perk.when || perk.when(battle,source,target))
+    ? Math.round(base*(100+perk.percent)/100) : base;
+}
+
+function baseSkillDamage(battle,source,target,skillId,amount){
   if(BATTLE_SKILLS[skillId].hero)amount=heroPower(battle,source,target,skillId,amount,artStrike);
   if (skillId==='riverRaid') {
     const afloat=[source,target].some(u=>isRiverTile(tileAt(battle,u.x,u.y)));

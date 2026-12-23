@@ -66,7 +66,7 @@ test('满级后停止累积经验，百战从下一次出战生效',()=>{
   const city=game.cities.find(c=>c.name==='江夏');
   const target=game.cities.find(c=>c.name==='襄阳');
   const g=game.generals(city.id).find(g=>g.name==='赵云');
-  Object.assign(g,{level:24,experience:98,troops:980,equipment:[]});
+  Object.assign(g,{level:24,experience:248,troops:980,equipment:[]});
   game.openAttackBattle(city,target,[g],900,0);
   const u=game.battle.units.find(u=>u.personId===g.id),effect={};
   const initial=u.resolve;

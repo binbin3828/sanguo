@@ -131,11 +131,24 @@ export function recordTuition(s,city,student){
   }
 }
 
-export function careerLevel(s,g,artName,city){
+// Only the live campaign consumes these notices. Reloads and speculative
+// boards cannot replay promotions from the real roster.
+const notices=new WeakMap();
+export function takeAwakenings(state){
+  const pending=notices.get(state)||[];
+  notices.delete(state);
+  return pending;
+}
+export function careerLevel(s,g,artName,city,perk){
+  if(perk && mine(s,g) && !s.artPractice){
+    const queue=notices.get(s)||[];
+    queue.push({name:g.name,armsType:g.armsType,artName,text:perk.text});
+    notices.set(s,queue);
+  }
   // An imported battle keeps its old rules through settlement, including the officer's diary.
   const event={5:fieldStudy[g.path]?.[0],10:'可进阶兵种',12:artName && '习得'+artName,
     [TRAIT_LEVEL]:(!s.battle || s.battle.buildRules===1) && '特性精通',
-    20:artName && artName+'觉醒',25:'百战 · 开战战意 +12'}[g.level];
+    20:artName && artName+'觉醒',25:'百战 · 开战战意 +12'+(perk?'，'+artName+'无双觉醒。'+perk.text:'')}[g.level];
   if(event)careerEvent(s,g,'升至 LV.'+g.level+' · '+event,'growth',city);
 }
 

@@ -60,7 +60,7 @@ export function createBattleRun(game,selectedId=null) {
   if(!battle || battle.deployment) throw Error('请先完成布阵');
   let preferred=selectedId;
   let actions=0;
-  const limit=(battle.turnLimit||12)*(2*battle.units.length+1);
+  const limit=(battle.turnLimit||12)*(2*battle.units.length+2);
   return {
     get selectedId(){return preferred},
     get actions(){return actions},

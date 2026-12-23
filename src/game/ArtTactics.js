@@ -1,4 +1,6 @@
-import {arts, artId, awakeningPlan, chargeLength, strongPoint} from './BattleArts.js';
+import {activeMastery} from './Unrivaled.js';
+import {skillRecipients,skillDamage,tacticHit} from './BattleCore.js';
+import {hasArt,resolveValue,arts, artId, awakeningPlan, chargeLength, strongPoint} from './BattleArts.js';
 import {heroHold} from './HeroArts.js';
 import {hasRelic} from './Relics.js';
 import {isRiverTile} from './TerrainKinds.js';
@@ -47,6 +49,7 @@ export function schoolText(id) {
 // Merge MP deltas by unit, so an awakening and a school cannot overwrite one another.
 export function artOutcome(battle,unit,id,target,damage=0){
   if(!id || artId(unit)!==id)return null;
+  const perk=activeMastery(unit,id);
   const base=awakeningPlan(battle,unit,id,target,damage);
   const notes=base?[base.note]:[];
   const points=new Map((base?.points||[]).map(p=>[p.unitId,p.value]));
@@ -75,11 +78,12 @@ export function artOutcome(battle,unit,id,target,damage=0){
     notes.push(name+' · 自身固守');
   }
   if(id==='supplyTrain'){
-    result.food=Math.min(60,battle.initialSupplies[unit.side]-battle.supplies[unit.side]);
+    result.food=Math.min(perk?.food??60,battle.initialSupplies[unit.side]-battle.supplies[unit.side]);
     result.score+=result.food*(battle.supplies[unit.side]<=60?6:1);
     notes.push('运粮 +'+result.food+' · 本场仅一次');
   }
-  if(id==='tigerFury'){
+  if(perk?.hold)hold('无双');
+  if(id==='tigerFury' && !perk?.safe){
     result.exposed=true;
     notes.push('裸战 · 自身易伤一轮');
     result.score-=60*battle.units.filter(v=>living(v)&&v.side!==unit.side&&distance(v,unit)<=2&&v!==target).length;
@@ -99,11 +103,11 @@ export function artOutcome(battle,unit,id,target,damage=0){
     if(art.restore){
       const {ally,amount}=art.restore;
       const group=ally==='near'?allies(2):[ally==='self'?unit:target];
-      restore(art.name,group.filter(u=>u.personId!==null),amount);
+      restore(art.name,group.filter(u=>u.personId!==null),amount+(perk?.restore||0));
     }
     if(art.drain && target.troops>damage && current(target)>0){
       const boost=id==='poisonedPlan' && hasRelic(unit,'鬼谷子');
-      const amount=Math.min(current(target),art.drain+(boost?6:0));
+      const amount=Math.min(current(target),art.drain+(boost?6:0)+(perk?.drain||0));
       points.set(target.id,current(target)-amount);
       result.score+=amount*4;
       notes.push(art.name+(boost?' · 鬼谷子':'')+' · 敌计谋点 −'+amount);
@@ -120,6 +124,32 @@ export function artOutcome(battle,unit,id,target,damage=0){
       if(school.other)group=group.filter(v=>v.id!==unit.id).sort((a,b)=>missing(b)-missing(a)).slice(0,1);
       restore(school.name,group,school.mp);
     }
+  }
+  if(perk){
+    notes.push('无双 · '+perk.text);
+    // Resolve is computed before spending it, and before anyone can be routed.
+    // The caster always spends the full gauge, allies keep their current value.
+    const resolve=[];
+    if(perk.refund)resolve.push({unitId:unit.id,value:perk.refund});
+    if(perk.perRout){
+      const routed=skillRecipients(battle,unit,id,target).filter(t=>
+        tacticHit(t,art,skillDamage(battle,unit,t,id)).losses>=t.troops).length;
+      if(routed)resolve.push({unitId:unit.id,value:Math.min(60,routed*perk.perRout)});
+    }
+    if(perk.inspire){
+      for(const ally of skillRecipients(battle,unit,id,target)){
+        if(ally.id===unit.id || !hasArt(ally))continue;
+        const value=Math.min(100,resolveValue(ally)+perk.inspire);
+        if(value>resolveValue(ally))resolve.push({unitId:ally.id,value});
+      }
+    }
+    if(resolve.length){
+      result.resolve=resolve;
+      const gain=resolve.reduce((n,p)=>n+p.value-(p.unitId===unit.id?0:resolveValue(battle.units.find(u=>u.id===p.unitId))),0);
+      result.score+=gain*2;
+      if(!perk.refund)notes.push((perk.inspire?'友军共':'自身')+'战意 +'+gain);
+    }
+    if(perk.rounds || perk.charges || perk.step)result.score+=65;
   }
   if(!notes.length)return null;
   return {...result,lines:notes,note:notes.join('，'),points:[...points].map(([unitId,value])=>({unitId,value}))};

@@ -62,7 +62,8 @@ test('后期重骑冲锋逐项继承增伤一次，马超按四格封顶，低�
     Object.assign(b,{level:25,troops:4300,initialTroops:4300});
     const normal=game.battleStrikePreview(a,b);
     const art=game.battleStrikePreview(a,b,id);
-    assert.equal(art.losses,Math.round(normal.losses*scale)+fixed,name);
+    const base=Math.round(normal.losses*scale)+fixed;
+    assert.equal(art.losses,id==='ironRide'?Math.round(base*1.3):base,name);
     assert.equal(art.comparison.artTotal,art.losses,name);
     if(id==='ironRide'){
       a.moveDistance=8;
@@ -95,7 +96,7 @@ test('天下无双先击溃一队也按出手前的鏖战结算，预览分开�
   assert.equal(b.troops,0);
   assert.equal(2100-adjacent.troops,-p.nearby[0].change);
   assert.equal(2100-flank.troops,-p.nearby[1].change);
-  assert.equal(a.resolve,0);
+  assert.equal(a.resolve,20);
 });
 
 test('武器破防和战法破防取高值，非物理战法、普通计谋和反击不继承',()=>{
@@ -404,4 +405,95 @@ test('敌军黄忠主动保持三到四格射距，优先出手绝技',()=>{
   assert.equal(game.tryEnemySkill(battle,a,game.enemyAttackTarget(battle,a,[b])?.unit),true);
   assert.equal(a.resolve,0);
   assert.ok(b.troops<before);
+});
+
+test('七进七出只额外移动一次，可待机，敌方可用相同的穿阵移动',()=>{
+  for(const side of ['player','enemy']){
+    const {game,battle,a,b}=fixture('赵云',side);
+    a.level=25;
+    b.troops=7000;
+    game.battleSkillForSide(a.id,'dragonPass',b.id,side);
+    assert.match(battle.log.map(entry=>entry.text).join(''),/穿阵/);
+    if(side==='enemy'){
+      assert.ok(a.acted);
+      assert.ok(!a.afterPass);
+      assert.ok(Math.abs(a.x-3)+Math.abs(a.y-2)<=3);
+      continue;
+    }
+    assert.deepEqual([a.x,a.y,a.acted,a.afterPass],[3,2,false,true]);
+    a.resolve=100;
+    assert.throws(()=>game.battleAttack(a,b),/穿阵/);
+    assert.throws(()=>game.battleSkill(a.id,'dragonPass',b.id),/穿阵/);
+    assert.throws(()=>game.battleUndoMove(a.id));
+    const tiles=reachableTiles(battle,a);
+    assert.ok(tiles.length && tiles.every(t=>t.cost<=3 && t.path.length<=4));
+    game.battleAction(a.id,tiles[0].x,tiles[0].y);
+    assert.ok(a.acted && !a.afterPass);
+    assert.throws(()=>game.battleUndoMove(a.id));
+    assert.throws(()=>game.battleAttack(a,b));
+  }
+  const {game,a,b}=fixture();
+  a.level=25;
+  b.troops=7000;
+  game.battleSkill(a.id,'dragonPass',b.id);
+  game.battleWait(a.id);
+  assert.ok(a.acted && !a.afterPass);
+});
+
+test('青龙偃月按入场三成严格判定，长坂怒吼扩至两格并削弱物防',()=>{
+  const {battle,a,b,game}=fixture('关羽');
+  a.level=25;
+  b.initialTroops=10000;
+  b.troops=3000;
+  const normal=skillDamage(battle,a,b,'crescent');
+  b.troops=2999;
+  assert.equal(skillDamage(battle,a,b,'crescent'),Math.round(normal*1.5));
+  a.name='张飞';
+  b.x=3;
+  assert.ok(skillError(battle,{...a,level:24},'longRoar',b));
+  assert.equal(skillError(battle,a,'longRoar',b),null);
+  const hit=attackDamage(battle,a,b);
+  game.battleSkill(a.id,'longRoar',b.id);
+  assert.equal(b.status.dread,2);
+  assert.ok(attackDamage(battle,a,b)>hit);
+  game.beginCombatSide('player');
+  assert.equal(b.status.dread,undefined);
+});
+
+test('黄忠保留近距盲区，赤壁业火扩大到四格，风天强化且雨天禁用',()=>{
+  const {battle,a,b}=fixture('黄忠');
+  const tiles=Array.from({length:9},()=>Array(9).fill('plain'));
+  Object.assign(battle.map,{width:9,height:9,tiles});
+  a.level=25;
+  b.x=6;
+  assert.equal(skillError(battle,a,'eagleEye',b),null);
+  assert.ok(skillError(battle,{...a,level:24},'eagleEye',b));
+  b.x=3;
+  assert.ok(skillError(battle,a,'eagleEye',b));
+  a.name='周瑜';
+  b.x=5;
+  assert.equal(skillError(battle,a,'redCliffs',b),null);
+  battle.weather='风';
+  const normal=skillDamage(battle,{...a,level:24},b,'redCliffs');
+  assert.equal(skillDamage(battle,a,b,'redCliffs'),Math.round(normal*1.2));
+  battle.weather='雨';
+  assert.ok(skillError(battle,a,'redCliffs',b));
+});
+
+test('仁者无敌可隔两格救治，只为受益友将回战意，吕布多杀最多回 60',()=>{
+  const {game,a,c}=fixture('刘备');
+  a.level=25;
+  Object.assign(c,{y:0,initialTroops:2100,troops:1200,resolve:94});
+  const plan=game.battleStrikePreview(a,c,'benevolence');
+  assert.deepEqual(plan.awakening.resolve,[{unitId:c.id,value:100}]);
+  game.battleSkill(a.id,'benevolence',c.id);
+  assert.deepEqual([a.resolve,c.resolve,c.troops],[0,100,1200+plan.healing]);
+  const f=fixture('吕布');
+  f.a.level=25;
+  f.b.troops=1;
+  for(const [x,y] of [[0,1],[0,2],[0,3],[1,3],[4,4]])
+    f.battle.units.push({...f.b,x,y,id:'enemy-'+x+'-'+y,status:{}});
+  assert.equal(f.game.battleStrikePreview(f.a,f.b,'peerless').awakening.resolve[0].value,60);
+  f.game.battleSkill(f.a.id,'peerless',f.b.id);
+  assert.equal(f.a.resolve,60);
 });

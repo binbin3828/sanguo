@@ -1,3 +1,4 @@
+import {activeMastery} from './Unrivaled.js';
 import { usesRatings, isControlTactic, isPhysical } from './CombatRatings.js';
 import {induceBalance} from './Envoy.js';
 import {reconcileDiplomacy} from './Treaties.js';
@@ -8,7 +9,7 @@ import { deploymentOrder, siegeOrder } from './SiegeOrders.js';
 import { openTactics,trialTactics,resolveSites,siteScore,upkeep,recordImpact,delayedSource,highlight,review,validateTactics } from './FieldTactics.js';
 import { beginSaga,settleSaga,inviteToCourt,rematchLine,validateSaga,witness } from './Saga.js';
 import {campaignOpening,restoredOpening,validateReplay,battleDeath,chapterTick,closeWinter,timeExpired} from './ScenarioExpansion.js';
-import { damageExperience, settleCampaignGrowth, monthlyCivicExperience, rivalTrainingExperience, validateGrowth } from './CampaignGrowth.js';
+import { experienceToNext, experienceRemaining, recordPromotion, damageExperience, settleCampaignGrowth, monthlyCivicExperience, rivalTrainingExperience, validateGrowth } from './CampaignGrowth.js';
 import { validateBuilds, supportFor, screenValue, studyPower, fieldPath, fieldStudy, talentSaving, traitsFor, TRAIT_LEVEL } from './OfficerTraits.js';
 import {artOutcome} from './ArtTactics.js';
 import { citySpecialty, specialtyEffect, garrisonBenefits } from './CitySpecialties.js';
@@ -42,10 +43,10 @@ import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
 import {battleStoryRecorder,validMemories} from './BondStories.js';
 import {friend as bondPartner,openBonds,refreshBonds,spellBond,studentFor} from './OfficerBonds.js';
-import { recordTuition, careerEvent, careerLevel, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
+import { recordTuition, careerEvent, creditCast, creditGuard, civicDeed, creditImpact, leaveService, validCareer, validateService } from './OfficerCareer.js';
 import { beginCampaignChronicle, recordCampaignArrival, recordCampaignBattle, recordCampaignCityGain, recordCampaignHoldings, recordCampaignItem, recordCampaignOfficer, validCampaignChronicle } from './CampaignChronicle.js?v=20261212-chronicle';
 import { BATTLE_RETREAT_DIALOGUE, OFFICER_RETREAT_DIALOGUE, chooseDialogue, OFFICER_DIALOGUE, OFFICER_SIGNATURE_DIALOGUE, SEARCH_PATRON_CLUES, SEARCH_VISIT_DIALOGUES } from './OfficerDialogue.js?v=20261212-retreat-lines';
-import { actionBlocked, effectiveCondition, countMissedAction, MAX_MISSED_ACTIONS, battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, surroundDamage, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
+import { planAfterPass, actionBlocked, effectiveCondition, countMissedAction, MAX_MISSED_ACTIONS, battleFoodConsumption, makeBattleMap, MAX_BATTLE_GENERALS, reachableTiles, distanceField, movementCostKey, marchMountSaving, canAttack, attackError, distance, alive, canAct, attackDamage, heartMirrorReady, skillRecipients, skillDamage, tacticHit, skillStatus, knockback, isolated, surroundAttackers, surroundDamage, skillSuccessChance, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, MAX_GENERAL_LEVEL, recoveryLimit, battleRoll, nextWeather, tileAt, terrainCombatModifiers, occupantAt, battleFacing, battlePathFacing } from './BattleCore.js?v=20261212-joint-defense';
 import { attackScore, bestSkill } from './BattleActionScores.js';
 import { beginLedger, consumeItem } from './TreasureLedger.js';
 import { legendRoute, validateRoute } from './RelicStories.js';
@@ -105,7 +106,7 @@ function attackExperience(battle,unit,target,strike){
 }
 export { MAX_GENERAL_LEVEL };
 export const GENERAL_LEVEL_EXPERIENCE = 100;
-export const MONTHLY_GENERAL_EXPERIENCE = 4;
+export const MONTHLY_GENERAL_EXPERIENCE = 3;
 const classicRules = Object.freeze({
   farm: { label: '开垦', money: 50, stamina: 8 },
   trade: { label: '招商', money: 50, stamina: 8 },
@@ -2003,11 +2004,12 @@ export class GameModel {
           (general.equipment.some(item => item.name === '孟德新书') ? 4 : 0);
         if (!monthlyExperience) continue;
         general.experience = (general.experience ?? 0) + monthlyExperience;
-        if (general.experience < GENERAL_LEVEL_EXPERIENCE) continue;
+        const threshold=this.state.ruleset==='baye2'?experienceToNext(general.level):GENERAL_LEVEL_EXPERIENCE;
+        if (general.experience < threshold) continue;
         general.level++;
         general.experience = general.level===MAX_GENERAL_LEVEL && this.state.ruleset==='baye2'
-          ? 0 : general.experience-GENERAL_LEVEL_EXPERIENCE;
-        careerLevel(this.state, general, SKILLS[artId(general)]?.name);
+          ? 0 : general.experience-threshold;
+        recordPromotion(this.state,general);
       }
     }
     recordCampaignHoldings(this.state);
@@ -2600,7 +2602,12 @@ export class GameModel {
     unit.moveDistance = Math.abs(unit.x - x) + Math.abs(unit.y - y);
     unit.x = x; unit.y = y; unit.moved = true;
     const mountSaving = marchMountSaving(battle, unit, move.path);
-    this.battleLog(`${unit.name}移至${tileAt(battle, x, y) === 'city' ? '城池核心' : '新位置'}，还可攻击、施计或待机。${mountSaving ? `的卢节省 ${mountSaving} 点移动力。` : ''}`);
+    if(unit.afterPass){
+      delete unit.afterPass;
+      unit.acted=true;
+      unit.previous=null;
+      this.battleLog(unit.name+'穿阵后再次移动，行动结束。');
+    }else this.battleLog(`${unit.name}移至${tileAt(battle, x, y) === 'city' ? '城池核心' : '新位置'}，还可攻击、施计或待机。${mountSaving ? `的卢节省 ${mountSaving} 点移动力。` : ''}`);
     if (battle.mode === 'attack' && x === battle.map.objective.x && y === battle.map.objective.y) {
       this.finishBattle('player', '攻占城池核心');
       return;
@@ -2656,20 +2663,21 @@ export class GameModel {
     const general = this.battleGeneral(attacker);
     if (!general || !total) return;
     if(this.state.ruleset==='baye2'){
-      const remaining=(MAX_GENERAL_LEVEL-general.level)*GENERAL_LEVEL_EXPERIENCE-(general.experience||0);
+      const remaining=experienceRemaining(general);
       total=Math.min(total,remaining);
       if(total<=0)return;
     }
     general.experience = (general.experience || 0) + total;
     let leveled = false;
-    if (general.experience >= GENERAL_LEVEL_EXPERIENCE) {
-      general.experience -= GENERAL_LEVEL_EXPERIENCE;
+    const threshold=this.state.ruleset==='baye2'?experienceToNext(general.level):GENERAL_LEVEL_EXPERIENCE;
+    if (general.experience >= threshold) {
+      general.experience -= threshold;
       if (general.level < MAX_GENERAL_LEVEL) {
         general.level++;
         Object.assign(attacker, this.promotionStats(general, general.level));
         attacker.maxMp = battleMaxMp(attacker);
         const art=artId(attacker);
-        if (!this.battle.rival) careerLevel(this.state, general, SKILLS[art]?.name, this.city(this.battle.toId)?.name);
+        if (!this.battle.rival) recordPromotion(this.state,general,this.city(this.battle.toId)?.name);
         if (attacker.buildRules && general.level===5 && fieldPath(attacker))
           this.battleLog(general.name+'领悟「'+fieldStudy[fieldPath(attacker)][0]+'」。');
         if (attacker.buildRules && general.level===TRAIT_LEVEL && traitsFor(attacker).length)this.battleLog(general.name+'特性精通 · '+traitsFor(attacker).map(t=>t.name).join('、')+'。');
@@ -2686,7 +2694,7 @@ export class GameModel {
     }
     attacker.experience = general.experience;
     if (effect) effect.experience = { unitId: attacker.id, gained: total, value: attacker.experience };
-    const progress=general.level>=MAX_GENERAL_LEVEL?'已满级':general.experience+'/'+GENERAL_LEVEL_EXPERIENCE;
+    const progress=general.level>=MAX_GENERAL_LEVEL?'已满级':general.experience+'/'+(this.state.ruleset==='baye2'?experienceToNext(general.level):GENERAL_LEVEL_EXPERIENCE);
     this.battleLog(`${general.name}获得战场经验 ${total}${leveled ? `，升至 ${general.level} 级` : ''}（${progress}）。`);
   }
 
@@ -2777,7 +2785,9 @@ export class GameModel {
     let note=strike?.traits.join(' · ') || (advisorBoost(attacker,skillId)?'军师运筹':mysticBoost(attacker,skillId)?'天师驭象':'');
     if(field){
       const count=beneficiaries(battle,field).length;
-      if(skillId==='hawkWatch')note='阵内敌军 '+count+' 队 · 两格 · 两轮 · 反制一次';
+      if(field.rounds===3)note=(skillId==='eightGates'?'困敌 ':skillId==='hawkWatch'?'阵内敌军 ':'护持 ')+count+' 队 · 两格 · 三轮';
+      else if(field.charges===3)note='破绽 · 两轮内强化三次普攻';
+      else if(skillId==='hawkWatch')note='阵内敌军 '+count+' 队 · 两格 · 两轮 · 反制一次';
       else if(skillId==='tenVictories')note='破绽 · 两轮内强化两次普攻';
       else note=(skillId==='eightGates'?'困敌 ':'护持 ')+count+' 队 · 两格 · 两轮';
     }
@@ -2799,7 +2809,8 @@ export class GameModel {
     if (chance) {
       const general = this.battleGeneral(attacker);
       const total = attackExperience(battle,attacker,target,strike);
-      const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >= GENERAL_LEVEL_EXPERIENCE;
+      const promoted = general && general.level < MAX_GENERAL_LEVEL && (general.experience || 0) + total >=
+        (this.state.ruleset==='baye2'?experienceToNext(general.level):GENERAL_LEVEL_EXPERIENCE);
       const recipient = promoted ? { ...attacker, ...this.promotionStats(general, general.level + 1) } : attacker;
       counterHit = troopDamage(recipient, attackDamage(battle, strike.responder, recipient, COUNTER_DAMAGE_MULTIPLIER));
     }
@@ -2918,6 +2929,7 @@ export class GameModel {
     const push = skillId==='crescent' ? knockback(battle,unit,target,artDamage) : null;
     const surrounding = skillId === 'surround' ? surroundAttackers(battle, unit, target) : [];
     if (effect && surrounding.length) effect.origins = surrounding.map(({ x, y }) => ({ x, y }));
+    const follow=skillId==='dragonPass' && activeMastery(unit,skillId)?.step;
     const awakening = skill.resolveCost ? artOutcome(battle,unit,skillId,target,artDamage) : null;
     if (skill.resolveCost) unit.resolve = resolveValue(unit) - skill.resolveCost;
     const cost=tacticCost(unit,skill);
@@ -2974,8 +2986,8 @@ export class GameModel {
         effect.field=field;
         for(const u of affectedUnits)effect.impacts.push(this.battleImpact(u,u.troops));
       }
-      this.battleLog(skillId==='tenVictories'?'郭嘉识破'+target.name+'的破绽，两轮内可集火两次。':
-        unit.name+'布下'+skill.name+'，阵内'+affectedUnits.length+'队，持续两轮。');
+      this.battleLog(skillId==='tenVictories'?'郭嘉识破'+target.name+'的破绽，两轮内可集火'+(field.charges===3?'三':'两')+'次。':
+        unit.name+'布下'+skill.name+'，阵内'+affectedUnits.length+'队，持续'+(field.rounds===3?'三':'两')+'轮。');
       this.battleExperience(unit,8,effect);
     } else if (skillId === 'change') {
       battle.weather = nextWeather(battle);
@@ -3013,7 +3025,7 @@ export class GameModel {
         const condition = effectiveCondition(recipient,skill);
         const previousStatus = recipient.status;
         const afflicted = condition && !recipient.status?.[condition];
-        recipient.status = skillStatus(recipient,skillId);
+        recipient.status = skillStatus(recipient,skillId,unit);
         if (!recipient.status?.stone) delete recipient.stoneSource;
         else if (condition === 'stone' && unit.side === 'player' && this.state.chronicle && !battle.rival && !this.state.practice)
           recipient.stoneSource = unit.id;
@@ -3099,10 +3111,27 @@ export class GameModel {
         if(hit)hit.mpChange=value-recipient.mp;
         recipient.mp=value;
       }
+      for(const {unitId,value} of awakening.resolve||[]){
+        battle.units.find(u=>u.id===unitId).resolve=value;
+      }
       if (effect) effect.awakening=awakening;
       this.battleLog(unit.name+' · '+awakening.note+'。');
     }
     if (effect) this.battleEffects.push(effect);
+    if(follow && alive(unit) && distance(unit,battle.map.objective)>0){
+      Object.assign(unit,{afterPass:true,acted:false,moved:false,moveDistance:0});
+      delete unit.chargeDir;
+      const auto=side==='enemy';
+      if(auto || !reachableTiles(battle,unit).length){
+        const plan=auto ? planAfterPass(battle,unit) : null;
+        if(plan?.type==='move'){
+          Object.assign(unit,{x:plan.x,y:plan.y,facing:battlePathFacing(plan.path,unit.facing)});
+          this.battleEffects?.push({type:'move',forced:true,unitId:unit.id,path:plan.path});
+        }
+        delete unit.afterPass;
+        unit.acted=unit.moved=true;
+      }
+    }
     if (push) {
       this.battleEffects?.push({type:'move',forced:true,unitId:target.id,path:[{x:target.x,y:target.y},push]});
       Object.assign(target,push,{previous:null});
@@ -3116,7 +3145,8 @@ export class GameModel {
     if (!canAct(unit)) throw new Error('请选择尚未下令的我军');
     if (unit.previous) recordManeuver(this,unit,unit.previous);
     unit.acted = true;
-    if (this.battle.rangeRule !== 'modern') unit.mp = Math.min(unit.maxMp, unit.mp + 1);
+    if(unit.afterPass)delete unit.afterPass;
+    else if (this.battle.rangeRule !== 'modern') unit.mp = Math.min(unit.maxMp, unit.mp + 1);
     this.battleLog(`${unit.name}待机整队。`);
   }
 
@@ -3387,6 +3417,7 @@ export class GameModel {
     const stateChanges = new Map();
     battle.units.forEach(unit => {
       delete unit.chargeDir;
+      delete unit.afterPass;
       unit.acted = false; unit.moved = false; unit.countered = false; unit.moveDistance = 0; unit.previous = null;
       if (!alive(unit)) return;
       newRound(unit);
@@ -3510,13 +3541,38 @@ export class GameModel {
     return capturedRuler;
   }
 
-  resolveBattleLosers(origin, target, generals) {
+  // Forecast before occupation changes the defending city's owner. The same
+  // percentages drive the confirmation and settlement, without rolling twice.
+  retreatOutlook(side = 'player') {
+    const battle = this.battle;
+    const opening = battle.turn === 1 && battle.units.every(u =>
+      !u.moved && !u.acted && alive(u) && u.troops === u.initialTroops);
+    const risks = new Map();
+    let routed = 0;
+    for (const unit of battle.units) {
+      if (unit.side !== side || !unit.personId) continue;
+      if (!alive(unit)) { routed++; continue; }
+      const general = this.battleGeneral(unit);
+      if (!general) continue;
+      const hasRefuge = this.cities.some(c => c.id !== battle.toId && c.owner === general.owner);
+      // Ordinary escape succeeds on rolls 0 through intelligence, inclusive.
+      const base = Math.max(0, 99 - this.intelligence(general));
+      const lost = unit.initialTroops ? clamp(1 - unit.troops / unit.initialTroops, 0, 1) : 1;
+      const risk = opening ? Math.min(1, base) : Math.round(base * (.2 + .4 * lost));
+      risks.set(general.id, hasRefuge ? risk : 100);
+    }
+    return { opening, risks, routed };
+  }
+
+  resolveBattleLosers(origin, target, generals, withdrawal) {
     const escaped = [], captured = [], fallen = [], rulers = [];
     for (const general of generals) {
       const owner = general.owner;
       const destinations = this.cities.filter(city => city.owner === owner);
       const chance = this.roll(100, 'war');
-      if (chance <= this.intelligence(general) && destinations.length) {
+      const risk = withdrawal?.risks.get(general.id);
+      const escapes = risk === undefined ? chance <= this.intelligence(general) : chance < 100 - risk;
+      if (escapes && destinations.length) {
         const destination = destinations[this.roll(destinations.length, 'war')];
         if (destination !== origin) this.stationExpedition(origin, destination, [general]);
         if(this.state.ruleset==='baye2' && owner!==this.player)
@@ -3525,7 +3581,14 @@ export class GameModel {
         continue;
       }
       if (general.name === owner) rulers.push(owner);
-      if (battleDeath(this.state,!destinations.length,chance)) {
+      // A failed 1% withdrawal always rolls 99. Never reuse that high roll
+      // for casualties: intact opening columns can only be captured, and a
+      // later failed withdrawal gets an independent 4% roll in fierce mode.
+      const organized = risk !== undefined && destinations.length > 0;
+      const killed = organized
+        ? !withdrawal.opening && this.state.replay?.casualty === 'fierce' && battleDeath(this.state,false,this.roll(100,'war'))
+        : battleDeath(this.state,!destinations.length,chance);
+      if (killed) {
         for(const item of general.equipment) {
           if(this.state.ruleset==='baye2') item.recovered=target.name+' · 战后收存'+general.name+'遗物';
           target.items.push({...item,found:true});
@@ -3653,10 +3716,11 @@ export class GameModel {
     target.food = Math.min(65535, target.food + foodSettled);
     const foodDeposited = Math.max(0, target.food - foodBeforeSettlement);
     target.money += moneySettled;
-    const capturedRuler = attackersWin ? this.occupyCity(target, [...columns.values()], defenderGenerals) : null;
     const loser = winner === 'player' ? 'enemy' : 'player';
+    const withdrawal = retreated && this.state.ruleset === 'baye2' ? this.retreatOutlook(loser) : null;
+    const capturedRuler = attackersWin ? this.occupyCity(target, [...columns.values()], defenderGenerals) : null;
     const losingColumns = attackersWin ? [{ source: target, attackers: defenderGenerals }] : [...columns.values()];
-    const aftermath = losingColumns.map(({ source: origin, attackers }) => this.resolveBattleLosers(origin, target, attackers));
+    const aftermath = losingColumns.map(({ source: origin, attackers }) => this.resolveBattleLosers(origin, target, attackers, withdrawal));
     const escaped = aftermath.flatMap(result => result.escaped);
     const captured = aftermath.flatMap(result => result.captured);
     const fallen = aftermath.flatMap(result => result.fallen);
