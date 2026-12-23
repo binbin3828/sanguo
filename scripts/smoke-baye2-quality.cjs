@@ -56,7 +56,7 @@ async function exercise(browser) {
     await tap('[data-step="3"]');
     assert.match(await page.locator('.rq-guide h2').innerText(),/攻城/);
     await tap('[data-pane=settings]');
-    await quality('light','skip');
+    await quality('light','fast');
     await adjust('music',21);await adjust('sound',36);
     await tap('[data-mute=sound]');
     await shot('options-320');
@@ -67,7 +67,7 @@ async function exercise(browser) {
     await page.reload();
     await title();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('sanguo-baye2-presentation'))),
-      {quality:'light',pace:'skip',music:21,sound:36,intro:false});
+      {quality:'light',pace:'fast',music:21,sound:36,intro:false});
     await page.setViewportSize(viewport(320,568));
     await tap('.cover-guide');
     assert.equal(await page.getAttribute('[data-mute=sound]','aria-pressed'),'false');
@@ -156,7 +156,7 @@ async function exercise(browser) {
         await press('quality');await tap('[data-pane=guide]');await shot('battle-advisor');
         await page.setViewportSize(viewport(390,844));
         await page.locator('.rq-sheet[open] .rq-guide').waitFor();
-        await tap('[data-pane=settings]');await quality('light','skip');await close();
+        await tap('[data-pane=settings]');await quality('light','fast');await close();
         await page.waitForFunction(()=>{const c=document.querySelector('.jade-war-canvas');return c&&c.width/c.clientWidth<1.03;});
       }
       await page.evaluate(()=>{
@@ -188,16 +188,15 @@ async function exercise(browser) {
         await tap('[data-lens=danger]');
         await page.waitForTimeout(3500);
       }
-      // Reclaim one turn, then settle the rest using the built-in quick run.
+      // Reclaim one turn, then settle the rest using the 3× auto mode.
       if(i%3===0){
         await press('battle-auto-toggle');
         await page.waitForFunction(()=>document.querySelector('.puyang-stats>span')?.textContent.trim()!=='30/30'&&!!document.querySelector('.battle-auto-toggle.active'));
         await press('battle-auto-toggle');
       }
-      await press('battle-more');
-      await press('quick-open');
-      await press('quick-start');
-      await page.locator('.dispatch-report-footer [data-action=menu]').waitFor({timeout:25000});
+      await press('battle-auto-toggle');
+      await page.locator('.battle-playback [data-rate="3"]').tap();
+      await page.locator('.dispatch-report-footer [data-action=menu]').waitFor({timeout:300000});
       await tap('.dispatch-report-footer [data-action=menu]');
       await title();
       await press('front-gallery');

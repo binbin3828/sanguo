@@ -86,11 +86,10 @@ const assert=require('node:assert/strict');
         assert.match(await page.locator('.battle-unit-detail').innerText(),/盟军/);
       }
       await shot(defend?'defend':'attack');
-      await tap('battle-more');
-      await tap('quick-open');
-      await tap('quick-start');
+      await tap('battle-auto-toggle');
+      await page.locator('.battle-playback [data-rate="3"]').tap();
       const report=page.locator('.siege-report-body');
-      await report.waitFor({timeout:60000});
+      await report.waitFor({timeout:300000});
       const content=await report.innerText();
       assert.ok(names.slice(0,2).every(name=>content.includes(name)));
       assert.match(content,/携粮/);
@@ -104,7 +103,7 @@ const assert=require('node:assert/strict');
       }
       await shot(defend?'defended':'attacked');
       assert.deepEqual(errors,[]);
-      console.log(width,defend?'双路守城':'同盟攻城','名册、快算和战报通过');
+      console.log(width,defend?'双路守城':'同盟攻城','名册、自动作战和战报通过');
       await page.close();
     }
   } finally {await browser.close()}

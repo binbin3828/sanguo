@@ -296,7 +296,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battle-action-bar[data-auto-slot] { visibility:hidden }
 .battle-playback {
   position:fixed; z-index:1200; display:grid; align-items:center;
-  grid-template-columns:1fr 1fr 1.55fr 1.1fr 1.25fr;
+  grid-template-columns:repeat(3,1fr) 1.25fr;
   gap:clamp(3px,1vw,8px); padding-block:3px; box-sizing:border-box;
   border-top:1px solid #ae8046;
 }
@@ -314,9 +314,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battle-playback button:active { transform:translateY(1px); filter:brightness(.88) }
 .battle-playback button:focus-visible { outline:2px solid #c48632; outline-offset:1px }
 @media (orientation:landscape) and (max-height:600px) {
-  .battle-playback { grid-template-columns:repeat(6,1fr); gap:4px }
-  .battle-playback button { grid-column:span 2 }
-  .battle-playback button:nth-child(n+4) { grid-column:span 3 }
+  .battle-playback { grid-template-columns:repeat(2,1fr); gap:4px }
 }
 .battling .battle-side .battle-action-bar {
   display:grid; grid-template-columns:minmax(0,4fr) minmax(0,2.67fr); gap:0; margin:0; padding-top:6px;

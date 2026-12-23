@@ -8,20 +8,20 @@ function numbers(battle) {
     food:fmt(battle.supplies.player)+' 粮'};
 }
 
-export function quickBattlePanel(battle,cityName,running) {
+export function quickBattlePanel(battle,cityName) {
   const stats=numbers(battle);
   const mode=battle.mode==='defend'?'守卫':'攻取';
   return '<div class="report-overlay"><section class="report-dialog quick-battle" role="dialog" aria-modal="true" aria-labelledby="quick-title">'+
     '<header><small>'+mode+cityName+'　·　'+(tactics[battle.tactic]||'稳进')+'</small>'+
-    '<h2 id="quick-title">'+(running?'两军交锋':'快算本战？')+'</h2></header>'+
+    '<h2 id="quick-title">两军交锋</h2></header>'+
     '<div class="quick-round"><strong data-quick="round" aria-live="polite">'+stats.round+'</strong><span data-quick="food">'+stats.food+'</span></div>'+
     '<div class="quick-forces"><span>我军兵力<b data-quick="player">'+stats.player+'</b></span><i>对阵</i><span>敌军兵力<b data-quick="enemy">'+stats.enemy+'</b></span></div>'+
-    '<p>'+(running?'正在逐回合推演，可随时接管。':'从当前局面继续自动作战，略过动画。伤亡、俘虏与粮耗照常结算，仅限此战。')+'</p>'+
-    '<div class="order-dialog-actions">'+(running?
+    '<p>正在逐回合推演，可随时接管。</p>'+
+    '<div class="order-dialog-actions">'+
       '<button class="button quiet" data-action="quick-watch" data-rate="1">自动 1×</button>'+
       '<button class="button quiet" data-action="quick-watch" data-rate="2">自动 2×</button>'+
-      '<button class="button primary" data-action="quick-stop" aria-label="接管战斗">接管</button>':
-      '<button class="button quiet" data-action="quick-stop">返回战场</button><button class="button primary" data-action="quick-start">开始快算</button>')+
+      '<button class="button quiet" data-action="quick-watch" data-rate="3">自动 3×</button>'+
+      '<button class="button primary" data-action="quick-stop" aria-label="接管战斗">接管</button>'+
     '</div></section></div>';
 }
 

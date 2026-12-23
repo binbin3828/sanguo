@@ -8,7 +8,7 @@ async function seed(pace){
   const {checkpoint}=await import('/src/game/SaveStore.js');
   const {setPresentation}=await import('/src/game/Presentation.js');
   const {tileAt}=await import('/src/game/BattleCore.js');
-  setPresentation({pace:['interrupt','suspend','rotate'].includes(pace)?'normal':pace});
+  setPresentation({pace:['suspend','rotate'].includes(pace)?'normal':pace});
   const game=new GameModel(await loadCatalog(),2,'刘备',6012);
   const source=game.ownedCities().find(c=>game.generals(c.id).some(g=>g.name==='赵云'));
   const target=game.expeditionTargets(source).find(c=>c.owner&&game.battleDefenders(c).length);
@@ -64,7 +64,7 @@ async function interruptMarch(browser){
     const result=await page.waitForFunction(()=>{
       const layer=document.querySelector('.jade-viewport')?.jadeLayer;
       if(!layer?.marching)return false;
-      document.querySelector('.rq-skip').click();
+      window.bayeSuspend();
       // The skip should release the march before another animation frame is required.
       return new Promise(resolve=>setTimeout(()=>resolve({walking:layer.marching}),0));
     },null,{timeout:10000});
@@ -79,7 +79,7 @@ async function interruptMarch(browser){
     });
     assert.deepEqual(actual,expected);
     assert.deepEqual(errors,[]);
-    console.log('首队行军中跳过，立即释放动画，全部敌军位置、换日、随机流及存档一致');
+    console.log('首队行军中暂停应用，立即释放动画，全部敌军位置、换日、随机流及存档一致');
   }finally{await page.close();}
 }
 
@@ -122,35 +122,22 @@ async function run(browser,pace){
       document.addEventListener('baye-skip',()=>log.push('skip'));
     });
     await tap('battle-preview-confirm');
-    if(pace==='interrupt'||pace==='suspend'){
+    if(pace==='suspend'){
       await page.waitForFunction(()=>window.skillPlayback.includes('release'));
-      if(pace==='interrupt')await page.locator('.rq-skip').tap();
-      else await page.evaluate(()=>window.bayeSuspend());
+      await page.evaluate(()=>window.bayeSuspend());
     }else if(pace==='rotate'){
       await page.locator('.battle-retreat-caption').waitFor();
       for(const [width,height] of [[320,568],[844,390],[390,844]]){
         await page.setViewportSize({width,height});
-        await page.waitForFunction(()=>{
-          const button=document.querySelector('.rq-skip');
-          const bar=document.querySelector('.battle-map-toolbar')?.getBoundingClientRect();
-          const map=document.querySelector('.battle-minimap-button')?.getBoundingClientRect();
-          if(!button||!bar||!map)return false;
-          const rect=button.getBoundingClientRect();
-          const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
-          // The minimap has a zero rect when the whole battlefield is visible.
-          return rect.height>=40 && rect.right<=bar.right && (!map.width || rect.bottom<=map.top) &&
-            Math.abs(y-bar.top-bar.height/2)<1 && document.elementFromPoint(x,y)===button;
-        },null,{timeout:1200});
+        assert.equal(await page.locator('.rq-skip').count(),0);
       }
-      await page.locator('.rq-skip').evaluate(button=>{button.click();button.click();});
-    }else if(pace==='skip')assert.equal(await page.locator('.rq-skip').count(),0);
+    }
     await page.locator('[data-action=battle-skill-open]:enabled').waitFor();
     if(pace==='suspend')await page.evaluate(()=>window.bayeResume());
     assert.equal(await page.locator('.rq-skip').count(),0);
     const sounds=await page.evaluate(()=>window.skillPlayback);
-    if(['suspend','interrupt'].includes(pace))assert.deepEqual(sounds,['release','stop','skip']);
-    else if(pace==='rotate')assert.deepEqual(sounds,['release','impact','skip']);
-    else assert.deepEqual(sounds,pace==='skip'?[]:['release','impact']);
+    if(pace==='suspend')assert.deepEqual(sounds,['release','stop','skip']);
+    else assert.deepEqual(sounds,['release','impact']);
     const saved=await page.evaluate(async()=>{
       window.bayeSuspend();
       const {readCheckpoint}=await import('/src/game/SaveStore.js');
@@ -168,7 +155,7 @@ async function run(browser,pace){
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   try{
     await interruptMarch(browser);
-    for(const mode of ['interrupt','suspend','rotate','skip','fast','normal'])await run(browser,mode);
+    for(const mode of ['suspend','rotate','skip','fast','normal'])await run(browser,mode);
   }
   finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

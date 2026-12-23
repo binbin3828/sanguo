@@ -1,6 +1,6 @@
 /* Shared interaction and reading standards for the scrolls and sheets. */
 :root { --rq-focus:#c27523; --rq-safe: max(8px,env(safe-area-inset-bottom)) }
-#app :is(button,summary,a,input,select,[role=button]):focus-visible,.rq-skip:focus-visible {
+#app :is(button,summary,a,input,select,[role=button]):focus-visible {
   outline:2px solid var(--rq-focus);outline-offset:-3px;
 }
 #app :is(.jade-campaign,.battle-shell,.jade-opening,.jade-welcome,.campaign-ending,.dispatch-report) :is(button,summary,[role=button]){
@@ -39,7 +39,7 @@
 #app .rq-sheet[open]{display:flex;flex-direction:column}
 .rq-sheet::backdrop{background:#101f20b0}
 .rq-sheet *{box-sizing:border-box}
-#app .rq-sheet button,#app .rq-recovery button,.rq-skip {
+#app .rq-sheet button,#app .rq-recovery button {
   font:600 16px/1.25 var(--jade-body);color:var(--jade-ink);padding:6px 9px;min-height:44px;
   background:#fff9edaa;border:1px solid #a67d4f96;border-radius:3px;cursor:pointer;
 }
@@ -54,7 +54,7 @@
 .rq-controls legend{margin:0 0 6px;font-size:17px}
 .rq-choices{display:flex;gap:5px}
 .rq-choices button{flex:1}
-#app .rq-sheet :is(.rq-choices [aria-pressed=true],.rq-next),#app .rq-recovery button,.rq-skip{
+#app .rq-sheet :is(.rq-choices [aria-pressed=true],.rq-next),#app .rq-recovery button{
   background:var(--jade-key);color:#fff4d8;border:1px solid #ae915e;
 }
 #app .rq-sheet p,#app .rq-recovery p{font:500 15px/1.55 var(--jade-body);color:#61472c;margin:7px 0 16px}
@@ -73,8 +73,6 @@
 #app .rq-sheet .rq-guide p{font-size:17px;line-height:1.6;min-height:5em;color:#40301e}
 .rq-guide footer {display:flex;gap:8px;justify-content:flex-end}
 .rq-guide footer button{flex:1}
-.rq-skip{position:fixed;z-index:1200;right:8px;top:calc(78px + env(safe-area-inset-top));translate:0 -50%;min-height:40px;min-width:96px;box-shadow:0 2px 5px #2018004d;font-size:14px}
-body:has(> .rq-skip) .battle-map-toolbar button:disabled{visibility:hidden}
 #app .rq-recovery{padding:0 10px 2px;margin-block:8px;border:var(--jade-border);color:var(--jade-ink);background:#fffaef9c}
 .rq-recovery summary{padding:12px 0;min-height:44px;font:600 16px/1.25 var(--jade-body);cursor:pointer}
 .rq-recovery>div{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:14px;border-top:var(--jade-border);padding:6px 0}

@@ -13,8 +13,8 @@ function settings(){
   return `<div class="rq-controls">
     ${choices('quality','画面精度',[['full','精细'],['light','流畅']])}
     <p>流畅模式保留地形与战术标记，关闭云雾和待机动作，降低战场分辨率与特效负载。</p>
-    ${choices('pace','战斗演出',[['normal','标准'],['fast','加速'],['skip','跳过']])}
-    <p>跳过行军、交锋和换日动画。仍由你下令，战果照常写入战场纪事。</p>
+    ${choices('pace','战斗演出',[['normal','标准'],['fast','加速']])}
+    <p>手动指挥时可加速播放。自动作战时可选 1×、2×、3×。</p>
     ${gain('music','配乐',musicEnabled())}${gain('sound','音效',soundEffectsEnabled())}
     <button class="rq-reset" data-reset>恢复默认音画</button>
   </div>`;
@@ -27,7 +27,7 @@ function guidance(game,city,safe){
     return [
       ['辨认战场',safe(b.map.name)+' · '+(defense?'守住标记城核。主力不要被诱出城，留一队轮换。':'夺取唯一的城核格，或击溃守军。留意主将安全和剩粮。'),'查看全图','[data-action="battle-overview"]'],
       ['移军与出手','选中己方武将，点亮格行军。长按查看地形。敌势可预判威胁，点击目标先核对损失和反击。'+(sites?'攻方在阶段结束时驻留设施格即可拆除。':''),'返回战场'],
-      ['留下后手','点左上角「军报」查看战场纪事。右上角「军令」可开启快算，正式战局还可在此存档。快算时可随时接管。','查看战场纪事','[data-action="battle-log"]']
+      ['留下后手','点左上角「军报」查看战场纪事。点「自动」可切换 1×、2×、3×，点「接管」恢复手动指挥。','查看战场纪事','[data-action="battle-log"]']
     ];
   }
   let advice='推荐先选「群雄逐鹿」，挑一位拥有数城的君主。点城名看收支与驻将，点粮草查看下月余量。';

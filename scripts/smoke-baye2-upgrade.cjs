@@ -54,8 +54,9 @@ async function readSaved(){
     const tactics=before[1].tactics;
     assert.equal(await page.locator('.ft-work').count(),tactics?.sites?.length||0);
     await tap('.ft-sheet [data-close]');
-    await act('battle-more');await act('quick-open');await act('quick-start');
-    await page.locator('.dispatch-report[open]').waitFor({timeout:35000});
+    await act('battle-auto-toggle');
+    await page.locator('.battle-playback [data-rate="3"]').tap();
+    await page.locator('.dispatch-report[open]').waitFor({timeout:300000});
     assert.equal(await page.locator('.ft-review').count(),Number(!!tactics));
     assert.deepEqual((await page.evaluate(async()=>{
       const {readSlot}=await import('./src/game/SaveStore.js');

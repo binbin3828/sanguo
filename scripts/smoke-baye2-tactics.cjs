@@ -78,8 +78,9 @@ async function run(browser,width,height,road){
     assert.match(txt,/普攻倍率 80%/);assert.match(txt,/反击/);
     assert.ok(txt.replace(/,/g,'').includes(String(scene.forecast)));
     await shot('forecast');await tap('battle-preview-cancel');
-    await tap('battle-more');await tap('quick-open');await tap('quick-start');
-    await L('.ft-review summary').tap({timeout:20000});
+    await tap('battle-auto-toggle');
+    await page.locator('.battle-playback [data-rate="3"]').tap();
+    await L('.ft-review summary').tap({timeout:300000});
     await L('.ft-review table').scrollIntoViewIfNeeded();
     // A complete roster scrolls vertically in landscape. Both ends must be
     // reachable without panning the dialog sideways.

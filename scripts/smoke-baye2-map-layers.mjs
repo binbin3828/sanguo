@@ -22,7 +22,6 @@ try {
   await tap('[data-ruler=孙权]');
   await tap('[data-action=start]');
   await page.waitForSelector('.jw-layers');
-  if (await page.locator('.rq-skip').count()) await tap('.rq-skip');
   await tap('.map-city[data-city=建业]');
   for (const [width,height] of [[390,844],[320,568],[360,740],[430,932],[568,320],[667,375],[1024,768]]) {
     await page.setViewportSize({width,height});

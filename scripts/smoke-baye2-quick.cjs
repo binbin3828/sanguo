@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
  try {
-  for(const width of [320,360,430]) {
+  for(const width of [430,320,390]) {
    const page=await browser.newPage({viewport:{width,height:width===320?640:800},isMobile:true,hasTouch:true});
    page.setDefaultTimeout(10000);
    const errors=[];
@@ -41,14 +41,17 @@ const assert=require('node:assert/strict');
      await page.reload();await tap('load-slot');
      await page.locator('.battle-shell:not([inert])').waitFor();
    };
-   const open=async()=>{await tap('battle-more');await tap('quick-open')};
    await load();
    if(width!==430){
+     await tap('battle-more');
+     assert.equal(await page.locator('[data-action=quick-open]').count(),0);
+     await tap('battle-more');
+     await page.evaluate(async()=> (await import('/src/game/Presentation.js')).setPresentation({pace:'skip'}));
+     assert.equal(await page.evaluate(()=>document.documentElement.dataset.pace),'normal');
+     await tap('battle-auto-toggle');
      const bar=page.locator('.battle-playback');
      const speed=rate=>bar.locator('[data-rate="'+rate+'"]');
-     const skip=bar.locator('[data-action=battle-skip]');
-     await page.evaluate(async()=> (await import('/src/game/Presentation.js')).setPresentation({pace:'skip'}));
-     await tap('battle-auto-toggle');
+     assert.deepEqual(await bar.locator('button').allTextContents(),['1×','2×','3×','接管']);
      assert.equal(await speed(1).getAttribute('aria-pressed'),'true');
      await shot('watch');
      if(width===320) {
@@ -59,77 +62,42 @@ const assert=require('node:assert/strict');
        await page.setViewportSize({width:320,height:640});
        await page.waitForFunction(()=>document.querySelector('.battle-playback').getBoundingClientRect().height<90);
      }
-     await speed(2).tap();
-     assert.equal(await speed(2).getAttribute('aria-pressed'),'true');
-     await skip.tap();
-     assert.equal(await skip.getAttribute('aria-pressed'),'true');
-     assert.equal(await skip.innerText(),'恢复动画');
-     assert.match(await page.locator('.battle-instruction-text').innerText(),/已跳过动画/);
-     await shot('watch-skip');
-     await skip.tap();
-     assert.equal(await speed(2).getAttribute('aria-pressed'),'true');
-     assert.equal(await skip.innerText(),'跳过动画');
-     await skip.tap();
-     await tap('battle-quick');
-     await shot('watch-quick');
-     await page.locator('[data-action=quick-watch][data-rate="2"]').tap();
-     assert.equal(await speed(2).getAttribute('aria-pressed'),'true');
-     assert.equal(await skip.getAttribute('aria-pressed'),'false');
-     await skip.tap();
-     await tap('battle-auto-toggle');
+     for(const rate of [2,3]){
+       await speed(rate).tap();
+       assert.equal(await bar.locator('[aria-pressed=true]').innerText(),rate+'×');
+     }
+     await page.locator('.battle-end-turn').filter({hasText:'进行中'}).waitFor({state:'attached'});
+     assert.equal(await page.locator('.rq-skip').count(),0);
+     await speed(1).tap();
+     assert.equal(await bar.locator('[aria-pressed=true]').innerText(),'1×');
+     await bar.locator('[data-action=battle-auto-toggle]').tap();
+     await page.locator('[data-action=battle-auto-toggle]:enabled').waitFor();
      assert.equal(await bar.count(),0);
-     assert.equal(await page.evaluate(()=>document.documentElement.dataset.pace),'skip');
      await tap('battle-auto-toggle');
      assert.equal(await speed(1).getAttribute('aria-pressed'),'true');
-     assert.equal(await skip.getAttribute('aria-pressed'),'false');
-     await tap('battle-auto-toggle');
-     await open();
-     await shot('quick');
      assert.ok(await page.evaluate(()=>window.bayeBack()));
-     assert.equal(await page.locator('.quick-battle').count(),0);
-     await open();await tap('quick-start');
-   }else {
-     await page.locator('.quick-battle [data-action=quick-stop]').waitFor();
-     assert.match(await page.locator('#quick-title').innerText(),/两军交锋/);
+     assert.equal(await bar.count(),0);
+     assert.deepEqual(errors,[]);
+     console.log('战场三档倍速、接管、返回通过',width);
+     await page.close();
+     continue;
    }
    await page.locator('.quick-battle [data-action=quick-stop]').waitFor();
-   if(width===320)await tap('quick-stop');
-   else assert.ok(await page.evaluate(()=>window.bayeBack()));
-   assert.equal(await page.locator('.quick-battle').count(),0);
-   await load();
-   assert.equal(await page.locator('.quick-battle').count(),0);
-   if(width===360){
-     await tap('battle-auto-toggle');
-     const speed2=page.locator('.battle-playback [data-rate="2"]');
-     await speed2.tap();
-     await tap('battle-skip');
-     const name=await page.locator('.battle-detail-name').innerText();
-     await page.waitForFunction(previous=>{
-       const current=document.querySelector('.battle-detail-name')?.innerText;
-       return current && current!==previous;
-     },name);
-     assert.equal(await page.locator('[data-action=battle-skip]').innerText(),'恢复动画');
-     await speed2.tap();
-     assert.equal(await speed2.getAttribute('aria-pressed'),'true');
-     await page.locator('.battle-end-turn').filter({hasText:'进行中'}).waitFor({state:'attached'});
-     await tap('battle-skip');
-     assert.equal(await page.locator('[data-action=battle-skip]').getAttribute('aria-pressed'),'true');
-     await tap('battle-quick');
-   } else {await open();await tap('quick-start');}
-   console.log('开始快算',width,expected.actions,expected.slices);
-   await page.locator('.battle-dispatch,.siege-dispatch').waitFor({timeout:20000});
+   await shot('delegated');
+   await page.locator('.quick-battle').waitFor({state:'detached'});
+   await page.locator('.battle-dispatch[open],.siege-dispatch[open]').waitFor({timeout:20000});
    await shot('quick-result');
    const actual=await page.evaluate(async()=>{
      const {readCheckpoint}=await import('/src/game/SaveStore.js');
      const {state}=readCheckpoint();
-     if(state.battle||!state.pendingMonth)throw Error('战报跨过了本月');
+     if(state.battle||!state.pendingMonth)throw Error("战报跨过了本月");
      return {report:state.lastBattleReport,random:state.random};
    });
    assert.deepEqual(actual.report,JSON.parse(JSON.stringify(expected.report)));
    assert.deepEqual(actual.random,expected.random);
    await page.reload();await tap('load-slot');await page.locator('.battle-dispatch,.siege-dispatch').waitFor();
    assert.deepEqual(errors,[]);
-   console.log('快算、接管、战中恢复、战果一致、战报重载通过',width,expected.actions,expected.slices);
+   console.log('委派作战、战果一致、战报重载通过',width,expected.actions,expected.slices);
    await page.close();
   }
  } finally {await browser.close()}

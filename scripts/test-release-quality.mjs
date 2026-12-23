@@ -28,7 +28,7 @@ test('行军沿用短程节拍，长程压缩到 720 毫秒，回放、击退和
     if(steps<=4)assert.equal(ms,165);
     assert.ok(ms*steps<=720 && ms>=90);
     assert.equal(marchStepDuration(steps,{pace:'fast'}),ms/2);
-    assert.equal(marchStepDuration(steps,{pace:'skip'}),0);
+    assert.equal(marchStepDuration(steps,{pace:'skip'}),ms);
     assert.equal(marchStepDuration(steps,{forced:true,brisk:true}),110);
   }
   assert.equal(marchStepDuration(2,{replay:true}),147);
@@ -46,6 +46,7 @@ test('移动设备设置边界、持久化及存储受限降级，不写入战�
   const db=storage(),game=fresh(6000),before=JSON.stringify(game);
   assert.deepEqual(normalizePresentation({music:1.2,sound:121,pace:'turbo',quality:true,intro:0}),defaults);
   assert.ok(setPresentation({music:0,sound:33,quality:'light',pace:'skip',intro:false}));
+  assert.equal(presentation.pace,'normal');
   assert.deepEqual((await import('../src/game/Presentation.js?cold-start')).presentation,presentation);
   db.set('sanguo-baye2-presentation','{');
   assert.deepEqual((await import('../src/game/Presentation.js?damaged')).presentation,defaults);

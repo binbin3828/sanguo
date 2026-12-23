@@ -23,12 +23,12 @@ export function marchStepDuration(steps,{forced=false,replay=false,brisk=false,p
   const extra=Math.max(0,steps-2);
   const ms=forced?110:brisk?Math.max(58,82-6*extra):
     replay?Math.max(103,147-6*extra):Math.min(165,720/steps);
-  return pace==='skip'?0:pace==='fast'?ms/2:ms;
+  return pace==='fast'?ms/2:ms;
 }
 export function normalizePresentation(value){
   const level=k=>Number.isInteger(value?.[k])&&value[k]>=0&&value[k]<=100?value[k]:defaults[k];
   return {quality:value?.quality==='light'?'light':'full',
-    pace:['normal','fast','skip'].includes(value?.pace)?value.pace:'normal',
+    pace:value?.pace==='fast'?'fast':'normal',
     music:level('music'),sound:level('sound'),intro:value?.intro!==false};
 }
 let saved;

@@ -367,8 +367,6 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, ra
     }
     const rect = viewport.getBoundingClientRect();
     const controls = [...frame.querySelectorAll('.battle-minimap-button,.jade-camera,.battle-skill-title')];
-    const skip = document.querySelector('.rq-skip');
-    if (skip) controls.push(skip);
     span.exclusions = controls.map(el=>{
       const box=el.getBoundingClientRect();
       return {x:box.left-rect.left+box.width/2,y:box.top-rect.top+box.height/2,

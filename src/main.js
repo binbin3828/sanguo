@@ -126,14 +126,12 @@ let stopQuick=null;
 let autoBattleEnabled = false;
 let autoBattleTimer = null;
 let autoBattleRate = 1;
-let autoSkipAnimations = false;
 let autoDeadline = 0;
 let autoControls = null;
-let autoQuickPending = false;
 let battleMotion = null;
 const currentAutoRate = () => autoBattleRate;
-const battlePace = () => autoBattleEnabled ? (autoSkipAnimations ? 'skip' : 'normal') : presentation.pace;
-const autoBattleHint = () => autoSkipAnimations ? `自动 ${autoBattleRate}× · 已跳过动画` : '自动作战中，可随时接管';
+const battlePace = () => autoBattleEnabled ? 'normal' : presentation.pace;
+
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = value => Number(value || 0).toLocaleString('zh-CN');
 const exchangeLimit = (city, direction) => ui.game.exchangeLimit(city,direction);
@@ -2461,7 +2459,7 @@ function battleHeader(battle, city, dialogOpen) {
           ${isSiege(battle.map)?`<small class="puyang-upkeep">每回合耗粮 ${fmt(upkeep)}</small>`:''}
           ${isSiege(battle.map) && window.AndroidBattleView?.setLandscape
             ? btn(wideBattle?'切换竖屏':'切换横屏','battle-orientation','quiet'):''}
-          ${btn('快算本战', 'quick-open', 'quiet')}
+
           ${musicButton('button quiet')}
           ${btn('音画设置','quality','quiet')}
           ${ui.game.state.practice ? btn('更换战场','front-gallery','quiet')+btn('退出演练','menu','quiet') : btn('保存战局', 'save', 'quiet')}
@@ -3203,7 +3201,7 @@ function battleScreen() {
   }).join('');
   const assaultTerrains = targetingSkill === 'assault' ? Object.entries(TERRAIN).filter(([kind]) => skillAllowsTargetTerrain('assault', kind))
     .map(([, terrain]) => terrain.name).join('、') : '';
-  const modeHint = autoBattleEnabled ? autoBattleHint() : ui.battleAnimating ? '战斗进行中' :
+  const modeHint = autoBattleEnabled ? '自动作战中，可随时接管' : ui.battleAnimating ? '战斗进行中' :
     ui.battlePreview ? '确认行动或改选目标' :
     !canAct(chosen) ? '请选择一名可行动武将' :
     chosen.afterPass ? '七进七出 · 可再移动至多三格，或待机' :
@@ -3297,7 +3295,7 @@ function updateBattleWeather(weather) {
 }
 
 function battlePanels(game, battle) {
-  if(quickOpen) return quickBattlePanel(battle,safe(game.city(battle.toId).name),!!stopQuick);
+  if(quickOpen) return quickBattlePanel(battle,safe(game.city(battle.toId).name));
   const interactions = [];
   if (ui.battleTerrainOpen && ui.battleInspectTile) {
     interactions.push(battleTerrainDialog(battle, ui.battleInspectTile));
@@ -4053,7 +4051,7 @@ async function finishBattleMarch(preview, unitId) {
     }
     const options = battleCombatOptions(battle, movedUnit);
     const othersCanAct = battle.units.some(unit => unit.side === 'player' && unit.id !== unitId && canAct(unit));
-    if (autoBattleEnabled && !autoQuickPending && !options.attackReady && !options.anySkillReady && !othersCanAct) {
+    if (autoBattleEnabled && !options.attackReady && !options.anySkillReady && !othersCanAct) {
       ui.game.battleWait(unitId);
       ui.battleMode = 'move';
       autoFinishTurn = true;
@@ -4067,10 +4065,8 @@ async function finishBattleMarch(preview, unitId) {
   } finally {
     ui.battleAnimating = false;
     skipReplay = false;
-    if (!transferToQuickBattle()) {
-      if (!autoFinishTurn || !scheduleEnemyTurnIfReady()) render();
-      queueAutoBattleStep();
-    }
+    if (!autoFinishTurn || !scheduleEnemyTurnIfReady()) render();
+    queueAutoBattleStep();
   }
 }
 
@@ -4218,7 +4214,7 @@ function playBattleExchange(effect, quick) {
 async function showBattleTurnNotice(side, day, previousWeather, weather) {
   const shell = app.querySelector('.battle-shell');
   const toolbar = shell?.querySelector('.battle-map-toolbar');
-  if (!toolbar || document.hidden || battlePace()==='skip'||skipReplay) return;
+  if (!toolbar || document.hidden || skipReplay) return;
   const overlay = document.createElement('div');
   const enemy = side === 'enemy';
   const weatherChanged = !enemy && previousWeather !== weather;
@@ -4264,15 +4260,6 @@ async function showBattleTurnNotice(side, day, previousWeather, weather) {
 }
 
 let skipReplay=false;
-// Keep a single button outside the rerendered map so a tap across two
-// consecutive cues still lands. Use the space of the disabled map controls.
-function positionReplaySkip(button){
-  const toolbar=app.querySelector('.battle-map-toolbar');
-  if(!toolbar)return;
-  const rect=toolbar.getBoundingClientRect();
-  button.style.right=Math.max(8,innerWidth-rect.right+8)+'px';
-  button.style.top=(rect.top+rect.bottom)/2+'px';
-}
 function interruptReplay(){
   if(skipReplay)return;
   skipReplay=true;
@@ -4281,16 +4268,6 @@ function interruptReplay(){
 }
 async function playBattleEffects(effects, targetCityId, quick = false, completedId = null) {
   skipReplay=false;
-  const skip=document.createElement('button');
-  skip.className='rq-skip';
-  skip.textContent='跳过动画';
-  skip.onclick=()=>{interruptReplay();skip.remove();};
-  const position=()=>positionReplaySkip(skip);
-  if (!autoBattleEnabled) {
-    position();
-    window.addEventListener('resize',position);
-    document.body.append(skip);
-  }
   try {
     for (const [index,effect] of effects.entries()) {
       if(skipReplay||document.hidden)break;
@@ -4315,8 +4292,6 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
     }
   } catch (error) { console.warn('战斗特效中断，显示最终战况', error); }
   finally {
-    window.removeEventListener('resize',position);
-    skip.remove();
     const nextBattle = ui.game.battle;
     if (nextBattle?.turn > ui.battleReplay.turn) {
       const previousWeather = ui.battleReplay.weather;
@@ -4328,7 +4303,6 @@ async function playBattleEffects(effects, targetCityId, quick = false, completed
     battleReplayEnemyId = null;
     ui.battleReplay = null;
     ui.battleAnimating = false;
-    if (transferToQuickBattle()) return;
     if (!ui.game.battle) { ui.screen = 'game'; ui.unitId = null; showBattleReport(targetCityId); }
     else if (quick) advanceBattleSelection();
     else if (advanceBattleSelection(completedId)) { queueAutoBattleStep(); return; }
@@ -4361,7 +4335,6 @@ async function startEnemyTurn(battle) {
   autoEnemyTurnPending = false;
   ui.battleAnimating = false;
   skipReplay = false;
-  if (transferToQuickBattle()) return;
   if (ui.screen !== 'battle' || ui.game?.battle !== battle) return;
   try { if (!startBattleEffects(() => ui.game.endBattleTurn(), { resetSelection: true })) { render(); queueAutoBattleStep(); } }
   catch (error) { console.error('敌军回合失败', error); stopAutoBattle(); ui.toast = error.message; render(); }
@@ -4380,7 +4353,7 @@ function startBattleEffects(action, { resetSelection = false } = {}) {
   ui.battleMode = 'move';
   const advancesDay = ui.game.battle?.turn > before.turn;
   if (advancesDay || !ui.game.battle || !autoBattleEnabled) saveProgress();
-  if (battlePace()==='skip'||(!effects.length && !advancesDay)) {
+  if (!effects.length && !advancesDay) {
     if (!ui.game.battle) { ui.screen = 'game'; showBattleReport(before.toId); }
     else if (resetSelection) advanceBattleSelection();
     return false;
@@ -4449,18 +4422,6 @@ function positionAutoControls() {
   Object.assign(autoControls.style, {left:left+'px', top:top+'px', width:width+'px', height:height+'px'});
 }
 
-function setAutoSkipAnimations(skip) {
-  autoSkipAnimations = skip;
-  const toggle = autoControls.querySelector('[data-action="battle-skip"]');
-  toggle.textContent = skip ? '恢复动画' : '跳过动画';
-  toggle.setAttribute('aria-pressed', String(skip));
-  for (const option of autoControls.querySelectorAll('[data-rate]'))
-    option.setAttribute('aria-pressed', String(!skip && Number(option.dataset.rate) === autoBattleRate));
-  const hint = app.querySelector('.battle-instruction-text');
-  if (hint) hint.textContent = hint.title = autoBattleHint();
-  if (skip && ui.battleAnimating) interruptReplay();
-}
-
 function startAutoBattle(rate = 1) {
   autoBattleEnabled = true;
   autoBattleRate = rate;
@@ -4472,10 +4433,7 @@ function startAutoBattle(rate = 1) {
   autoControls.setAttribute('role','group');
   autoControls.setAttribute('aria-label','自动作战');
   autoControls.innerHTML = `
-    <button data-rate="1" aria-label="自动作战 1 倍速" aria-pressed="${rate===1}">1×</button>
-    <button data-rate="2" aria-label="自动作战 2 倍速" aria-pressed="${rate===2}">2×</button>
-    <button data-action="battle-skip" aria-pressed="false">跳过动画</button>
-    <button data-action="battle-quick" aria-label="快算本战">快算</button>
+    ${[1,2,3].map(speed => `<button data-rate="${speed}" aria-label="自动作战 ${speed} 倍速" aria-pressed="${rate===speed}">${speed}×</button>`).join('')}
     <button class="battle-auto-toggle active" data-action="battle-auto-toggle" aria-label="接管作战，停止自动">接管</button>`;
   autoControls.addEventListener('click',event=>{
     const button=event.target.closest('button');
@@ -4483,34 +4441,20 @@ function startAutoBattle(rate = 1) {
     if (button.dataset.rate) {
       const remaining = Math.max(0,autoDeadline-performance.now()) * autoBattleRate;
       autoBattleRate = Number(button.dataset.rate);
-      setAutoSkipAnimations(false);
+      for (const option of autoControls.querySelectorAll('[data-rate]'))
+        option.setAttribute('aria-pressed', String(option === button));
       if (battleMotion) battleMotion.playbackRate = autoBattleRate;
       if (autoBattleTimer !== null) {
         clearTimeout(autoBattleTimer);
         autoBattleTimer = null;
         queueAutoBattleStep(remaining);
       }
-    } else if (button.dataset.action === 'battle-skip') {
-      setAutoSkipAnimations(!autoSkipAnimations);
-    } else if (button.dataset.action === 'battle-quick') {
-      autoQuickPending = true;
-      if (ui.battleAnimating) interruptReplay();
-      else transferToQuickBattle();
     } else takeOverBattle();
   });
   document.body.append(autoControls);
   window.addEventListener('resize',positionAutoControls);
   render();
   queueAutoBattleStep(1100);
-}
-
-// Movement is committed after the animation, attacks before it. Hand over
-// only at a settled boundary so quick mode cannot repeat or drop an order.
-function transferToQuickBattle() {
-  if (!autoQuickPending || !ui.game?.battle || ui.screen !== 'battle') return false;
-  stopAutoBattle();
-  beginQuickBattle(1000);
-  return true;
 }
 
 function takeOverBattle() {
@@ -4521,8 +4465,6 @@ function takeOverBattle() {
 
 function stopAutoBattle() {
   autoBattleEnabled = false;
-  autoSkipAnimations = false;
-  autoQuickPending = false;
   autoControls?.remove();
   autoControls = null;
   window.removeEventListener('resize',positionAutoControls);
@@ -4712,7 +4654,7 @@ app.addEventListener('click', event => {
       return;
     }
     let nextFocus;
-    if(quickOpen && !['quick-stop','quick-start','quick-watch'].includes(a)) return;
+    if(quickOpen && !['quick-stop','quick-watch'].includes(a)) return;
     if (autoBattleEnabled && ui.screen === 'battle' && !['battle-auto-toggle', 'retreat', 'battle-minimap-pick', 'battle-focus-player', 'battle-focus-city'].includes(a)) return;
     // 短屏上行军后自动展开的计谋列表会盖住定位落点，定位时仅收起未选计谋的列表。
     if (ui.battleMode==='skills' && !ui.battlePreview &&
@@ -5646,17 +5588,11 @@ app.addEventListener('click', event => {
       unavailableBattleFigureSheets.clear();
       return void revealBattle(render());
     }
-    else if(a==='quick-open' && ui.game.battle && !ui.game.battle.deployment) {
-      ui.battleMoreOpen=false;
-      quickOpen=true;
-      nextFocus='[data-action="quick-stop"]';
-    }
     else if(a==='quick-stop') return leaveQuickBattle();
     else if(a==='quick-watch' && stopQuick) {
       leaveQuickBattle(false);
       return startAutoBattle(Number(t.dataset.rate));
     }
-    else if(a==='quick-start' && quickOpen && !stopQuick) return beginQuickBattle();
     else if (a === 'battle-auto-toggle' && !autoBattleEnabled && !ui.battleAnimating && ui.game?.battle) return startAutoBattle();
     else if (a === 'battle-focus-player') {
       const battle = ui.game.battle;
@@ -5937,8 +5873,6 @@ window.addEventListener('keydown', event => {
 });
 
 window.bayeBack = () => {
-  const skip=document.querySelector('.rq-skip');
-  if(skip){skip.click();return true;}
   if(ui.game?.state.rivalBattle && suspendRivalBattle(true)){saveProgress();return true;}
   const modal = document.activeElement?.closest('#app dialog[open]') ||
     app.querySelector('.op-sheet[open], .ca-sheet[open], .memory-replay[open]') || app.querySelector('dialog[open]');

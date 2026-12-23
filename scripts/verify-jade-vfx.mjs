@@ -39,7 +39,7 @@ async function serve(route) {
   catch { return route.fulfill({ status:404, body:'Missing ' + path }); }
   if (path === '/src/main.js') {
     body += '\nimport {skillFixture} from "/scripts/battle-skill-fixtures.mjs";' +
-      '\nwindow.qa={ui,render,playBattleCue,GameModel,skillFixture,applyBattleImpact,positionReplaySkip};';
+      '\nwindow.qa={ui,render,playBattleCue,GameModel,skillFixture,applyBattleImpact};';
   }
   // Step only the effect clock in tests. Recordings also synchronize the Pixi weather.
   if (path === '/src/game/BattleEffects.js')
@@ -114,12 +114,6 @@ async function capture({ id, armsType, fail, quick, counter, reduced, real, prof
   layer.camera.view(middle,scale);
   layer.camera.frame([effect.from,effect.to,...impacts.map(i=>i.to)]);
   layer.redraw();
-  if(checkLabels){
-    const button=document.querySelector('.rq-skip');
-    qa.positionReplaySkip(button);
-    const map=document.querySelector('.battle-minimap-button').getBoundingClientRect();
-    if(map.width && button.getBoundingClientRect().bottom>map.top)throw Error('Skip covers the minimap');
-  }
   let pending, t = performance.now(), count = 0, frames = 0;
   const cpuMs = [], frameMs = [];
   let last;
@@ -151,7 +145,7 @@ async function capture({ id, armsType, fail, quick, counter, reduced, real, prof
     const visible=selector=>Array.from(document.querySelectorAll(selector))
       .filter(el=>Number(getComputedStyle(el).opacity)>.05 && el.offsetWidth && el.offsetHeight)
       .map(el=>({box:el.getBoundingClientRect(),name:el.textContent||el.className}));
-    const occupied=visible('.rq-skip,.battle-minimap-button,.jade-camera,.battle-skill-title');
+    const occupied=visible('.battle-minimap-button,.jade-camera,.battle-skill-title');
     for(const label of visible('.battle-effect-label')){
       const a=label.box;
       if(a.left<bounds.left-1||a.right>bounds.right+1||a.top<bounds.top-1||a.bottom>bounds.bottom+1)
@@ -281,13 +275,6 @@ try {
   const overview=page.locator('[data-action=battle-overview-close]');
   if(await overview.isVisible())await overview.click();
   await page.evaluate(()=>document.fonts.ready);
-  // playBattleCue is normally called inside the replay controller with this control mounted.
-  if(checkLabels)await page.evaluate(()=>{
-    const button=document.createElement('button');
-    button.className='rq-skip';
-    button.textContent='跳过演出 ›';
-    document.body.append(button);
-  });
   let frame=0;
   for (const test of selected) {
     const idx=String(scenarios.indexOf(test)+1).padStart(2,'0');
