@@ -209,7 +209,7 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
       naturalRight:unique ? false : enemy,
       vessel:aboard&&!!unique,
       changed:unique && mismatched,
-      size:aboard&&unique?41:unit.isRuler ? 56 : (slot === 0 || aboard ? 50 : 46)
+      size:aboard&&unique ? 51 : unit.isRuler ? 74 : (slot === 0 || aboard ? 70 : 67)
     };
   }
 

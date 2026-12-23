@@ -4,11 +4,15 @@ import { stronghold } from './puyang.js';
 import {fieldCells,fieldCenter,fieldStatuses} from '../../game/Formations.js';
 import { alive, battleTroopCapacity, riverStance } from '../../game/BattleCore.js?v=20261212-joint-defense';
 import { activeBattleStatuses } from '../../game/BattleStatusArt.js';
-import { add, clamp, interpolate, point } from './projection.js';
+import { add, clamp, interpolate, point, TILE_SIZE } from './projection.js';
 import { empty, hull, xy } from './landscape.js';
 import { vesselWake, waterTrail } from './water.js';
 
 const pointKey = ({x,y}) => x + ',' + y;
+// The board uses 62-unit cells. Keep the base inside the lower edge, leaving
+// room for the crest and weapon to rise above the top of an open cell.
+const feet = point(0,TILE_SIZE/2-13);
+const footPosition = p => add(p,feet);
 const stateInk = { weiBanner:'#824f24',riverWall:'#185665',eightGates:'#573372',dread:'#8a3028', stone:'#675d55', ward:'#376843', silence:'#765292', confusion:'#78422c', bind:'#583d38' };
 const shapes = {
   movement:{ color:0x006458, edge:0xffffcd },
@@ -86,7 +90,9 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     entry.waterline.visible=!!stance;
     entry.waterline.y=stance==='aboard'?5:1;
     entry.waterline.tint=unit.armsType==='玄兵'?0x85ffdf:0xffffff;
-    const ratio=(painted()?1.17:1)*art.size/Math.max(art.texture.width,art.texture.height);
+    // With a neighbour directly above, leave its base visible.
+    const span=entry.stacked ? Math.min(TILE_SIZE-1,art.size) : art.size;
+    const ratio=span/Math.max(art.texture.width,art.texture.height);
     entry.scale=ratio;entry.naturalRight=art.naturalRight;entry.changed=art.changed;entry.stance=stance;
     face(entry,unit.facing);
   }
@@ -96,7 +102,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     entry.aboard.scale.x=direction==='right'?-1:1;
   }
 
-  function addUnit(battle,unit,tile,position,busy) {
+  function addUnit(battle,unit,tile,position,busy,stacked) {
     const node = xy(pieces.addChild(new PIXI.Container()),position);
     const isAlly=unit.side==='player', color = isAlly ? 0xae331c : 0x214d8a;
     const selected=tile.classList.contains('selected') && !busy;
@@ -133,7 +139,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       .stroke({color:0xeaffff,width:1.4});
     const hp=node.addChild(new PIXI.Graphics());
     const label=xy(signs.addChild(atlas.tag(unit.name, selected?'#ffdc86':isAlly?'#98291a':'#123c72',selected?'#5c270f':'#fff8e2')),add(position,point(0,9)));
-    const entry={node,pad,motion,sprite,shadow,hp,unit,label,tile,selected,inspected,target,commander,aboard,oar,waterline,
+    const entry={node,pad,motion,sprite,shadow,hp,unit,label,tile,selected,inspected,target,commander,aboard,oar,waterline,stacked,
       guard:isSiege(battle.map) && tile.classList.contains('objective'),
       beat:(unit.x*11.73+unit.y*3.7)%6.28,
       figure:tile.querySelector('.battle-figure'),logo:tile.querySelector('.battle-unit-logo')};
@@ -141,7 +147,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     spriteFor(entry,stance);
     if (commander) {
       const seal=commander.classList.contains('is-ally')?'#155849':isAlly?'#992812':'#133767';
-      entry.crest=xy(node.addChild(atlas.tag(commander.textContent,seal,'#ffdf95',11)),point(17,-31));
+      entry.crest=xy(node.addChild(atlas.tag(commander.textContent,seal,'#ffdf95',11)),point(21,stacked?-32:-42));
       entry.crest.scale.set(.9/atlas.textScale);
     }
     const inactive=unit.acted || unit.status?.stone || unit.status?.confusion;
@@ -149,7 +155,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     if (unit.status?.stone) sprite.tint=0x92999a;
     if (selected&&!painted()) {
       pointer=node.addChild(new PIXI.Graphics());
-      pointer.poly([-8,-60,0,-50,8,-60,0,-57]).fill(0xffe773).stroke({color:0x8f3517,width:1.8});
+      const tip=-sprite.height*sprite.anchor.y-3;
+      pointer.poly([-8,tip-10,0,tip,8,tip-10,0,tip-7]).fill(0xffe773).stroke({color:0x8f3517,width:1.8});
     }
     if (entry.changed) entry.role=xy(node.addChild(atlas.tag(unit.armsType[0],isAlly?'#922f18':'#123e71','#fff6d5',11)),point(18,-10));
     if (target) {
@@ -170,7 +177,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     if(life>0)hp.rect(-22.45,-3-27*life,2.6,27*life).fill(unit.side==='player'?0xff6749:0x5fbdff)
       .rect(-22.45,-3-27*life,2.6,Math.min(1.3,27*life)).fill(0xffefc4);
     if(painted()){
-      const top=unit.isRuler?-65:-55;
+      const top=entry.stacked ? 0 : entry.guard ? 8 : -Math.ceil(entry.sprite.height*entry.sprite.anchor.y)-6;
+      entry.barTop=top;
       hp.clear().rect(-17,top,34,4.7).fill(0x311e16).stroke({color:0xfff3d6,width:1})
         .rect(-16,top+1,32*life,2.7).fill(unit.side==='player'?0xff3928:0x3989ff);
     }
@@ -181,7 +189,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       status.slice(0,3).forEach(({key,name},idx)=>{
         const badge=entry.effects.addChild(atlas.tag(name[0],stateInk[key]||'#664932','#fff4c6',10));
         badge.scale.set(.84/atlas.textScale);
-        xy(badge,point(-15+idx*14,-43));
+        xy(badge,point(-15+idx*14,-19));
       });
     }
   }
@@ -270,7 +278,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
         if(yes)ring=frame;
         if(yes&&painted()&&!target)frame.alpha=.3;
       }
-      addUnit(battle,unit,tile,p,busy);
+      const stacked=living.some(other=>other.x===x && other.y===y-1);
+      addUnit(battle,unit,tile,footPosition(p),busy,stacked);
     }
     const active=entries.find(e=>e.selected);
     if(active){
@@ -298,18 +307,22 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       if(onCore)label.visible=false;
       if(painted()){
         entry.hp.x=0;
-        const stacked=entries.some(e=>e.unit.x===unit.x&&e.unit.y===unit.y-1);
-        const crowded=stacked && entries.some(e=>e.unit.x===unit.x&&e.unit.y===unit.y+1);
-        if(stacked||onCore){
-          entry.hp.y=(unit.isRuler?65:55)+8;
-        }
         label.visible=!onCore&&!camera.inOverview&&(names===2||inspected||target||selected);
         label.scale.set(clamp(.78,1.65,.89/z)/atlas.textScale);
-        // 三将纵排时把中间的名牌移到空侧，避开后排的头部。
-        const side=crowded && [-1,1].find(dx=>currentBattle.map.tiles[unit.y]?.[unit.x+dx] &&
-          !entries.some(e=>e.unit.x===unit.x+dx && e.unit.y===unit.y));
-        entry.labelOffset=side?-15:stacked?26:unit.isRuler?-83:-73;
-        label.x=node.x+(side?side*(25+label.width/2):0);
+        let side=0;
+        entry.labelOffset=entry.barTop-16;
+        if(entry.stacked){
+          // Keep a stacked nameplate clear of the next head and the screen edge.
+          const p=camera.project(unit);
+          const below=entries.some(e=>e.unit.x===unit.x&&e.unit.y===unit.y+1);
+          if(below || p.y+(feet.y+23+label.height/2)*z>camera.height){
+            const inward=p.x<camera.width/2?1:-1;
+            side=[inward,-inward].find(dx=>currentBattle.map.tiles[unit.y]?.[unit.x+dx] &&
+              !entries.some(e=>e.unit.x===unit.x+dx && e.unit.y===unit.y));
+          }
+          entry.labelOffset=side?-24:below?-16:23;
+        }
+        label.x=node.x+(side?side*(30+label.width/2):0);
         label.y=node.y+entry.labelOffset;
       }
     }
@@ -404,12 +417,11 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     if(entry.guard){
       spriteFor(entry,entry.stance);
       node.scale.set(1);
-      entry.hp.y=0;
     }
     const trail=fx.addChild(new PIXI.Graphics());
     const trace=fx.addChild(new PIXI.Graphics());
     pieces.setChildIndex(node,pieces.children.length-1);
-    const xyPath=path.map(camera.plane.at);
+    const xyPath=path.map(p=>footPosition(camera.plane.at(p)));
     const route=path.map(p=>riverStance(unit,view.jadeLayer.map.tiles[p.y][p.x]));
     if(route.some(Boolean))trail.alpha=.43;
     trail.moveTo(xyPath[0].x,xyPath[0].y);
@@ -462,7 +474,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
                 .stroke({color:0xffe89e,width:2,alpha:.88*(1-r)});
             }
             xy(node,pos);xy(label,add(pos,point(0,entry.labelOffset??9)));
-            const cell=camera.plane.inverse(pos),screen=camera.project(cell);
+            const cell=camera.plane.inverse(point(pos.x,pos.y-feet.y)),screen=camera.project(cell);
             const dx=screen.x-clamp(53,camera.width-57,screen.x);
             const dy=screen.y-clamp(86,camera.height-48,screen.y);
             if(dx||dy)camera.pan(camera.plane.inverse(add(camera.plane.at(camera.center),point(dx/camera.zoom,dy/camera.zoom))));
@@ -499,8 +511,9 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     if(Math.hypot(dot.x-q.x,dot.y-q.y)<10*z)return null;
     for(let i=entries.length-1;i>=0;i--){
       const {label,unit,tile,sprite}=entries[i], p=camera.project(unit);
+      const footY=p.y+feet.y*z;
       if ((label.visible&&Math.abs(q.x-label.x*z-camera.offset.x)<label.width*z/2&&Math.abs(label.y*z+camera.offset.y-q.y)<label.height*z/2)||
-          (Math.abs(q.x-p.x)<17*z&&q.y<p.y+6*z&&q.y>p.y-Math.max(35,sprite.height*.94)*z))return tile;
+          (Math.abs(q.x-p.x)<17*z&&q.y<footY+6*z&&q.y>footY-sprite.height*sprite.anchor.y*z))return tile;
     }
     return null;
   }
