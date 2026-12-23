@@ -298,13 +298,11 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     core=isSiege(battle.map)?stronghold(PIXI,atlas,layers,battle,living,camera.plane):null;
   }
 
-  function setStyle(names,detail=false) {
+  function setStyle(names) {
     const z=camera.zoom;
     for(const entry of entries) {
       const {node,label,unit,selected,target,inspected,commander}=entry;
-      // Leave the head of the tile exposed for terrain seals and gate roofs.
-      const compact=detail&&!selected&&!target&&!inspected&&!entry.guard;
-      node.scale.set(compact?.66:z<.42&&!target?1.07:1);
+      node.scale.set(z<.42&&!target?1.07:1);
       if(entry.badge)entry.badge.scale.set(clamp(22,32,21/z)/entry.badge.texture.width);
       label.visible=(names===2&&z>=.62)||(names===1&&z>=.47&&(selected||target||inspected||unit.isRuler));
       label.scale.set(clamp(.76,1.14,1/z)/atlas.textScale);

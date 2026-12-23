@@ -306,7 +306,7 @@ async function initialize(view,battle,month) {
     state.content.style.transform='matrix('+camera.matrix(48).join(',')+')';
     const z=camera.zoom;
     if (z!==state.lastZoom || state.names!==state.lastNames || state.grid!==state.lastGrid) {
-      army.setStyle(state.names,state.detail);
+      army.setStyle(state.names);
       world.style(z,state.grid,state.names!==0&&!state.detail);
       guide?.style(z,state.grid,!!state.detail);
       const shell=state.shell;
