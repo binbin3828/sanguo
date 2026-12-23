@@ -506,6 +506,7 @@ body.battling #app { margin:0; padding:0; width:100%; max-width:none; height:100
 .battling .battle-shell .jade-map-key span:nth-child(3)::before { border:2px solid #ffdf67; outline:1px solid #63361f; box-shadow:inset 0 0 0 1px #63361f }
 .battling .battle-shell .jade-map-key span:last-child::before { width:14px; height:8px; border:1px solid #fffce9; outline:1px solid #91734c; background:#cfbd91 }
 .battling .battle-shell .battle-route-picks { flex-wrap:wrap }
+.battling .battle-shell .battle-route-picks.two-shores { display:grid; grid-template-columns:repeat(3,1fr) }
 .battling .battle-shell .battle-route-picks button { flex:1 0 auto; white-space:nowrap; font-size:14px; padding-inline:5px; min-height:38px }
 .battling .battle-shell .battle-icon-legend>strong { color:#815320; font-size:13px }
 .battling .battle-shell .battle-icon-legend li { color:#35260f; border-color:#bf9f6270; background:#fff9e580; border-radius:1px }

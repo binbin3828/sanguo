@@ -5,7 +5,7 @@ import { barrierAt, gateLane } from '../../game/TerrainKinds.js';
 import { terrainVisual } from '../../game/TerrainVisuals.js';
 import { frontRect, paintedFront } from './frontArt.js';
 import {siteAt,works} from '../../game/FieldTactics.js';
-import { threatField, occupantAt, terrainCombatModifiers, TERRAIN } from '../../game/BattleCore.js?v=20261212-joint-defense';
+import { threatField, occupantAt, terrainCombatModifiers, TERRAIN, battleTerrainName } from '../../game/BattleCore.js?v=20261212-joint-defense';
 
 // Measured from the clean 941 × 1672 plate. The same survey is used for the
 // command overview and the live stage. The extra scenery is outside hit space.
@@ -188,7 +188,7 @@ export function terrainHold(view,state) {
     const barrier=barrierAt(battle.map,x,y);
     if(!unit||(!kind&&!barrier))return;
     const cost=tile.dataset.marchCost;
-    const lines=[barrier||gateLane(battle.map,x,y)||(kind==='city'?'内城核心':TERRAIN[kind].name+settlementSize(battle.map,x,y))];
+    const lines=[barrier||gateLane(battle.map,x,y)||(kind==='city'?'内城核心':battleTerrainName(battle.map,kind)+settlementSize(battle.map,x,y))];
     if(barrier||kind==='wall')lines.push('不可通行');
     else {
       if(cost)lines.push('行军耗 '+cost+' 步');

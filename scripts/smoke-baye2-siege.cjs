@@ -90,17 +90,18 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
       await tap('battle-auto-toggle');
       assert.equal(await page.locator('.battle-playback [aria-pressed=true]').first().innerText(),'1×');
       await tap('battle-auto-toggle');
-      if(width<600){
+      const crossings=[['徐州','北海',0],['寿春','建业',1]];
+      for(const [origin,target,scenario] of width<600?crossings:[]){
         // Use a separate campaign in this throwaway page. Check all three
         // troop selections before any march order is actually submitted.
         await page.goto(url);
-        const sea=await page.evaluate(async()=>{
+        const sea=await page.evaluate(async({origin,target,scenario})=>{
           const {GameModel}=await import('/src/game/GameModel.js');
           const {loadCatalog}=await import('/src/game/GameData.js');
           const {checkpoint}=await import('/src/game/SaveStore.js');
           const data=await loadCatalog();
-          const from=data.names.indexOf('徐州');
-          const g=new GameModel(data,0,data.scenarios[0].cities[from].owner,1234);
+          const from=data.names.indexOf(origin);
+          const g=new GameModel(data,scenario,data.scenarios[scenario].cities[from].owner,1234);
           const [foot,ship]=g.availableGenerals(from,'battle');
           foot.troops=ship.troops=1000;
           foot.armsType='步兵';
@@ -108,11 +109,11 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
           g.city(from).food=3000;
           g.city(from).money=3000;
           checkpoint(g.state);
-          return {id:data.names.indexOf('北海'),foot:foot.id,ship:ship.id};
-        });
+          return {id:data.names.indexOf(target),foot:foot.id,ship:ship.id};
+        },{origin,target,scenario});
         await page.reload();
         await tap('load-slot','[data-slot="0"]');
-        const city=page.locator('.map-city[data-city="徐州"]');
+        const city=page.locator('.map-city[data-city="'+origin+'"]');
         await city.waitFor();
         if(await city.getAttribute('aria-pressed')!=='true')await city.tap();
         await tap('open-command','[data-id="military"]');
@@ -121,7 +122,8 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
         await page.locator('dialog[data-panel=destinations] [data-action=map-order-target][data-id="'+sea.id+'"]').tap();
         const advice=page.locator('.landing-advice');
         const choose=id=>tap('choose-general','[data-id="'+id+'"]');
-        assert.match(await advice.innerText(),/海上出发/);
+        assert.match(await advice.innerText(),target==='北海'?/海上出发/:/大江无桥.*浅滩/);
+        await check('crossing-'+target,'.landing-advice,.landing-advice strong,.landing-advice span');
         await choose(sea.foot);
         assert.match(await advice.innerText(),/涉水攻防降低/);
         await choose(sea.ship);
@@ -130,6 +132,15 @@ const levels={novice:'初入乱世',standard:'群雄逐鹿',veteran:'诸侯争�
         assert.match(await advice.innerText(),/水军 1 将[\s\S]*掩护抢滩/);
         await choose(sea.foot);
         assert.match(await advice.innerText(),/全员可水战/);
+        await tap('march-intel');
+        await tap('march-survey');
+        const notes=await page.locator('.ft-notes').innerText();
+        if(target==='北海'){
+          assert.match(notes,/半岛登陆/);
+          assert.match(notes,/海域/);
+          assert.doesNotMatch(notes,/过门|河流|城门/);
+        }else assert.match(notes,/横浦无桥/);
+        await page.locator('.ft-sheet [data-close]').tap();
       }
       assert.deepEqual(errors,[]);
       console.log('siege OK',width,levels[difficulty],pair?'双路':'单路',brief);

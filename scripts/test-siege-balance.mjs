@@ -149,10 +149,11 @@ test('单将混编只替换第二位，达到兵符门槛，守军采用相同�
   assert.ok(b.units.every(u=>u.level===7 && u.intelligence===90 && u.force===90 && u.leadership===80));
 });
 
-test('五条长途来路独立前移，其余来路和合围另一翼保留原部署', () => {
+test('渡江、海上出兵和长途来路按本路集结，合围另一翼不改变出发位', () => {
   const deployed=new Map([
-    ['北平→北海',[7,22]], ['建业→寿春',[9,21]], ['庐江→柴桑',[10,23]],
-    ['许昌→建业',[8,22]], ['成都→云南',[6,21]], ['徐州→北海',[7,22]], ['许昌→洛阳',[8,24]]
+    ['北平→北海',[4,21]], ['建业→寿春',[9,21]], ['庐江→柴桑',[10,23]],
+    ['许昌→建业',[8,22]], ['成都→云南',[6,21]], ['徐州→北海',[13,21]], ['许昌→洛阳',[8,24]],
+    ['会稽→柴桑',[8,23]], ['寿春→建业',[10,24]]
   ]);
   for(const r of routes){
     const label=r.from+'→'+r.to;
@@ -166,7 +167,7 @@ test('五条长途来路独立前移，其余来路和合围另一翼保留原�
       const f=map.fronts.find(v=>v.sourceId===sourceId);
       const label=f.sourceName+'→'+r.to;
       // The shared apron can change equal-cost ordering among the escorts.
-      if(deployed.has(label))assert.deepEqual([spawns[0].x-f.x,spawns[0].y],deployed.get(label),label);
+      if(deployed.has(label))assert.deepEqual([spawns[0].x-f.x+(f.cropX??0),spawns[0].y],deployed.get(label),label);
     }
   }
 });

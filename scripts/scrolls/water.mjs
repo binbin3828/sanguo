@@ -1,6 +1,7 @@
 // Offline scroll painter. All distances below are in the survey's 80 × 58
 // projection. Neither the raster nor any of its random state is shared by maps.
 import { terrainGroups, verticalDeck } from '../../src/game/TerrainShapes.js';
+import { campaignFronts } from '../../src/game/BattleFronts.js';
 import { createRequire } from 'node:module';
 const { createCanvas } = createRequire(import.meta.url)('@napi-rs/canvas');
 const tau = Math.PI * 2;
@@ -24,7 +25,7 @@ function reach(city, from) {
   const silk = ['吴','会稽','成都','建业','长安','洛阳'].includes(city);
   const great = ['柴桑','江夏','建业','襄阳','长沙'].includes(city);
   const stone = !from || (silk && !['寿春','晋阳','洛阳','巴郡'].includes(from));
-  const colors = coast ? [[22,65,92],[37,130,153],[159,208,178]]
+  const colors = coast ? [[10,47,86],[34,143,159],[177,217,183]]
     : gorge ? [[13,54,61],[37,128,122],[177,184,133]]
     : marsh ? [[27,60,45],[58,117,86],[173,178,113]]
     : great ? [[15,61,76],[28,115,125],[164,184,126]]
@@ -120,7 +121,7 @@ function paintReach(ctx, rows, dx,dy, rand, style) {
     const surface=noise(x*.048,(y+curl)*.19)+noise(x*.13,y*.54+curl*.33)*.56;
     const ripple=noise(x*.22+curl*.15,y*.81);
     const grain=rand()-.5;
-    const sun=clamp(.99+broad*.53-Math.min(1,d/90)*.38+surface*.29);
+    const sun=clamp(.99+broad*.53-Math.min(1,d/90)*(coast?.58:.38)+surface*.29);
     const cut=clamp(1-d/14), lip=clamp(1-Math.abs(d-2.4)*.75);
     // A network of short, displaced ridges, with fragments of light on
     // the leading edge. This keeps highlights sharp at phone resolution.
@@ -132,11 +133,12 @@ function paintReach(ctx, rows, dx,dy, rand, style) {
       +crest*(coast?81:49)+caustic*(f*46+26);
     const light=bright+(d<4 ? noise(x*.35,y*.35)*64 : 0);
     const mix=clamp(f*.83+(coast ? .5 : .21)*clamp((30-d)/25));
-    const wet=clamp(1-Math.abs(d-4+surface*4)*.59)*(coast?95:28);
+    const wet=clamp(1-Math.abs(d-4+surface*4)*.59)*(coast?117:28);
+    const breaker=coast?clamp(1-Math.abs(d-14+curl*.65+surface*3)*.4)*clamp(.48+broad)*88:0;
     for (let q=0;q<3;q++) {
       const waterColor=lerp(pool[q],lit[q],sun)+bias[q];
       const tint=lerp(waterColor,sand[q],mix);
-      rgba[k*4+q]=tint*(1-cut*.52)+light+wet+lip*(20+q*4);
+      rgba[k*4+q]=tint*(1-cut*.52)+light+wet+breaker+lip*(20+q*4);
     }
     rgba[k*4+3]=255;
     if (d===1 && rand()<.22) shore.push([x,y]);
@@ -287,7 +289,7 @@ function drawBanks(ctx, rows, dx,dy, rand, style, field) {
     const length=Math.max(1,Math.hypot(vx,vy));
     const ux=vx/length, uy=vy/length;
     const bx=x+ux*(rand()*4+1),by=y+uy*(rand()*3+1);
-    if (bridgeNear(x,y)) continue;
+    if (wet==='b'||wet==='+') continue;
     const foam=coast?'#fff5c489':'#cee5b069';
     line(ctx,foam,.5+rand()*.65,x-ux*3-uy*3,y-uy*3+ux*3,x-ux*4,y-uy*4,x-ux*3+uy*4,y-uy*3-ux*4);
     const r=1.5+rand()*2.8;
@@ -551,6 +553,39 @@ function skiff(ctx,rand,x,y,sail) {
   ctx.restore();
 }
 
+// Short timber landings run along the edges of the two working harbours.
+// Leave the centres of both the shore and the sea free for the unit layer.
+function harbour(ctx,dx,dy) {
+  const rand=randomFor('北海渔港');
+  for(const [x,y,side] of [[3,4.13,-1],[18,6.08,1]]){
+    ctx.save();
+    ctx.translate(x*dx,y*dy);
+    ctx.scale(side,1);
+    ctx.rotate(.16);
+    oval(ctx,8,5,30,10,'#112d30a6');
+    for(const v of [-5,5])line(ctx,'#482f22',4,-20,v,26,v);
+    for(let i=-4;i<=5;i++){
+      const u=i*5,h=5+rand()*2;
+      const wood=ctx.createLinearGradient(u,-h,u,h);
+      wood.addColorStop(0,'#f5cc8c');
+      wood.addColorStop(.26,i%3?'#c49259':'#d5ad6c');
+      wood.addColorStop(1,'#875934');
+      ctx.fillStyle=wood;
+      ctx.fillRect(u,-h,4.3,h*2);
+    }
+    for(const u of [-12,5,22])for(const v of [-6,6]){
+      line(ctx,'#432715',4,u,v+3,u,v-6);
+      oval(ctx,u,v-6,2.5,1.7,'#ebc789');
+      line(ctx,'#d9b875',1,u-2,v-3,u+2,v-4);
+    }
+    line(ctx,'#e0c293',.9,23,3,47,10,64,21);
+    skiff(ctx,rand,69,20,false);
+    ctx.restore();
+  }
+  skiff(ctx,rand,1*dx,2.83*dy,true);
+  skiff(ctx,rand,20*dx,8.8*dy,true);
+}
+
 function life(ctx,rows,dx,dy,rand,style,field) {
   if (style.gorge) return;
   const candidates=[];
@@ -589,15 +624,24 @@ function life(ctx,rows,dx,dy,rand,style,field) {
 }
 
 export function paintWater(ctx, spec) {
-  const { city, from, rows, dx=80,dy=58 }=spec;
+  const { city, from, dx=80,dy=58 }=spec;
+  let {rows}=spec;
   if (!rows.some(row=>/[b~f]/.test(row))) return;
-  const style=reach(city,from), rand=randomFor(city+'-'+(from||'内城'));
+  const style=reach(city,from), rand=randomFor(style.coast?city:city+'-'+(from||'内城'));
   ctx.save();
   ctx.lineJoin='round';
   ctx.lineCap='round';
+  if(style.coast){
+    // Match water depth, foam and surface noise across both joins. Each
+    // scroll crops the same coordinate system, including the opposite bank.
+    const {court,roads}=campaignFronts[city];
+    rows=[...court,...(from?rows:Object.values(roads)[0].rows)];
+    if(from)ctx.translate(0,-court.length*dy);
+  }
   const field=paintReach(ctx,rows,dx,dy,rand,style);
   drawBanks(ctx,rows,dx,dy,rand,style,field);
-  if (from) life(ctx,rows,dx,dy,randomFor(city+from+'舟'),style,field);
+  if (from || style.coast) life(ctx,rows,dx,dy,randomFor(city+(style.coast?'':from)+'舟'),style,field);
+  if(style.coast&&!from)harbour(ctx,dx,dy);
   for (const [y,row] of rows.entries()) for (let x=0;x<row.length;x++) {
     if (row[x]==='f') {
       const vertical=rows[y-1]?.[x]==='f'||rows[y+1]?.[x]==='f';

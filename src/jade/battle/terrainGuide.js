@@ -91,7 +91,7 @@ export function terrainGuide(PIXI,atlas,layers,map) {
     const [text,color,bg,fg]=style;
     traceGround(normal,x,y,kind,map);
     tint.rect(a,b,size,size).fill({color,alpha:.43}).stroke({color:0xfff3d3,width:1.3,alpha:.48});
-    tag(names,text,bg,fg,a+16,b+15,17);
+    tag(names,map.offshore&&kind==='river'?'海':text,bg,fg,a+16,b+15,17);
   }));
 
   function refresh(buttons){

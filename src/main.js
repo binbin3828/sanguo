@@ -67,7 +67,7 @@ import { cityUnderSiege, mountWorld, worldLegend, worldMap, worldScaleButton } f
 import { presentation, marchStepDuration } from './game/Presentation.js';
 import { showQuality, recoveryRows } from './jade/quality.js';
 import { checkpointHistory, checkpoint, readCheckpoint, listSlots, readSlot, writeSlot, parseImport, exportSlot } from './game/SaveStore.js?v=20261212-chronicle';
-import { effectiveCondition, preventsAction, TERRAIN, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, terrainCombatModifiers, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
+import { effectiveCondition, preventsAction, TERRAIN, battleTerrainName, MAX_BATTLE_GENERALS, reachableTiles, canAttack, attackError, availableSkills, skillLearningPath, skillError, BATTLE_SKILLS as SKILLS, SKILL_CONDITION_TEXT, alive, canAct, actionBlocked, occupantAt, battleOccupants, rangeCells, skillRangeContains, skillAllowsTargetTerrain, riverStance, tileAt, battleTroopCapacity, battleTerrainEffects, terrainCombatModifiers, battleFacing, battlePathFacing } from './game/BattleCore.js?v=20261212-joint-defense';
 import { ARMY_ORDER, EQUIPMENT_ATTACK_MASKS, SKILL_MASKS } from './game/Balance16BattleData.js?v=20261202-rules16';
 import { terrainVisual, visualRoadCells } from './game/TerrainVisuals.js?v=20261212-joint-expedition';
 import { TERRAIN_ART, ARMY_ART } from './game/BattleArt.js?v=20261202-elite-halberd';
@@ -635,9 +635,10 @@ function expeditionPicker(game, pending, city, ranked, hint) {
   const destination = game.city(pending.targetId)?.name || '';
   const selectedCount = pending.selectedIds.length;
   let landing='';
-  if(destination==='北海'){
+  const road=campaignFronts[destination]?.roads[city.name];
+  if(campaignFronts[destination]?.seaSplit || road?.wade){
     const sailors=city.generals.filter(p=>pending.selectedIds.includes(p.id) && riverStance(p,'river')==='aboard').length;
-    const advice=!selectedCount?'全军从海上出发，浅滩也算水面。':
+    const advice=!selectedCount?(road?.wade?'大江无桥，陆军可走浅滩，水军能掩护渡江。':'全军从海上出发，浅滩也算水面。'):
       sailors===selectedCount?'全员可水战，上岸后失去水面攻防加成。':
       sailors?'水军可掩护抢滩，陆军宜上岸再战。':'陆军涉水攻防降低，浅滩也算水面。';
     landing='<p class="landing-advice"><strong>水军 '+sailors+' 将</strong><span>'+advice+'</span></p>';
@@ -659,7 +660,7 @@ function expeditionPicker(game, pending, city, ranked, hint) {
     </header>
     <div class="strategy-order-scroll" data-march-view="${view}">
       ${review?reviewMarch(game,pending,cargo,joint,generalPortrait):intel?`${cargo.review?marchBriefing(game,city,pending,cargo):''}
-        ${battleTactic(campaignFronts[destination]?.roads[city.name]?.tactic)}
+        ${battleTactic(road?.tactic)}
         ${!cargo.review?'<p class="command-log">请根据敌情调整出征兵力和军粮。</p>':''}`:`
         ${landing}
         ${joint ? '<p class="command-log">其他城池也已出兵，月底一同入场。</p>' : ''}
@@ -2578,7 +2579,7 @@ const BATTLE_TERRAIN_SUMMARY = {
   city: '便于固守，受损武将换日可恢复兵力。',
   camp: '扎营设防的据点，所有兵种防御提高。',
   river: '水军擅长水战，其余兵种涉水不利。',
-  ford: '水军每格耗 1 步，其余耗 2 步。交战与施计按河流算。',
+  ford: '水军每格耗 1 步，其余耗 2 步。交战与施计按水面算。',
   bridge: '可从桥上渡河，水军步耗较低。',
   wall: '部队无法通行，会挡住部分攻势。',
   gate: '穿过城墙的入口，效果与平原相同。'
@@ -2595,7 +2596,7 @@ function battleTileDetail(battle, { x, y, hint }) {
   const kind = tileAt(battle, x, y);
   return `<section class="battle-unit-detail" aria-label="地形详情" aria-live="polite">
     <div class="battle-tile-detail-copy">
-      <div><h2>${safe(gateLane(battle.map,x,y) || TERRAIN[kind].name+settlementSize(battle.map,x,y))}</h2><p>${site?siteLabel(site):safe(BATTLE_TERRAIN_SUMMARY[kind])}</p></div>
+      <div><h2>${safe(gateLane(battle.map,x,y) || battleTerrainName(battle.map,kind)+settlementSize(battle.map,x,y))}</h2><p>${site?siteLabel(site):safe(BATTLE_TERRAIN_SUMMARY[kind])}</p></div>
       ${btn('兵种效果', 'battle-terrain-open', 'quiet')}
     </div>
     <div class="battle-detail-notes"><span class="battle-unit-note">${safe(hint)}</span></div>
@@ -2617,7 +2618,7 @@ function battleTerrainDialog(battle, { x, y }) {
     return `<tr><th scope="row">${armsType}</th>${cells}</tr>`;
   }).join('');
   return `<div class="report-overlay"><section class="report-dialog battle-terrain-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-terrain-title">
-    <h2 id="battle-terrain-title">${safe(TERRAIN[kind].name)} · 兵种效果</h2>
+    <h2 id="battle-terrain-title">${safe(battleTerrainName(battle.map,kind))} · 兵种效果</h2>
     <p>${safe(BATTLE_TERRAIN_SUMMARY[kind])}</p>
     ${fieldsAt(battle,{x,y}).map(f=>`<p><b>${f.side==='player'?'我军':'敌军'} · ${formations[f.id].name} · 剩 ${f.rounds} 轮</b><br>${formations[f.id].description}</p>`).join('')}
     ${siteDetails(siteAt(battle,x,y))}
@@ -3103,7 +3104,7 @@ function puyangRoster(battle, side) {
     <header><strong>${heading}</strong><span>${units.length} 将</span><b>${fmt(units.reduce((n,u)=>n+u.troops,0))} 兵</b></header>
     <div class="reed-roll">${units.map(u=>{
       const core=tileAt(battle,u.x,u.y)==='city';
-      const state=core?'守核心':u.acted?'已行动':alliedUnit(battle,u)?'盟军':TERRAIN[tileAt(battle,u.x,u.y)].name;
+      const state=core?'守核心':u.acted?'已行动':alliedUnit(battle,u)?'盟军':battleTerrainName(battle.map,tileAt(battle,u.x,u.y));
       return `<button data-action="puyang-locate" data-x="${u.x}" data-y="${u.y}" aria-pressed="${u===inspect}" ${locked?'disabled':''}>
         ${generalPortrait(u,side)}
         <strong>${safe(u.name)}</strong><span class="${core?'is-core':''}">${state}</span>
@@ -3148,7 +3149,7 @@ function battleScreen() {
   const occupants = battleOccupants(b);
   const tiles = Array.from({ length: b.map.width * b.map.height }, (_, i) => {
     const x = i % b.map.width, y = Math.floor(i / b.map.width), unit = occupants[i];
-    const terrain = b.map.tiles[y][x], info = TERRAIN[terrain];
+    const terrain = b.map.tiles[y][x];
     if(!terrain){
       const barrier=barrierAt(b.map,x,y);
       if(!barrier)return '<button class="tile outside-survey" disabled aria-hidden="true" tabindex="-1"></button>';
@@ -3205,7 +3206,7 @@ function battleScreen() {
     const mark=commander || ally ? `<span class="battle-commander-mark${ally?' is-ally':''}" aria-hidden="true">${commander?'帅':'盟'}</span>` : '';
     const figure = unit ? `${mark}<span class="battle-unit-logo" data-facing="${unit.facing === 'left' ? 'left' : 'right'}" aria-hidden="true">${battleTileFigure(unit, stance)}<span class="battle-state-layer">${battleStatusMarkup(unit.status)}</span></span>
       ${stance === 'wading' && (chosen?.id === unit.id || previewTarget?.id === unit.id) ? '<i class="battle-wading-marker" aria-hidden="true"></i>' : ''}` : '';
-    const groundName = terrain==='city'&&isSiege(b.map) ? '内城核心，攻方占领即胜' : gateLane(b.map,x,y) || info.name+settlementSize(b.map,x,y);
+    const groundName = terrain==='city'&&isSiege(b.map) ? '内城核心，攻方占领即胜' : gateLane(b.map,x,y) || battleTerrainName(b.map,terrain)+settlementSize(b.map,x,y);
     const site=siteAt(b,x,y);
     const label = [groundName, site&&siteLabel(site), ...details, actionHint, defenseHint].filter(Boolean).join('，');
     return `<button class="${classes}"${defense?` data-march-defense="${defense}"`:''}${moveData?` data-march-cost="${moveData.cost}"`:''}${unit ? ` style="--battle-row:${y}"` : ''} data-action="tile" data-x="${x}" data-y="${y}" title="${safe(label)}" aria-label="${safe(label)}">${site?`<span aria-hidden="true" class="ft-pin">${site.broken?'废':works[site.kind].mark}</span>`:''}${figure}</button>`;
@@ -3313,9 +3314,15 @@ function battlePanels(game, battle) {
   if (ui.battleOverviewOpen) {
     const map = battle.map;
     const routes = [...(map.routes||showcaseRoutes[map.cityName]?.routes||[]),
-      ...(battle.command?siegeSurvey(map).gates.map(g=>[g.name,g.x,g.y]):[]),
+      ...(battle.command?siegeSurvey(map).posts.map(p=>[p.name,p.x,p.y]):[]),
       ...(battle.tactics?.sites||[]).map(p=>[siteLabel(p),p.x,p.y])];
-    const landmarks = routes?.length ? `<div class="battle-route-picks">${routes.map(([name, x, y]) =>
+    const bay = map.offshore && map.fronts?.length===2;
+    if(bay){
+      // Keep each fleet's island stops and landing beach on one line.
+      const split=map.fronts[1].x;
+      routes.sort((a,b)=>Number(a[1]>=split)-Number(b[1]>=split));
+    }
+    const landmarks = routes.length ? `<div class="battle-route-picks${bay?' two-shores':''}">${routes.map(([name, x, y]) =>
       `<button data-action="battle-route-focus" data-x="${Number(x)}" data-y="${Number(y)}">${safe(name)}</button>`).join('')}</div>` : '';
     interactions.push(`<div class="report-overlay"><div class="report-dialog battle-overview-dialog" role="dialog" aria-modal="true" aria-label="全图态势">
       <h2>${safe(map.fronts?.length===1 ? map.name : map.cityName || game.city(battle.toId)?.name)} · 全图态势</h2>
@@ -3358,7 +3365,9 @@ function battleOverviewColors(map) {
 function battleIconLegend(map) {
   const colors = battleOverviewColors(map);
   const armies = Object.keys(battleFigureSlots).map(name => `<li>${battleFigure(name)}${name}</li>`).join('');
-  const terrain = Object.entries(TERRAIN).map(([kind, { name }]) => `<li style="--terrain-map-color:${colors[kind]}"><canvas width="48" height="48" data-terrain-legend="${kind}" aria-hidden="true"></canvas>${safe(name)}<i aria-hidden="true"></i></li>`).join('');
+  const kinds = new Set(map.tiles.flat());
+  const terrain = Object.keys(TERRAIN).filter(kind=>kinds.has(kind)).map(kind =>
+    `<li style="--terrain-map-color:${colors[kind]}"><canvas width="48" height="48" data-terrain-legend="${kind}" aria-hidden="true"></canvas>${safe(battleTerrainName(map,kind))}<i aria-hidden="true"></i></li>`).join('');
   return `<div class="battle-icon-legend"><strong id="battle-legend-armies">兵种</strong><ul role="list" aria-labelledby="battle-legend-armies">${armies}</ul><strong id="battle-legend-terrain">地形</strong><ul class="battle-terrain-legend" role="list" aria-labelledby="battle-legend-terrain">${terrain}</ul></div>`;
 }
 
@@ -5662,8 +5671,8 @@ app.addEventListener('click', event => {
       ui.battleFocus = {x,y};
       if(isSiege(battle.map)&&!ui.battlePreview){
         const site=siteAt(battle,x,y);
-        const gate=battle.command && siegeSurvey(battle.map).gates.find(g=>g.x===x&&g.y===y);
-        const label=site?siteLabel(site):gate?.name || battle.map.routes?.find(([,a,b])=>a===x&&b===y)?.[0];
+        const post=battle.command && siegeSurvey(battle.map).posts.find(p=>p.x===x&&p.y===y);
+        const label=site?siteLabel(site):post?.name || battle.map.routes?.find(([,a,b])=>a===x&&b===y)?.[0];
         ui.battleInspectId=occupantAt(battle,x,y)?.id??null;
         ui.battleInspectTile=ui.battleInspectId===null?{x,y,hint:label}:null;
       }

@@ -79,6 +79,7 @@ const detail=split(mixed,route).map(([label,rows])=>{
 const ranked=detail.toSorted((a,b)=>a.wins-b.wins);
 const names=list=>list.map(r=>r.label+'（'+rate(r.rows)+'）').join('、');
 line('# 第 52 轮 · 38 城战斗平衡实测\n');
+line('本页保留第 52 轮的历史结果。按兵力与来路布阵、四档难度、玩家自动作战见[守城 AI 实测](./守城AI实测.md)与[全城布阵图](./全城布阵图.html)。\n');
 line('2026-12-18　[分路地图与战术](../战场分路设计.md) · [逐场原始数据](./第52轮样本.json.gz) · [复跑方法](../../scripts/balance/README.md)\n');
 line('覆盖 108 条单路和 125 对合围。调整前 7,162 场，调整后 20,372 场，另用剧本现有武将逐路演练。所有胜率均按攻城方或守城方统计，双方均由游戏内自动作战执行。\n');
 line('4 级同兵力、同阵容的攻方胜率由 '+rate(oldControl)+' 变为 '+rate(checks)+'，更换种子后为 '+rate(holdout)+'。定版后再用四个未参与调参的种子独立复核，攻方胜率为 '+rate(blind)+'。三组合计 '+count(control,r=>r.win)+' 胜、'+count(control,r=>!r.win)+' 负。该结果用于发现规则或布阵偏差，不能预测真人胜率。');
@@ -121,11 +122,13 @@ line('受阻场次较多的来路为'+congested.slice(0,5).map(d=>d.label+'（'+
 line('空场另查 6 个出兵位 × 6 兵种 × 108 条路，共 3,888 组。每个起点均核对首日可点击落点、路径耗步及通往城核的最短回合。步兵即使可以涉水也只有单格可过的来路为'+gates.filter(g=>g.armies.步兵.required.length).map(route).join('、')+'。');
 heading('空场行军');
 line('每条路先取六个出兵位的中位数，再列出 108 条路中最快、中位和最慢的回合数。空场到门指实际踏上外围门格，实战到门还包括门外两格内的接战位置。以下不含战斗或友军占位。\n');
-const times=(army,key)=>gates.map(g=>median(g.armies[army][key]));
+const open=gates.some(g=>g.armies.步兵.toPost);
+if(open)line('有外门的战场统计到门回合。无外门的战场另计到达任一前沿防区的回合。两类战场均计入到城核回合。\n');
+const times=(army,key)=>gates.filter(g=>g.armies[army][key]).map(g=>median(g.armies[army][key]));
 const span=a=>[Math.min(...a),median(a),Math.max(...a)].join(' / ');
-table(['兵种','到门回合','到城核回合','最慢来路'],Object.keys(gates[0].armies).map(army=>{
+table(['兵种','到门回合',...(open?['到防区回合']:[]),'到城核回合','最慢来路'],Object.keys(gates[0].armies).map(army=>{
   const core=times(army,'toCore');
-  return [army,span(times(army,'toGate')),span(core),gates.filter((_,i)=>core[i]===Math.max(...core)).map(route).join('、')];
+  return [army,span(times(army,'toGate')),...(open?[span(times(army,'toPost'))]:[]),span(core),gates.filter((_,i)=>core[i]===Math.max(...core)).map(route).join('、')];
 }));
 heading('逐路结果');
 line('按混编样本看，攻方较难的五路为'+names(ranked.slice(0,5))+'。较容易的五路为'+names(ranked.slice(-5).reverse())+'。不同战场保留地形难度。\n');

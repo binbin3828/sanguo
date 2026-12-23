@@ -42,6 +42,8 @@ const terrainNames = {
 };
 export const TERRAIN = Object.fromEntries(Object.entries(terrainNames)
   .map(([id, name]) => [id, { name, defense: TERRAIN_DEFENSE[terrainIndex(id)] }]));
+// The sea uses the established water rules, including naval equipment.
+export const battleTerrainName = (map,kind) => map.offshore && kind==='river' ? '海域' : TERRAIN[kind].name;
 
 const terrainOf = (battle, unit) => terrainIndex(tileAt(battle, unit.x, unit.y));
 const weatherIndex = battle => Math.max(0, WEATHER.indexOf(battle.weather));

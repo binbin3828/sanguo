@@ -84,14 +84,24 @@ function checkTerrain(map, label) {
   const houses=gateHouses(map), names=new Set();
   const sealed = flood(map, (t, p) => open(t) && !outsideGate(t, p));
   const land = flood(map, dry), all=flood(map,open);
-  const accessible = map.cityName === '北海' ? flood(map, open) : land;
-  for (const p of [...map.attackerSpawns, ...map.defenderSpawns]) {
-    assert.ok(accessible.has(key(p)), label + ' 布阵点无法进城 ' + key(p));
+  const shallows = flood(map,t=>open(t)&&t!=='river');
+  const accessible = p=>map.offshore?all:map.fronts.some(f=>f.wade&&inside(f,p))?shallows:land;
+  for (const p of map.attackerSpawns) {
+    assert.ok(accessible(p).has(key(p)), label + ' 进攻布阵点无法进城 ' + key(p));
+    if(map.fronts.some(f=>f.wade&&inside(f,p)))assert.ok(!land.has(key(p)),label+' 渡江队伍误在北岸出发');
   }
+  for(const p of map.defenderSpawns)assert.ok(land.has(key(p)),label+' 守军没有归路');
+  assert.equal(map.hasWalls,tiles.some(row=>row.includes('wall')),label+' 墙体标记与地形不符');
+  if(map.posts){
+    assert.equal(houses.length,0,label+' 开放战场不设城门');
+    assert.ok(map.posts.length>=2);
+    for(const p of map.posts)assert.ok(land.has(key(p)),label+' 防线不通 '+p.name);
+    assert.ok(map.attackerSpawns.every(p=>sealed.has(key(p))),label+' 断墙不能封死进路');
+  }else assert.ok(houses.length,label+' 缺少外围门楼');
   for (const [y, row] of tiles.entries()) {
     assert.equal(row.length, map.width, label);
     for (const [x, t] of row.entries()) {
-      if (y >= court.height - 1) assert.ok(!sealed.has(key({ x, y })), label + ' 城门封闭后仍能绕墙进城');
+      if (!map.posts && y >= court.height - 1) assert.ok(!sealed.has(key({ x, y })), label + ' 城门封闭后仍能绕墙进城');
       if (t === 'gate') assert.ok(land.has(key({ x, y })), label + ' 城门不通');
       if (map.fronts.length === 1 && outsideGate(t, { x, y })) {
         const pass = flood(map, (tile, p) => dry(tile) && (!outsideGate(tile, p) || (p.x === x && p.y === y)));
@@ -100,7 +110,7 @@ function checkTerrain(map, label) {
       }
       if(open(t))assert.ok(all.has(key({x,y})),label+' 孤立地格 '+x+','+y);
       if(t==='village'||t==='camp'){
-        assert.ok(land.has(key({x,y})),label+' 村营无陆路 '+x+','+y);
+        assert.ok(accessible({x,y}).has(key({x,y})),label+' 村营没有进路 '+x+','+y);
         assert.ok(footprintAt(map,x,y).cells.some(p=>p.x===x&&p.y===y),label+' 村营缺格');
       }
       const name=gateLane(map,x,y);
@@ -122,7 +132,7 @@ function checkTerrain(map, label) {
     assert.ok(name && Number.isInteger(x) && Number.isInteger(y), label + ' 地标坐标异常');
     const expected = landmarkTerrain[name.at(-1)];
     if (expected) assert.equal(t, expected, label + ' 地标与地形不符 ' + name);
-    assert.ok(land.has(key(p)) || (isRiverTile(t) && flood(map, open).has(key(p))), label + ' 地标无法到达 ' + name);
+    assert.ok(accessible(p).has(key(p)) || (isRiverTile(t) && all.has(key(p))), label + ' 地标无法到达 ' + name);
   }
 }
 
@@ -154,7 +164,12 @@ function checkDeployment(to, sources) {
   if (defense) {
     const [left, right] = [...map.fronts].sort((a, b) => a.x - b.x);
     const gap = left.x + left.width;
-    assert.ok(gap < right.x && map.tiles.slice(map.court.height).every(row => row[gap] === null),
+    if(city.seaSplit){
+      assert.equal(map.width,city.court[0].length);
+      assert.equal(gap,city.seaSplit);
+      assert.equal(gap,right.x);
+      assert.ok(map.tiles.slice(map.court.height).some(row=>row[gap-1]==='river'&&row[gap]==='river'));
+    }else assert.ok(gap < right.x && map.tiles.slice(map.court.height).every(row => row[gap] === null),
       label + ' 两路在抵达城下前意外连通');
   }
   const routes = [];
@@ -162,7 +177,10 @@ function checkDeployment(to, sources) {
     assert.equal(f.sourceName, cities[f.sourceId], label);
     assert.equal(f.side, expeditionApproach(f.sourceName, to), label);
     const road = city.roads[f.sourceName];
-    checkSection(map, f, road.rows, label);
+    assert.ok(road.rows.every(line=>line.length===city.court[0].length),label+' 来路图宽度');
+    const crop=defense&&city.seaSplit?f.x:0;
+    checkSection(map, f, road.rows.map(row=>row.slice(crop,crop+f.width)), label);
+    assert.equal(!!f.wade,!!road.wade,label);
     assert.equal(f.barrier,road.barrier,label);
     assert.ok(['绝壁','密林','礁岩'].includes(f.barrier)&&road.rows.some(row=>row.includes(' ')),label+' 外场边界');
     for(const [x,y,n] of road.avenues??[]){
@@ -172,8 +190,8 @@ function checkDeployment(to, sources) {
     assert.ok(road.routes.length >= 2 && road.tactic.trim(), label + ' 战术信息不足');
     assert.equal(new Set(road.routes.map(([, x, y]) => key({ x, y }))).size, road.routes.length, label + ' 地标重叠');
     for (const [name, x, y] of road.routes) {
-      assert.ok(x >= 0 && x < f.width && y >= 0 && y < f.height, label + ' 地标越界 ' + name);
-      routes.push([name, f.x + x, f.y + y]);
+      assert.ok(x>=crop && x<crop+f.width && y>=0 && y<f.height, label + ' 地标越界 ' + name);
+      routes.push([name, f.x + x-crop, f.y + y]);
     }
   }
   assert.deepEqual(map.routes, routes, label + ' 地标偏移');
@@ -190,7 +208,7 @@ function checkDeployment(to, sources) {
     }
     for (const p of defenders.spawns) {
       assert.ok(dry(at(map, p)), label + ' 守军落点异常');
-      assert.ok(inside(front, p) || (!i && inside(map.court, p)), label + ' 守军错路 ' + key(p));
+      assert.ok(inside(front, p) || ((!i||map.offshore) && inside(map.court, p)), label + ' 守军错路 ' + key(p));
     }
   }
   assert.deepEqual(map.attackerSpawns, map.deployments.flatMap(d => d.spawns), label);

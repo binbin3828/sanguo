@@ -1,5 +1,6 @@
 // Run against the local drill server. SCREEN optionally saves a pair of
 // full-board screenshots for each approach, independent of campaign saves.
+// Use --all-pairs to run every joint assault in both command orders.
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
@@ -34,6 +35,8 @@ async function visit(page,plan) {
         if(!x||!y)continue;
         const t=map.tiles[y][x];
         const label=tile.getAttribute('aria-label');
+        if(t==='river' && !label.startsWith(map.offshore?'海域':'河流'))issues.push([x,y,label]);
+        if(t==='ford' && !label.startsWith('浅滩'))issues.push([x,y,label]);
         if(t===null){
           if(!label.includes('不可通行')||marchCost)issues.push([x,y,label]);
           blocked++;
@@ -70,6 +73,19 @@ async function visit(page,plan) {
     }
     await lens.tap();
     assert.equal(await lens.getAttribute('aria-pressed'),'false',id);
+    if(city==='北海'){
+      await page.locator('[data-action=battle-overview]').tap();
+      const dialog=page.getByRole('dialog',{name:'全图态势'});
+      const keys=await dialog.locator('.battle-route-picks button').allTextContents();
+      const west=['望海寨','盐浦村','西湾'],east=['白沙村','石岬寨','南滩'];
+      assert.deepEqual(keys,flank?[...west,...east]:[...(from==='北平'?west:east).slice(0,2),'西湾','南滩']);
+      await dialog.locator('.jade-map-guide summary').tap();
+      const legend=await dialog.locator('.battle-terrain-legend').innerText();
+      assert.match(legend,/海域/);
+      assert.doesNotMatch(legend,/河流|城门|城墙|桥梁/);
+      await dialog.getByRole('button',{name:'西湾',exact:true}).tap();
+      await dialog.waitFor({state:'hidden'});
+    }
     assert.deepEqual(errors,[],id);
     console.log(id,report.total,report.yards,report.blocked);
   }finally{
@@ -81,16 +97,26 @@ async function visit(page,plan) {
 
 (async()=>{
   const {campaignFronts}=await import('../src/game/BattleFronts.js');
+  const args=process.argv.slice(2), cities=args.filter(arg=>arg!=='--all-pairs');
+  for(const city of cities)assert.ok(Object.hasOwn(campaignFronts,city),'未知战场 '+city);
   const plans=[];
   for(const [city,design] of Object.entries(campaignFronts)){
     const add=(from,flank)=>plans.push({city,from,flank,
-      w:design.court[0].length*(flank?2:1)+(flank?1:0),
+      w:flank&&!design.seaSplit?design.court[0].length*2+1:design.court[0].length,
       h:design.court.length+Math.max(design.roads[from].rows.length,design.roads[flank]?.rows.length??0)});
-    if(process.argv.length>2&&!process.argv.includes(city))continue;
-    for(const from of Object.keys(design.roads))add(from);
+    if(cities.length&&!cities.includes(city))continue;
+    const roads=Object.keys(design.roads);
+    if(args.includes('--all-pairs')){
+      for(const from of roads)for(const flank of roads)if(flank!==from)add(from,flank);
+      continue;
+    }
+    for(const from of roads)add(from);
     const tandem={晋阳:['长安','平原'],北海:['北平','徐州'],濮阳:['南皮','邺'],徐州:['小沛','下邳'],
-      洛阳:['长安','邺'],建业:['吴','庐江'],汉中:['长安','宛城'],柴桑:['庐江','豫章']}[city];
+      洛阳:['长安','邺'],建业:['吴','庐江'],汉中:['长安','宛城'],柴桑:['庐江','豫章'],
+      许昌:['濮阳','建业'],安定:['西凉','天水'],小沛:['徐州','下邳'],会稽:['建业','柴桑'],江夏:['襄阳','庐江']}[city];
     if(tandem)add(...tandem);
+    if(city==='建业')add('寿春','许昌');
+    if(city==='柴桑')add('会稽','豫章');
   }
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   const failures=[];

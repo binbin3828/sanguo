@@ -72,7 +72,7 @@ test('实际村营按四邻连片，长按格数、单队防御和小图标都�
     }
   }
   for(const set of Object.values(sizes))assert.deepEqual([...set].sort(),[1,2,3,4,5,6]);
-  assert.deepEqual([sites,tiles],[332,984]);
+  assert.deepEqual([sites,tiles],[327,987]);
   assert.equal(terrainGroups(['V.','.V'],['V']).length,2);
   assert.equal(terrainGroups(['K.K','KKK'],['K']).length,1);
 });
@@ -116,14 +116,15 @@ test('每座双道桥和双道城门都可同时通过两队，横桥从西岸�
       }
     }
   }
-  assert.deepEqual(counts,{横桥:8,纵桥:22,城门:28});
+  assert.deepEqual(counts,{横桥:8,纵桥:27,城门:29});
 });
 
 test('海上礁岩和山上绝壁分开提示，水军也无法在礁石落位',()=>{
   const map=board('北海','徐州'),y=map.court.height;
-  assert.equal(barrierAt(map,6,y+1),'绝壁');
-  assert.equal(barrierAt(map,7,y+8),'礁岩');
-  const u={...soldier(6,y+8),armsType:'水军'};
+  const ridge=board('西凉','安定');
+  assert.equal(barrierAt(ridge,2,ridge.court.height+3),'绝壁');
+  assert.equal(barrierAt(map,7,y+6),'礁岩');
+  const u={...soldier(6,y+6),armsType:'水军'};
   const b=battle(map,[u]);
   assert.equal(battleTerrainEffects(b,u).defense,20);
   assert.equal(battleTerrainEffects(b,{...u,armsType:'骑兵'}).defense,-70);

@@ -51,7 +51,7 @@ test('38 城 108 单路与 250 种合围主副顺序 × 四难度，守核、接
   }
   assert.equal(count,1432);
   assert.equal(counts.get('汉中'),3,'正门两道与东偏门应各有独立阵位');
-  assert.deepEqual([1,2,3,4].map(k=>[...counts.values()].filter(n=>n===k).length),[3,10,17,8]);
+  assert.deepEqual([0,1,2,3,4].map(k=>[...counts.values()].filter(n=>n===k).length),[3,3,10,14,8]);
 });
 
 test('金牛古道守军两人接应，一两将不远出，南皮攻濮阳沿用双渡手绘阵位',()=>{

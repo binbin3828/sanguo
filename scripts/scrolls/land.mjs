@@ -14,6 +14,8 @@ function material(c,image,col,row,rows,trim=14){
 
 function mask(ctx,spec,d,samples){
   const {dx,dy,rows,from}=spec,w=ctx.canvas.width,h=ctx.canvas.height;
+  const openCourt=!from && campaignFronts[spec.city].posts;
+  const center=rows.join('').indexOf('C');
   const plate=ctx.getImageData(0,0,w,h), pixels=plate.data;
   const m=createCanvas(w,h).getContext('2d');
   material(m,samples,0,d.grass<4?0:1,2);
@@ -48,7 +50,11 @@ function mask(ctx,spec,d,samples){
           throw new Error(spec.name+' 地表混色错位 '+gx+','+gy+' '+kind);
         }
       }
-      const b=(from ? .42:apron*.91)*(1-lush), g=(from ? .58:.84)*lush;
+      // Only pave the heart of an open settlement. The ground fades to
+      // exposed earth and sand well before the first line of defenders.
+      const yard=openCourt?clamp((Math.hypot(gx-center%rows[0].length,
+        gy-Math.floor(center/rows[0].length))-1.5)/3+texture)*.88:apron*.91;
+      const b=(from ? .42:yard)*(1-lush), g=(from ? .58:.84)*lush;
       const shade=1-.13*lush*(1-lush)*4;
       const luminance=(leaf[i+1]-141)*g*.26+(earth[i]-183)*b*.26;
       for(let chan=0;chan<3;chan++){
@@ -90,8 +96,8 @@ function trail(rows,begin,finish) {
 
 export function surveyTrails({rows,city,from}) {
   const w=rows[0].length,h=rows.length, tiles=rows.join('');
-  const court=campaignFronts[city].court;
-  const apertures=[...court.at(-2).matchAll(/\+/g)].map(m=>m.index);
+  const {court,posts,seaSplit,roads}=campaignFronts[city];
+  const apertures=posts?posts.map(([,x])=>x):[...court.at(-2).matchAll(/\+/g)].map(m=>m.index);
   const bends=[0,w-1].filter(x=>court.some(row=>row[x]==='+'));
   const paths=[],network=new Set();
   function add(lane,spur=false){
@@ -100,6 +106,13 @@ export function surveyTrails({rows,city,from}) {
     paths.push({lane,spur});
   }
   if(!from){
+    if(posts){
+      for(const [,x,y] of posts){
+        const start=seaSplit?y:y+1;
+        add(trail(rows,start*w+x,tiles.indexOf('C')));
+      }
+      return paths;
+    }
     // Begin at the intended gate. Searching from outside allowed the line
     // to run along the apron and enter another gate if a grove blocked it.
     for(const x of apertures){
@@ -119,8 +132,20 @@ export function surveyTrails({rows,city,from}) {
     if(elbow)add(elbow.map(x=>w*(h-1)+x),true);
     return paths;
   }
-  // Both approaches to Beihai start at sea. Their paths start on the last
-  // beach, avoiding even a hint of a land route out to the attackers' ships.
+  // Short footpaths stay on each island. No cart road through open sea.
+  if(seaSplit){
+    const dry=rows.map(line=>line.replaceAll('f','~'));
+    for(const [,x,y] of roads[from].routes){
+      const south=Array.from(tiles, (t,p)=>'.g'.includes(t)?p:-1)
+        .filter(p=>p>=w*(y+1) && p<w*(y+4) && Math.abs(p%w-x)<3)
+        .sort((a,b)=>b-a);
+      for(const cell of south){
+        const line=trail(dry,cell,w*y+x);
+        if(line.length){add(line);break;}
+      }
+    }
+    return paths;
+  }
   const last=rows.findLastIndex(row=>/[.g]/.test(row));
   const entering=Array.from(rows[last],(t,x)=>'.g'.includes(t)?x:-1).filter(x=>x>=0);
   const columns=Array.from(rows[0],(t,i)=>'.g'.includes(t)?i:-1).filter(i=>i>=0);
@@ -171,7 +196,7 @@ function drawLanes(ctx,spec,rnd){
   for(const {lane,spur} of surveyTrails(spec)){
     const points=lane.map(point);
     if(!spur&&lane[0]>=(h-1)*w)points.unshift([points[0][0],height+2]);
-    if(!spur&&from)points.push([points.at(-1)[0],-2]);
+    if(!spur&&from&&lane.at(-1)<w)points.push([points.at(-1)[0],-2]);
     brush.beginPath();brush.moveTo(...points[0]);
     for(let i=1;i<points.length-1;i++){
       const [x,y]=points[i],[a,b]=points[i+1];

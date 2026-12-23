@@ -94,7 +94,7 @@ export function frontPractice(catalog, name, origin, otherOrigin, difficulty='st
   const columns = sources.map(city => {
     const attackers = muster(game, city, participants, columnSize);
     // A landing needs a naval escort. Keep the commander's own training.
-    if (name === '北海' || name === '襄阳') attackers[1].armsType = '水军';
+    if (campaignFronts[name].seaSplit || roads[city.name].wade || name === '襄阳') attackers[1].armsType = '水军';
     return { source: city, attackers };
   });
   const defenders = muster(game, target, participants, guardSize);

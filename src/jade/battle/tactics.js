@@ -1,5 +1,5 @@
 import {ARMY_ORDER} from '../../game/Balance16BattleData.js';
-import {distanceField,makeBattleMap,matchupPercent,movementCost,TERRAIN} from '../../game/BattleCore.js';
+import {battleTerrainName,distanceField,makeBattleMap,matchupPercent,movementCost} from '../../game/BattleCore.js';
 import {sitePlan,works,demolition} from '../../game/FieldTactics.js';
 import {marchTerrain} from '../../game/MarchTerrain.js';
 
@@ -67,12 +67,13 @@ export function openMarchSurvey(app,game,from,to,safe,formation=null) {
     const route=approach(map,arm,columns[index].spawns[0]);
     const region=advice(index),gates=route?.path.filter(p=>map.tiles[p.y][p.x]==='gate').length;
     const crossing=route?.path.filter(p=>['river','ford'].includes(map.tiles[p.y][p.x])).length;
+    const perimeter=map.offshore?'半岛登陆':map.posts?'绕过断墙':'过门 '+gates+' 格';
     dialog.querySelectorAll('[data-road]').forEach(t=>t.setAttribute('aria-pressed',String(+t.dataset.road===index)));
     dialog.querySelectorAll('[data-arm]').forEach(t=>t.setAttribute('aria-pressed',String(t.dataset.arm===arm)));
     const legend=['gate','bridge','river','ford','forest','mountain','wall','plain','grass','village','camp'].filter(v=>map.tiles.some(row=>row.includes(v)));
     dialog.querySelector('.ft-survey').innerHTML='<div class="ft-plan">'+chart(map,sites,route)+'</div><div class="ft-notes"><b>'+safe(region?.name||map.name)+'</b>'+
-      '<strong>推荐 '+(region?.focus||'步兵')+'</strong><p>'+safe(map.tactic)+'</p><p>'+(route?arm+' · '+route.cost+' 步耗<br>过门 '+gates+' 格 · 涉水 '+crossing+' 格':'该兵种无通路')+'</p>'+
-      '<div class="ft-key">'+legend.map(v=>'<span><i style="background:'+colors[v]+'"></i>'+TERRAIN[v].name+'</span>').join('')+'</div></div>'+
+      '<strong>推荐 '+(region?.focus||'步兵')+'</strong><p>'+safe(map.tactic)+'</p><p>'+(route?arm+' · '+route.cost+' 步耗<br>'+perimeter+' · 涉水 '+crossing+' 格':'该兵种无通路')+'</p>'+
+      '<div class="ft-key">'+legend.map(v=>'<span><i style="background:'+colors[v]+'"></i>'+battleTerrainName(map,v)+'</span>').join('')+'</div></div>'+
       '<p>金线为首将出发格到城核的低耗路线，未计部队阻挡、控制区与坐骑。只有「城」所在格提供城池加成。</p>';
     dialog.querySelector('.ft-compare').innerHTML=matrix(arm);
   }

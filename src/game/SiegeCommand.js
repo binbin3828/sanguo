@@ -34,14 +34,14 @@ export function rearRank(u) {
 // cavalry probe can draw the ordinary reserve; a veteran looks at the body
 // following it and the cost of the remaining road to the shared objective.
 export function approaches(b,attackers,tier) {
-  const gates=survey(b.map).gates.map(g=>({...g,eta:Infinity,pressure:0,columns:new Map()}));
+  const posts=survey(b.map).posts.map(g=>({...g,eta:Infinity,pressure:0,columns:new Map()}));
   for(const a of attackers){
     if(inCourt(b.map,a))continue;
     const u=readyNext(a);
-    const near=gates.some(g=>distance(u,g)<=battleMovementBudget(b,u)+1);
+    const near=posts.some(g=>distance(u,g)<=battleMovementBudget(b,u)+1);
     const moves=near?reachableTiles(b,u):undefined;
     const core=routeField(b,u,b.map.objective);
-    const paths=gates.map(g=>{
+    const paths=posts.map(g=>{
       const eta=arrival(b,u,g,moves);
       const inside=costAt(core,g)/Math.max(1,battleMovementBudget(b,u)-1);
       return {g,eta,cost:eta+inside*(tier>=2 ? 0.55:.22)};
@@ -56,7 +56,7 @@ export function approaches(b,attackers,tier) {
       g.columns.set(id,(g.columns.get(id)||0)+weight);
     }
   }
-  return gates.sort((a,c)=>tier===0?a.eta-c.eta||c.pressure-a.pressure:
+  return posts.sort((a,c)=>tier===0?a.eta-c.eta||c.pressure-a.pressure:
     tier===1?Math.floor(a.eta)-Math.floor(c.eta)||c.pressure-a.pressure:c.pressure-a.pressure);
 }
 
@@ -80,6 +80,7 @@ function innerPost(b,u,gate,depth,used,attackers) {
 }
 
 function outsidePosts(b,gate,u,used,attackers) {
+  if(b.map.offshore)return [];
   const {ground,crossings}=survey(b.map);
   const home=routeField(b,u,gate);
   const open=ground.filter(p=>p.y>=b.map.court.height-1 && p.y<=b.map.court.height+2 &&
@@ -153,9 +154,9 @@ function positions(b,guards,attackers,roads) {
 // same approach. Verify after placement so a blocked retreat is not counted.
 function checkForwardPosts(b,guards,attackers) {
   const {command:c,map}=b;
-  const {gates}=survey(map);
+  const {posts}=survey(map);
   for(const u of guards.slice(1)){
-    const g=gates[c.posts[u.id]];
+    const g=posts[c.posts[u.id]];
     if(inCourt(map,u))continue;
     const home=routeField(b,u,map.objective);
     const moves=reachableTiles(b,u);
@@ -183,10 +184,10 @@ function signal(game,text) {
 function openingReport(game,guards) {
   const b=game.battle;
   const army=b.mode==='attack'?'敌军':'我军';
-  const groups=survey(b.map).gates.map(g=>({g,n:guards.filter(u=>closeToGate(u,g)).length}))
+  const groups=survey(b.map).posts.map(g=>({g,n:guards.filter(u=>closeToGate(u,g)).length}))
     .sort((a,c)=>c.n-a.n);
   const first=groups[0],last=groups.at(-1);
-  if(!first.n)signal(game,army+'退守内城，城门空虚。');
+  if(!first.n)signal(game,army+(b.map.posts?'退守城核，前沿空虚。':'退守内城，城门空虚。'));
   else if(first.n>last.n){
     const strong=first.g.name,weak=last.g.name;
     // Keep the weak lane visible beside the lens controls on small screens.
@@ -194,16 +195,17 @@ function openingReport(game,guards) {
       : army+'在'+weak+'守备薄弱。');
   }
   else if(groups.length>1){
-    const posts=gateHouses(b.map).length===1?'两道':'各门';
+    const posts=b.map.offshore?'两岸':b.map.posts?'两翼':gateHouses(b.map).length===1?'两道':'各门';
     signal(game,army+'分守'+posts+(b.mode==='attack'?'，集中突破。':'，留意侧翼。'));
   }
+  else if(b.map.posts)signal(game,army+'据守'+first.g.name+'。');
   else signal(game,b.mode==='attack'?'敌军守正门，可远射破阵。':'我军据守正门，后排接应。');
 }
 
 // Versioned once, on entry only. Loading an ongoing campaign never calls this.
 export function openCommand(game) {
   const b=game.battle;
-  if(!b?.cityDefense || b.buildRules!==1 || !isSiege(b.map) || !b.map.court || !survey(b.map).gates.length)return;
+  if(!b?.cityDefense || b.buildRules!==1 || !isSiege(b.map) || !b.map.court || !survey(b.map).posts.length)return;
   b.command={version:1,difficulty:b.rival?'standard':difficultyOf(game.state).id};
   if(b.deployment)b.deployment.recommend=true;
   else deployCommand(game,true);
@@ -285,7 +287,8 @@ export function updateFront(game) {
   }
   if(inside&&!c.breach){
     c.breach=b.turn;
-    signal(game,b.mode==='attack'?'我军已入城，直取城核！':'敌军已入城，速援城核！');
+    const change=b.map.offshore?'已登岸':b.map.posts?'已突入':'已入城';
+    signal(game,b.mode==='attack'?'我军'+change+'，直取城核！':'敌军'+change+'，速援城核！');
   }
 }
 
@@ -293,21 +296,36 @@ export function recordManeuver(game,u,from) {
   const b=game.battle;
   if(!commanded(b)||u.side!==defenderSide(b))return;
   const c=b.command;
-  const gates=survey(b.map).gates;
-  const main=gates[c.main];
+  const posts=survey(b.map).posts;
+  const main=posts[c.main];
   const army=u.side==='enemy'?'敌军':'我军';
-  if(gates.some(g=>!distance(u,g)) && distance(u,from)>0)c.rotation=b.turn;
+  if(posts.some(g=>!distance(u,g)) && distance(u,from)>0)c.rotation=b.turn;
   if(c.notice?.turn===b.turn)return;
   if(distance(u,b.map.objective)===0)signal(game,u.name+'回援，守住城核。');
   else if(closeToGate(u,main)&&!closeToGate(from,main)&&!c.breach)
     signal(game,army+u.name+'驰援'+main.name+'。');
-  else if((fraction(u)<.4 || c.breach) && gates.some(g=>closeToGate(from,g)&&!closeToGate(u,g)) && inCourt(b.map,u))
-    signal(game,army+u.name+'退回内城。');
+  else if((fraction(u)<.4 || c.breach) && posts.some(g=>closeToGate(from,g)&&!closeToGate(u,g)) && inCourt(b.map,u))
+    signal(game,army+u.name+(b.map.posts?'退守城核。':'退回内城。'));
 }
 
 export function validateCommand(state) {
   const check=value=>{if(!value)throw Error('战场布防记录损坏');};
+  const number=(x,max)=>Number.isSafeInteger(x)&&x>=0&&x<=max;
   for(const b of [state.battle,state.rivalBattle]){
+    // A running battle owns its saved coastline, even after a new survey.
+    const map=b?.map;
+    if(map?.posts!==undefined || map?.offshore!==undefined){
+      const {posts,court,tiles,offshore}=map;
+      check(court && Array.isArray(posts) && posts.length && posts.length<=court.width &&
+        (offshore===undefined || offshore===true) && !gateHouses(map).length);
+      const occupied=new Set();
+      for(const p of posts){
+        check(p && typeof p.name==='string' && p.name.trim() && p.name.length<=12 &&
+          number(p.x-court.x,court.width-1) && Number.isSafeInteger(p.x) && number(p.y,court.height-1) &&
+          ['plain','grass','village','camp','forest'].includes(tiles[p.y]?.[p.x]) && !occupied.has(key(p)));
+        occupied.add(key(p));
+      }
+    }
     if(b?.command===undefined)continue;
     const c=b.command;
     check(commanded(b) && b.cityDefense && state.ruleset==='baye2' && validDifficulty(c.difficulty) &&
@@ -316,8 +334,7 @@ export function validateCommand(state) {
       check(typeof b.deployment.recommend==='boolean');
       continue;
     }
-    const n=survey(b.map).gates.length;
-    const number=(x,max)=>Number.isSafeInteger(x)&&x>=0&&x<=max;
+    const n=survey(b.map).posts.length;
     check(number(c.main,n-1)&&number(c.band,3)&&(c.pending===undefined||number(c.pending,3))&&
       ['changed','lastContact','rotation','breach'].every(k=>number(c[k],b.turn))&&typeof c.urgent==='boolean');
     check(c.posts&&typeof c.posts==='object'&&!Array.isArray(c.posts));

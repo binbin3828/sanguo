@@ -91,7 +91,7 @@ function assaultField(b,u,team,foes,tier) {
   const base=routeField(b,u,core);
   const ordinary=siegeMarchField(b,u,base);
   const {gates}=survey(b.map);
-  if(!tier||gates.length===1||inCourt(b.map,u)||nearest(u,gates)<=1||
+  if(!tier||gates.length<2||inCourt(b.map,u)||nearest(u,gates)<=1||
     foes.some(v=>distance(u,v)<=3&&canAttack(b,u,v)))return ordinary;
   const column=team.filter(a=>a.originCityId===u.originCityId);
   const escort=column.filter(a=>a!==u && !assaultLeader(b,a));
@@ -121,8 +121,8 @@ function assaultField(b,u,team,foes,tier) {
 
 function defendPlan(b,u,team,foes,tier) {
   const c=b.command,core=b.map.objective;
-  const {gates}=survey(b.map);
-  const gate=gates[c.posts[u.id]??c.main];
+  const {posts}=survey(b.map);
+  const gate=posts[c.posts[u.id]??c.main];
   const guard=team.find(v=>distance(v,core)===0);
   const intruders=foes.filter(v=>inCourt(b.map,v));
   const nearestCore=nearest(core,foes);

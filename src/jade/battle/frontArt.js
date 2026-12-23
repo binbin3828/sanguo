@@ -1,15 +1,11 @@
 import { eastYards, pngIndex, yardOrigin } from './eastIndex.js';
-import { campaignFronts } from '../../game/BattleFronts.js';
+import { campaignFronts, surveyFront } from '../../game/BattleFronts.js';
 import { CITY_POSITIONS } from '../../game/MapData.js';
 import { FRONTS } from '../../game/SiegeScene.js';
 import { scrollHash } from './scrollHash.js';
 import { scrollIndex } from './scrollIndex.js';
 
 const cities = Object.keys(CITY_POSITIONS);
-const terrain = {
-  ' ': null, '#': 'wall', '+': 'gate', '.': 'plain', g: 'grass', F: 'forest', M: 'mountain',
-  K: 'camp', V: 'village', '~': 'river', f: 'ford', b: 'bridge', C: 'city'
-};
 const dx=80,dy=58;
 export const frontRect = map => [0,0,map.width*dx,map.height*dy];
 
@@ -20,34 +16,22 @@ export function paintedFront(map) {
   const { cityName, court, fronts, width, height, tiles, objective } = map;
   const city = campaignFronts[cityName], index = pngIndex[cityName] ?? scrollIndex[cityName];
   if (index?.court !== scrollHash(city.court)) return false;
-  const w = city.court[0].length, h = city.court.length;
-  if (!Array.isArray(fronts) || ![1, 2].includes(fronts.length) || !court ||
-      !Array.isArray(tiles) || tiles.length !== height || !objective ||
-      width !== (w + 1) * fronts.length - 1 || court.width !== w || court.height !== h ||
-      court.x !== (width - w) / 2 || court.y !== 0) return false;
-  const roads = [];
-  for (const [i, front] of fronts.entries()) {
+  if (!Array.isArray(fronts) || ![1,2].includes(fronts.length) || !court || !objective ||
+      !Array.isArray(tiles) || tiles.length!==height) return false;
+  const seen = new Set();
+  for (const front of fronts) {
     if (!Number.isInteger(front?.sourceId) || cities[front.sourceId] !== front.sourceName ||
-        !Object.hasOwn(city.roads, front.sourceName)) return false;
-    const road = city.roads[front.sourceName];
-    if (roads.includes(road) || front.x !== i * (w + 1) || front.y !== h ||
-        front.width !== w || front.height !== road.rows.length || front.plate !== road.plate ||
-        index.roads?.[front.sourceName] !== scrollHash(road.rows)) return false;
-    roads.push(road);
+        !Object.hasOwn(city.roads, front.sourceName) || seen.has(front.sourceId) ||
+        index.roads?.[front.sourceName] !== scrollHash(city.roads[front.sourceName].rows)) return false;
+    seen.add(front.sourceId);
   }
-  if (height !== h + Math.max(...roads.map(r => r.rows.length))) return false;
-  const empty = ' '.repeat(w);
-  for (let y = 0; y < height; y++) {
-    const row = tiles[y];
-    if (!Array.isArray(row) || row.length !== width) return false;
-    let line = y < h ? city.court[y].padStart(court.x + w).padEnd(width) :
-      roads.map(road => road.rows[y - h] ?? empty).join(' ');
-    if (fronts.length > 1 && y === h - 1) line = line.replaceAll(' ', '.');
-    for (let x = 0; x < width; x++) {
-      if (row[x] !== terrain[line[x]] || (line[x] === 'C' && (x !== objective.x || y !== objective.y))) return false;
-    }
-  }
-  return true;
+  const expected = surveyFront(city,fronts);
+  if (map.offshore!==expected.offshore || width!==expected.width || height!==expected.height || objective.x!==expected.objective.x ||
+      objective.y!==expected.objective.y) return false;
+  const aligned=(a,b)=>['x','y','width','height','cropX','plate','sourceId'].every(k=>a[k]===b[k]);
+  return aligned(court,expected.court) && fronts.every((f,i)=>aligned(f,expected.fronts[i])) &&
+    expected.tiles.every((row,y)=>Array.isArray(tiles[y]) && tiles[y].length===width &&
+      row.every((t,x)=>tiles[y][x]===t));
 }
 
 export async function frontArt(map,load) {
@@ -112,7 +96,7 @@ async function composeScroll(map, load) {
   const images = await Promise.all(parts.map(async part => {
     const name = base + (part === map.court ? 'court' : part.sourceId) + '.webp';
     const image = await load(name);
-    if (image?.width !== part.width * dx || image.height !== part.height * dy) {
+    if (image?.width !== map.court.width * dx || image.height !== part.height * dy) {
       throw new Error('画卷尺寸与战场不符 ' + name);
     }
     return image;
@@ -123,7 +107,14 @@ async function composeScroll(map, load) {
   const c = canvas.getContext('2d');
   c.fillStyle = '#243929';
   c.fillRect(0, 0, canvas.width, canvas.height);
-  for (const [i, part] of parts.entries()) c.drawImage(images[i], part.x * dx, part.y * dy);
+  for (const [i, part] of parts.entries()) {
+    if (part.cropX==null) c.drawImage(images[i], part.x * dx, part.y * dy);
+    else {
+      const w=part.width*dx, h=part.height*dy;
+      c.drawImage(images[i],part.cropX*dx,0,w,h,part.x*dx,part.y*dy,w,h);
+    }
+  }
+  if (map.offshore) return canvas;
 
   const court = images[0], apron = court.height - dy;
   const wing = map.court.x * dx;
@@ -143,7 +134,9 @@ async function composeScroll(map, load) {
   // Fade only the open road into the last pixels of the apron. Never copy
   // a ford, object, shoreline or off-board texture into a playable cell.
   for (const [i, front] of map.fronts.entries()) {
-    const row = campaignFronts[map.cityName].roads[front.sourceName].rows[0];
+    const edge = map.tiles[map.court.height-1];
+    const row = campaignFronts[map.cityName].roads[front.sourceName].rows[0]
+      .replace(/[.g]/g,(t,x)=>['plain','grass'].includes(edge[front.x+x])?t:' ');
     for (const match of row.matchAll(/[.g]+/g)) {
       const x = match.index * dx, span = match[0].length * dx;
       for (let j = 0; j < 10; j++) {

@@ -27,6 +27,17 @@ function* centers({ rows, dx, dy }) {
   }
 }
 
+// Sampling only the two lane centres would miss a pier between them.
+function* wideGates({ rows, dx, dy }) {
+  for (const [j, row] of rows.entries()) for (const { index: i } of row.matchAll(/\+\+/g)) {
+    yield { x: (i + 1) * dx, y: (j + .5) * dy, location: '(' + i + ',' + j + ') 双格门' };
+  }
+}
+
+// The shadow under a gate must be visible but let the road show through.
+const openGate = alpha => alpha > 0 && alpha < 200;
+const radius = 4, samples = (2 * radius + 1) ** 2;
+
 function checkLayer(spec, check, stats, pixels, width, fail) {
   for (const { tile, x, y, location } of centers(spec)) {
     const alpha = pixels[(y * width + x) * 4 + 3];
@@ -36,20 +47,27 @@ function checkLayer(spec, check, stats, pixels, width, fail) {
       continue;
     }
     stats.counts[tile]++;
-    // A gate is an open passage with a translucent road shadow. An opaque
-    // centre would read as a closed wall, and zero would hide a missing gate.
-    const hit = tile === '+' ? alpha > 0 && alpha < 200
+    const hit = tile === '+' ? openGate(alpha)
       : check.cells === 'MFVK' ? alpha > 0 : alpha === 255;
     if (!hit) fail(location + ' 本层格中心异常，alpha=' + alpha);
+  }
+  if (check !== checks.ramparts) return;
+  for (const { x, y, location } of wideGates(spec)) {
+    for (let j = y - radius; j <= y + radius; j++) {
+      const row = (j * width + x - spec.dx / 2) * 4 + 3;
+      for (let i = 0; i <= spec.dx; i++) {
+        const alpha = pixels[row + i * 4];
+        if (!openGate(alpha)) return fail(location + ' 门洞未连通，alpha=' + alpha);
+      }
+    }
   }
 }
 
 // WebP is lossy. Test a 9 × 9 region centred on each cell rather than an
 // exact screenshot hash. Both image-wide and individual errors matter: one
 // missing bridge must not disappear into a large board's mean error.
-const radius = 4, samples = (2 * radius + 1) ** 2;
 function checkPatches(spec, expected, actual, width, stats, fail) {
-  for (const { x, y, location } of centers(spec)) {
+  for (const { x, y, location } of [...centers(spec), ...wideGates(spec)]) {
     let sum = 0, opacity = 0;
     for (let j = y - radius; j <= y + radius; j++) {
       for (let i = x - radius; i <= x + radius; i++) {

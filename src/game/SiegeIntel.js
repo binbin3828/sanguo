@@ -18,8 +18,28 @@ export const costAt = (field,p) => field.get(key(p)) ?? Infinity;
 export const liveTeam = (b,side) => b.units.filter(u=>u.side===side && alive(u));
 export const fraction = u => u.troops / (u.initialTroops || u.troops);
 export const defenderSide = b => b.mode==='attack' ? 'enemy' : 'player';
-export const inCourt = (map,p) => p.y < map.court.height-2 && p.x>map.court.x &&
-  p.x<map.court.x+map.court.width-1;
+export const inCourt = (map,p) => survey(map).interior.has(p.y*map.width+p.x);
+
+// Trace the ground enclosed by the actual perimeter. A moat, an exterior
+// flank and a ship in a cove can all be inside the painting's rectangle.
+function courtInterior(map,gates) {
+  const {tiles,width,court,objective}=map;
+  const inside=new Set(), boundary=new Set((map.posts??gates).map(g=>g.y*width+g.x));
+  const queue=[objective];
+  for(const {x,y} of queue){
+    const id=y*width+x, t=tiles[y]?.[x];
+    if(!t || t==='wall' || inside.has(id) || boundary.has(id) || y>=court.height)continue;
+    if(!gates.length && (isRiverTile(t) || !map.offshore && y>=court.height-2))continue;
+    inside.add(id);
+    queue.push({x:x-1,y},{x:x+1,y},{x,y:y-1},{x,y:y+1});
+  }
+  // A contested beachhead alone should not recall the entire reserve.
+  if(map.offshore)for(const id of inside){
+    const x=id%width,y=Math.floor(id/width);
+    if([tiles[y][x-1],tiles[y][x+1],tiles[y-1]?.[x],tiles[y+1]?.[x]].some(isRiverTile))inside.delete(id);
+  }
+  return inside;
+}
 
 export function survey(map) {
   let view=surveys.get(map);
@@ -41,7 +61,10 @@ export function survey(map) {
   });
   // An open-sea start is different from crossing a bridge on a land route.
   const landing=map.deployments?.some(d=>d.spawns.length && d.spawns.every(p=>isRiverTile(tiles[p.y][p.x])));
-  view={gates,ground,crossings,landing,fields:new Map()};
+  // The commander can protect flanks of an open town or landing beaches
+  // without turning those cells into gates for combat or pathfinding.
+  const posts=map.posts?.map((p,index)=>({...p,index}))??gates;
+  view={gates,posts,ground,crossings,landing,interior:courtInterior(map,gates),fields:new Map()};
   surveys.set(map,view);
   return view;
 }

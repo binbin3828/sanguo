@@ -147,6 +147,7 @@ export function battleGallery(name='徐州',pair=null,difficulty='standard') {
   const active=provinces.find(group=>group.cities.includes(name));
   const city=campaignFronts[name];
   const roads=Object.entries(city.roads);
+  const kinds=new Set([...city.court,...roads.flatMap(([,road])=>road.rows)].join(''));
   const cards=roads.map(([from,road])=>`
     <button class="front-card" data-action="front-practice" data-from="${from}" ${pair?'aria-pressed="'+(pair.first===from)+'"':''}>
       <span class="front-thumbnail" data-origin="${from}" aria-hidden="true">${miniature([...city.court,...road.rows])}</span>
@@ -177,8 +178,8 @@ export function battleGallery(name='徐州',pair=null,difficulty='standard') {
         <button data-action="front-mode" data-mode="pair" aria-pressed="${!!pair}">两路合围</button></div>`:''}
       </div>
       ${pair&&roads.length>1?`<p role="status">${pair.first?pair.first+'军主攻，选另一条来路合围。再点主攻可取消。':'先选主攻来路，再选一路合围。两军共用粮草。'}</p>`:''}
-      <div class="front-key" aria-label="战术图地形与防御加成">${terrainKey.map(([t,label])=>
-        `<span style="--swatch:${ink[t]}">${label}</span>`).join('')}</div>
+      <div class="front-key" aria-label="战术图地形与防御加成">${terrainKey.filter(([t])=>kinds.has(t)).map(([t,label])=>
+        `<span style="--swatch:${ink[t]}">${city.seaSplit&&t==='~'?'海':label}</span>`).join('')}</div>
       <div class="front-cards">${cards}</div>
       </front-survey>
     </section>

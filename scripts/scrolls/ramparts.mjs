@@ -486,7 +486,7 @@ export function paintRamparts(ctx, {city, from, rows, dx = 80, dy = 58}) {
     rect(cap,a-1.6,y+h-4,w+3.2,1.3)
     rect(rock(36),a-1.1,y+h-3.3,1.6,3.5)
   }
-  function lintel(width,y) {
+  function lintel(width,y,sign=true) {
     const w=width
     rect(ink,-w,y-2,w*2,8)
     rect(timber(15),-w,y+1,w*2,3)
@@ -506,6 +506,7 @@ export function paintRamparts(ctx, {city, from, rows, dx = 80, dy = 58}) {
       }
       ctx.restore()
     }
+    if(!sign)return
     const plaque = court ? 10 : 7
     rect('#2c1d12',-plaque-1,y-.6,plaque*2+2,9)
     rect(trim,-plaque,y,plaque*2,7.5)
@@ -566,77 +567,130 @@ export function paintRamparts(ctx, {city, from, rows, dx = 80, dy = 58}) {
       ctx.restore()
     }
   }
-  // One shared watch gallery and two clear passages. The centre pier sits
-  // on the grid line, leaving both tile centres and both approach roads open.
-  function twinGate(x,y) {
+  // A double-width gate has one opening. Recess the open doors into the
+  // returns, keeping both lane centres (±40) and the space between them clear.
+  function wideGate(x,y) {
     ctx.save()
     ctx.translate(x,y)
-    rect('#36261766',-79,-20,158,42)
+    const frontier=eaves==='beacon'||eaves==='watch'
+    const arch=eaves==='march'
+    const swept=eaves==='swept'
+    // Shade the paving under the whole gallery. A continuous sill meets
+    // the two tracks in the field, including when a road bends at the gate.
+    if(!logs&&!earth){
+      // Worn flagstones widen towards the front lip of the threshold.
+      for(let i=0;i<4;i++){
+        const a=1+i*4, edge=49+i*2.3
+        stroke('#41271459',.9,-edge,a,edge,a)
+        stroke('#ffebbf82',.8,-edge,a+.9,edge,a+.9)
+        for(let j=-2;j<2;j++){
+          const u=(j+(i%2 ? .24 : .74))*.47
+          stroke('#5438285c',.9,u*edge,a,u*(edge+2.3),a+4)
+        }
+      }
+    }
+    poly(wash(-22,47,'#231913ce','#3d251d7a','#e9c28336','#ffe5a900'),
+      -53,-23,53,-23,63,24,-63,24)
+    poly('#23181349',-60,-16,59,-16,49,-5,-39,2,-59,11)
+    rect('#34261ca1',-62,18,124,5)
+    rect(wash(18,4,cap,rock(13),rock(-17)),-62,18,124,3.7)
+    for(let p=-50;p<=50;p+=20){
+      stroke('#30221a9a',1,p,18,p+.3,21)
+      stroke('#ffedbd84',.8,p+1,18,p+1,20)
+    }
+    stroke('#ffe3a7bf',1,-62,18,62,18)
     for(const s of [-1,1]){
       ctx.save()
       ctx.scale(s,1)
-      poly(wash(-18,42,'#34201c64','#ffbd651c','#fbe3a64d'),16,-20,62,-20,70,25,10,25)
-      stroke('#55382080',3,11,20,67,20)
-      stroke('#ffe6a6ae',1.5,11,19,67,19)
       wall(71,80,-9)
-      for(const p of [10,68]){
-        const d=p===10?1:-1
-        poly(ink,p,-16,p+d*8,-9,p+d*8,15,p,21)
-        poly(timber(18),p,-15,p+d*6,-8,p+d*6,14,p,19)
-        for(const v of [-7,0,7,14])oval(gold,p+d*3,v,1.1)
-        pillar(p,-20,41,9)
+      // The dark inside face and bronze hinge straps follow the depth of
+      // the door leaf. Only the two outer jambs carry the great crossbeam.
+      poly(ink,48,-18,72,-18,72,21,61,21,48,11)
+      poly(wash(-13,33,timber(-36),timber(18),timber(-6)),49,-12,62,-9,62,19,49,10)
+      for(const p of [50,54,58]){
+        stroke(timber(40),.96,p,-10,p,10+(p-49)*.68)
+        stroke('#20100baf',.96,p+1,-11,p+1,10+(p-49)*.68)
       }
-      // Brackets under the long eaves and paired standards on the parapet.
-      for(let i=0;i<3;i++)rect(timber(29),11,-11-2*i,6+i*4,2)
-      pennant(81,-13,1.12)
+      for(const h of [-8,0,8]){
+        stroke(ink,2.5,49,h,61,h+6+h*.27)
+        for(const p of [51,55,59])oval(gold,p,h+(p-49)*(.5+h*.023),.94,1.2)
+      }
+      pillar(66,-18,40,10)
+      // Diagonal braces on timber gates and a hanging silk standard on
+      // city gates. Leave the single central crest above the road.
+      if(frontier){
+        stroke(ink,6,43,-16,63,3)
+        stroke(timber(26),3.8,43,-16,63,3)
+        stroke(trim,1.1,43,-17,63,2)
+        pennant(81,-13,1.12)
+      }else{
+        poly(ink,70,-15,82,-15,82,10,76,17,70,10)
+        poly(cloth(-15),71,-15,81,-15,81,10,76,15,71,10)
+        poly(cloth(19),71,-15,77,-15,75,13,71,10)
+        stroke(trim,.8,72,-13,72,9,76,13,80,9,80,-13)
+        emblem(76,1,3.4)
+        stroke(ochre,1.5,76,15,76,19)
+      }
       ctx.restore()
     }
-    rect(mortar,-6,-17,12,39)
-    pillar(0,-20,42,10)
-    lintel(78,-18)
-    rect(ink,-67,-30,134,11)
-    for(let i=-64;i<=64;i+=4)rect(i%16?timber(29):ochre,i,-29,1.8,10)
-    rect(gold,-68,-21,136,1.5)
-    if(eaves==='watch'||eaves==='beacon'){
-      // The frontier has an open firing gallery and a timber lookout.
+    if(arch){
+      // One shallow stone vault, with the wedges laid across the span.
+      const point=(i,r)=>[i*3.82,-13+.063*i*i-r]
+      for(let i=-15;i<15;i++){
+        poly(rock(i%2?0:25),...point(i,0),...point(i,6),...point(i+1,6),...point(i+1,0))
+        stroke(mortar,.9,...point(i,0),...point(i,6))
+        stroke(ink,1.6,...point(i,0),...point(i+1,0))
+        stroke(cap,.8,...point(i,1.4),...point(i+1,1.4))
+      }
+    }
+    lintel(78,-19,false)
+    rect(ink,-68,-32,136,12)
+    for(let p=-64;p<=64;p+=4)rect(p%16?timber(26):ochre,p-1,-31,2,11)
+    rect(trim,-68,-22,136,1.2)
+    if(frontier){
       rect(timber(-21),-72,-33,144,5)
       for(let i=-69;i<=69;i+=6){
         rect(timber(10),i-1.8,-38,4,10)
         stroke(ochre,1,i-1,-37,i-1,-29)
       }
       rect(trim,-72,-33,144,1)
-      rect(ink,-22,-42,44,10)
-      for(let i=-19;i<=19;i+=9)rect(timber(35),i,-42,3,10)
-      roof(0,-40,.8,.88)
-    }else if(court){
-      // Paired corner pavilions stand above one continuous palace gallery.
-      roof(0,-25,1.05,2.1)
-      for(const s of [-1,1]){
-        rect(ink,49*s-15,-41,30,13)
-        for(let i=-12;i<=12;i+=6)rect(cloth(37),49*s+i,-40,2,12)
-        roof(49*s,-39,.76,.78)
-      }
-      emblem(0,-34,5)
     }else{
-      roof(0,-26,eaves==='swept'?1.32:1.12,2.04)
-      if(eaves!=='swept'){
-        rect(ink,-29,-39,58,12)
-        for(let i=-24;i<=24;i+=6)rect(cloth(28),i-1,-39,2,11)
-        roof(0,-37,.85,eaves==='hall'?1.36:1.05)
+      roof(0,court?-23:-26,swept ? 1.28 : 1,2.03)
+    }
+    // Keep the tallest tier of the imperial gates on the central axis,
+    // away from the centres of the two tiles immediately behind the roof.
+    if(!swept){
+      const gallery=(w,y,h)=>{
+        rect(ink,-w,y-3,w*2,12)
+        for(let i=3;i<w;i+=6)for(const s of [-1,1]){
+          rect(timber(18),s*i-1.5,y-3,3,11)
+          rect(trim,s*i-1,y-1,1,8)
+        }
+        rect(ochre,-w,y+7,w*2,1.5)
+        roof(0,y,h,(w+17)/41)
+      }
+      if(court){
+        gallery(50,-33,.91)
+        gallery(29,-43,.72)
+      }else{
+        gallery(frontier ? 26 : arch ? 28 : 37,-38,frontier ? .75 : .91)
       }
     }
+    // A single bronze-framed sign above the opening, clear of either lane.
+    const width=court?15:12
+    rect(ink,-width-2,-24,width*2+4,15)
+    rect(trim,-width,-23,width*2,12)
+    rect(slate(-31),1-width,-22,width*2-2,10)
     for(const s of [-1,1]){
-      lantern(59*s,-14,1.18)
-      if(eaves!=='watch'&&eaves!=='beacon')lantern(21*s,-14,1.18)
-      if(eaves==='swept')lantern(76*s,-24,.82)
+      stroke(ochre,1.2,s*6,-17,s*(width-2),-17)
+      lantern(s*(arch?61:52),-13,1.16)
+      if(swept)lantern(s*81,-32,.87)
     }
-    poly(ink,-8,-20,8,-20,8,4,0,10,-8,4)
-    poly(cloth(16),-7,-19,7,-19,7,3,0,8,-7,3)
-    emblem(0,-7,5.4)
+    emblem(0,-17,4.8)
     ctx.restore()
   }
   function gate(x,y,sideways,paired) {
-    if(paired)return twinGate(x,y)
+    if(paired)return wideGate(x,y)
     ctx.save()
     ctx.translate(x,y)
     if (sideways) {

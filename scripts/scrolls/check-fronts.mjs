@@ -84,7 +84,8 @@ for(const city of cities){
         })));
       }
       const expected=samples.get(name);
-      for(const [y,line] of expected.entries())for(const [x,pixel] of line.entries()){
+      for(const [y,line] of expected.entries())for(let x=0;x<part.width;x++){
+        const pixel=line[x+(part.cropX??0)];
         const index=((y+part.y+.5)*58*page.width+(x+part.x+.5)*80)*4;
         for(let k=0;k<4;k++){
           // Subpixel sampling of a scaled PNG at a different origin may

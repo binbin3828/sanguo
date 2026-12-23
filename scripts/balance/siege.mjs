@@ -1,6 +1,7 @@
 import {GameModel} from '../../src/game/GameModel.js';
 import {createBattleRun} from '../../src/game/BattleSimulation.js';
 import {alive,distance,attackError,riverStance,tileAt,distanceField,reachableTiles,movementCostKey} from '../../src/game/BattleCore.js';
+import {survey,inCourt} from '../../src/game/SiegeIntel.js';
 import {campaignFronts} from '../../src/game/BattleFronts.js';
 import {CITY_POSITIONS} from '../../src/game/MapData.js';
 
@@ -55,14 +56,9 @@ export function simulate(options,trace){
   const game=fixture(options), b=game.battle, map=b.map;
   const side=b.mode==='attack'?'player':'enemy';
   const attackers=b.units.filter(u=>u.side===side), defenders=b.units.filter(u=>u.side!==side);
-  const gates=[];
-  const court=campaignFronts[options.to].court;
-  const offset=map.court?.x??0;
-  for(const [y,row] of court.entries())for(const {index:x} of row.matchAll(/\+/g)){
-    if(y===court.length-2||x===0||x===row.length-1)gates.push({x:x+offset,y});
-  }
-  if(!gates.length)throw Error(map.name+'缺外门');
-  const inside=u=>u.y<court.length-2&&u.x>offset&&u.x<offset+court[0].length-1;
+  const gates=[...survey(map).posts];
+  if(!gates.length)throw Error(map.name+'缺少防守点');
+  const inside=u=>inCourt(map,u);
   const outerCount=gates.length;
   map.tiles.forEach((row,y)=>row.forEach((tile,x)=>{
     if(tile==='gate'&&!gates.some(g=>g.x===x&&g.y===y))gates.push({x,y});
@@ -137,7 +133,7 @@ export function simulate(options,trace){
         const length=previous?.day===day-1?previous.length+1:1;
         streaks.set(key,{day,length});
         if(outer)jam=Math.max(jam,length);
-        else if(gate.y<court.length)innerJam=Math.max(innerJam,length);
+        else if(gate.y<map.court.height)innerJam=Math.max(innerJam,length);
         else fieldJam=Math.max(fieldJam,length);
       }
       if(!outer)continue;

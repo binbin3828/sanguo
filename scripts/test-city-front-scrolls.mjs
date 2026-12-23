@@ -83,7 +83,7 @@ function canvasRecorder(t) {
 function partsFor(map) {
   return [map.court, ...map.fronts].map(part => ({
     name: path(map.cityName, part.sourceName),
-    width: part.width * 80, height: part.height * 58,
+    width: map.court.width * 80, height: part.height * 58,
     x: part.x * 80, y: part.y * 58
   }));
 }
@@ -107,9 +107,16 @@ test('单路与合围都只加载当场所需分片，入城道路、城门和�
         assert.deepEqual(loaded, parts.map(part => part.name), label);
         assert.deepEqual(frontRect(map), [0, 0, panorama.width, panorama.height], label);
         assert.deepEqual(puyangRect(map), [0, 0, map.width * 80, map.height * 58], label);
-        assert.deepEqual(draws.slice(0, parts.length), parts.map(p => [p, p.x, p.y]), label);
+        const expected=parts.map((p,j)=>{
+          if(!j||!second||!map.offshore)return [p,p.x,p.y];
+          const cut=campaignFronts[city].seaSplit*80;
+          const x=j===1?0:cut, w=j===1?cut:p.width-cut;
+          return [p,x,0,w,p.height,x,p.y,w,p.height];
+        });
+        assert.deepEqual(draws.slice(0,parts.length),expected,label);
         const court = parts[0];
         const seam = draws.slice(parts.length);
+        if(map.offshore)assert.deepEqual(seam,[],label+' 海湾不能填补土路');
         if (second) {
           const wing = court.x, y = court.height - 58;
           assert.equal(wing * 2 + court.width, panorama.width, label);
@@ -132,6 +139,7 @@ test('单路与合围都只加载当场所需分片，入城道路、城门和�
           assert.deepEqual([x, y, w, h, sh], [road.x + sx, court.height - 1 - sy, sw, 1, 1], label);
           for (let col = x / 80; col < (x + w) / 80; col++) {
             assert.ok(['plain', 'grass'].includes(map.tiles[map.court.height][col]), label);
+            assert.ok(['plain', 'grass'].includes(map.tiles[map.court.height-1][col]), label+' 勿覆盖濠桥');
           }
         }
       }
@@ -261,6 +269,6 @@ test('逐城底画分配唯一，每扇门都有与门楼方向相符的前后�
       gates++;
     }
   }
-  assert.equal(gates, 132);
+  assert.equal(gates, 136);
   assert.equal(used.size, 136);
 });

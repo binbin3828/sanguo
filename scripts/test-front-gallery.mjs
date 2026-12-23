@@ -10,6 +10,11 @@ test('天下战图保留每一条来路的战术简图、说明和主副攻操�
     const solo = battleGallery(target);
     assert.match(solo, /role="radiogroup" aria-label="来路预览方式"/);
     assert.match(solo, /class="front-key".*村 \+10%.*营 \+20%/s);
+    if(target==='北海'){
+      const key=solo.match(/class="front-key"[^>]*>(.*?)<\/div>/s)[1];
+      assert.match(key,/>海</);
+      assert.doesNotMatch(key,/>[门墙桥]</);
+    }
     assert.equal(solo.match(/type="radio" name="front-view"/g).length, 2);
     assert.equal(solo.match(/class="front-thumbnail"/g).length, roads.length);
     assert.equal(solo.match(/<svg aria-hidden="true"/g).length, roads.length);

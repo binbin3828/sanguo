@@ -254,6 +254,9 @@ export function landscape(PIXI, atlas, layers, map, month, ground, defending) {
     for(const {x,y,name,pair} of gateHouses(map)){
       landmark((pair?'双道':'')+name,plane.at({x:pair?x+.5:x,y}),-49,false,true);
     }
+    for(const {x,y,name} of map.posts??[]){
+      landmark(name,plane.at({x,y}),-49,false,true);
+    }
     const routes=map.routes ?? (map.showcase && showcaseRoutes[map.cityName]?.routes);
     if (routes?.length) {
       for (const [label,x,y] of routes) {

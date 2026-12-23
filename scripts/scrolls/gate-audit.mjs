@@ -31,7 +31,10 @@ function survey(map) {
   const guards = map.defenderSpawns.slice(1,6).map(id);
   assert.equal(starts.length,6);
   assert.equal(guards.length,5);
-  assert.ok(entries.length, map.name+' 缺外围城门');
+  if(map.posts){
+    assert.equal(entries.length,0,map.name+' 开放防线不应有外围城门');
+    assert.ok(map.posts.length,map.name+' 缺防守点');
+  }else assert.ok(entries.length, map.name+' 缺外围城门');
   return {map, tiles, id, xy, neighbors, entries, starts, guards, core:id(map.objective)};
 }
 
@@ -104,7 +107,7 @@ function checkArmy(board,armsType,profiles) {
       withoutDeepWater:dry && dry.filter(c=>!required.some(([x,y])=>c[0]===x&&c[1]===y))
     });
   }
-  const gateDays = daysTo(board,costs,points,entries);
+  const gateDays = daysTo(board,costs,points,map.posts?.map(id)??entries);
   const coreDays = daysTo(board,costs,points,[core]);
   const gates = entries.map(g=>{
     const only=costs.slice();
@@ -126,7 +129,8 @@ function checkArmy(board,armsType,profiles) {
     for (const days of [gateDays,coreDays]) {
       assert.equal(days(n),1+Math.min(...positions.map(days)),map.name+' '+armsType+' 行军回合与实际可点击地格不符');
     }
-    assert.equal(coreDays(n),Math.min(...gates.map(g=>g.toCore[j])),map.name+' 出现绕墙进城或跨门捷径');
+    if(map.posts)assert.ok(Number.isFinite(coreDays(n))&&Number.isFinite(gateDays(n)),map.name+' 无法抵达防线或核心');
+    else assert.equal(coreDays(n),Math.min(...gates.map(g=>g.toCore[j])),map.name+' 出现绕墙进城或跨门捷径');
   }
   // Penalize the loss of the best gate, choosing the next-best gate for
   // each officer separately. A single-entry city has no finite substitute.
@@ -134,7 +138,7 @@ function checkArmy(board,armsType,profiles) {
     const choices=gates.map(g=>g.toCore[j]).sort((a,b)=>a-b);
     return choices[1]-choices[0];
   }):null;
-  return {toGate:starts.map(gateDays),toCore:starts.map(coreDays),gates,extra,
+  return {[map.posts?'toPost':'toGate']:starts.map(gateDays),toCore:starts.map(coreDays),gates,extra,
     ...profiles.get(passability)};
 }
 
@@ -158,12 +162,12 @@ function summary(routes){
   for (const army of ARMY_ORDER) {
     const rows=routes.map(r=>({label:label(r),...r.armies[army]}));
     const interval=key=>{
-      const a=rows.map(r=>median(r[key]));
+      const a=rows.filter(r=>r[key]).map(r=>median(r[key]));
       return [Math.min(...a),median(a),Math.max(...a)].join('/');
     };
     const backup=rows.filter(r=>r.extra).sort((a,b)=>median(b.extra)-median(a.extra));
     const slowest=backup.filter(r=>median(r.extra)===median(backup[0].extra));
-    console.log(army,'到门 最快/中位/最慢',interval('toGate'),'到核心',interval('toCore'),
+    console.log(army,'到门 最快/中位/最慢',interval('toGate'),'到开放防线',interval('toPost'),'到核心',interval('toCore'),
       '改走次优门最大增量',median(backup[0].extra),'回合',slowest.map(r=>r.label).join('、'));
   }
   const base=routes.map(r=>({label:label(r),...r.armies.步兵}));

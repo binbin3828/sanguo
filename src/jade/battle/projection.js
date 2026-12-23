@@ -48,11 +48,11 @@ export function cameraFor(map, width, height) {
       const z=cam.opening, cell=TILE_SIZE*z;
       const home=map.fronts?.find(f=>anchor.y>=f.y && anchor.y<f.y+f.height &&
         anchor.x>=f.x && anchor.x<f.x+f.width);
-      const centerX=home ? home.x+(home.width-1)/2 : middle.x;
-      // 优先给主将前方留出行军空间，再把同路前五个出发位纳入视野。
+      const centerX=home ? map.offshore ? anchor.x : home.x+(home.width-1)/2 : middle.x;
+      // 优先给主将前方留出行军空间。海面没有道路参照，尽量让整列船队入镜。
       // 面积不足时保留先入阵的武将，不能为了另一支合围队伍拉远镜头。
       const slots=map.deployments?.find(d=>d.sourceId===home?.sourceId)?.spawns??map.attackerSpawns;
-      const group=slots.some(p=>p.x===anchor.x&&p.y===anchor.y) ? slots.slice(0,5) : [];
+      const group=slots.some(p=>p.x===anchor.x&&p.y===anchor.y) ? (map.offshore?slots:slots.slice(0,5)) : [];
       const halfX=Math.max(0,cam.width/2-cell/2)/cell;
       const top=Math.max(0,cam.height/2-1.12*cell)/cell;
       const bottom=Math.max(0,cam.height/2-cell/2)/cell;

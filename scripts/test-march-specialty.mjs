@@ -38,7 +38,7 @@ test('38 城 108 路按真实外场统计山、林、水、桥，不计内城或
       assert.equal(new Set(row).size,2);
     }
   }
-  assert.deepEqual(count,{river:58,hills:27,plain:23});
+  assert.deepEqual(count,{river:59,hills:27,plain:22});
   assert.equal(marchTerrain({name:'成都'},{name:'洛阳'}),null);
 });
 

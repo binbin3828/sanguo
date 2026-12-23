@@ -55,8 +55,9 @@ for(const [to,city] of names.entries()){
       const snapshots=difficulties.map(({id})=>capture(city,from,flank,id));
       const key=[from,flank].filter(Boolean).join('/');
       const gates=gateHouses(m).map(({x,y,pair,name})=>[x,y,pair?2:1,name]);
-      assert.ok(gates.length,city+' 缺少城门');
-      record.maps[key]=[rows,coords(attack),coords(defend),gates,m.court.height,gap,snapshots];
+      assert.ok(gates.length || m.posts?.length,city+' 缺少城门或防区');
+      const map=record.maps[key]=[rows,coords(attack),coords(defend),gates,m.court.height,gap,snapshots];
+      if(m.posts)map.push(m.posts.map(({x,y,name})=>[x,y,name]));
       count++;
     }
   }
