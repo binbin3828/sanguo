@@ -2904,7 +2904,7 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-shell .battle-grid .tile.march-route::before { content:''; position:absolute; z-index:2; width:11px; height:11px; border:2px solid #fff0a2; border-radius:50%; background:#e8ae4b99; box-shadow:0 0 10px #ffe18a; pointer-events:none; }
 .battle-shell .battle-grid .tile.march-origin :is(.battle-unit-logo,.battle-wading-marker,.battle-commander-mark),
 .battle-shell .battle-grid .tile.march-origin::after { visibility:hidden; }
-.battle-shell .battle-grid .tile.march-sprite { position:absolute; z-index:100; pointer-events:none; box-shadow:none; outline:none; }
+.battle-shell .battle-grid .tile.march-sprite { position:absolute; pointer-events:none; box-shadow:none; outline:none; }
 .battle-effect-canvas { position:absolute; z-index:12; inset:0; width:100%; height:100%; pointer-events:none; }
 .battle-skill-title {
   position:absolute; z-index:15; inset:10px auto auto 10px; pointer-events:none;
@@ -2940,7 +2940,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .battle-effect-label.experience { color:#ffeac5; font-size:clamp(13px,3.8vw,17px); }
 .battle-effect-label.promotion { z-index:15; color:#ffda82; font-size:clamp(16px,4.8vw,22px); }
 .battle-shell .battle-grid .tile.selected.player { z-index:calc(11 + 2 * var(--battle-row)); }
-.battle-shell .battle-grid:has(> .is-above-units) .tile.selected.player:not(.range-target) { z-index:101; }
 .battle-shell .battle-guide { flex:none; min-height:18px; height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:1px 3px; }
 .battle-selected-info { flex:none; min-height:24px; height:24px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:3px 5px; color:#dce6d0; font-size:11px; }
 .battle-selected-logo { display:inline-block; width:17px; height:17px; margin:-2px 4px -4px 0; vertical-align:middle; }

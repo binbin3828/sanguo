@@ -4002,13 +4002,17 @@ async function animateBattleMarch(path, {forced=false,brisk=false}={}) {
       const screenY = to.y * cell - viewport.scrollTop;
       if (screenX < cell || screenX > viewport.clientWidth - cell * 2) viewport.scrollLeft = to.x * cell - viewport.clientWidth / 2;
       if (screenY < cell || screenY > viewport.clientHeight - cell * 2) viewport.scrollTop = to.y * cell - viewport.clientHeight / 2;
-      const motion = sprite.animate([{ transform: fromTransform }, { transform: toTransform }], {
+      const motion = sprite.animate([
+        { transform: fromTransform, zIndex: 10 + 2 * from.y },
+        { transform: toTransform, zIndex: 10 + 2 * to.y }
+      ], {
         duration: stepDuration, easing: 'ease-in-out', fill: 'forwards'
       });
       await playBattleMotion(motion);
       if(skipReplay || document.hidden)break;
       soundAt(step);
       sprite.style.transform = toTransform;
+      sprite.style.setProperty('--battle-row', to.y);
       motion.cancel();
       const nextStance = riverStance(unit, tileAt(battle, to.x, to.y));
       if (nextStance !== stance) {

@@ -68,7 +68,9 @@ function moveBorder(brush, cell, corners, shown, col, edge) {
 export function armyLayers(PIXI, atlas, layers, camera, world) {
   const { ranges, pins, pieces, signs, fx } = layers;
   const entries = [];
-  const moveTiles=new Map();
+  const hitTiles=new Map();
+  // Only the feet determine depth. Selection highlights live on separate layers.
+  pieces.sortableChildren=true;
   let ring, pointer, targets, terrainInspect, currentBattle, core;
   const painted=()=>isSiege(currentBattle.map);
 
@@ -90,9 +92,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     entry.waterline.visible=!!stance;
     entry.waterline.y=stance==='aboard'?5:1;
     entry.waterline.tint=unit.armsType==='玄兵'?0x85ffdf:0xffffff;
-    // With a neighbour directly above, leave its base visible.
-    const span=entry.stacked ? Math.min(TILE_SIZE-1,art.size) : art.size;
-    const ratio=span/Math.max(art.texture.width,art.texture.height);
+    const ratio=art.size/Math.max(art.texture.width,art.texture.height);
     entry.scale=ratio;entry.naturalRight=art.naturalRight;entry.changed=art.changed;entry.stance=stance;
     face(entry,unit.facing);
   }
@@ -104,6 +104,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
 
   function addUnit(battle,unit,tile,position,busy,stacked) {
     const node = xy(pieces.addChild(new PIXI.Container()),position);
+    node.zIndex=position.y;
     const isAlly=unit.side==='player', color = isAlly ? 0xae331c : 0x214d8a;
     const selected=tile.classList.contains('selected') && !busy;
     const target=tile.classList.contains('targetable'), inspected=tile.classList.contains('is-inspected');
@@ -207,7 +208,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   function refresh(battle, grid, busy, tiles) {
     currentBattle=battle;
     for (const layer of [ranges,pins,pieces,signs]) empty(layer);
-    moveTiles.clear();
+    hitTiles.clear();
     entries.length=0;pointer=ring=terrainInspect=null;targets=[];
     const {at,corner}=camera.plane;
     const surface=ranges.addChild(new PIXI.Graphics()), marks=pins.addChild(new PIXI.Graphics());
@@ -254,7 +255,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
       const {x,y,p,tile}=entry;
       const face=corner(x,y);
       const move=tile.classList.contains('reachable');
-      if(move)moveTiles.set(pointKey(entry),tile);
+      if(move)hitTiles.set(pointKey(entry),tile);
       const {color,edge}=move && painted() ? {color:0x13ceb0,edge:0xbcfff3} : move ? shapes.movement : tile.classList.contains('range-attack') ? shapes.attack : shapes.skills;
       surface.poly(hull(face)).fill({color,alpha:move?.24:.34}).stroke({color:edge,width:1.45,alpha:.71});
       moveBorder(surface,entry,face,shown,color,edge);
@@ -289,13 +290,11 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
         if(yes&&painted()&&!target)frame.alpha=.3;
       }
       const stacked=living.some(other=>other.x===x && other.y===y-1);
+      hitTiles.set(pointKey(unit),tile);
       addUnit(battle,unit,tile,footPosition(p),busy,stacked);
     }
     const active=entries.find(e=>e.selected);
-    if(active){
-      pieces.setChildIndex(active.node,pieces.children.length-1);
-      signs.setChildIndex(active.label,signs.children.length-1);
-    }
+    if(active)signs.setChildIndex(active.label,signs.children.length-1);
     core=isSiege(battle.map)?stronghold(PIXI,atlas,layers,battle,living,camera.plane):null;
   }
 
@@ -431,7 +430,6 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
     }
     const trail=fx.addChild(new PIXI.Graphics());
     const trace=fx.addChild(new PIXI.Graphics());
-    pieces.setChildIndex(node,pieces.children.length-1);
     const xyPath=path.map(p=>footPosition(camera.plane.at(p)));
     const route=path.map(p=>riverStance(unit,view.jadeLayer.map.tiles[p.y][p.x]));
     if(route.some(Boolean))trail.alpha=.43;
@@ -485,6 +483,7 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
                 .stroke({color:0xffe89e,width:2,alpha:.88*(1-r)});
             }
             xy(node,pos);xy(label,add(pos,point(0,entry.labelOffset??9)));
+            node.zIndex=pos.y;
             const cell=camera.plane.inverse(point(pos.x,pos.y-feet.y)),screen=camera.project(cell);
             const dx=screen.x-clamp(53,camera.width-57,screen.x);
             const dy=screen.y-clamp(86,camera.height-48,screen.y);
@@ -512,21 +511,8 @@ export function armyLayers(PIXI, atlas, layers, camera, world) {
   function hit(q) {
     const cell=camera.unproject(q);
     const nearest=point(Math.round(cell.x),Math.round(cell.y));
-    // 整个占位格优先，邻格伸过来的武器、名牌和城防牌不能截走点击。
-    const occupant=entries.find(e=>e.unit.x===nearest.x&&e.unit.y===nearest.y);
-    if(occupant)return occupant.tile;
-    // 名牌常横跨一整格，不能让它截走已经高亮的落脚点。
-    const move=moveTiles.get(pointKey(nearest));
-    if(move)return move;
-    const dot=camera.project(nearest),z=camera.zoom;
-    if(Math.hypot(dot.x-q.x,dot.y-q.y)<10*z)return null;
-    for(let i=entries.length-1;i>=0;i--){
-      const {label,unit,tile,sprite}=entries[i], p=camera.project(unit);
-      const footY=p.y+feet.y*z;
-      if ((label.visible&&Math.abs(q.x-label.x*z-camera.offset.x)<label.width*z/2&&Math.abs(label.y*z+camera.offset.y-q.y)<label.height*z/2)||
-          (Math.abs(q.x-p.x)<17*z&&q.y<footY+6*z&&q.y>footY-sprite.height*sprite.anchor.y*z))return tile;
-    }
-    return null;
+    // 武将和行军落点只认格子，越界的头盔、武器和名牌都不抢邻格点击。
+    return hitTiles.get(pointKey(nearest))??null;
   }
   function placeMarkers(){
     core?.place(camera);

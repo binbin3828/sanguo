@@ -144,7 +144,7 @@ export async function battlefieldAtlas(PIXI, units, map, month) {
   }
   // Share the same emblems with the HTML grid and the instruction strip.
   async function targetBadge(kind) {
-    const image=await imageFor(new URL('../../assets/images/'+kind+'-target.svg',import.meta.url));
+    const image=await imageFor(new URL('../../assets/images/'+kind+'-target.svg',import.meta.url).href);
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=96;
     canvas.getContext('2d').drawImage(image,0,0,96,96);
