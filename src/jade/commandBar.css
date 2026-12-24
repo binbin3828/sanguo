@@ -228,11 +228,9 @@
 #app .march-target-hint .jw-menu {display:contents}
 #app .world-target-hint.march-target-hint .march-cancel {
   flex:none;white-space:nowrap;gap:5px;padding-inline:12px;font-size:15px;
-  color:#fff4d8;background:linear-gradient(#ab7937,#f4d594 48%,#805327);
-}
-#app .march-target-hint .march-cancel::before {
-  inset:1px 1px 2px;background:var(--jade-grain),linear-gradient(155deg,#384844,#202f30);
-  box-shadow:inset 0 0 0 2px #202f30,inset 0 0 0 3px #dbb67899;
+  color:#fff4d8;--play-key-rim:linear-gradient(#ab7937,#f4d594 48%,#805327);
+  --play-key-bevel:#202f30;--play-key-inner:#dbb67899;
+  --jade-key:var(--jade-grain),linear-gradient(155deg,#384844,#202f30);
 }
 #app .march-target-hint .march-cancel svg {color:#f4cf8e}
 #app .march-target-hint .march-cancel:active {transform:translateY(1px);filter:brightness(.82)}
@@ -301,11 +299,13 @@
 .convoy-arrow {color:var(--jade-ink);font:700 .9em/1 var(--jade-body)}
 #app .convoy-ends small {font:600 clamp(13px,3.6cqw,16px)/1.25 var(--jade-body);color:var(--jade-ink)}
 #app .convoy-ends .exposed {color:#932e17}
-#app .convoy-destination .ink-key {
+#app .convoy-destination .ink-key.campaign-primary-key {
   min-width:clamp(78px,23cqw,108px);gap:5px;padding-inline:2.7cqw;
   font-size:clamp(15px,4.3cqw,19px);white-space:nowrap;
+  color:var(--jade-ink);--play-key-rim:linear-gradient(#c99747,#f0ce86 58%,#835322);
+  --play-key-bevel:#fff6db;--play-key-inner:#cfb17a;
+  --jade-key:var(--jade-grain),linear-gradient(#fffaf0,#f4e5c8);
 }
-#app .convoy-destination .ink-key::before {box-shadow:inset 0 0 0 2px #fff6db,inset 0 0 0 3px #cfb17a}
 #app .convoy-destination:enabled:active .ink-key {transform:translateY(2px);filter:brightness(.87)}
 #app .convoy-destination:focus-visible {outline:2px solid var(--jade-ink);outline-offset:-3px}
 #app .economy-form .convoy-note {margin:6px 0 0;font-size:clamp(13px,3.7cqw,16px)}

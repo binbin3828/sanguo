@@ -1402,11 +1402,11 @@ function transportBanner(city,target,route,count) {
   return `<button type="button" class="convoy-destination" data-action="economy-map-target" ${count?'':'disabled'}>
     <span class="convoy-town" aria-hidden="true"></span>
     <span class="convoy-ends"><strong>${name}</strong><small class="${route?.risk?'exposed':''}">${detail}</small></span>
-    <span class="ink-key">
+    <span class="ink-key campaign-primary-key">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
         <path d="M2 6l6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/>
         <path d="M4.5 15.5q3-7 7-4t8-3" stroke-dasharray="1 3"/>
-      </svg>${route?'改选':'地图选城'}
+      </svg><span class="campaign-key-copy">${route?'改选':'地图选城'}</span>
     </span>
   </button>`;
 }
@@ -1582,8 +1582,8 @@ function mapPickerFooter({targets,blocked,recovery,type}) {
   const message=`<div aria-live="polite">${hint}</div>${recovery ? btn(recovery.label,recovery.action,'quiet') : ''}`;
   if(type==='battle')return `<div class="world-target-hint march-target-hint">
     ${message}
-    <button type="button" class="ink-key march-cancel" data-action="cancel-map-order">
-      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg>取消操作
+    <button type="button" class="ink-key campaign-primary-key march-cancel" data-action="cancel-map-order">
+      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg><span class="campaign-key-copy">取消操作</span>
     </button>${layers}</div>`;
   const back=type==='relief'?'取消':pages.label;
   return `<div class="world-target-hint">
