@@ -1,6 +1,6 @@
 import { journal } from './saga.js';
 import {attributeGuide, sortRoster, rosterHint} from './officerGrade.js';
-import { affiliation, canPromote, cityFilters, citySequence, foodRisk, marchesTo, stationedOfficers, supplyOrigins, marchOrigins } from './campaignAgenda.js';
+import { affiliation, canPromote, cityFilters, citySequence, cityTasks, foodRisk, marchesTo, monthOpportunities, stationedOfficers, supplyOrigins, marchOrigins, taskChapters } from './campaignAgenda.js';
 import { cityAtlasDetail } from './cityAtlas.js';
 import { cityOrderBook } from './cityOrders.js';
 import { campaignHint } from './orderStories.js';
@@ -69,15 +69,29 @@ export function bindCitySwipe(root){
 }
 
 export function cityFilterPanel(game,filter,selected){
-  const filters=Object.entries(cityFilters).map(([id,name])=>{
-    const size=citySequence(game,id).length;
-    return `<button ${key('filter-select',id)} aria-pressed="${filter===id}" ${size?'':'disabled'}>${name} · ${size}</button>`;
-  });
-  const choices=citySequence(game,filter).map(c=>
-    `<button class="ink-key" ${key('switch-city',c.id)} aria-pressed="${selected===c.id}">
+  const cities=game.ownedCities();
+  const counts=new Map(cities.map(c=>[c,cityTasks(game,c).counts]));
+  const groups={tasks:[],cities:[]};
+  const list=id=>citySequence(game,id,c=>counts.get(c));
+  for(const [id,name] of Object.entries(cityFilters)){
+    const size=list(id).length;
+    const task=Object.hasOwn(taskChapters,id);
+    groups[task?'tasks':'cities'].push(`<button ${key('filter-select',id)} aria-pressed="${filter===id}" ${size?'':'disabled'}>${name} <b>${size}</b></button>`);
+  }
+  const choices=list(filter).map(c=>{
+    const hints=Object.entries(counts.get(c)).filter(([,n])=>n).map(([key,n])=>
+      `<span>${cityFilters[key]}${key==='distribution'?'':n}</span>`);
+    return `<button class="ink-key" ${key('switch-city',c.id)} aria-pressed="${selected===c.id}">
        <strong>${safe(c.name)}</strong><small>${isFront(game,c)?'前线':'后方'} · ${game.availableCount(c.id)} 将待命</small>
-     </button>`);
-  return `<div class="cp-filters">${filters.join('')}</div><div class="city-choices">${choices.join('')}</div>`;
+       ${hints.length?`<span class="city-hints">${hints.join('')}</span>`:''}
+     </button>`;
+  });
+  return `<div class="city-filter-options">
+      <h3 class="filter-title">按事项换城<small>数字为城数</small></h3>
+      <div class="cp-filters by-task">${groups.tasks.join('')}</div>
+      <div class="cp-filters">${groups.cities.join('')}</div>
+    </div>
+    <div class="city-choices">${choices.join('') || empty('当前筛选已无匹配城池，请切换到己城。')}</div>`;
 }
 
 function roster(game,city,filter,view){
@@ -87,7 +101,8 @@ function roster(game,city,filter,view){
   const ready=game.availableGenerals(city.id);
   const captives=city.generals.filter(g=>g.status==='captive');
   const shown={all,ready,captives}[filter];
-  const sorted=sortRoster(game,shown);
+  const finder=view.rosterFinder(game,shown);
+  const sorted=finder.filter(sortRoster(game,shown));
   const promotions=filter==='all' ? sorted.filter(g=>canPromote(game,g)) : [];
   const people=sorted.map(person=>officerRow(game,person,{
     action:filter==='captives'?undefined:'view-general'
@@ -101,8 +116,9 @@ function roster(game,city,filter,view){
   return filters+upgrade+`<div class="cp-tools">${actions}</div>`+
     (filter!=='captives' && shown.length && game.state.ruleset==='baye2' ? attributeGuide() : '')+
     (filter==='all' && away ? row(`出征中 ${away} 将`,'查看本城出征令','city-tab','orders') : '')+
-    (officerRoster(people,{all:'驻城武将',ready:'待命武将',captives:'在押俘虏'}[filter],{hint:rosterHint})||
-      empty(filter==='ready'?'本城暂无待命武将。可查看驻将体力和本月政令。':'暂无符合条件的武将。'));
+    (shown.length?finder.controls(filter==='captives'?'俘虏':filter==='ready'?'待命':'驻城',sorted.length):'')+
+    (officerRoster(people,{all:'驻城武将',ready:'待命武将',captives:'在押俘虏'}[filter],{hint:rosterHint,hideHeading:true})||
+      (finder.active?finder.empty:'')||empty(filter==='ready'?'本城暂无待命武将。可查看驻将体力和本月政令。':'暂无符合条件的武将。'));
 }
 
 function policy(game,city){
@@ -192,14 +208,18 @@ function cityFile(game,city,ui,view){
 }
 
 function talentList(game,view){
-  const {officerRoster,officerRow,generalPortrait}=view;
-  const list=game.ownedCities().map(city=>{
-    const officers=game.generals(city.id);
-    return officerRoster(sortRoster(game,officers).map(g=>officerRow(game,g,{action:'view-general',data:{city:city.id}})).join(''),
-      city.name,{count:officers.length+' 将',hint:rosterHint});
+  const {officerRoster,officerRow}=view;
+  const groups=game.ownedCities().map(city=>({city,people:game.generals(city.id)}));
+  const finder=view.rosterFinder(game,groups.flatMap(r=>r.people));
+  let count=0;
+  const list=groups.map(({city,people})=>{
+    const officers=finder.filter(sortRoster(game,people));
+    count+=officers.length;
+    return officerRoster(officers.map(g=>officerRow(game,g,{action:'view-general',data:{city:city.id}})).join(''),
+      city.name,{count:officers.length+' 将',hint:''});
   }).join('');
   const moving=game.orders.filter(o=>!o.resolved && o.type==='move' && o.traveler?.owner===game.player);
-  return (list || empty('暂无驻城武将。'))+
+  return finder.controls('全军',count)+(list || (finder.active?finder.empty:empty('暂无驻城武将。')))+
     (moving.length?heading('调动途中')+moving.map(o=>note(o.personName+' → '+game.city(o.targetId).name)).join(''):'');
 }
 
@@ -276,11 +296,13 @@ function intelligence(game,ui,agenda,view){
   if(tab==='tasks'){
     const urgent=agenda.filter(t=>t.urgent);
     const other=agenda.filter(t=>!t.urgent);
-    if (!agenda.length) return `<div class="cp-peace">${edictIllustration('pigeon')}
+    const tasks=monthOpportunities(game,ui.cityId);
+    if (!agenda.length && !tasks.length) return `<div class="cp-peace">${edictIllustration('pigeon')}
       <strong>本月暂无紧急事项。</strong>
       <span>军报查敌情与战况，政报看施政结果。<br>往月记录可在纪事中回看。</span></div>`;
     return (urgent.length?heading('紧急事项 · '+urgent.length)+agendaRows(game,urgent,view):empty('本月暂无紧急事项。'))+
-      (other.length?heading('其他事项 · '+other.length)+agendaRows(game,other,view):'');
+      (other.length?heading('其他事项 · '+other.length)+agendaRows(game,other,view):'')+
+      (tasks.length?heading('各城可办 · '+tasks.length)+opportunityRows(tasks):'');
   }
   if(tab==='history'){
     return journal(game.state.saga,safe,view.generalPortrait)+heading('月末纪事')+(game.worldHistory.slice(0,12).map((w,i)=>

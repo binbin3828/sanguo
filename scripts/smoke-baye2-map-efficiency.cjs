@@ -58,7 +58,10 @@ async function measure(browser, viewport, task) {
   const act = (label,action,id)=>tap(label,`[data-action="${action}"]`+(id?`[data-id="${id}"]`:''));
   const city = name=>tap(name,`.map-city[data-city="${name}"]`);
   const general = ()=>tap('首位可选将','[data-action="choose-general"]:not(:disabled)');
-  const submit = ()=>act('确认下令','submit-order');
+  const submit = async()=>{
+    if(await p.locator('[data-action="review-order"]').isVisible())await act('核对军令','review-order');
+    await act('确认下令','submit-order');
+  };
   const dismiss = ()=>tap('关闭回执','[data-action="close-report"]',true);
   const domestic = ()=>act('内政','open-command','domestic');
   try {

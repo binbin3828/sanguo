@@ -91,7 +91,8 @@ const assert=require('node:assert/strict');
    assert.match(await alternative.innerText(),/智力\s*\+4/);
    await shot('liaodong-alternative');
    await alternative.locator('[data-action=pursue-treasure]').tap();
-    assert.match(await page.locator('.strategy-order-summary').innerText(),/预计 0 → 25/);
+    // 公孙渊主办，谋略路线追查宝物额外推进 5。
+    assert.match(await page.locator('.strategy-order-summary').innerText(),/预计 0 → 30[\s\S]*主办 公孙渊/);
     await tap('submit-order');
     await pursuitSent('[data-command-group=discoveries]');
    await page.waitForFunction(()=>[0,1].some(slot=>{
@@ -190,6 +191,7 @@ const assert=require('node:assert/strict');
      await tap('open-command','personnel');
      if(badge.startsWith('招降'))await page.locator('.edict-action.is-priority[data-id=captives]:enabled').waitFor();
      const items=page.locator('.edict-action.is-priority[data-id=items]');
+     assert.match(await items.locator('.city-reminder').innerText(),/^宝物\d+$/);
      assert.match(await items.innerText(),expected);
      await shot('treasure-'+action);
      await items.tap();

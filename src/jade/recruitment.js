@@ -2,7 +2,9 @@ import { recruitBudget } from '../game/Governance.js';
 import { incomingSupplies } from '../game/Convoy.js';
 import { recoverySummary } from '../game/Recovery.js';
 import { generalCombatScore } from '../game/OfficerRosterOrder.js';
-import { officerGrade } from './officerGrade.js';
+import { officerFace } from './officerList.js';
+import { officerLevel } from './officerLevel.js';
+import { armyTitle } from '../game/ArmyBranches.js';
 import { taskReturn } from './page.js';
 import { orderConfirmation } from './campaignLabels.js';
 
@@ -39,9 +41,9 @@ export function recruitmentSheet(game,draft,ranked,{generalPortrait,safe,backLab
     return `<div class="levy-row${amount?' chosen':''}${blocked?' unavailable':''}">
       <button type="button" class="levy-person" data-action="choose-general" data-id="${id}" aria-pressed="${!!amount}"
         aria-label="${name}，${safe(quantity)}${blocked?'':'，花费 '+fmt((amount || next)/10)+' 金'}" ${blocked?'disabled':''}>
-        <span class="levy-face">${generalPortrait(p)}${officerGrade(p)}</span>
+        ${officerFace(p,generalPortrait)}
         <span class="levy-identity">
-          <span class="levy-name">${name}<small>${safe(p.armsType)}</small></span>
+          <span class="levy-name">${name}${officerLevel(p.level)}<small>${safe(armyTitle(p))}</small></span>
           <span class="levy-stats">体力 ${p.stamina}　综合 ${generalCombatScore(game,p)}</span>
         </span>
         <span class="levy-check" aria-hidden="true"></span>

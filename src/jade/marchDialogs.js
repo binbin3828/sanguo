@@ -1,4 +1,6 @@
 import {tactics} from '../game/Companies.js';
+import {officerFace,shortIdentity} from './officerList.js';
+import {officerLevel} from './officerLevel.js';
 import {amountSlider} from './provisions.js';
 
 const fmt=n=>n.toLocaleString('zh-CN');
@@ -20,17 +22,16 @@ export function defenseMode(draft){
   </section>`;
 }
 
-export function reviewMarch(game,order,plan,joint,portrait) {
+export function reviewMarch(game,order,plan,portrait) {
   const city=game.city(order.cityId);
   const party=order.selectedIds.map(id=>city.generals.find(person=>person.id===id));
   const leader=party[0];
   return `<section class="march-check">
     <h3 class="leaf-topic">出征部队</h3>
-    <div class="march-line"><span class="march-chief">${portrait(leader)}<span>主帅</span><strong>${safe(leader.name)}</strong></span>
-      ${party.length>1?`<button class="ink-key" data-action="march-leader" aria-expanded="${!!order.leaderOpen}">${order.leaderOpen?'收起':'更换主帅'}</button>`:''}</div>
-    ${order.leaderOpen?`<div class="commander-choice"><small>${joint?'各路主帅均失能才判出征失败':'主帅失能则出征失败'}</small>
-      <div>${party.map(g=>`<button data-action="choose-commander" data-id="${safe(g.id)}" aria-pressed="${g===leader}">${safe(g.name)}</button>`).join('')}</div></div>`:''}
-    ${party.length>1?`<p class="march-members">随军　${party.slice(1).map(g=>safe(g.name)).join('、')}</p>`:''}
+    <div class="march-line"><button class="march-chief" data-action="lineup" data-page="peek" data-id="${safe(leader.id)}" aria-haspopup="dialog">
+      ${officerFace(leader,portrait,'帅')}<span><small>主帅</small><strong>${safe(leader.name)}</strong> ${officerLevel(leader.level)}</span></button>
+      ${party.length>1?'<button class="ink-key" data-action="lineup" data-page="chief" aria-haspopup="dialog">更换主帅</button>':''}</div>
+    ${party.length>1?`<div class="march-members">随军 ${party.slice(1).map(g=>`<button data-action="lineup" data-page="peek" data-id="${safe(g.id)}" aria-haspopup="dialog">${shortIdentity(g)}</button>`).join('')}</div>`:''}
     <p>出征 <b>${party.length} 将　${fmt(plan.troops)} 兵</b> · 每将消耗 ${game.rules.battle.stamina} 体力</p>
     ${order.invited?`<p>邀军合围 · ${safe(order.invited)}</p>`:''}
     <h3 class="leaf-topic">出征辎重</h3>

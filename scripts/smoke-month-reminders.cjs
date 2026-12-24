@@ -81,7 +81,7 @@ async function check(browser,width,height){
   assert.equal(await task('promotion').count(),0);
   assert.equal(await task('academy').count(),0);
   await task('distribution').tap();
-  await tap('distribute-all');
+  await tap('distribute-all');await tap('confirm-reinforce');
   await back();await dialog.waitFor();
   assert.equal(await task('distribution').count(),0);
   await tap('toggle-month-reminders');

@@ -12,7 +12,7 @@ export function memoryButtons(memories){
   }).join('');
 }
 
-function deploymentTeam(game,draft,city,defense){
+export function deploymentTeam(game,draft,city,defense){
   const team=city.generals.filter(g=>draft.selectedIds.includes(g.id));
   if(!defense)for(const order of game.orders){
     if(order.type==='battle' && !order.resolved && !order.ai && order.owner===game.player &&

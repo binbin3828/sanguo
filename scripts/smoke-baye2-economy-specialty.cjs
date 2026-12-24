@@ -98,6 +98,7 @@ mkdirSync(output,{recursive:true});
             await page.locator('.inquiry summary').tap();
             assert.match(await page.locator('.inquiry details').innerText(),/人物线索权重已加 12/);
             await capture('discovery');
+            await tap('review-order');
             await tap('submit-order');
             await feedback(/洛阳.*寻访.*已下令.*月末执行/);
             assert.ok(await action('menu-order','search').isDisabled());

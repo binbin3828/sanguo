@@ -223,7 +223,7 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   await tap('city-tab','orders');
   await shot('orders');
   await tap('filter-city');
-  assert.equal(await count('[data-action=filter-select]'),6);
+  assert.equal(await count('[data-action=filter-select]'),12);
   await tap('filter-select','front');
   await active('city-tab','orders');
   await tap('city-tab','atlas');
@@ -601,7 +601,7 @@ async function office({find,click,tap,back,text,count,shot,checkMap,group,state,
   await group('embassy-map');
   assert.equal(await count(`.fo-city[aria-pressed=true][data-city="${data.intel}"]`),1);
   assert.deepEqual(await state(),before);
-  await tap('scout-foreign',data.intel);await tap('roster-next');await tap('submit-order');
+  await tap('scout-foreign',data.intel);await tap('roster-next');await tap('review-order');await tap('submit-order');
   await find('.dispatch-report[open]').waitFor();
   await back();
   await group('embassy-map');
@@ -652,15 +652,15 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
   await tap('start-map-order','battle');await tap('open-map-panel','destinations');
   await click('.world-map-dialog [data-action=map-order-target]');
   await click('.march-officer:enabled');
-  assert.match(await text('.expedition-summary'),/已选 1 \/ 10 将/);
+  assert.match(await text('.expedition-summary'),/阵容 1\/10/);
   await tap('march-review');await back();
-  assert.match(await text('.expedition-summary'),/已选 1 \/ 10 将/);
+  assert.match(await text('.expedition-summary'),/阵容 1\/10/);
   await back();await back();await back();await back();await checkMap(data.first);
   assert.deepEqual(await state(),initial);
   await tap('open-command','domestic');
-  await tap('menu-order','farm');await tap('roster-next');await tap('submit-order');
+  await tap('menu-order','farm');await tap('roster-next');await tap('review-order');await tap('submit-order');
   await shot('receipt');
-  await tap('menu-order','farm');await tap('roster-next');await tap('submit-order');
+  await tap('menu-order','farm');await tap('roster-next');await tap('review-order');await tap('submit-order');
   assert.equal((await state()).orders.length,2);
 }
 

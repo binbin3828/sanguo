@@ -107,7 +107,7 @@ export function orderMetric(game, draft, row, hint) {
       return `${ability}　${stamina}　预计 +${low}${high > low ? '～'+high : ''}`;
     }
     case 'battle': return `兵 ${g.troops}　${combat}　${stamina}`;
-    case 'move': return `兵 ${g.troops}　${combat}`;
+    case 'move': return `统 ${commandOf(g)}　兵 ${g.troops.toLocaleString('zh-CN')}　${combat}`;
     case 'search': return game.state.ruleset==='baye2'?`${reason}　${stamina}`:`${iq}　${stamina}`;
     case 'investigate': return `${row.talent?envoy():iq}　${stamina}　${reason}`;
     case 'scout': return `${iq}　${stamina}　${combat}`;
@@ -133,12 +133,4 @@ export function orderMetric(game, draft, row, hint) {
     case 'raid': return `武智 ${score}　金 +${score*2}　粮 +${score*5}`;
   }
   return `${stamina}　${combat}`;
-}
-
-// Keep the shared portrait, gear fallback, level, arm and selection mark.
-export function orderRow(html, metric, general, position, safe, source='') {
-  const stats = '<span class="officer-roster-stats">';
-  const number = position > 0 ? `<b class="order-roster-index">${position}</b>` : '';
-  const record=source?`<span class="envoy-source">${safe(source)}</span>`:'';
-  return html.replace(stats, () => `${stats}${record}<span class="order-roster-metric">${safe(metric)}</span>${number}`);
 }

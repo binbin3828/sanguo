@@ -128,8 +128,12 @@ async function run(browser, zip, width, height, known) {
     if(type==='recruit' && await loc(`${sheet} [data-action=recruit-reset]`).isVisible())await tap(`${sheet} [data-action=recruit-reset]`);
     await tap(`${sheet} ${action('choose-general')}:enabled`);
     await see(`${sheet} ${action('choose-general')}[aria-pressed=true]`);
-    const submit = {recruit:'确认征兵', exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'下一步'};
-    assert.equal(await text(`${sheet} ${action(type==='battle'?'march-review':'submit-order')}`),submit[type] || '确认下令');
+    const submit = {recruit:'确认征兵', exchange:'确认卖粮', transport:'确认运输', raid:'核对掠夺', battle:'核对军令'};
+    if(['farm','trade','move','scout','search','surrender','alienate','canvass'].includes(type)){
+      await tap(`${sheet} ${action('review-order')}`);
+      assert.equal(await text(`.roll-sheet ${action('submit-order')}`),'确认下令');
+      await unchanged();await tap('.roll-sheet footer [data-sheet=back]');
+    }else assert.equal(await text(`${sheet} ${action(type==='battle'?'march-review':'submit-order')}`),submit[type] || '确认下令');
     if (type === 'raid') {
       await review(action('submit-order'),`${group('raid-review')} ${action('confirm-raid')}`);
       assert.match(await text('.cp-danger'), /民忠、农业、商业各减半.*不可撤回/);
@@ -181,7 +185,8 @@ async function run(browser, zip, width, height, known) {
       if (['farm', 'trade', 'govern', 'patrol', 'search', 'raid', 'recruit'].includes(id)) await order(id);
       else if (['battle', 'move', 'scout'].includes(id)) await destination(id);
       else if (['induce', 'alienate', 'canvass', 'counterespionage'].includes(id)) {
-        await tap(`${group('diplomacy-targets')} ${action('diplomacy-target')}:enabled`);
+        if(['alienate','canvass'].includes(id))await tap(`${group('diplomacy-targets')} ${action('review-enemy')}:enabled`);
+        await tap(`${action('diplomacy-target')}:enabled`);
         await order(id);
         await see(group('diplomacy-targets'));
         await back();

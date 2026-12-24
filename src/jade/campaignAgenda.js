@@ -92,8 +92,28 @@ export function availableReinforcements(game,city) {
   return city.troops>0 ? game.distributionPlan(city.id).assigned : 0;
 }
 
-// Expensive cross-city checks run only in the month review. Keep the existing
-// urgent ledger and group routine opportunities by city, not by officer.
+export function cityTreasureCounts(city) {
+  const stored = city.items.filter(item => item.found).length;
+  const captured = city.generals.reduce((n,person) =>
+    n + (person.status === 'captive' ? person.equipment.length : 0), 0);
+  return { stored, captured, total: stored + captured };
+}
+
+// The map and city picker show known holdings, even when no officer is free.
+// The actionable list below additionally checks orders and available officers.
+export function cityTasks(game,city) {
+  const known=leads(city);
+  const talent=known.filter(l=>l.kind==='talent').length;
+  const review=personnelReview(game,city);
+  const items=cityTreasureCounts(city);
+  const counts={
+    talent, treasure:known.length-talent, items:items.total,
+    captives:review.count, promotion:review.promotions.length, distribution:availableReinforcements(game,city)
+  };
+  return {known,review,items,counts};
+}
+
+// Run the cross-city checks only when the player opens a review.
 export function monthOpportunities(game,preferredId) {
   if(game.state.ruleset!=='baye2')return [];
   const tasks=[];
@@ -121,7 +141,11 @@ export function monthOpportunities(game,preferredId) {
     if(!city.acted && known.length && !game.treasureInvestigator(city)){
       const actors=game.availableGenerals(city.id,'investigate');
       const ready=known.filter(l=>actors.some(g=>!checkLead(game,city,l,g)));
-      if(ready.length)add(city,'search',`可追查 ${ready.length} 条线索`,ready[0].name+' · 每城每月可追查一条','去寻访');
+      if(ready.length){
+        const talent=ready.filter(l=>l.kind==='talent').length;
+        const kind=talent===ready.length?'人才':talent?'人才与宝物':'宝物';
+        add(city,'search',`${kind}线索 · ${ready.length} 条`,ready[0].name+' · 本月可追查一条','去寻访');
+      }
     }
     const stored=city.items.filter(item=>item.found && game.awardableItem(city.id,item.id)).length;
     const gear=captives.reduce((n,p)=>n+(game.orderFor(p.id)?0:p.equipment.length),0);
@@ -132,10 +156,16 @@ export function monthOpportunities(game,preferredId) {
   return tasks.sort((a,b)=>Number(a.kind==='distribution')-Number(b.kind==='distribution'));
 }
 
-export const cityFilters = {
-  owned:'己城',ready:'待命',disaster:'灾情',short:'缺粮',front:'前线',manual:'未托管'
+export const taskChapters = {
+  talent:'domestic',treasure:'domestic',items:'personnel',
+  captives:'personnel',promotion:'personnel',distribution:'military'
 };
-export function citySequence(game,filter) {
+export const cityFilters = {
+  owned:'己城',ready:'待命',disaster:'灾情',short:'缺粮',front:'前线',manual:'未托管',
+  talent:'人才线索',treasure:'宝物线索',items:'城中宝物',captives:'可招降',promotion:'可进阶',distribution:'待配兵'
+};
+export function citySequence(game,filter,counts=city=>cityTasks(game,city).counts) {
+  if(Object.hasOwn(taskChapters,filter))return game.ownedCities().filter(c=>counts(c)[filter]>0);
   const match={
     ready:c=>game.availableCount(c.id)>0,
     disaster:c=>c.calamity || c.famine,

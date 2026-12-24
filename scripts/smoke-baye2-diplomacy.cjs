@@ -47,7 +47,7 @@ mkdirSync(output,{recursive:true});
       };
       const leaveReceipt=async()=>{
         for(const group of ['receipt','profile-','map']){
-          await p.locator(`[data-command-group^="embassy-${group}"] [data-action=close-command]`).tap();
+          await p.locator(`[data-command-group^="embassy-${group}"] [data-action=embassy-back]`).tap();
         }
         await p.locator('.edict-book[data-chapter=diplomacy] [data-action=close-command]').tap();
       };
@@ -89,7 +89,7 @@ mkdirSync(output,{recursive:true});
       assert.ok(targetName && target);
       const beforeScout=await snapshot();
       await scout.tap();
-      assert.equal(await p.locator('[data-order-type=scout] header small').innerText(),'江夏 → '+targetName);
+      assert.equal(await p.locator('[data-order-type=scout] .task-banner strong').innerText(),'江夏 → '+targetName);
       await p.locator('[data-order-type=scout] footer [data-action=cancel-order]').tap();
       assert.equal(await scout.getAttribute('data-id'),target);
       assert.deepEqual(await snapshot(),beforeScout);
@@ -149,7 +149,7 @@ mkdirSync(output,{recursive:true});
       assert.match(await p.locator('.fo-letter').innerText(),/曹操/);
       await tap('embassy-back');
       assert.equal(await letters.count(),2);
-      await p.locator('[data-command-group=intel] [data-action=close-command]').tap();
+      await p.locator('[data-command-group=intel] [data-action=command-back]').tap();
       await open('inbox');
       await capture('inbox');
       await p.locator('.fo-letter').filter({hasText:'孙权'}).locator('[data-accept=yes]').tap();

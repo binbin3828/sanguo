@@ -10,7 +10,7 @@ const initial = () => ({
   diplomacyAction:null, embassy:null, realm:null,
   rescue:null, supplyDraft:null, raidReview:false,
   cityTab:'overview', officerFilter:'all', intelTab:'tasks',
-  cityFilter:'owned', supplyTarget:null
+  cityFilter:'owned', rosterQuery:{}, supplyTarget:null
 });
 const keys=['cityId',...Object.keys(initial())];
 const panes='.command-body, .strategy-order-scroll, .world-panel-content, .month-end-body, .jw-order-choices';

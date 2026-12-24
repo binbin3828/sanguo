@@ -1,11 +1,12 @@
 import {chapterBar, ledgerMark, positionSeal} from './commandBar.js';
 import {administrationBonus} from '../game/Cultivation.js';
 import { governanceSettings, policies, maxRecruitAmount } from '../game/Governance.js';
-import { checkLead, leads, searchReason } from '../game/Discovery.js';
+import { checkLead, searchReason } from '../game/Discovery.js';
 import { audience, displaced } from '../game/Captivity.js';
-import { cityFilters, citySequence, availableReinforcements, foodRisk, marchDestinations, personnelReview, stationedOfficers } from './campaignAgenda.js';
+import { cityFilters, citySequence, cityTasks, foodRisk, marchDestinations, stationedOfficers } from './campaignAgenda.js';
 import { chapters as CHAPTERS, orderName } from './campaignLabels.js';
 import { BANQUET_COST, BANQUET_STAMINA } from '../game/DomesticDelegation.js?v=20261212-delegation-rest';
+export { cityTreasureCounts } from './campaignAgenda.js';
 
 // Row-major slots on the three 4×4 hand-painted sheets. Keep a distinct
 // silhouette per action. Cross-page shortcuts use the same mark as their target.
@@ -69,11 +70,38 @@ function resources(game, city, group) {
   }
 }
 
-export function cityTreasureCounts(city) {
-  const stored = city.items.filter(item => item.found).length;
-  const captured = city.generals.reduce((n,person) =>
-    n + (person.status === 'captive' ? person.equipment.length : 0), 0);
-  return { stored, captured, total: stored + captured };
+// Each chapter has room for one stamp. Keep every matching entry marked inside it.
+function reminders(game,city) {
+  const tasks=cityTasks(game,city);
+  const {counts}=tasks;
+  const grain=foodRisk(game,city);
+  const marks={};
+  const add=(id,label,count,unit,urgent=false)=>{
+    if(!count)return;
+    const text=id==='inbox'?count:unit==='处'||id==='distribution'?label:label+count;
+    marks[id]=`<b class="${id==='inbox'?'envoy-count':'city-reminder'}${urgent?'':' is-opportunity'}" aria-label="${label} ${count} ${unit}">${text}</b>`;
+  };
+  add('govern','救灾',city.calamity||city.famine?1:0,'处',true);
+  add('exchange','缺粮',grain.shortage?1:0,'处',true);
+  add('search','线索',counts.talent+counts.treasure,'条');
+  add('captives','招降',counts.captives,'人');
+  add('items','宝物',counts.items,'件');
+  add('officers','进阶',counts.promotion,'将');
+  add('supply','缺粮',grain.defense?1:0,'处',true);
+  add('distribution','待配兵',counts.distribution,'人');
+  add('inbox','来使',game.state.diplomacy?.inbox.length,'封',true);
+  add('rescue','被俘',displaced(game).length,'人',true);
+  return {marks,grain,...tasks};
+}
+
+export function cityCommandBar(game,city,group=null,{marks}=reminders(game,city)) {
+  const first={
+    domestic:marks.govern || marks.exchange || marks.search,
+    personnel:marks.captives || marks.items || marks.officers,
+    military:marks.supply || marks.distribution,
+    diplomacy:marks.inbox || marks.rescue
+  };
+  return chapterBar(group,id=>first[id] || '');
 }
 
 function captiveWait(game,captives) {
@@ -85,7 +113,7 @@ function captiveWait(game,captives) {
   return {detail:'本月劝降未成',date:`${year===game.state.year?'下月':'明年'}（${month} 月）可再劝`};
 }
 
-function actions(game, city, group, options) {
+function actions(game, city, group, options, {marks,counts,grain,known,review,items}) {
   const { executorReason, exchangeLimit, knownDiplomacyTargets } = options;
   const rules = game.rules || options.rules;
   const modern = game.state.ruleset === 'baye2';
@@ -105,7 +133,7 @@ function actions(game, city, group, options) {
     const cta = !reason && ({battle:'选目标城',raid:'查看代价',disposal:'查看处置',officers:'查看名册',pacts:'查看盟约'})[tab || key];
     const classes = ['edict-action', cta && 'has-cta', wide && 'is-wide', caution && 'is-caution', highlight && 'is-priority'].filter(Boolean).join(' ');
     return `<button type="button" class="${classes}" data-id="${key}" data-action="${action}"${tab ? ` data-tab="${tab}"` : ''}${reason ? ' disabled' : ''}>
-      ${edictIllustration(tab || key)}<strong>${label || orderName(key,rule?.label)}</strong>${reason ? lock : ''}
+      ${edictIllustration(tab || key)}${marks[tab || key] || ''}<strong>${label || orderName(key,rule?.label)}</strong>${reason ? lock : ''}
       <span class="edict-detail">${detail}</span>
       ${summary ? `<span class="edict-price">${summary}</span>` : ''}
       ${cta ? caution ? `<span class="order-cta ink-key">${cta}</span>`
@@ -121,17 +149,18 @@ function actions(game, city, group, options) {
       funds(rules.scout.money) || executor('scout')
   });
   if (group === 'domestic') {
-    const grain=modern && foodRisk(game,city);
-    const known = modern ? leads(city) : [];
-    const people = known.filter(lead => lead.kind === 'talent').length;
-    const clues = [people && `人物线索 ${people} 条`, known.length > people && `宝物线索 ${known.length-people} 条`].filter(Boolean);
+    const clues = [counts.talent && `人物线索 ${counts.talent} 条`, counts.treasure && `宝物线索 ${counts.treasure} 条`].filter(Boolean);
     const assigned = known.length && game.treasureInvestigator(city);
     const ready = known.length && !assigned && !city.acted && game.availableGenerals(city.id, 'investigate')
       .some(person => known.some(lead => !checkLead(game,city,lead,person)));
     const routes = game.transportTargets(city.id).length;
     const relief = city.calamity || city.famine;
     const development = (key, name, room, extra) => order(key, room > 0 ? `${name}还可增 ${fmt(room)}${extra}` : `提升${name}`, room <= 0 && `${name}已满`);
+    const search=known.length ? entry('search', clues.join(' · '), {
+      wide:true, highlight:true, label:rules.search.label, rule:null, cost:assigned ? '本月追查中' : ready ? '可追查' : '查看线索'
+    }) : order('search', modern ? '每城每月一次，月末回报' : '本城寻访，月末回报', modern && searchReason(game, city), { wide: true });
     return [
+      known.length && search,
       modern && automationEntry(city,ownReason),
       section('城池发展'),
       development('farm', '农业', city.farmingLimit - city.farming, bonus('food', '夏秋收粮', '%')),
@@ -147,19 +176,16 @@ function actions(game, city, group, options) {
       entry('transport', `可运往 ${routes} 座己城`, {
         action: 'open-economy', blocked: !routes ? '无可达城池' : executor('transport') || (![city.food, city.money, city.troops].some(Boolean) && '无可送物资')
       }),
-      section('人才与宝物'),
-      // A monthly search and a follow-up investigation use separate orders.
-      known.length ? entry('search', clues.join(' · '), {
-        wide:true, highlight:true, label:rules.search.label, rule:null, cost:assigned ? '本月追查中' : ready ? '可追查' : '查看线索'
-      }) : order('search', modern ? '每城每月一次，月末回报' : '本城寻访，月末回报', modern && searchReason(game, city), { wide: true })
+      !known.length && section('人才与宝物'),
+      !known.length && search
     ];
   }
   if (group === 'personnel') {
-    const {stored,captured,total} = cityTreasureCounts(city);
+    const {stored,captured,total} = items;
     const holdings = [stored && `库存 ${stored} 件`, captured && `俘虏携带 ${captured} 件`].filter(Boolean);
     const people = game.generals(city.id);
     const canTreat = people.some(person => !game.treatTargetReason(city, person));
-    const {captives,willing,count,chance,promotions}=personnelReview(game,city);
+    const {captives,willing,count,chance,promotions}=review;
     const wait=modern && captives.length && !willing.length ? captiveWait(game,captives) : null;
     const canDispose = ['banish', 'execute'].some(kind => game.disposalTargets(city.id, kind).length);
     return [
@@ -180,8 +206,7 @@ function actions(game, city, group, options) {
     ];
   }
   if (group === 'military') {
-    const assigned=availableReinforcements(game,city);
-    const grain=modern && foodRisk(game,city);
+    const assigned=counts.distribution;
     const neighbors = marchDestinations(game,city);
     const ready = game.availableGenerals(city.id, 'battle').length;
     // Keep the map accessible even when no troops are ready. It offers a
@@ -238,7 +263,8 @@ function actions(game, city, group, options) {
 }
 
 export function edictBook(game, city, group, options) {
-  const entries = actions(game, city, group, options).filter(Boolean).join('');
+  const current=reminders(game,city);
+  const entries = actions(game, city, group, options, current).filter(Boolean).join('');
   const summary = resources(game, city, group).map(([label, value, unit = '']) =>
     `<div><dt>${ledgerMark(label)}${label}</dt><dd${value >= 100000 ? ' class="long"' : ''}>${fmt(value)}<small>${unit}</small></dd></div>`).join('');
   const {safe, filter='owned', backLabel='返回地图'}=options;
@@ -252,7 +278,7 @@ export function edictBook(game, city, group, options) {
     <dl class="edict-resources">${summary}</dl>
     <div class="command-body edict-actions" data-command-menu="${city.id}-${group}">${entries}</div>
     <footer>
-      ${chapterBar(group)}
+      ${cityCommandBar(game,city,group,current)}
       <div class="chapter-steps" role="group" aria-label="切换己方城池，当前${cityFilters[filter]}">
         <button class="ink-key" data-action="filter-city" aria-haspopup="dialog">${ledgerMark('换城')}换城</button>
         <button class="ink-key" data-action="step-city" data-id="1" ${next?'':'disabled'}>下一城${filter!=='owned'?`<small>${cityFilters[filter]}</small>`:''}</button>

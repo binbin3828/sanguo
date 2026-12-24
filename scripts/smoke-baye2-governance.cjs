@@ -185,7 +185,7 @@ const assert = require('node:assert/strict');
       assert.equal(await supply.getAttribute('aria-checked'),'true');
       await supply.tap();
       assert.equal(await supply.getAttribute('aria-checked'),'false');
-      await tap('distribute-all');
+      await tap('distribute-all');await tap('confirm-reinforce');
       assert.match(await reserve.innerText(),/后备兵 0/);
       const troops=await page.evaluate(async id=>{
         const {readCheckpoint}=await import('/src/game/SaveStore.js');
