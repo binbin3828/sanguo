@@ -1,4 +1,5 @@
 import { portraitStyle, itemPicture } from './art.js';
+import { officerLevel } from './officerLevel.js';
 import { memoryButtons } from './officerLegacy.js';
 import { roles, equipmentRatingChanges } from './armyTraining.js';
 import { grades, civilTalent, commandOf, tacticCost } from '../game/Cultivation.js';
@@ -223,7 +224,7 @@ export function mountOfficerBook(
       title = g.name === game.player && game.state.saga ? titleOf(game.state) : plan.role;
     return `<div class="hero">${face(g.name, 'portrait')}<div class="identity">
    <div class="row"><h1 class="${g.name.length > 3 ? 'long-name' : ''}">${safe(g.name)}</h1>${grade ? `<span class="grade-seal">${grade}<small>${['SSS', 'SS', 'S', 'A', 'B'][g.tier]}</small></span>` : ''}</div>
-   <div class="level">${army}　${level} 级 <span>· ${safe(title)}</span></div>${xp()}
+   <div class="level">${army}　${officerLevel(level)} <span class="specialty">· ${safe(title)}</span></div>${xp()}
    <div class="links">${btn('人物生平', 'bio', 'link')}${btn('查看成长', 'growth', 'link')}</div></div></div>`;
   }
   function render(keep = false) {
@@ -241,7 +242,7 @@ export function mountOfficerBook(
         if (title.classList.contains('compact') !== compact) {
           title.classList.toggle('compact', compact);
           title.innerHTML = compact
-            ? face() + `<span>${safe(g.name)}<small>${army} · ${level} 级</small></span>`
+            ? face() + `<span>${safe(g.name)}<small>${army} · ${officerLevel(level)}</small></span>`
             : '武将详情';
         }
       };
@@ -507,7 +508,7 @@ export function mountOfficerBook(
           : '已满级　百战 · 开战战意 +12'
       ) +
       h('成长历程') +
-      `<div class="timeline">${nodes.map(([l, n]) => `<div class="${level >= l ? 'lit' : ''}"><strong>${l} 级</strong>${n}${l === 10 && level >= 10 && !active ? '（待选）' : ''}</div>`).join('')}</div>` +
+      `<div class="timeline">${nodes.map(([l, n]) => `<div class="${level >= l ? 'lit' : ''}"><strong>${officerLevel(l)}</strong>${n}${l === 10 && level >= 10 && !active ? '（待选）' : ''}</div>`).join('')}</div>` +
       h('如何获得经验') +
       experienceTopics()
         .map((r) => fold(...r))
@@ -829,7 +830,7 @@ export function mountOfficerBook(
         line('可切换', types.join('、') || '暂无')
     }[s.kind]();
     const full = ['gear', 'confirm', 'skill', 'branch', 'drill'].includes(s.kind);
-    return `<section role="dialog" aria-modal="true" aria-label="${safe(title)}" class="book-panel ${full ? 'full' : ''} sheet-${s.kind}"><header>${full ? btn('<i class="chev"></i>返回', 'back', 'back') : ''}<h2>${safe(title)}</h2>${!full ? btn('×', 'back', 'close', false, 'aria-label="关闭"') : s.kind === 'gear' ? picker() : ''}</header><div class="sub">${face()}${safe(g.name)}　${army} · ${level} 级 <small>${safe(city.name)}</small></div><div class="body">${obj.body || obj}</div>${obj.bottom || ''}</section>`;
+    return `<section role="dialog" aria-modal="true" aria-label="${safe(title)}" class="book-panel ${full ? 'full' : ''} sheet-${s.kind}"><header>${full ? btn('<i class="chev"></i>返回', 'back', 'back') : ''}<h2>${safe(title)}</h2>${!full ? btn('×', 'back', 'close', false, 'aria-label="关闭"') : s.kind === 'gear' ? picker() : ''}</header><div class="sub">${face()}<span>${safe(g.name)}　${army} · ${officerLevel(level)}</span><small>${safe(city.name)}</small></div><div class="body">${obj.body || obj}</div>${obj.bottom || ''}</section>`;
   }
   function draw(preserve = false) {
     const s = stack.at(-1),

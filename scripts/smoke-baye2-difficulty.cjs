@@ -233,15 +233,13 @@ async function report(browser,width,height){
     await sheet.locator('summary').tap();
     const rows=sheet.locator('dl>div');
     assert.equal(await rows.count(),growth.length);
-    assert.ok(growth.some(g=>g.mentoring===12));
+    assert.ok(growth.some(g=>g.mentoring===12 && g.amount>g.mentoring));
+    assert.ok(growth.some(g=>g.mentoring===g.amount));
     for(const [index,item] of growth.entries()){
       const row=rows.nth(index);
       assert.equal(await row.locator('dt').innerText(),item.name);
-      const expected=(item.mentoring===item.amount?'随军':'经验')+' +'+item.amount;
-      assert.equal(await row.locator('dd span').innerText(),expected);
-      if(item.mentoring && item.mentoring<item.amount)
-        assert.equal(await row.locator('dd small').innerText(),'含随军 '+item.mentoring);
-      assert.equal(await row.locator('dd').last().innerText(),(item.to>item.from?item.from+' → ':'')+item.to+' 级');
+      assert.equal(await row.locator('dd').first().innerText(),'经验 +'+item.amount);
+      assert.equal(await row.locator('dd').last().innerText(),(item.to>item.from?'Lv.'+item.from+' → ':'')+'Lv.'+item.to);
     }
     assert.ok(await sheet.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     await sheet.evaluate(e=>e.scrollIntoView({block:'center'}));

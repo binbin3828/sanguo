@@ -19,6 +19,20 @@
  --jade-rule:linear-gradient(90deg,var(--jade-gold),#ae895759,transparent);
  --jade-edge:linear-gradient(114deg,#977239,#ffda86,#b99250);
 }
+.officer-level {
+  font-family:var(--jade-numbers);
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:normal;
+  white-space:nowrap;
+}
+.officer-level > i {
+  font-size:.84em;
+  font-weight:600;
+  font-style:normal;
+  margin-right:.055em;
+  opacity:.88;
+}
 .jade-item-picture{display:inline-block;flex:none;width:2em;height:2em;aspect-ratio:1;vertical-align:middle}
 .general-arm-frame.jade-portrait{display:inline-block;aspect-ratio:1;background-color:#f8eacb;box-shadow:inset 0 0 0 1px #99743c;overflow:hidden}
 .officer-roster-item-icon .jade-item-picture{width:100%;height:100%}

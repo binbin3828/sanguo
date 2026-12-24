@@ -125,9 +125,9 @@
 #app .march-name b {font-size:13px;color:#fff8df;background:var(--jade-ink);padding:1px 5px;border-radius:2px}
 #app .march-stats {grid-area:2/2/3/4;display:flex;padding-right:23px;gap:2.6cqw;flex-wrap:wrap;font-size:clamp(13px,3.85cqw,17px);color:var(--jade-muted)}
 #app .march-stats b {color:var(--ink);margin-left:2px}
-#app .march-officer i {grid-area:1/3/3/4;border:1px solid #a57d45;width:21px;height:21px;line-height:19px;text-align:center;font-style:normal;border-radius:3px}
+#app .march-officer > i {grid-area:1/3/3/4;border:1px solid #a57d45;width:21px;height:21px;line-height:19px;text-align:center;font-style:normal;border-radius:3px}
 #app .march-officer[aria-pressed=true] {background:linear-gradient(90deg,#1e69451c,#2165410a);box-shadow:inset 3px 0 var(--jade-ink)}
-#app .march-officer[aria-pressed=true] i {background:var(--jade-ink);color:#fff8df;border-color:var(--jade-ink)}
+#app .march-officer[aria-pressed=true] > i {background:var(--jade-ink);color:#fff8df;border-color:var(--jade-ink)}
 #app .march-officer:active:enabled {background:#cdb58955}
 #app .march-roster summary {padding-block:13px;cursor:pointer;color:var(--jade-muted)}
 #app .march-roster .march-officer:disabled {opacity:.8}

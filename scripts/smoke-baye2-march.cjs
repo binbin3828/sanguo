@@ -72,6 +72,8 @@ const assert = require('node:assert/strict');
       await tap('march-cancel-scout');
       await tap('march-roster');
       assert.equal(await page.locator('[data-action=march-review]').isDisabled(),true);
+      const levels=await page.locator('.march-name .officer-level').allTextContents();
+      assert.ok(levels.length && levels.every(text=>/^Lv\.\d+$/.test(text)));
       assert.equal(await page.locator('.march-sheet .order-roster-tools,.march-sheet .company').count(),0);
       await select(2);
       const ids=await chosen();

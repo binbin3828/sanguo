@@ -4,6 +4,7 @@ import { chooseDialogue, DISASTER_DIALOGUE } from './OfficerDialogue.js';
 import {storyShots,validMemories} from './BondStories.js';
 import { tellOrders } from '../jade/orderStories.js';
 import { itemPicture } from '../jade/art.js';
+import { officerLevel } from '../jade/officerLevel.js';
 
 const valley = 'scenarios/225.webp';
 const fort = 'dispatch/tent.webp';
@@ -190,7 +191,12 @@ function writeMetrics(target, metrics) {
   target.replaceChildren(...metrics.map(({label, before, value, unit}) => {
     const item = document.createElement('span');
     const valueText = document.createElement('b');
-    valueText.textContent = (before == null || before === value ? '' : fmt(before) + ' → ') + fmt(value) + (unit ? ' ' + unit : '');
+    const changed = before != null && before !== value;
+    if (unit === '级') {
+      valueText.innerHTML = (changed ? officerLevel(before) + ' → ' : '') + officerLevel(value);
+    } else {
+      valueText.textContent = (changed ? fmt(before) + ' → ' : '') + fmt(value) + (unit ? ' ' + unit : '');
+    }
     if (before != null && value < before) valueText.dataset.loss = '';
     item.append(label + ' ', valueText);
     return item;

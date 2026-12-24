@@ -294,7 +294,7 @@
   font-weight: 700;
   color: #52371c;
 }
-#app .officer-book .level span {
+#app .officer-book .level .specialty {
   color: var(--teal);
 }
 #app .officer-book .xp {
@@ -1651,7 +1651,7 @@
   #app .officer-book .links {
     gap: 6px;
   }
-  #app .officer-book .level span {
+  #app .officer-book .level .specialty {
     font-size: 13px;
   }
   #app .officer-book .slot .jade-item-picture {

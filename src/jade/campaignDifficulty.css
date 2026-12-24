@@ -87,10 +87,9 @@
 #app .df-growth summary span {color:var(--jade-ink);font-weight:bold}
 #app .df-growth summary small {font:700 14px var(--jade-body)}
 #app .df-growth dl {margin:0;padding:0 2px 9px}
-#app .df-growth dl>div {display:grid;align-items:center;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:4px 0;line-height:1.4}
+#app .df-growth dl>div {display:grid;align-items:center;grid-template-columns:1fr 1fr minmax(max-content,1fr);gap:6px;padding:4px 0;line-height:1.4}
 #app .df-growth dt {font:700 16px var(--jade-body);color:var(--jade-ink)}
-#app .df-growth dd {margin:0;text-align:right;font-size:14px;color:var(--ink)}
-#app .df-growth dd small {display:block;color:var(--jade-key);font-size:13px}
+#app .df-growth dd {margin:0;text-align:right;white-space:nowrap;font-size:14px;color:var(--ink)}
 #app .df-growth dd strong {color:var(--jade-red)}
 @media (max-width:350px) {
   #app .df-sheet .df-choices {margin-inline:9px;gap:3px}

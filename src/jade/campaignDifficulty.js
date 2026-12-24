@@ -1,4 +1,5 @@
 import { embassyOptions } from '../game/Diplomacy.js';
+import { officerLevel } from './officerLevel.js';
 import { difficulties, difficultyOf, openingRisk, campaignGuidance } from '../game/Difficulty.js';
 
 const mark = '<svg aria-hidden="true" viewBox="0 0 36 36" fill="currentColor"><path d="M7 7h2v26H7zM8 1l3 4H5zM11 6q5-3 11 0 5 2 11-1l-6 7 5 6q-5 3-11 0-5-2-10 0zm0 15q5-3 10 0l-10 4z"/></svg>';
@@ -112,10 +113,7 @@ export function battleGrowth(battle,safe) {
   const promoted=rows.filter(g=>g.to>g.from).length;
   return `<details class="df-growth">
     <summary><span>战后历练</span><small>${rows.length} 将获益${promoted?' · '+promoted+' 将升级':''}</small><i aria-hidden="true"></i></summary>
-    <dl>${rows.map(g=>`<div><dt>${safe(g.name)}</dt><dd>
-        <span>${g.mentoring===g.amount?'随军':'经验'} +${g.amount}</span>
-        ${g.mentoring && g.mentoring<g.amount?`<small>含随军 ${g.mentoring}</small>`:''}
-      </dd>
-      <dd>${g.to>g.from?`<strong>${g.from} → ${g.to} 级</strong>`:g.to+' 级'}</dd></div>`).join('')}</dl>
+    <dl>${rows.map(g=>`<div><dt>${safe(g.name)}</dt><dd>经验 +${g.amount}</dd>
+      <dd>${g.to>g.from?`<strong>${officerLevel(g.from)} → ${officerLevel(g.to)}</strong>`:officerLevel(g.to)}</dd></div>`).join('')}</dl>
   </details>`;
 }

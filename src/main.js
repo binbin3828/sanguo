@@ -3,6 +3,7 @@ import { takeAwakenings } from './game/CampaignGrowth.js';
 import { combatRatings, isPhysical, usesRatings } from './game/CombatRatings.js';
 import {diplomaticForces,canvassReason,projectedContact,alienationReason,knownContacts, usesContacts} from './game/Envoy.js';
 import { officerGrade, scoutTier } from './jade/officerGrade.js';
+import { levelNumber, officerLevel } from './jade/officerLevel.js';
 import {backupLimit,exportBackup} from './game/CampaignBackup.js';
 import {backupTools,confirmBackup,downloadSave} from './jade/backup.js';
 import {expandedCatalog,scenarioNames as NAMES,chapters} from './game/ScenarioExpansion.js';
@@ -508,8 +509,7 @@ const captiveOrigin = person => person.status === 'captive' ? `俘虏 · 原属 
 function officerRow(game, person, {
   action, id = person.id, selected, reason = '', detail = '', scouted = false, item, data = {}, troopVacancy, odds, canReplace = false
 } = {}) {
-  const savedLevel = Number(person.level);
-  const level = Number.isFinite(savedLevel) && savedLevel > 0 ? savedLevel : 1;
+  const level = levelNumber(person.level);
   const equipment = item ? [item] : scouted ? [] : (person.equipment || []);
   const side = scouted || person.status === 'captive' || (person.owner && person.owner !== game.player) ? 'enemy' : 'player';
   const hint = [detail, captiveOrigin(person), reason, ...equipment.map(gear => gear.name)].filter(Boolean).join(' · ');
@@ -540,7 +540,7 @@ function officerRow(game, person, {
     ${promotionReady?'<span class="officer-roster-a11y">兵种可进阶</span>':''}
     <span class="officer-roster-identity">
       <span class="officer-roster-person">
-        <strong class="officer-roster-name">${safe(person.name)}</strong><span class="general-level-tag">LV.${level}</span>${troopState?`<span class="army-label">战力 ${rosterScore(game,person)}</span>`:armyLabel(person.armsType,armyTitle(person))}
+        <strong class="officer-roster-name">${safe(person.name)}</strong><span class="general-level-tag">${officerLevel(level)}</span>${troopState?`<span class="army-label">战力 ${rosterScore(game,person)}</span>`:armyLabel(person.armsType,armyTitle(person))}
       </span>
       <span class="officer-roster-gear"><span class="officer-roster-slots">${badges.join('')}</span></span>
     </span>
@@ -610,7 +610,7 @@ function marchRoster(game,ranked,draft,hint){
     return `<button class="march-officer" data-action="choose-general" data-id="${safe(g.id)}"
       aria-pressed="${index>=0}" ${available?'':'disabled'}>
       ${generalPortrait(g)}
-      <span class="march-name"><strong>${safe(g.name)}</strong><small>Lv.${g.level||1}</small>
+      <span class="march-name"><strong>${safe(g.name)}</strong><small>${officerLevel(g.level)}</small>
         ${armyLabel(g.armsType,armyTitle(g))}${index===0?'<b>主帅</b>':''}</span>
       <span class="march-stats">${available?`${officerStat('统率','统',commandOf(g))}${officerStat('武力','武',game.force(g))}${officerStat('智力','智',game.intelligence(g))}
         <span>兵 <b>${fmt(g.troops)}</b></span>`:safe(reason||'当前无法出征')}</span>
@@ -1874,7 +1874,7 @@ function chronicleRoster({ officers }) {
   const roster = officers.filter(officer => officer.active);
   const former = officers.filter(officer => !officer.active);
   const group = rows => `<ul class="chronicle-list chronicle-collection">${rows.map(officer => `<li>${generalPortrait(officer)}
-      <strong>${safe(officer.name)}</strong><small>LV.${fmt(officer.level)}</small></li>`).join('')}</ul>`;
+      <strong>${safe(officer.name)}</strong><small>${officerLevel(officer.level)}</small></li>`).join('')}</ul>`;
   return `<section class="chronicle-section" aria-labelledby="chronicle-officers">
     <h2 id="chronicle-officers">终局武将</h2>
     ${group(roster)}
@@ -2642,7 +2642,7 @@ function battleUnitDetail(game, battle, equipmentDisabled) {
             ${unit.branch?`<p>${branches[unit.branch].text}</p><p>战法联动 · ${schoolText(unit.branch)}</p>`:''}
             ${unit.level>=MAX_GENERAL_LEVEL?'<p><strong>百战</strong>　开战战意 +12。</p>':''}
           </section>`:`<span class="battle-detail-arms">${safe(armyName(unit.armsType) || '步兵')}</span>`}
-        <span class="battle-level">LV.${safe(unit.level || 1)}</span>
+        <span class="battle-level">${officerLevel(unit.level)}</span>
         ${states.length ? `<div class="battle-status-control">
           <button type="button" class="battle-status-trigger" data-action="battle-status-info" aria-controls="battle-status-panel"
             aria-expanded="false" aria-label="持续状态：${safe(states.map(({ name }) => name).join('、'))}"${equipmentDisabled ? ' disabled' : ''}>
@@ -2852,8 +2852,8 @@ function battleDock(game, battle, chosen, { attackReady, showAttackRange, target
       results.map(text=>text===forecast.note?text.split(' · ').map(label=>`<span class="forecast-tag">${safe(label)}</span>`).join(' · '):text).join(' · ');
     context = `<section class="battle-forecast${skill?.resolveCost?' art-forecast':''}" aria-labelledby="battle-forecast-title">
       <h2 id="battle-forecast-title">${safe(preview.skillId ? SKILLS[preview.skillId].name : '攻击预览')}
-        <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">LV.${safe(chosen.level || 1)}</b></span>
-          ${chosen.id!==target.id?`<span>→ ${safe(target.name)} <b class="battle-level">LV.${safe(target.level || 1)}</b></span>`:''}</span></h2>
+        <span class="battle-forecast-matchup"><span>${safe(chosen.name)} <b class="battle-level">${officerLevel(chosen.level)}</b></span>
+          ${chosen.id!==target.id?`<span>→ ${safe(target.name)} <b class="battle-level">${officerLevel(target.level)}</b></span>`:''}</span></h2>
       ${forecast.comparison ? battleArtComparison(forecast, skill) : ''}
       ${forecast.comparison && !result ? '' : `<dl><div><dt>${forecast.comparison?'附加效果':forecast.countered?'必被反制':preview.skillId==='tenVictories'?'集火效果':forecast.field ? '阵法范围' : skill?.resolveCost ? skill.target==='ally'?'施展效果':'目标损失' : skill ? '施计效果' : '目标预计损失'}</dt><dd>${result}</dd></div>
         ${skill && !skill.resolveCost && !forecast.countered ? `<div><dt>消耗</dt><dd>${forecast.cost} 点${forecast.refund?` · 返还 ${forecast.refund} 点`:''}</dd></div>` : ''}</dl>`}
@@ -3112,7 +3112,7 @@ function battleScreen() {
     const origin = b.attackSourceIds?.length > 1 && unit?.originCityId != null ? g.city(unit.originCityId)?.name : '';
     const defenseGroup = unit?.defenseGroup === 0 ? '城防主队' : unit?.defenseGroup === 1 ? '侧翼守军' : '';
     const ally=alliedUnit(b,unit);
-    const details = unit ? [ally ? b.contingents[1].ruler+'盟军' : friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `等级 ${unit.level || 1}`, armyTitle(unit), `${fmt(unit.troops)}兵`, state,
+    const details = unit ? [ally ? b.contingents[1].ruler+'盟军' : friendly ? '我方' : '敌方', origin ? `${origin}一路` : defenseGroup, commander ? '出征主帅' : '', unit.name, `Lv.${levelNumber(unit.level)}`, armyTitle(unit), `${fmt(unit.troops)}兵`, state,
       battleTerrainNotice(b, unit, stance)?.summary, ...battleStatusNames(unit.status), ...fieldStatuses(b,unit).map(s=>s.name)].filter(Boolean) : [];
     const moveHere = moves.has(point);
     const moveData = isSiege(b.map) ? moves.get(point) : null;

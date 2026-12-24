@@ -1,4 +1,5 @@
 import { audience,displaced,offers,envoys } from '../game/Captivity.js';
+import { officerLevel } from './officerLevel.js';
 
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 export function parleyText(game,person) {
@@ -16,7 +17,7 @@ export function rescueList(game,city) {
     people.map(p=>{
       const jail=game.city(p.cityId);
       const info=audience(game,p);
-      return '<div class="inquiry-entry"><strong>'+esc(p.name)+'　LV.'+esc(p.level)+'</strong><span>'+esc(jail.name)+' · '+esc(jail.owner)+'</span>'+
+      return '<div class="inquiry-entry"><strong>'+esc(p.name)+'　'+officerLevel(p.level)+'</strong><span>'+esc(jail.name)+' · '+esc(jail.owner)+'</span>'+
         '<small>'+esc(info.reason||'敌方可尝试招降')+'</small>'+
         offers(game,city,p).map(({other,gold,reason})=>{
           const label=other?'送还'+esc(other.name)+'（'+esc(game.city(other.cityId).name)+'）'+(gold?'补 '+gold+' 金':'换回'):'赎回 · '+gold+' 金';

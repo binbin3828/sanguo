@@ -1,5 +1,6 @@
 import { playBattleAttackSound, playBattleChargeSound, playBattleImpactSound, playBattleSkillSound, battleSkillSoundRatio, playOfficerDefeatSound, playOfficerLevelUpSound } from './InterfaceAudio.js?v=20261213-shanhe';
 import { portraitStyle } from '../jade/art.js';
+import { officerLevel } from '../jade/officerLevel.js';
 import { attackChoreography, attackPose, paintAttackFrames } from './BattleAttackVfx.js';
 
 import { battleSkillCue, paintSkillCue } from './BattleSkillVfx.js';
@@ -115,6 +116,7 @@ function labelElement(frame, label, point) {
   const element = document.createElement('span');
   element.className = 'battle-effect-label ' + label.tone;
   element.textContent = label.text;
+  if (label.tone === 'promotion') element.insertAdjacentHTML('beforeend', officerLevel(label.level));
   if (frame.querySelector('.jade-viewport')) {
     // A dry ink edge keeps large figures legible against foam, snow and fire.
     const ink = {
@@ -354,7 +356,7 @@ export async function playBattleCue({ grid, viewport, effect, impacts, quick, ra
     start: experienceStart, duration: experienceEnd - experienceStart
   }, effect.from));
   if (promotion) labels.unshift(labelElement(frame, {
-    text: '升至 LV.' + promotion.level, tone: 'promotion',
+    text: '升至 ', level: promotion.level, tone: 'promotion',
     start: promotionStart, duration: promotionTime
   }, effect.from));
   const span = effectSurface(viewport, frame, entries.length, quick, reduced);

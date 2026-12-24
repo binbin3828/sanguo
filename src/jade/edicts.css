@@ -402,12 +402,8 @@
 }
 #app .officer-roster-name { font-weight: bold }
 #app .officer-roster-identity .general-level-tag {
-  color: #73461a;
-  font-family: var(--jade-numbers);
-  font-weight: bold;
-  background: #fff8e343;
-  border: 1px solid #a07843a6;
-  border-radius: 3px;
+  color: #674629;
+  font-size: clamp(12px, 3.55cqw, 15px);
 }
 #app .officer-roster-identity :is(.army-label, .army-mark) { color: var(--roll-label) }
 #app .officer-roster-item {
@@ -479,7 +475,6 @@
     padding: 6px 5px;
   }
   #app .officer-roster-name { font-size: clamp(16px, 4.85cqw, 21px) }
-  #app .officer-roster-identity .general-level-tag { font-size: clamp(11px, 3cqw, 13px) }
   #app .officer-roster-identity .army-label { font-size: clamp(12px, 3.55cqw, 16px) }
   #app .officer-roster-row[aria-pressed] .officer-roster-stats { grid-column: 2 / -1 }
   #app .officer-roster-row[data-action="review-give-item"]:disabled .officer-roster-action { grid-row: 1 }
@@ -585,11 +580,6 @@
 #app .give-item-review-row .general-arm-frame { width: 52px; height: 52px }
 #app .give-item-review-row .jade-item-picture { width: 52px; height: 52px }
 #app .give-item-review-name strong { font: bold 1.3em var(--leaf-type) }
-#app .give-item-review-name .general-level-tag {
-  background: #fff8e248;
-  color: #724d20;
-  border: 1px solid #a07843a6;
-}
 
 /* Provisioning, trade and automatic / manual troop assignment */
 #app :is(.economy-form, .battle-cargo, .commander-choice, .strategy-distribution-body) {

@@ -2612,7 +2612,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .button:has(.command-disabled-reason) { display:block; height:auto; white-space:normal; }
 .button:disabled:has(.command-disabled-reason) { opacity:1; background:#354238; color:#acb6a8; }
 .command-access-reason { margin:12px 0; color:#edc29b; font-size:12px; line-height:1.6; }
-.general-level-tag { display:inline-block; margin-left:5px; padding:2px 5px; border:1px solid #96784b; border-radius:5px; color:#efca82; font:600 10px/1.2 system-ui,sans-serif; font-style:normal; vertical-align:2px; white-space:nowrap }
 .army-label { white-space:nowrap; }
 .army-label .army-mark { display:inline-block; width:18px; height:18px; margin-inline-end:3px; vertical-align:-.3em; }
 .command-detail-title { margin:15px 0 9px; color:#e7c188; font-size:13px; font-weight:700 }
@@ -4472,10 +4471,7 @@ button.officer-roster-row:active { background:#60432e }
   min-width:0; overflow:hidden; text-overflow:ellipsis;
 }
 .officer-roster-name { flex:none; font-size:16px; font-weight:700; font-synthesis:weight }
-.officer-roster-identity .general-level-tag {
-  flex:none; margin:0; padding:1px 2px; font-size:11px;
-  background:#5a3b29; border-color:#a47c4e; color:#f1d28e; font-variant-numeric:tabular-nums;
-}
+.officer-roster-identity .general-level-tag { flex:none; color:#f1d28e; font-size:12px }
 .officer-roster-identity .army-label {
   display:flex; align-items:center; gap:2px; min-width:0; overflow:hidden;
   color:var(--strategy-muted,#e0c9a6); font-size:12px;

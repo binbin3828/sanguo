@@ -121,6 +121,7 @@ async function run(browser,width,height){
     await load();
     const trigger=action('branch-info'),panel=page.locator('#branch-panel');
     assert.equal(await page.locator('.battle-detail-name h2').innerText(),scene.name);
+    assert.equal(await page.locator('.battle-unit-detail .battle-level').innerText(),'Lv.25');
     await trigger.tap();
     await inView(panel);
     assert.equal(await trigger.getAttribute('aria-expanded'),'true');
@@ -155,6 +156,7 @@ async function run(browser,width,height){
     const forecast=page.locator('.battle-forecast');
     await target();
     await inView(forecast);
+    assert.deepEqual(await forecast.locator('.battle-forecast-matchup .battle-level').allTextContents(),['Lv.25','Lv.15']);
     assert.match(await forecast.innerText(),/消耗\s+11 点/);
     await action('battle-preview-cancel').tap();
     await forecast.waitFor({state:'hidden'});

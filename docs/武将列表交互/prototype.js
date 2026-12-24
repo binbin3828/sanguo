@@ -58,7 +58,7 @@ const screens = {
     '已选十将 · 预览换入换出',
     '关羽 赵云 张飞 刘备 诸葛亮 关平 周仓 廖化 刘封 孙乾',
   ],
-  up: ['进阶军师', '江夏', 'march', '诸葛亮 12 级 · 兵种同名', '诸葛亮'],
+  up: ['进阶军师', '江夏', 'march', '诸葛亮 Lv.12 · 兵种同名', '诸葛亮'],
   def: ['守城布阵', '江夏', 'defend', '改派核心 · 推荐布阵', '赵云'],
   city: ['本城驻将', '徐州', 'city', '徐州 · 待命与俘虏'],
   world: ['全军名册', '汉中', 'world', '按城查找 · 查看武将'],
@@ -121,7 +121,7 @@ function badge(value) {
 }
 function level(value) {
   const g = person(value);
-  return g?.lv != null ? '<span class="lv">' + g.lv + '级</span>' : '';
+  return g?.lv != null ? '<span class="lv officer-level"><i>Lv.</i>' + g.lv + '</span>' : '';
 }
 function label(g) {
   return g.n + ' ' + (g.g ? '品级 ' + g.g + ' ' : '') + (g.lv != null ? g.lv + '级' : '');
