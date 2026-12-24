@@ -29,7 +29,9 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
       const header=page.locator('.jw-map-orders .task-bar');
       assert.equal(await header.locator('.play-menu').count(),0);
       const list=header.locator('[data-id=destinations]');
-      assert.equal((await list.innerText()).trim(),'城池列表');
+      assert.equal((await list.innerText()).trim(),'列表');
+      assert.ok(await header.locator('.jw-layers').isVisible());
+      assert.ok(await list.locator('svg').isVisible());
       const titleBox=await header.locator('h2').boundingBox();
       assert.ok(titleBox.x+titleBox.width<=(await list.boundingBox()).x);
       await shot('map');
@@ -40,7 +42,8 @@ const amount=async input=>(await input.getAttribute('aria-valuetext')).replaceAl
         await page.setViewportSize({width,height:844});
       }
       const cancel=page.locator('[data-action="cancel-map-order"]');
-      assert.equal((await cancel.innerText()).trim(),'取消');
+      assert.equal((await cancel.innerText()).trim(),'返回');
+      assert.ok(await cancel.locator('svg.ledger-mark').isVisible());
       const area=await cancel.boundingBox();
       assert.ok(area.height>=44 && area.x<24 && area.y>0.75*page.viewportSize().height);
       await tap('open-map-panel','destinations');

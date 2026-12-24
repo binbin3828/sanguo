@@ -62,7 +62,6 @@
 .jade-tales .jade-sky h1{font-size:clamp(29px,4.35dvh,43px);letter-spacing:.04em;margin:0}
 .jade-tales .rv-nav{display:flex;align-items:center;gap:5px;min-height:44px;min-width:52px;color:#57391e;font:700 clamp(15px,3.9vw,18px) var(--jade-body)}
 .jade-tales .rv-nav:last-child{justify-self:end;justify-content:end}
-.jade-tales .rv-nav i{width:10px;height:10px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg);margin-left:5px}
 .jade-tales .rv-nav svg{width:1.2em;height:1.2em}
 .jade-opening .jade-scroll{overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#865b316b transparent;flex:1}
 .jade-tales .jade-scroll{display:flex;flex-direction:column;gap:clamp(7px,1.05dvh,12px);overflow-anchor:none;mask-image:linear-gradient(black calc(100% - 9px),transparent);padding-bottom:9px}

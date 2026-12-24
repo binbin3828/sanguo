@@ -22,22 +22,21 @@
 #app .roll-id {display:inline-flex;align-items:center;gap:4px;vertical-align:middle;white-space:nowrap;color:var(--ink)}
 #app .roll-id>.roster-grade {margin:0;min-width:1.7em;align-self:center;padding-inline:3px;font-size:12px}
 #app .roll-id .officer-level {font-size:.9em}
-#app .roll-tools,#app .roll-between {
+#app .roll-tools {
   display:flex;align-items:center;justify-content:space-between;gap:5px;color:var(--ink);
   font:700 clamp(15px,4.4cqw,18px)/1.25 var(--jade-body);min-height:50px;
 }
 #app .roll-tools strong {margin-right:auto}
-#app :is(.roll-tools,.roll-empty,.roll-sheet) button,#app .roll-dock button {
+#app :is(.roll-tools,.roll-sheet) button,#app .roll-dock button {
   display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;gap:4px;
   background:#fff9e673;color:var(--jade-ink);padding:4px 9px;border:1px solid #b99562;
   border-radius:3px;text-shadow:none;box-shadow:none;font:700 clamp(14px,4cqw,16px)/1.25 var(--jade-body);
   touch-action:manipulation;white-space:normal;
 }
-#app .roll-tools button {border-color:transparent;color:#614828;padding-inline:5px;background:none}
-#app .roll-tools [data-action=roll-find] {color:var(--jade-ink);border-color:#b99562;padding-inline:8px;background:#fff8e864}
+#app .roll-tools button {border-color:transparent;padding-inline:5px;background:none}
+#app [data-action=roll-sort] svg {width:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #app .roll-tools [data-action=march-clear] {color:#8b351b}
-#app .roll-empty {display:flex;align-items:center;justify-content:space-evenly;padding-block:16px;color:var(--jade-muted)}
-#app .roll-warrior,#app .roll-entry,#app .roll-candidate,#app .roll-sheet .roll-radio {
+#app .roll-warrior,#app .roll-entry,#app .roll-sheet .roll-radio {
   display:flex;align-items:center;gap:clamp(7px,2.4cqw,12px);border:0;
   border-bottom:1px solid #ad895766;border-radius:0;width:100%;box-shadow:none;color:var(--ink);
   background:none;text-align:left;padding:7px 4px;min-width:0;white-space:normal;
@@ -60,7 +59,6 @@
 #app .roll-warrior .march-officer>span,#app .roll-who,#app .roll-radio>span:not(.roll-face),#app .roll-bio>div {
   flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center;
 }
-#app .roll-warrior .march-officer>em {color:var(--jade-ink);font:bold 14px var(--jade-body);white-space:nowrap}
 #app .roll-warrior .march-officer>i,#app .roll-entry .roll-check,#app .roll-radio>i {
   flex:none;width:21px;height:21px;border:1.5px solid #a07a43;border-radius:3px;display:grid;place-content:center;
   font:700 16px/1 Arial;font-style:normal;
@@ -68,6 +66,7 @@
 #app .roll-entry[aria-pressed=true] .roll-check,#app .roll-warrior .march-officer[aria-pressed=true]>i {
   border-color:var(--jade-ink);color:#fff9e3;background:var(--jade-ink);
 }
+#app .roll-warrior .march-officer:disabled>i {border-color:#a69b84;background:#887b6429}
 #app .roll-entry[aria-pressed=true] .roll-check:before {content:"✓"}
 #app :is(.roll-entry,.roll-warrior,.roll-sheet) .march-name {
   display:flex;align-items:center;gap:2px clamp(4px,1.5cqw,8px);flex-wrap:wrap;line-height:1.25;
@@ -101,6 +100,8 @@
 }
 #app .roll-meta>strong {margin-left:auto;color:var(--jade-ink);font-weight:600}
 #app .roll-entry.can-promote .roll-meta>strong {color:#983119;font-weight:700}
+#app .roll-meta .roll-duty {font-size:clamp(12px,3.45cqw,15px);font-weight:500;color:#76634f}
+#app .roll-meta .roll-duty-blocked {color:#922f1c;font-weight:600}
 #app .roll-entry .roll-gear {display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px}
 #app .roll-entry .officer-roster-item {display:inline-flex;color:#76461f;align-items:center;gap:2px;max-width:none}
 #app .roll-entry .officer-roster-item-icon {display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center}
@@ -123,11 +124,15 @@
   display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:4px;
   flex-wrap:wrap;margin:0 0 6px;padding:0;min-height:38px;color:var(--ink);
 }
-#app .roll-dock button {flex-direction:column;align-items:flex-start;gap:2px;padding:1px 4px;border:0;background:none}
+#app .roll-dock .roll-party {display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:1px 4px;border:0;background:none}
+#app .roll-dock button.roll-party strong::after {
+  content:"";display:inline-block;width:7px;height:7px;margin-left:8px;
+  border-top:2px solid currentColor;border-left:2px solid currentColor;transform:rotate(45deg)
+}
 #app .roll-dock .roll-party strong {font-size:clamp(15px,4.2cqw,18px)}
 #app .roll-dock small {font:600 clamp(13px,3.65cqw,15px)/1.35 var(--jade-body);color:var(--jade-muted)}
 #app .roll-dock .roll-prompt {align-items:center;background:#fff8e8a8;border:1px solid #b99562;padding-inline:7px}
-#app .roll-dock .roll-prompt small {display:flex;align-items:center;gap:3px}
+#app .roll-dock .roll-bonds {display:flex;align-items:center;gap:4px}
 #app .roll-dock .roll-nums {display:grid;text-align:right;gap:2px;font-size:15px}
 #app .roll-dock .roll-nums b {font-family:var(--jade-numbers);color:var(--ink)}
 #app .defense-sheet .defense-strength {padding:3px 0;display:block}
@@ -140,7 +145,7 @@
   #app .roll-stats b {margin-left:2px}
 }
 
-/* Stackable roster sheets. Keep confirmation outside the scrollable list. */
+/* Roster sheets. Keep confirmation outside the scrollable list. */
 #app dialog.roll-sheet {
   container-type:inline-size;position:fixed;inset:0;margin:auto;
   width:min(95vw,500px);max-width:none;max-height:calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -176,15 +181,6 @@
 }
 #app .roll-sheet button:disabled {opacity:.53}
 #app .roll-sheet button:active:enabled {background-color:#ddc99d77}
-#app .roll-sheet .roll-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#app .roll-options button {padding:2px 3px}
-#app .roll-options button[aria-pressed=true],#app .roll-tools [aria-pressed=true] {
-  color:#fff6d8;background:var(--jade-ink);box-shadow:inset 0 0 0 2px var(--jade-ink),inset 0 0 0 3px #dfc38d;
-}
-#app .roll-sheet input.roll-search {
-  padding:8px;width:100%;min-height:45px;border:1px solid #bd995d;border-radius:3px;
-  background:#fffdf2;color:#34271a;font:500 17px var(--jade-body)
-}
 #app .roll-sheet .roll-bio {display:flex;gap:10px;align-items:center;margin-block:4px 9px;--roll-size:clamp(56px,18.5cqw,76px)}
 #app .roll-sheet .roll-kit,#app .roll-kit span {display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-weight:bold}
 #app .roll-sheet .roll-kit .jade-item-picture {width:32px;height:32px}
@@ -199,57 +195,32 @@
 #app .roll-locked summary small:after {content:" ▾"}
 #app .roll-match {padding:8px 0;border-bottom:var(--jade-border)}
 #app .roll-match strong {color:var(--jade-ink)}
-#app .roll-squad {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px 4px;margin-block:10px}
-#app .roll-sheet button.roll-slot {
-  flex-direction:column;justify-content:flex-start;gap:3px;min-width:0;
-  border:0;background:none;padding:4px 0;color:var(--ink);--roll-size:clamp(41px,13.6cqw,61px)
-}
-#app .roll-sheet .roll-slot strong {font-size:clamp(13px,3.85cqw,17px)}
-#app .roll-slot .officer-level,#app .roll-man .officer-level {font-size:13px;color:#684722}
-#app .roll-sheet .roll-wide {width:100%;margin-top:9px}
 #app .roll-change {flex:0 0 100%;font-size:clamp(13px,3.8cqw,16px);color:var(--jade-ink);overflow-wrap:anywhere}
-#app .roll-change>b {display:block;color:var(--jade-red)}
-#app .roll-change em {color:var(--jade-red);font-style:normal}
 #app .roll-sheet .roll-radio>i {border-radius:50%}
 #app .roll-radio[aria-pressed=true]>i:before {content:"";width:11px;height:11px;border-radius:50%;background:var(--jade-ink)}
-#app .roll-sheet .roll-add {
-  display:grid;flex:1;min-width:0;grid-template-columns:1fr;gap:4px;
-  text-align:left;background:none;border:0;padding:2px 0;font-weight:500
-}
-#app .roll-add>b {justify-self:end;font-weight:700}
-#app .roll-field {
-  display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:#567b5b20;
-  padding:9px 4px;margin-bottom:8px;--roll-size:clamp(43px,14.6cqw,64px)
-}
-#app .roll-man {display:flex;flex-direction:column;align-items:center;gap:3px;justify-content:center;color:var(--ink)}
-#app .roll-field button {padding:4px 0;border:1px dashed #957544;background:none}
-#app .roll-field button[aria-pressed=true] {border:2px solid var(--jade-ink);background:#fff9e783}
 @media (orientation:landscape) and (max-height:500px) {
   #app dialog.roll-sheet {width:min(94vw,660px)}
   #app .roll-sheet header {padding-block:0}
   #app .roll-sheet footer {padding-block:4px}
   #app .roll-sheet footer button {min-height:44px}
   #app .roll-sheet .roll-change {font-size:14px;max-height:25dvh;overflow-y:auto}
-  #app .roll-sheet .roll-options {grid-template-columns:repeat(4,1fr)}
-  #app .roll-sheet .roll-field+.roll-options {grid-template-columns:repeat(3,1fr)}
-  #app .roll-sheet .roll-change>b {display:inline;margin-left:5px}
   #app .march-sheet .roll-dock {justify-content:center;gap:5px 12px}
 }
 
 /* Make the list, choices and confirmation reachable together on short screens. */
 @media (orientation:landscape) and (min-width:540px) and (max-height:460px) {
-  #app dialog.roll-sheet:is([data-page=swap],[data-page=chief])[open] {
+  #app dialog.roll-sheet[data-page=chief][open] {
     display:grid;grid-template-columns:minmax(0,1fr) minmax(195px,38%);
     grid-template-rows:auto minmax(0,1fr);
   }
-  #app .roll-sheet:is([data-page=swap],[data-page=chief]) header {grid-column:1/-1}
-  #app .roll-sheet:is([data-page=swap],[data-page=chief]) section {container-type:inline-size;padding-inline:6px}
-  #app .roll-sheet:is([data-page=swap],[data-page=chief]) footer {
+  #app .roll-sheet[data-page=chief] header {grid-column:1/-1}
+  #app .roll-sheet[data-page=chief] section {container-type:inline-size;padding-inline:6px}
+  #app .roll-sheet[data-page=chief] footer {
     container-type:inline-size;min-height:0;overflow:auto;align-content:safe center;flex-direction:row;
     border-top:none;border-left:var(--jade-border);padding-inline:7px;
   }
-  #app .roll-sheet:is([data-page=swap],[data-page=chief]) .roll-change {max-height:none;overflow:visible}
-  #app .roll-sheet:is([data-page=swap],[data-page=chief]) footer button {font-size:14px;padding-inline:4px}
+  #app .roll-sheet[data-page=chief] .roll-change {max-height:none;overflow:visible}
+  #app .roll-sheet[data-page=chief] footer button {font-size:14px;padding-inline:4px}
   #app .defense-sheet {
     width:min(100%,760px);grid-template-columns:minmax(0,1fr) minmax(205px,37%);
     grid-template-rows:auto minmax(0,1fr)
@@ -279,13 +250,23 @@
   color:#34271b;font:400 26px/1.25 var(--jade-font);letter-spacing:.03em;text-shadow:none
 }
 #app .distribution-dialog .command-head [data-action=cancel-distribution] {background:none;color:var(--jade-ink);box-shadow:none}
-#app .march-check :is(button.march-chief,.march-members button) {
-  background:none;border:none;padding:0;box-shadow:none;text-shadow:none;min-height:44px;
-  font:inherit;white-space:normal;text-align:left;color:var(--ink)
+#app .march-check .march-chief .roll-face {margin:0}
+#app .march-check .march-members {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;
+  padding:7px 2px 10px;font-size:inherit;font-weight:500;
 }
-#app .march-check button.march-chief {display:flex;justify-content:start}
-#app .march-check .march-members {gap:0 8px}
-#app .roll-change>div span {white-space:nowrap}
+#app .march-check .march-members span {overflow-wrap:anywhere}
+#app .march-check .march-strength,#app .march-sheet .march-garrison {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;
+  color:var(--jade-muted);padding:6px 2px;
+}
+#app .march-check .march-strength {border-block:var(--jade-border);background:#ccb48116}
+#app .march-check .march-strength span {flex:1;text-align:center;white-space:nowrap}
+#app .march-check .march-strength span+span {border-left:var(--jade-border)}
+#app .march-check .march-strength b {font:700 1.22em var(--jade-numbers)}
+#app .march-sheet .march-garrison {padding:0 1px 7px;font:500 clamp(14px,4cqw,17px)/1.4 var(--jade-body)}
+#app .march-sheet .march-garrison b {font-family:var(--jade-numbers);color:var(--jade-ink)}
+#app .march-sheet .march-garrison strong {color:var(--jade-red)}
 @media (orientation:landscape) and (max-height:460px) {
   #app .strategy-distribution-body .roll-review-who {--roll-size:42px;padding-block:0}
   #app .strategy-distribution-body p {margin:3px 0;font-size:13px}

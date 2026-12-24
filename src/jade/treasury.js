@@ -8,6 +8,8 @@ import { capacity } from '../game/Cultivation.js';
 import { loadoutOptions, loadoutReason, loadoutWishlist } from '../game/LoadoutCouncil.js';
 import { portraitStyle, itemPicture } from './art.js';
 import { officerLevel } from './officerLevel.js';
+import { cityPicker } from './campaignPanels.js';
+import { backCaption, mapBackCaption } from './page.js';
 import { playRewardSound } from '../game/InterfaceAudio.js?v=20261213-shanhe';
 
 const short = {
@@ -103,7 +105,6 @@ const filters = ['全部', '装备', '果实', '兵符'];
 const svg = {
   city: '<path d="M2 19h20M4 19V11h16v8M2 11l4-3h12l4 3M5 7h14L12 3 5 7M8 7v1m8-1v1M10 19v-4a2 2 0 0 1 4 0v4"/>',
   book: '<path d="M2 5c4-1 7-1 10 1 3-2 6-2 10-1v14c-4-1-7-1-10 1-3-2-6-2-10-1zM12 6v14M6 9v5m12-5v5"/>',
-  back: '<path d="m9 5-7 7 7 7M2 12h13q6 0 6 6"/>',
   up: '<path d="m5 9 7 7 7-7"/>',
   close: '<path d="m5 5 14 14m0-14L5 19"/>',
   tick: '<path d="m3 12 6 6L21 5"/>',
@@ -229,7 +230,8 @@ export function mountTreasury(host, game, city, entry, { exit, save, changeCity,
   }
   function exitBtn(text) {
     const prev = trail.at(-1);
-    return btn('back', ico('back') + (text || (prev ? '返回' + titles[prev.page] : backLabel)), 'plate');
+    const label = text || (prev ? '返回' + titles[prev.page] : backLabel) || '返回';
+    return btn('back', label === '返回地图' ? mapBackCaption : backCaption, 'plate', a11y(label));
   }
   function head(title, cls = '') {
     return `<header class="leaf ${cls}"><h1 tabindex="-1">${esc(title)}</h1></header>`;
@@ -416,7 +418,7 @@ export function mountTreasury(host, game, city, entry, { exit, save, changeCity,
         (skills || '') +
         line('兵力 / 上限', fmt(g.troops) + ' / ' + fmt(game.maxTroops(g))) +
         (kit || txt('未装备道具', 'muted')),
-      btn('close', '返回', 'plate wide')
+      btn('close', backCaption, 'plate wide')
     );
   }
   function choiceInfo(g, i, replacing) {
@@ -900,28 +902,27 @@ export function mountTreasury(host, game, city, entry, { exit, save, changeCity,
 
     render();
   }
-  function tile(id, label, body, more = '') {
-    return btn(
-      id,
-      `<span><strong>${label}</strong><small>${body}</small></span>${more ? plaque(more) : ico('arrow')}`,
-      'tile'
-    );
-  }
   function townsSheet() {
-    showSheet(
-      '切换城池',
-      game
-        .ownedCities()
-        .map((c) => {
-          const t = stockCounts(c);
-          return tile(
-            'city:' + c.id,
-            esc(c.name) + (c === city ? ' · 当前' : ''),
-            '库存 ' + t.store + ' 件　己方装备 ' + t.army + ' 件　俘虏携带 ' + t.prison + ' 件'
-          );
-        })
-        .join('')
-    );
+    const picker = cityPicker('府库 · ' + city.name, game.ownedCities(), city.id, (c) => {
+      const counts = stockCounts(c);
+      const amount = (key) => `${tabs[key]} ${counts[key]} 件`;
+      return { detail: amount('store'), hints: [amount('army'), amount('prison')] };
+    });
+    // Keep the shared campaign controls outside the vault's button and dialog styles.
+    host.insertAdjacentHTML('beforeend', picker);
+    const dialog = host.lastElementChild;
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const button = event.target.closest('button');
+      if (!button && event.target !== dialog) return;
+      dialog.close();
+      if (button?.dataset.action === 'switch-city') {
+        const id = Number(button.dataset.id);
+        if (id !== city.id) changeCity(id, route.tab);
+      }
+    });
+    dialog.showModal();
   }
   function bookRows() {
     const groups = { stored: '库存', worn: '己方装备', captive: '俘虏携带', used: '已用' };
@@ -992,11 +993,6 @@ export function mountTreasury(host, game, city, entry, { exit, save, changeCity,
         return townsSheet();
       case 'book':
         return go({ page: 'book', filter: '库存' });
-      case 'city': {
-        closeSheet();
-        if (Number(val) !== city.id) changeCity(Number(val), route.tab);
-        return;
-      }
       case 'tab':
         return setGroup('tab', val);
       case 'filter':

@@ -195,11 +195,6 @@
 #app .vault-shell .person .pieceInfo small{font:normal .8em var(--body)}
 #app .vault-shell .context .scroll>p:first-child,#app .vault-shell .gear .scroll>p:first-child{margin:10px 0}
 #app .vault-shell .context .itemRow{min-height:80px}
-#app .vault-shell .tile{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:73px;width:100%;padding:12px 1px;border-bottom:1px solid var(--line)}
-#app .vault-shell .tile strong{font:normal 1.2em var(--brush);color:var(--jade)}
-#app .vault-shell .tile small{font-size:.92em;margin-top:3px;line-height:1.42}
-#app .vault-shell .tile .plate{font-size:.94em;flex:none}
-#app .vault-shell .tile .ic{color:#856339}
 #app .vault-shell .empty{display:flex;flex-direction:column;min-height:min(370px,100%);align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--soft);padding:18px 7px;background:linear-gradient(#fbf3e1aa,#fcf3e2d9),var(--scenery) center/cover;margin:0 calc(0px - var(--margin))}
 #app .vault-shell .empty>.ic{width:58px;height:58px;color:#946631;stroke-width:1.1}
 #app .vault-shell .empty strong{font:normal 1.43em var(--brush);color:var(--ink)}
@@ -228,7 +223,7 @@
 #app .vault-shell .vault-toast{position:absolute;z-index:7;bottom:20%;left:50%;transform:translateX(-50%);max-width:90%;width:max-content;pointer-events:none;background:#192e28ef;color:#fff2d3;box-shadow:0 4px 18px #0002;border:1px solid #bd9d69;padding:12px 15px;font-size:.94em}
 #app .vault-shell .vault-toast:empty{display:none}
 @keyframes treasury-unroll{from{opacity:.45;transform:translateY(10px)}to{opacity:1;transform:none}}
-@media (hover:hover){#app .vault-shell button.plate:hover:enabled,#app .vault-shell .choose:hover .plate,#app .vault-shell .tile:hover .plate,#app .vault-shell .candidateBtn:hover:enabled .plate{filter:brightness(.97) saturate(1.2)}#app .vault-shell .tile:hover,#app .vault-shell .inspect:hover,#app .vault-shell .choose:hover,#app .vault-shell .candidateBtn:enabled:hover,#app .vault-shell .swapChoice:hover:enabled{background-color:#b3954520}}
+@media (hover:hover){#app .vault-shell button.plate:hover:enabled,#app .vault-shell .choose:hover .plate,#app .vault-shell .candidateBtn:hover:enabled .plate{filter:brightness(.97) saturate(1.2)}#app .vault-shell .inspect:hover,#app .vault-shell .choose:hover,#app .vault-shell .candidateBtn:enabled:hover,#app .vault-shell .swapChoice:hover:enabled{background-color:#b3954520}}
 @media(prefers-reduced-motion:reduce){#app .vault-shell *{animation:none!important;transition:none!important}}
 @media (max-width:360px){
  #app .vault-shell .itemRow,#app .vault-shell .candidate,#app .vault-shell .piece,#app .vault-shell .personLine{gap:8px}#app .vault-shell .choose,#app .vault-shell .candidateBtn{gap:6px}

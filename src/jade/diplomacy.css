@@ -403,6 +403,7 @@
 }
 @media (max-height:620px) {
   #app .fo-tabs {position:relative}
+  #app .fo :is(.fo-tabs button,.fo-era summary,.fo-overview button) {min-height:44px}
   #app .fo-letter {margin-block:8px}
   #app .fo-atlas+.fo-scout {padding-block:3px}
   #app .fo-atlas+.fo-scout>div {margin-top:1px}

@@ -55,7 +55,12 @@ async function check(browser,width,height){
   for(const id of ['officers','captives'])await page.locator('.edict-action.is-priority[data-id='+id+']').waitFor();
   await shot('staff');
   await tap('city-tab','officers');
-  await tap('promote-ready');
+  const promotable=page.locator('.can-promote[data-action=view-general]').first();
+  assert.match(await promotable.innerText(),/可进阶/);
+  await promotable.tap();
+  await page.locator('.officer-book [data-go="tab:2"]').tap();
+  await page.locator('.officer-book [data-go="branch"]').tap();
+  await back();
   await back();
   await page.locator('[data-command-group=city]').waitFor();
   await back();await back();

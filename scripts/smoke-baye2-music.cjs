@@ -71,12 +71,15 @@ const {archive,mount,root}=require('./apk-mount.cjs');
         await tap('.ca-open');
         const file=page.locator('[data-command-group=city]');
         assert.match(await file.locator('.ca-yield').innerText(),/本城收益/);
-        await file.locator('footer [data-action=open-atlas]').tap();
+        await file.locator('.ca-road summary').first().tap();
+        assert.equal(await file.locator('.ca-road button').count(),0);
+        await file.locator('footer [data-action=locate-city]').tap();
+        await tap('.play-footer [data-id=world]');
+        await tap('.cp-world-grid [data-action=open-atlas]');
         await tap('[data-ca-group=commerce]');
         for(let i=0;i<12;i++)await tap('[data-ca-step="1"]');
         await tap('[data-ca-close]');
-        assert.ok(await file.locator('[data-action=city-tab][data-id=atlas][aria-pressed=true]').isVisible());
-        await file.locator('.command-head [data-action=close-command]').tap();
+        await tap('[data-command-group=world] .task-back');
         assert.equal(await page.locator('.command-overlay').count(),0);
         assert.equal(await page.locator('.map-city.selected').getAttribute('data-city'),'江夏');
       }

@@ -1,5 +1,4 @@
 import {tactics} from '../game/Companies.js';
-import {officerFace,shortIdentity} from './officerList.js';
 import {officerLevel} from './officerLevel.js';
 import {amountSlider} from './provisions.js';
 
@@ -7,7 +6,18 @@ const fmt=n=>n.toLocaleString('zh-CN');
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
 export function cargoPreview(plan){
-  return plan.preview.split(' · ').map(part=>`<span>${safe(part)}</span>`).join(' · ');
+  const time=plan.rounds==null?'':`${plan.review?.joined?'合军':''}可维持约 <b>${plan.rounds}</b> 回合`;
+  return `<span>${time}</span><span>城中余粮 <b>${fmt(plan.foodLeft)}</b></span>`;
+}
+
+export function marchGarrison(game,city,order,plan){
+  let guard=plan.review;
+  if(!guard){
+    const defenders=game.battleDefenders(city).filter(g=>!order.selectedIds.includes(g.id));
+    guard={remaining:defenders.length,home:defenders.reduce((n,g)=>n+g.troops,0)};
+  }
+  return `<div class="march-garrison"><span>留守 <b>${guard.remaining}</b> 将　<b>${fmt(guard.home)}</b> 兵</span>
+    ${plan.garrisonRisk?`<strong>${safe(plan.garrisonRisk)}</strong>`:''}</div>`;
 }
 
 export function defenseMode(draft){
@@ -28,11 +38,12 @@ export function reviewMarch(game,order,plan,portrait) {
   const leader=party[0];
   return `<section class="march-check">
     <h3 class="leaf-topic">出征部队</h3>
-    <div class="march-line"><button class="march-chief" data-action="lineup" data-page="peek" data-id="${safe(leader.id)}" aria-haspopup="dialog">
-      ${officerFace(leader,portrait,'帅')}<span><small>主帅</small><strong>${safe(leader.name)}</strong> ${officerLevel(leader.level)}</span></button>
+    <div class="march-line"><div class="march-chief">
+      <span class="roll-face">${portrait(leader)}</span><span><small>主帅</small><strong>${safe(leader.name)}</strong> ${officerLevel(leader.level)}</span></div>
       ${party.length>1?'<button class="ink-key" data-action="lineup" data-page="chief" aria-haspopup="dialog">更换主帅</button>':''}</div>
-    ${party.length>1?`<div class="march-members">随军 ${party.slice(1).map(g=>`<button data-action="lineup" data-page="peek" data-id="${safe(g.id)}" aria-haspopup="dialog">${shortIdentity(g)}</button>`).join('')}</div>`:''}
-    <p>出征 <b>${party.length} 将　${fmt(plan.troops)} 兵</b> · 每将消耗 ${game.rules.battle.stamina} 体力</p>
+    ${party.length>1?`<div class="march-members" role="list" aria-label="随军武将">${party.slice(1).map(g=>`<span role="listitem">${safe(g.name)}</span>`).join('')}</div>`:''}
+    <div class="march-strength"><span>出征 <b>${party.length}</b> 将</span><span>总兵力 <b>${fmt(plan.troops)}</b></span></div>
+    <p>每将消耗 ${game.rules.battle.stamina} 体力</p>
     ${order.invited?`<p>邀军合围 · ${safe(order.invited)}</p>`:''}
     <h3 class="leaf-topic">出征辎重</h3>
     ${amountSlider('cargo','food','军粮',plan.food,{min:Math.min(1,city.food),max:city.food,recommended:plan.suggested,

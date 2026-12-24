@@ -1,3 +1,4 @@
+import { backCaption, mapBackCaption } from '../jade/page.js';
 import { playButtonSound, playRewardSound } from './InterfaceAudio.js?v=20261213-shanhe';
 import { chooseDialogue, DISASTER_DIALOGUE } from './OfficerDialogue.js';
 
@@ -203,7 +204,7 @@ function writeMetrics(target, metrics) {
   }));
 }
 
-export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume, memory, immediate = false }) {
+export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, renderPortrait, history, onClose, resume, memory, immediate = false, returnsToMap = true }) {
   const entries = memory ? [storyShots(memory)] : immediate ? tellOrders(world.items, game, orderLabel, game.state.month) : monthAudienceEntries(world, game, orderLabel, {history});
   const scenes = entries.flatMap((entry, entryIndex) => entry.map((shot, part) => ({ ...shot, entryIndex, part })));
   if (!scenes.length) scenes.push({speaker:'主簿', kind:'行营', line:immediate ? '主公，事情已办妥。' : '主公，各城来信已看过，本月无事。'});
@@ -277,7 +278,9 @@ export function mountMonthAudience(dialog, { world, game, orderLabel, catalog, r
     paper.scrollTop = 0;
     prev.disabled = index === 0;
     skip.hidden = !batchBanquet || last;
-    if (last) next.textContent = memory ? '返回' : immediate ? (distribute ? '返回地图' : '知道了') : history ? '返回奏报' : '进入下月';
+    if (last && (memory || (!immediate && history))) next.innerHTML = backCaption;
+    else if (last && immediate && distribute) next.innerHTML = returnsToMap ? mapBackCaption : backCaption;
+    else if (last) next.textContent = immediate ? '知道了' : '进入下月';
     else next.textContent = '继续';
     next.dataset.action = last ? (immediate ? 'close-report' : 'close-world-report') : 'next-world-report';
     if (last && (immediate || history)) running = false;

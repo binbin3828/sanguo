@@ -70,11 +70,11 @@ export function campaignNavigation(app,ui) {
       focus=null;
       Object.assign(ui,initial());
     },
-    // Direct chapter switches move the map selection too. A chapter opened
-    // from a report or a city detail must leave that parent's context intact.
+    // System back from a direct city detail or chapter should keep the
+    // selected city. Nested views still restore their parent's context.
     selectCity(id){
       ui.cityId=id;
-      if(pages.length===1 && Object.hasOwn(chapters,ui.commandMenu))pages[0].state.cityId=id;
+      if(pages.length===1 && (ui.commandMenu==='city' || Object.hasOwn(chapters,ui.commandMenu)))pages[0].state.cityId=id;
     },
     get previous(){return pages.at(-1)?.state;},
     get mapCity(){return pages[0]?.state.cityId ?? ui.cityId;},

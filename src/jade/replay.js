@@ -1,3 +1,4 @@
+import { backCaption } from './page.js';
 import {chapters,scenarioNames,defaultRules,expandedCatalog,campaignOpening,campaignDue,activeCampaign,finalWinter} from '../game/ScenarioExpansion.js';
 import {arms59,disciplines59} from '../game/ScenarioPeople.js';
 import {portraitStyle,itemPicture} from './art.js';
@@ -42,7 +43,7 @@ function frame(app,title,subtitle,body,action=''){
   dialog.className='rv-dialog';
   dialog.setAttribute('aria-label',title);
   dialog.innerHTML=`<header><div><small>${subtitle}</small><h2>${title}</h2></div><button type="button" data-exit aria-label="关闭">×</button></header>
-    ${body}<footer>${action||'<button type="button" data-exit>返回</button>'}</footer>`;
+    ${body}<footer>${action||'<button type="button" data-exit>'+backCaption+'</button>'}</footer>`;
   app.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   for(const x of dialog.querySelectorAll('[data-exit]'))x.onclick=()=>dialog.close();

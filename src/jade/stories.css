@@ -56,7 +56,7 @@
 #app .story-choices .aud-auto[aria-pressed=true]{color:#a43116}
 #app .story-choices .story-skip{color:#903f20;white-space:nowrap}
 #app .story-choices .aud-next{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;margin-left:auto;color:#164f41;font:23px/1 var(--jade-font)}
-#app .story-choices .aud-next:after{content:"";border:6px solid transparent;border-left:8px solid #a7361c;border-right:none;animation:story-forward 1.45s ease-in-out infinite}
+#app .story-choices .aud-next:not(:has(.back-caption)):after{content:"";border:6px solid transparent;border-left:8px solid #a7361c;border-right:none;animation:story-forward 1.45s ease-in-out infinite}
 #app .story-choices :is(.story-distribute,.story-award){color:#9a3418;font-size:17px}
 #app .story-choices:has(:is(.story-distribute,.story-award):not([hidden])) .aud-auto{display:none}
 @keyframes story-forward{50%{transform:translateX(3px)}}

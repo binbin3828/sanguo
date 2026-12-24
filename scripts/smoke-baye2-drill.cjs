@@ -79,7 +79,8 @@ const assert=require('node:assert/strict');
       assert.equal(await page.locator('[data-go^="choose:"]').count(),0);
       assert.equal(await page.locator('[data-go=change]').innerText(),'切换为弓兵');
       await shot('return');
-      await page.locator('.sheet-drill header button').tap();
+      assert.equal(await page.locator('.sheet-drill header button').count(),0);
+      await page.locator('.sheet-drill footer [data-go=back]').tap();
       assert.match(await page.locator('.officer-book .hero').innerText(),/水军/);
       for(const name of ['弓兵','水军','弓兵']){
         await page.locator('[data-go=drill]').tap();

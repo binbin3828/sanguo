@@ -133,7 +133,8 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
       await tap('[data-df-peace]');
       await action('embassy-dispatch');
       assert.match(await text('.fo-letter'),/停战/);
-      await action('close-command');
+      await action('embassy-back');
+      await action('embassy-back');
       await tap('.play-menu summary');
       await action('open-difficulty');
       assert.match(await text('.df-sheet[open] .df-assessment p'),/侦察.*空城/);
@@ -144,14 +145,15 @@ async function exercise(browser,[width,height,scenario,ruler,id]){
       await tap('[data-df-peace]');
       assert.equal(await text('[data-action=embassy-dispatch]'),'确认遣使');
       await shot('truce');
-      await action('close-command');
+      await action('embassy-back');
+      await action('embassy-back');
       assert.equal(await page.locator('.command-overlay').count(),0);
       await tap('.play-menu summary');
       await action('open-difficulty');
       await tap('[data-df-peace]');
-      assert.equal(await text('[data-action=embassy-back]'),'返回修改');
+      assert.equal(await text('[data-action=embassy-back]'),'返回');
       await action('embassy-back');
-      assert.equal(await text('[data-action=embassy-back]'),'返回地图');
+      assert.equal(await text('[data-action=embassy-back]'),'回地图');
       await back();
       assert.equal(await page.locator('.command-overlay').count(),0);
     }else await tap('[data-df-confirm]');

@@ -150,7 +150,7 @@ export function cityAtlasDetail(game,city,expanded=null) {
         return `<details class="ca-road"><summary><b>${safe(c.name)}</b>${safe(route?.name)}
           <small>${safe(c.owner===game.player?'我方':c.owner||'无主')}</small></summary>
           <p><strong>宜用${safe(terrain?.focus)}　</strong>${safe(route?.tactic)}</p>
-          <button type="button" ${inline?'data-action="open-atlas" data-city="'+c.id+'"':'data-ca-neighbor="'+c.id+'"'}>查看${safe(c.name)} · ${safe(citySpecialty(c).title)}</button>
+          ${inline?'':`<button type="button" data-ca-neighbor="${c.id}">查看${safe(c.name)} · ${safe(citySpecialty(c).title)}</button>`}
         </details>`;
       }).join('')}
     </div>

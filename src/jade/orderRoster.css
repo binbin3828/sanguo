@@ -135,10 +135,12 @@
 #app .march-sheet .march-risk {color:var(--jade-red);font:600 14px/1.4 var(--jade-body);margin:2px 0 6px;text-wrap:balance}
 #app .march-risk:empty {display:none}
 #app .march-check p,#app .march-mode p {margin:6px 0;color:var(--jade-muted);text-wrap:pretty}
-#app .march-check [data-battle-cargo-preview] span {white-space:nowrap}
+#app .march-check [data-battle-cargo-preview] {display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;width:100%}
 #app .march-check b {color:var(--jade-ink)}
-#app .march-check .march-members {font-weight:600;color:var(--ink)}
-#app .march-check .leaf-topic {margin-top:8px}
+#app .march-check .march-members {color:var(--ink)}
+#app .march-check .leaf-topic {margin:0;padding-block:10px 4px}
+#app .march-check .leaf-topic:first-child {padding-top:5px}
+#app .march-sheet [data-march-view=review] {padding-bottom:6px}
 #app .march-mode {margin-block:6px 12px}
 #app .march-mode button[aria-pressed=true]::before {content:'✓ ';font:700 14px Arial}
 #app .march-mode button[aria-pressed=true] {background:var(--jade-ink);color:#fff4d4;box-shadow:inset 0 0 0 2px var(--jade-ink),inset 0 0 0 3px #d4b875}

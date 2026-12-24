@@ -47,10 +47,18 @@ await openZhao();
 assert.match(await p.locator('.xp').innerText(),/经验/);
 // Read-only visits don't rotate autosaves. Make a real second revision
 // before exercising the two-generation recovery check below.
-await p.locator('[data-go=troop]').tap();
-await p.locator('#qty').fill('99');
-await p.locator('[data-go=assign]').tap();
-assert.match(await p.locator('.officer-book .troop b').innerText(),/^99$/);
+assert.equal(await p.locator('[data-go=troop],.officer-book .troop button').count(),0);
+await p.locator('.officer-actions [data-go=back]').tap();
+await tap('locate-city');
+await p.locator('[data-action=open-command][data-id=military]').first().tap();
+await p.locator('[data-action=open-command][data-id=distribution]').tap();
+await p.locator('[data-action=menu-distribute-general]').filter({hasText:'赵云'}).tap();
+await p.locator('[data-distribution-input]').fill('99');
+await tap('save-distribution');
+await p.evaluate(()=>window.bayeBack());
+await p.evaluate(()=>window.bayeBack());
+await openZhao();
+assert.equal(await p.locator('.officer-book .troop b').innerText(),'99');
 console.log('recovered');
 console.log(await p.evaluate(async()=>{
  const {loadCatalog}=await import('/src/game/GameData.js');

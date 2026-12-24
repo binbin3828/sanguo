@@ -199,7 +199,12 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
     '城池操作栏的铜边和四角应与天下按钮一致');
   assert.equal(await count('.cp-alert'),0);
   await tap('open-map-panel','ready');
-  await active('officer-filter','ready');
+  await active('officer-filter','all');
+  assert.doesNotMatch(await text('.command-body .officer-roster'),/待命/);
+  assert.equal(await count('[data-action=officer-filter]'),2);
+  assert.equal(await count('[data-action=roll-find],[data-action=roll-reset],[data-action=officer-filter][data-id=ready]'),0);
+  await tap('roll-sort');
+  assert.equal(await text('[data-action=roll-sort]'),'按统率');
   await shot('ready');
   const pane=find('.command-body');
   await pane.evaluate(e=>e.scrollTop=e.scrollHeight);
@@ -210,41 +215,48 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   await officer.tap();
   await find('.officer-book[data-command-group=general]').waitFor();
   await back();
-  await active('officer-filter','ready');
+  await active('officer-filter','all');
+  assert.equal(await text('[data-action=roll-sort]'),'按统率');
   assert.ok(await focused(`[data-action=view-general][data-id="${id}"]`));
   assert.ok(Math.abs(y-await pane.evaluate(e=>e.scrollTop))<=2);
   await back();
   assert.ok(await focused('[data-id=ready]'));
   await click('.play-city-main');
   await active('city-tab','overview');
+  assert.equal(await count('.command-body button'),0);
+  await click('.cp-policy-mark');
+  assert.equal(await count('.cp-governance[open]'),1);
   await shot('overview');
   await tap('step-city','1');
-  assert.match(await text('.cp-switch'),new RegExp(data.next));
-  await tap('city-tab','orders');
-  await shot('orders');
+  assert.equal(await text('.cp-city-name strong'),data.next);
+  assert.deepEqual(await page.locator('.cp-tabs [data-action=city-tab]').allInnerTexts(),['概况','武将','特色']);
+  await tap('city-tab','officers');
+  await shot('officers');
   await tap('filter-city');
   assert.equal(await count('[data-action=filter-select]'),12);
   await tap('filter-select','front');
-  await active('city-tab','orders');
+  await active('city-tab','officers');
   await tap('city-tab','atlas');
   await shot('atlas');
   const bottom=await pane.evaluate(e=>{
     const detail=e.querySelector('.ca-detail');
     e.scrollTop=e.scrollHeight;
-    const buttons=[...e.querySelectorAll('.cp-tools button')];
+    const road=detail.querySelector('.ca-road:last-child summary');
+    const r=road.getBoundingClientRect();
     return {nested:detail.scrollHeight>detail.clientHeight+1 && getComputedStyle(detail).overflowY==='auto',
-      accessible:buttons.filter(b=>{
-        const r=b.getBoundingClientRect();
-        return r.bottom<=e.getBoundingClientRect().bottom+1 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-      }).length};
+      accessible:r.bottom<=e.getBoundingClientRect().bottom+1 && road.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
   });
-  assert.deepEqual(bottom,{nested:false,accessible:2},'城略正文与相邻城、出征按钮应在同一卷内滚动');
+  assert.deepEqual(bottom,{nested:false,accessible:true},'城池特色末尾的道路信息应完整可见');
+  assert.equal(await count('[data-command-group=city] .cp-tools'),0);
   await shot('atlas-end');
-  await click('footer [data-action=open-atlas]');
-  await click('[data-ca-step="1"]');
-  await back();
+  await click('.ca-road:last-child summary');
+  assert.match(await text('.ca-road[open] p'),/宜用/);
+  assert.equal(await count('.ca-road button,.ca-road a'),0);
   await active('city-tab','atlas');
+  const viewed=await text('.cp-city-name strong');
   await back();
+  await checkMap(viewed);
+  await click(`.map-city[data-city="${data.first}"]`);
   await checkMap(data.first);
   await tap('open-map-panel','enemies');
   await shot('neighbors');
@@ -586,8 +598,95 @@ async function reverse({find,click,tap,back,text,count,shot,checkMap,group,state
   await tap('city-tab','officers');
   assert.equal(await text('[data-action=officer-filter][data-id=all]'),'驻将 '+stationed);
   assert.match(await text('.command-body'),new RegExp(`出征中 ${16-stationed} 将`));
-  await click('.cp-entry[data-action=city-tab][data-id=orders]');
-  assert.match(await text('.command-body'),/出征中 · 1 路/);
+  assert.equal(await count('[data-action=city-tab][data-id=orders]'),0);
+  await tap('locate-city');
+  await tap('open-command','military');
+  await tap('open-command','orders');
+  assert.equal(await count('.city-ledger .ledger-line'),1);
+  assert.match(await text('.city-ledger'),/出征 寿春[\s\S]*军粮 [\d,]+[\s\S]*出征中/);
+  assert.doesNotMatch(await text('.strategy-command-sheet'),/政令/);
+  await shot('troops');
+  await back();
+  assert.equal(await count('.edict-book[data-chapter=military]'),1);
+}
+
+async function mapReturns({page,find,click,tap,text,count,shot,checkMap,data}){
+  const verify=async (name,caption,primary,paired=false)=>{
+    const key='.task-back:not([inert] *)';
+    assert.equal(await text(key),caption);
+    assert.equal(await count(key+'.campaign-primary-key'),Number(primary));
+    assert.equal(await count(key+' .back-mark'),Number(!primary));
+    assert.equal(await count('.strategy-sheet-actions > .button.primary'),Number(paired));
+    await shot(name);
+  };
+  for(const id of ['world','intel','domestic','personnel','military','diplomacy']){
+    await tap('open-command',id);
+    await verify(id,'回地图',true);
+    if(id==='world'){
+      await tap('open-command','talents');
+      await verify('talents','返回',false);
+      await click('.task-back');
+    }
+    await click('.task-back');
+    await checkMap(data.first);
+  }
+  await tap('open-command','city');
+  const touch=await page.context().newCDPSession(page);
+  const swipe=async direction=>{
+    const box=await find('.task-banner').boundingBox();
+    const point=f=>({x:box.x+box.width*f,y:box.y+box.height/2});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(.5+direction*.25)]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(.5-direction*.25)]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  assert.equal(await count('.cp-tabs [data-action=city-tab]'),3);
+  for(const tab of ['overview','officers','atlas']){
+    await tap('city-tab',tab);
+    await verify('city-'+tab,'回地图',false);
+    assert.equal(await count('.command-head button'),0);
+    assert.equal(await count('.strategy-command-dock .cp-switch button'),3);
+    assert.equal(await count('.command-body [data-action=realm-edit]'),0);
+    assert.equal(await count('.command-body [data-action=open-map-panel], .command-body [data-action=promote-ready]'),0);
+    if(tab==='officers')assert.equal(await count('.command-body [data-action=roll-find],.command-body [data-id=ready]'),0);
+    await swipe(1);
+    assert.equal(await text('.cp-city-name strong'),data.next);
+    await swipe(-1);
+    assert.equal(await text('.cp-city-name strong'),data.first);
+    assert.equal(await find('.cp-tabs [aria-pressed=true]').getAttribute('data-id'),tab);
+  }
+  await touch.detach();
+  await tap('step-city',1);
+  await click('.task-back');
+  await checkMap(data.next);
+  assert.equal(await text('.play-city-main strong'),data.next);
+  await click(`.map-city[data-city="${data.first}"]`);
+  await checkMap(data.first);
+  await tap('realm-edit',data.id);
+  await verify('realm','回地图',false,true);
+  await click('.task-back');
+  await checkMap(data.first);
+  await tap('view-ruler');
+  assert.equal(await text('.officer-actions .task-back'),'回地图');
+  await shot('ruler');
+  await click('.officer-actions .task-back');
+  await checkMap(data.first);
+  await click('.play-menu summary');
+  await tap('open-game-help');
+  assert.equal(await text('.play-help-dialog[open] form button'),'回地图');
+  await click('.play-help-dialog[open] form button');
+  await checkMap(data.first);
+  const viewport=await find('.jade-map-window').boundingBox();
+  await page.mouse.move(viewport.x+20,viewport.y+20);
+  await page.mouse.wheel(0,-700);
+  const selected=find('.map-city.selected');
+  await page.waitForFunction(()=>document.querySelector('.map-city.selected').getBoundingClientRect().x>innerWidth);
+  const zoomed=await selected.boundingBox();
+  await click('.play-city-main');
+  await tap('locate-city');
+  const located=await selected.boundingBox();
+  assert.ok(Math.abs(located.width-zoomed.width)<1);
+  assert.ok(Math.abs(located.x+located.width/2-viewport.x-viewport.width/2)<2);
+  assert.ok(Math.abs(located.y+located.height/2-viewport.y-viewport.height/2)<2);
 }
 
 async function office({find,click,tap,back,text,count,shot,checkMap,group,state,data}){
@@ -603,7 +702,10 @@ async function office({find,click,tap,back,text,count,shot,checkMap,group,state,
   assert.deepEqual(await state(),before);
   await tap('scout-foreign',data.intel);await tap('roster-next');await tap('review-order');await tap('submit-order');
   await find('.dispatch-report[open]').waitFor();
-  await back();
+  assert.equal(await text('.dispatch-report-footer button'),'返回');
+  assert.equal(await count('.dispatch-report-footer .back-mark'),1);
+  await shot('scout-return');
+  await tap('close-report');
   await group('embassy-map');
   assert.equal(await count(`.fo-city[aria-pressed=true][data-city="${data.intel}"]`),1);
   await back();await back();await checkMap('建业');
@@ -614,6 +716,33 @@ async function office({find,click,tap,back,text,count,shot,checkMap,group,state,
   const after=await state();
   assert.equal(after.orders.length,1);
   assert.deepEqual(after.orders[0].slice(0,3),['scout',data.id,data.intel]);
+}
+
+async function vaultCities({click,tap,back,text,count,active,shot,checkMap,data}){
+  await tap('open-command','personnel');
+  await tap('filter-city');
+  const choices='.world-map-dialog[open] .city-choices';
+  assert.equal(await count(choices+' .ink-key'),data.count);
+  await active('switch-city',data.id);
+  await tap('close-map-panel');
+  await tap('open-command','items');
+  await click('[data-do="tab:army"]');
+  await click('footer [data-do=town]');
+  assert.equal(await count(choices+' .ink-key'),data.count);
+  await active('switch-city',data.id);
+  assert.match(await text(choices),/库存 \d+ 件\s+己方装备 \d+ 件\s+俘虏携带 \d+ 件/);
+  await shot('vault-cities');
+  await click(choices+' [aria-pressed=false]');
+  assert.equal(await text('.vault-shell h1'),data.next+'府库');
+  assert.equal(await count('[data-do="tab:army"][aria-pressed=true]'),1);
+  await click('footer [data-do=town]');
+  assert.equal(await text(choices+' [aria-pressed=true] strong'),data.next);
+  await back();
+  assert.equal(await count(choices),0);
+  assert.equal(await text('.vault-shell h1'),data.next+'府库');
+  await back();
+  await tap('close-command');
+  await checkMap(data.first);
 }
 
 async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,state,data}){
@@ -637,6 +766,18 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
   assert.match(await text('.convoy-destination'),/地图选城/);
   await click('[data-economy-input=money]');
   await tap('transport-pick-city');
+  const hint=await find('.world-target-hint').evaluate(bar=>{
+    const bounds=bar.getBoundingClientRect();
+    const back=bar.querySelector('.task-back').getBoundingClientRect();
+    return [...bar.querySelectorAll('[aria-live] > *')].map(line=>{
+      const range=document.createRange();
+      range.selectNodeContents(line);
+      const box=range.getBoundingClientRect();
+      return {offset:box.left+box.width/2-bounds.left-bounds.width/2,gap:box.left-back.right};
+    });
+  });
+  assert.equal(hint.length,2);
+  assert.ok(hint.every(line=>Math.abs(line.offset)<1 && line.gap>=8),'运输选城两行提示应居中，避开返回键');
   await click('.map-city[data-city=吴]');
   assert.match(await text('.convoy-destination'),/吴[\s\S]*改选/);
   assert.equal(await text(nextStep),'选择押送武将');
@@ -671,6 +812,11 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
 
 async function small({find,tap,back,text,count,shot,state}){
   const before=await state();
+  await tap('open-command','city');
+  assert.equal(await count('.cp-switch'),0);
+  assert.equal(await text('.strategy-command-dock'),'回地图');
+  await shot('only-city');
+  await tap('locate-city');
   assert.equal(await text('.play-footer b'),'2');
   await tap('open-command','intel');
   await shot('blocked');
@@ -692,14 +838,14 @@ async function large({page,click,tap,back,text,count,focused,active,shot,state,d
   await tap('open-command','world');
   assert.equal(await count('[data-action=inspect-city]'),data.count);
   await page.locator('[data-action=inspect-city]').last().tap();
-  assert.match(await text('.cp-switch'),new RegExp(data.end));
+  assert.equal(await text('.cp-city-name strong'),data.end);
   await back();assert.ok(await focused('[data-action=inspect-city]'));
   await tap('open-command','talents');
   await page.locator('[data-action=view-general]').last().tap();
   await back();assert.ok(await focused('[data-action=view-general]'));
   await back();await back();
   await click('.play-city-main');await tap('filter-city');await tap('filter-select','disaster');
-  assert.match(await text('.cp-switch'),new RegExp(data.end));
+  assert.equal(await text('.cp-city-name strong'),data.end);
   await active('city-tab','overview');
   await shot('filtered');
   await back();
@@ -737,6 +883,10 @@ async function treaty({find,click,text,shot,data}){
     ['chores-safe','孙权','chores',390,844,chores,{safe:true}],
     ['march','孙权','stale',360,740,reverse],
     ['office','孙权','plain',390,844,office],
+    ['returns','孙权','plain',390,844,mapReturns],
+    ['returns-small','孙权','plain',320,568,mapReturns],
+    ['vault-small','孙权','plain',320,568,vaultCities],
+    ['vault-wide','孙权','plain',844,390,vaultCities],
     ['draft','孙权','plain',430,932,draft,{light:true}],
     ['single','刘备','poor',320,568,small,{light:true}],
     ['large','曹操','large',430,932,large],

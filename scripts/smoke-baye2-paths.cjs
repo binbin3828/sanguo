@@ -46,7 +46,25 @@ async function auditGallery() {
     click('switch:1');
   }
   book.remove();
+  const single=document.createElement('section');
+  single.className='officer-book';
+  document.getElementById('app').append(single);
+  mountOfficerBook(single,game,{index:0,backLabel:'名册',roster:[{id:roster[0].id,cityId:city.id}]},{safe:String});
+  if(single.querySelector('.officer-switch') || !single.querySelector('footer [data-go=back]'))errors.push('单人名册底栏');
+  single.remove();
   return {count:roster.length,errors};
+}
+
+async function swipeBanner(page,dx,selector='#book-base .hero') {
+  const session=await page.context().newCDPSession(page);
+  const r=await page.locator(selector).boundingBox();
+  try {
+    for(let i=0;i<=6;i++){
+      const x=r.x+r.width*.28+dx*(i/6-.5), y=r.y+r.height*.5;
+      await session.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x,y}]});
+    }
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  } finally { await session.detach(); }
 }
 
 async function prepare() {
@@ -110,14 +128,14 @@ async function crossCity(browser){
       const ruler=game.generals(city.id).find(g=>g.name===game.player);
       game.action(city.id,'move',ruler.id,{targetId:game.transportTargets(city.id)[0].city.id});
       checkpoint(game.state);
-      return Object.fromEntries(cities.map(c=>[c.id,{name:c.name,reserve:c.troops}]));
+      return Object.fromEntries(cities.map(c=>[c.id,c.name]));
     });
     await p.reload();
     await tap('[data-action=load-slot][data-slot="0"]');
     await tap('[data-action=view-ruler]');
     assert.match(await p.locator('.officer-book .hero').innerText(),/孙权/);
     assert.match(await p.locator('.officer-book .ready').innerText(),/调动途中/);
-    assert.ok(await p.locator('[data-go=troop]').isDisabled());
+    assert.equal(await p.locator('[data-go=troop]').count(),0);
     await go('tab:2');
     assert.equal(await p.locator('[data-go=gear],[data-go=branch],[data-go=drill]').count(),0);
     await back();
@@ -134,17 +152,15 @@ async function crossCity(browser){
     await go('switch:1');
     const next=cities[roster[i].city];
     const sub=await p.locator('.sheet-gear .sub').innerText();
-    assert.ok(sub.includes(next.name)&&sub.includes(roster[i].name));
+    assert.ok(sub.includes(next)&&sub.includes(roster[i].name));
     await back();
     await go('tab:0');
-    await go('troop');
-    const body=await p.locator('.sheet-troop .body').innerText();
-    assert.ok(body.includes(next.name+'后备兵')&&body.includes(next.reserve.toLocaleString('en-US')));
-    await back();
+    assert.ok((await p.locator('.officer-book .ready').innerText()).includes(next));
+    assert.equal(await p.locator('.officer-book .troop button').count(),0);
     await back();
     assert.ok(await start.evaluate(node=>document.activeElement===node));
     assert.deepEqual(errors,[]);
-    console.log('调动中君主只读、跨城切将、核对府库与后备兵、返回名册通过');
+    console.log('调动中君主只读、跨城切将、核对府库与军情、返回名册通过');
   }finally{await p.close();}
 }
 
@@ -201,13 +217,20 @@ async function exercise(browser,width,height) {
       await p.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
       await go('trait:0');
       assert.match(await p.locator('.sheet-trait').innerText(),/15 级精通/);
+      assert.equal(await p.locator('.sheet-trait header .close').count(),1);
       await back();
+      await go('tab:2');
+      await go('branch');
+      assert.equal(await p.locator('.sheet-branch footer button').count(),1);
+      await tap('.sheet-branch footer .task-back');
       await go('tab:1');
       assert.match(await p.locator('.signature').innerText(),/12 级习得/);
       await open();
       assert.match(await copy(),/本城府库暂无可用装备/);
       assert.equal(await p.locator('.sheet-gear .wish').count(),2);
       assert.equal(await p.locator('[data-go=confirm]').count(),0);
+      assert.equal(await p.locator('.sheet-gear .action-summary,.sheet-gear header button').count(),0);
+      assert.equal(await p.locator('.sheet-gear .action-row button').count(),3);
       await shot('wishlist');
       await p.setViewportSize({width:height,height:width});
       await shot('rotated');
@@ -230,6 +253,24 @@ async function exercise(browser,width,height) {
     assert.equal(await book.locator('.xp strong').innerText(),'经验');
     assert.doesNotMatch(await book.locator('.level').innerText(),/刘备/);
     await p.screenshot({path:out+'/'+width+'-general.png'});
+    assert.equal(await book.locator('#book-base header button').count(),0);
+    assert.equal(await book.locator('.officer-actions .task-back').innerText(),'返回');
+    assert.equal(await book.locator('.officer-switch button').count(),2);
+    if(width===390 || width===320){
+      await go('tab:2');
+      await swipeBanner(p,-88);
+      assert.notEqual(await title(),test.name);
+      assert.equal(await book.locator('nav .sel').getAttribute('data-go'),'tab:2');
+      await swipeBanner(p,88);
+      assert.equal(await title(),test.name);
+      await swipeBanner(p,20);
+      assert.equal(await title(),test.name);
+      await go('switch:-1');
+      assert.notEqual(await title(),test.name);
+      await go('switch:1');
+      assert.equal(await title(),test.name);
+      await go('tab:0');
+    }
     assert.match(await book.locator('.talents').innerText(),/已精通/);
     for(const [i,text] of [...test.traits,test.ability[1]].entries()){
       await go('trait:'+i);
@@ -239,17 +280,14 @@ async function exercise(browser,width,height) {
     await go('bio');
     assert.match(await book.locator('.sheet-bio').innerText(),/用兵建议/);
     await back();
-    await go('troop');
-    const qty=book.locator('#qty');
-    assert.equal(await qty.inputValue(),String(test.before));
-    await qty.fill(String(test.after+1));
-    assert.ok(await book.locator('[data-go=assign]').isDisabled());
-    await go('amount:0');
-    assert.equal(await qty.inputValue(),'0');
-    await back();
+    assert.equal(await book.locator('[data-go=troop],.troop button').count(),0);
+    assert.equal(await book.locator('.troop b').innerText(),test.before.toLocaleString('en-US'));
+    assert.match(await book.locator('.troop small').innerText(),/平原移动/);
     await go('tab:1');
     assert.match(await book.locator('.signature').innerText(),/七进七出/);
     await go('skill:dragonPass');
+    assert.equal(await book.locator('.sheet-skill footer button').count(),3);
+    assert.equal(await book.locator('.sheet-skill header button,.sheet-skill .body [data-go^="turn:"]').count(),0);
     assert.match(await book.locator('.sheet-skill').innerText(),/20 级自动觉醒/);
     await go('aim:0');
     await go('block');
@@ -259,7 +297,16 @@ async function exercise(browser,width,height) {
     await back();
     await open();
     assert.equal(await title(),test.name);
-    assert.match(await book.locator('.sheet-gear .picker span').textContent(),new RegExp('/ '+test.roster.length+'$'));
+    assert.match(await book.locator('.sheet-gear footer .officer-switch span').textContent(),new RegExp('/ '+test.roster.length+'$'));
+    assert.equal(await book.locator('.sheet-gear .action-summary [data-go=confirm]').count(),1);
+    const gearRow=book.locator('.sheet-gear .action-row');
+    const fixed=await gearRow.boundingBox();
+    if(width===390 || width===320){
+      await swipeBanner(p,-88,'.sheet-gear .sub');
+      assert.notEqual(await title(),test.name);
+      await swipeBanner(p,88,'.sheet-gear .sub');
+      assert.equal(await title(),test.name);
+    }
     await go('switch:1');
     assert.notEqual(await title(),test.name);
     await go('switch:-1');
@@ -271,6 +318,7 @@ async function exercise(browser,width,height) {
       if(name===test.roster.find(g=>g.id===test.busy).name){
         assert.match(await copy(),/已接令/);
         assert.equal(await book.locator('[data-go=confirm]').count(),0);
+        assert.deepEqual(await gearRow.boundingBox(),fixed);
       }
       assert.equal(await book.locator('.tab2 .slot').count(),2);
       await go('switch:1');
@@ -335,10 +383,14 @@ async function exercise(browser,width,height) {
     assert.ok(house(equipped).items.some(i=>i.id===test.best.replace && i.found));
     assert.equal(house(equipped).items.some(i=>i.id===test.best.id),false);
     assert.deepEqual(equipped.random,initial.random);
-    await general();
-    await go('troop');
+    await button('open-command','military');
+    await button('open-command','distribution');
+    await button('menu-distribute-general',test.id);
+    await tap('[data-action=distribution-amount][data-amount="0"]');
+    const qty=p.locator('[data-distribution-input]');
+    assert.equal(await qty.inputValue(),'0');
     await qty.fill('200');
-    await go('assign');
+    await button('save-distribution');
     await reload();
     const distributed=await read();
     assert.equal(officer(distributed).troops,200);

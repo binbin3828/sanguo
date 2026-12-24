@@ -1,3 +1,5 @@
+import { taskReturn } from './page.js';
+import { marchingOrders } from './cityOrders.js';
 import {chapterBar, ledgerMark, positionSeal} from './commandBar.js';
 import {administrationBonus} from '../game/Cultivation.js';
 import { governanceSettings, policies, maxRecruitAmount } from '../game/Governance.js';
@@ -217,7 +219,7 @@ function actions(game, city, group, options, {marks,counts,grain,known,review,it
     const target = !neighbors.length ? (game.expeditionTargets(city).length ? '已有邀军令' : '无可攻打的邻城')
       : !ready ? executor('battle') : !city.food ? '请先补粮' : '';
     const max = maxRecruitAmount(city,1,modern);
-    const marches = game.orders.filter(o => o.type === 'battle' && !o.resolved && !o.ai && o.cityId === city.id);
+    const marches = marchingOrders(game,city);
     return [
       entry('battle', `可出征 ${ready} 将 · 目标 ${neighbors.length} 城`, { action: 'start-map-order', wide: true, highlight: !target, cost: target, rule: target ? null : rules.battle, label: '出征' }),
       section('整军备战'),
@@ -227,7 +229,7 @@ function actions(game, city, group, options, {marks,counts,grain,known,review,it
         label: '分配兵力', wide:true, action: 'open-command', highlight:assigned, blocked: !stationedOfficers(game,city).length && '无在城武将'
       }),
       section('行军补给'),
-      entry('orders', `本城已派 ${marches.length} 路`, { action: 'city-tab', label: '出征部队' }),
+      entry('orders', `本城已派 ${marches.length} 路`, { action: 'open-command', label: '出征部队' }),
       entry('supply', grain.defense ? `守城缺 ${fmt(grain.gap)} 粮` : '跨城调运粮草', { action: 'front-supply', label: '前线补给', highlight:grain.defense }),
       section('特殊军令'),
       order('raid', '月末得金粮，每次本城民忠、农业、商业减半', '', { caution: true, wide: true })
@@ -285,9 +287,7 @@ export function edictBook(game, city, group, options) {
       <div class="chapter-steps" role="group" aria-label="切换己方城池，当前${cityFilters[filter]}">
         <button class="ink-key" data-action="filter-city" aria-haspopup="dialog">${ledgerMark('换城')}换城</button>
         <button class="ink-key" data-action="step-city" data-id="1" ${next?'':'disabled'}>下一城${filter!=='owned'?`<small>${cityFilters[filter]}</small>`:''}</button>
-        <button class="ink-key campaign-primary-key task-back" data-action="close-command" aria-label="${safe(backLabel)}">
-          <span class="campaign-key-copy">${backLabel==='返回地图'?'回地图':safe(backLabel)}</span>
-        </button>
+        ${taskReturn('close-command',backLabel,{primary:true})}
       </div>
     </footer>
   </section></div>`;

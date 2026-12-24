@@ -1,3 +1,4 @@
+import { backCaption } from '../page.js';
 import {ARMY_ORDER} from '../../game/Balance16BattleData.js';
 import {battleTerrainName,distanceField,makeBattleMap,matchupPercent,movementCost} from '../../game/BattleCore.js';
 import {sitePlan,works,demolition} from '../../game/FieldTactics.js';
@@ -58,7 +59,7 @@ export function openMarchSurvey(app,game,from,to,safe,formation=null) {
   const source=i=>game.city(columns[i].sourceId);
   const advice=i=>marchTerrain(source(i),dest);
   let index=Math.max(0,columns.findIndex(c=>c.sourceId===from)),arm=advice(index)?.focus||'步兵';
-  dialog.innerHTML='<header><div><small>行军勘察　'+map.width+' × '+map.height+'</small><h2>'+safe(dest.name)+' · 战术图</h2></div><button type="button" data-close autofocus>返回</button></header>'+
+  dialog.innerHTML='<header><div><small>行军勘察　'+map.width+' × '+map.height+'</small><h2>'+safe(dest.name)+' · 战术图</h2></div><button type="button" data-close autofocus>'+backCaption+'</button></header>'+
     '<div class="ft-scroll"><nav>'+columns.map((d,i)=>'<button type="button" data-road="'+i+'">'+safe(source(i).name)+'来路</button>').join('')+'</nav>'+
     '<div class="ft-arms">'+ARMY_ORDER.map(a=>'<button type="button" data-arm="'+a+'">'+a+'</button>').join('')+'</div>'+
     '<div class="ft-survey" aria-live="polite"></div>'+sites.map(siteDetails).join('')+

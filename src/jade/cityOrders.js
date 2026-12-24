@@ -18,7 +18,7 @@ function outcome(order, intel, fmt) {
     const troops = intel?.totalTroops ?? first?.value;
     return Number.isFinite(troops) ? '守军 ' + fmt(troops) : '查看侦报';
   }
-  if (!order.resolved) return '月末结算';
+  if (!order.resolved) return order.type === 'battle' ? '出征中' : '月末结算';
   if (detail.status === 'failure') return '未成';
   if (detail.status === 'skipped') return '未执行';
   if (first && Number.isFinite(first.before)) {
@@ -46,9 +46,13 @@ function intelligence(intel, target, {safe, fmt, renderDefender}) {
   </div>`;
 }
 
+export function marchingOrders(game,city) {
+  return game.orders.filter(o=>o.type==='battle' && !o.resolved && !o.ai && o.cityId===city.id);
+}
+
 export function cityOrderBook(game, city, view) {
-  const {safe, fmt, reportTypeLabel} = view;
-  const orders = game.orders.filter(o => o.cityId === city.id && !o.ai);
+  const {safe, fmt, reportTypeLabel, marchesOnly} = view;
+  const orders = marchesOnly ? marchingOrders(game,city) : game.orders.filter(o => o.cityId === city.id && !o.ai);
   if (!orders.length) return '';
   const rows = orders.map(order => {
     const scout = order.type === 'scout';
@@ -58,7 +62,9 @@ export function cityOrderBook(game, city, view) {
     const name = order.personIds?.length > 1
       ? String(order.personName || '主将').split('、')[0] + '等' + order.personIds.length + '将' : order.personName;
     const action = reportTypeLabel(order.type) + (destination ? ' ' + destination : '');
-    const summary = `<strong>${safe(name)}</strong><span>${safe(action)}</span>
+    const supplies = order.type === 'battle' && !order.resolved && Number.isFinite(order.cargo?.food)
+      ? `<small>军粮 ${fmt(order.cargo.food)}</small>` : '';
+    const summary = `<strong>${safe(name)}</strong><span>${safe(action)}${supplies}</span>
       <b>${safe(outcome(order, intel, fmt))}</b>`;
     if (!order.result && !intel) return `<div class="ledger-line">${summary}</div>`;
     const lines = [order.personIds?.length > 1 ? order.personName : '', order.result].filter(Boolean);
@@ -66,8 +72,9 @@ export function cityOrderBook(game, city, view) {
       `<p class="ledger-note">${safe(lines.join('\n')).replaceAll('、','、<wbr>')}</p>`;
     return `<details class="ledger-entry"><summary class="ledger-line">${summary}</summary>${body}</details>`;
   });
-  return `<section class="city-ledger" aria-label="本月政令">
-    <div class="officer-roster-heading"><strong>本月政令</strong><span>${orders.length} 道</span></div>
+  const title=marchesOnly?'出征中':'本月政令';
+  return `<section class="city-ledger" aria-label="${title}">
+    <div class="officer-roster-heading"><strong>${title}</strong><span>${orders.length} ${marchesOnly?'路':'道'}</span></div>
     ${rows.join('')}
   </section>`;
 }

@@ -1,3 +1,4 @@
+import { backCaption, mapBackCaption, bindSwitchSwipe, switchArrow } from './page.js';
 import { portraitStyle, itemPicture } from './art.js';
 import { mountTreasury } from './treasury.js';
 import { treasuryFor } from '../game/Treasury.js';
@@ -104,8 +105,11 @@ function grid(mask, kind = 'hit', extra = '', label = '范围示意') {
     )
     .join('')}</div>`;
 }
-function footer(label, go, msg = '', off = false, back = '取消') {
-  return `<footer>${msg ? '<div>' + msg + '</div>' : ''}<div class="buttons">${btn(back, 'back', 'plate')}${btn(label, go, 'primary', off)}</div></footer>`;
+function officerFooter(controls = '', summary = '', back = btn(backCaption, 'back', 'task-back ink-key')) {
+  return `<footer class="officer-actions">
+    ${summary ? `<div class="action-summary">${summary}</div>` : ''}
+    <div class="action-row">${back}${controls}</div>
+  </footer>`;
 }
 function pathDemo(s) {
   const dirs = [7, 13, 17, 11],
@@ -132,7 +136,7 @@ const ic = (i, n = 'army', cls = '') => sprite([n, 4, i], cls);
 const soldier = (t) => ic({ 骑兵: 0, 步兵: 1, 弓兵: 2, 水军: 4, 极兵: 5, 玄兵: 6 }[t], 'units', 'soldier');
 const maskLegend = '<p class="legend">金色为自身　青色为可攻击格</p>';
 
-// Keep navigation, trial outfits and unconfirmed amounts local to the open book.
+// Keep navigation and trial outfits local to the open book.
 export function mountOfficerBook(
   root,
   game,
@@ -200,16 +204,11 @@ export function mountOfficerBook(
     `<i aria-hidden="true" class="sprite face ${cls}" style="${portraitStyle(n)}"></i>`;
   const picker = () => {
     if (roster.length < 2) return '';
-    const arrow = (step) =>
-      btn(
-        '',
-        'switch:' + step,
-        'arrow ' + (step < 0 ? 'prev' : ''),
-        false,
-        `aria-label="${step < 0 ? '上一将' : '下一将'}"`
-      );
-    return `<div class="picker">${arrow(-1)}<span>${idx + 1} / ${roster.length}</span>${arrow(1)}</div>`;
+    const arrow = step => btn(switchArrow, 'switch:' + step, '', false, `aria-label="${step < 0 ? '上一将' : '下一将'}"`);
+    return `<div class="officer-switch" role="group" aria-label="切换武将">${arrow(-1)}<span aria-live="polite">${idx + 1} / ${roster.length}</span>${arrow(1)}</div>`;
   };
+  const backButton = btn(backLabel === '地图' ? mapBackCaption : backCaption, 'back', 'task-back ink-key',
+    false, 'aria-label="' + safe(backLabel === '返回' ? backLabel : '返回' + backLabel) + '"');
   function toast(t) {
     clearTimeout(timer);
     el('book-toast').textContent = t;
@@ -234,9 +233,10 @@ export function mountOfficerBook(
       old = $('#book-base .body'),
       y = keep && old ? old.scrollTop : 0;
 
-    root.innerHTML = `<header>${btn('<i class="chev"></i>' + backLabel, 'back', 'back')}<strong class="title">武将详情</strong>${picker()}</header>
+    root.innerHTML = `<header><strong class="title">武将详情</strong></header>
  <div class="body"><div class="paperhead">${hero()}</div><nav>${pages.map((n, i) => btn(n, 'tab:' + i, tab === i ? 'sel' : '', false, `aria-pressed="${i === tab}"`)).join('')}</nav>
- <div class="content tab${tab}">${[overview, skills, arms, bonds][tab]()}</div></div>`;
+ <div class="content tab${tab}">${[overview, skills, arms, bonds][tab]()}</div></div>
+ ${officerFooter(picker(), '', backButton)}`;
     const body = $('#book-base .body'),
       title = $('.title'),
       small = () => {
@@ -285,7 +285,6 @@ export function mountOfficerBook(
     const talents = [...plan.traits, ...(plan.ability ? [{ name: plan.ability[0] }] : [])];
     const first = plan.traits[0];
     const play = first && !first.skill ? liveTraitText(first, caster) : plan.advice;
-    const blocked = traveling ? '调动途中' : game.onExpedition(g.id) ? '已出征' : '';
     return `<div class="stats">${Object.entries(values)
       .map(([k, v], i) => `<div>${[ic(2), ic(0), ic(3, 'seals')][i]}<span>${k}<b>${v}</b></span></div>`)
       .join('')}</div>
@@ -300,7 +299,7 @@ export function mountOfficerBook(
  ]
    .map(([n, x]) => `<div>${n}<span class="track"><i style="width:${x}%"></i></span><b>${x}</b></div>`)
    .join('')}</div>
- <div class="troop">${soldier(type)}<div>带兵　<b>${num(g.troops)}</b> / ${num(limits.troops)}<small>平原移动 ${plainMove} 格${rangeText}</small></div>${btn(blocked || '分配兵力', 'troop', 'plate', !!blocked)}</div>
+ <div class="troop">${soldier(type)}<div>带兵　<b>${num(g.troops)}</b> / ${num(limits.troops)}<small>平原移动 ${plainMove} 格${rangeText}</small></div></div>
  ${h('用兵与天赋', '<small>点选查看详情</small>')}<div class="advice">${safe(play)}</div>
  <div class="talents">${talents.map((t, i) => btn(talentGlyph(i) + `<b>${t.name}</b><small>${i === plan.traits.length ? (level >= 5 ? '被动 · 已习得' : '5 级解锁') : level >= TRAIT_LEVEL ? '天生 · 已精通' : '天生'}</small>`, 'trait:' + i, 'tal ' + (i === plan.traits.length && level < 5 ? 'locked' : ''))).join('')}</div>
  ${training()}`;
@@ -582,8 +581,7 @@ export function mountOfficerBook(
             level >= AWAKEN_LEVEL
           )
         : '') +
-      (perk ? fold('25 级无双', perk.text, level >= MAX_GENERAL_LEVEL) : '') +
-      `<div class="skillturn">${btn('上一招', 'turn:-1', 'plate')}${btn('下一招', 'turn:1', 'plate')}</div>`
+      (perk ? fold('25 级无双', perk.text, level >= MAX_GENERAL_LEVEL) : '')
     );
   }
   function branch(s) {
@@ -612,7 +610,7 @@ export function mountOfficerBook(
             (level < ART_LEVEL ? '12 级习得战法后生效。' : '')
           : '') +
         '转兵后保留本路线，转回自动生效。',
-      bottom: note ? '' : footer('选定' + b.name, 'promote', error || '选定后本月不可更改', !!error)
+      bottom: note ? officerFooter() : officerFooter(btn('选定' + b.name, 'promote', 'primary', !!error), error || '选定后本月不可更改')
     };
   }
 
@@ -656,7 +654,7 @@ export function mountOfficerBook(
         line('新习得', diff(gained)) +
         line('后续解锁', diff(future, true)) +
         '<p>保留等级、兵力、专属战法与各自的进阶路线。</p>',
-      bottom: footer('切换为' + after.title, 'change', error || '免费切换 · 不耗兵符和武将令', !!error)
+      bottom: officerFooter(btn('切换为' + after.title, 'change', 'primary', !!error), error || '免费切换 · 不耗兵符和武将令')
     };
   }
 
@@ -731,13 +729,7 @@ export function mountOfficerBook(
         info +
         digest +
         ref,
-      bottom: footer(
-        '核对赏赐',
-        'confirm',
-        old ? '换下' + safe(old) + '　装上' + safe(name) : '装上' + safe(name),
-        false,
-        '退出试装'
-      )
+      review: `<span>${old ? '换下' + safe(old) + '　' : ''}装上${safe(name)}</span>${btn('核对赏赐', 'confirm', 'primary')}`
     };
   }
   function source(item) {
@@ -746,30 +738,6 @@ export function mountOfficerBook(
       .map((s) => '<br>得自' + safe(s))
       .join('');
   }
-  function troop(s) {
-    let max = Math.min(limits.troops, city.troops + g.troops);
-    return {
-      body:
-        line('当前带兵 / 武将上限', num(g.troops) + ' / ' + num(limits.troops)) +
-        line(safe(city.name) + '后备兵', num(city.troops)) +
-        `<div class="amount">目标带兵<div class="row">${btn('−', 'delta:-1', 'plate')}<input id="qty" type="number" min="0" step="1" max="${max}" value="${s.qty}" inputmode="numeric" aria-label="目标带兵">${btn('＋', 'delta:1', 'plate')}</div></div><input id="range" type="range" aria-label="拖动分配兵力" min="0" max="${max}" value="${s.qty}"><div class="buttons">${btn('全部归还', 'amount:0', 'plate')}${btn('补至上限 ' + num(max), 'amount:' + max, 'plate')}</div>`,
-      bottom: footer('确认分配', 'assign', '<div id="sum" aria-live="polite"></div>')
-    };
-  }
-  function quantity(x, editing = false) {
-    let s = stack.at(-1),
-      max = Math.min(limits.troops, city.troops + g.troops);
-    s.qty = Math.min(max, Math.max(0, Math.floor(+x || 0)));
-    let rem = city.troops + g.troops - s.qty;
-    let bad = editing && (x === '' || +x !== s.qty);
-    if (!editing) el('qty').value = s.qty;
-    el('range').value = s.qty;
-    el('sum').innerHTML = bad
-      ? '请输入 0 至 ' + max + ' 的整数'
-      : `带兵 ${num(g.troops)} → ${num(s.qty)}　后备兵剩余 <b class="${rem === 0 ? 'loss' : ''}">${num(rem)}</b><br>${!rem && s.qty !== g.troops ? '<span class="loss">本城后备兵将用尽</span> · ' : ''}不消耗本月行动`;
-    $('[data-go=assign]').disabled = bad || s.qty === g.troops;
-  }
-
   function page(s) {
     const i = Number(s.id),
       item = g.equipment[i];
@@ -778,7 +746,6 @@ export function mountOfficerBook(
       growth: '成长与经验',
       stats: '属性说明',
       trait: plan.traits[i]?.name || plan.ability?.[0],
-      troop: '分配兵力',
       bond: bondsList[i]?.title,
       skill: SK[s.id]?.name,
       branch: '兵种进阶',
@@ -800,11 +767,13 @@ export function mountOfficerBook(
       stats,
       trait: () => '<div class="traitart">' + talentGlyph(i) + '</div>' + talent(i),
       bond: () => bond(i),
-      skill: () => skill(s),
+      skill: () => ({
+        body: skill(s),
+        bottom: officerFooter(btn('上一招', 'turn:-1', 'plate') + btn('下一招', 'turn:1', 'plate'))
+      }),
       branch: () => branch(s),
       drill: () => drill(s),
       gear: () => gear(),
-      troop: () => troop(s),
       item: () =>
         `<div class="itemhero">${art(title)}<h2>${safe(title)}</h2><span>${relicRank[title] || '宝物'} · ${brief(title)}</span></div>` +
         tip(desc(title)) +
@@ -818,7 +787,12 @@ export function mountOfficerBook(
         line('可切换', types.join('、') || '暂无')
     }[s.kind]();
     const full = ['gear', 'skill', 'branch', 'drill'].includes(s.kind);
-    return `<section role="dialog" aria-modal="true" aria-label="${safe(title)}" class="book-panel ${full ? 'full' : ''} sheet-${s.kind}"><header>${full ? btn('<i class="chev"></i>返回', 'back', 'back') : ''}<h2>${safe(title)}</h2>${!full ? btn('×', 'back', 'close', false, 'aria-label="关闭"') : s.kind === 'gear' ? picker() : ''}</header><div class="sub">${face()}<span>${safe(g.name)}　${army} · ${officerLevel(level)}</span><small>${safe(city.name)}</small></div><div class="body">${obj.body || obj}</div>${obj.bottom || ''}</section>`;
+    const bottom = s.kind === 'gear' ? officerFooter(picker(), obj.review) : obj.bottom;
+    return `<section role="dialog" aria-modal="true" aria-label="${safe(title)}" class="book-panel ${full ? 'full' : ''} sheet-${s.kind}">
+      <header><h2>${safe(title)}</h2>${full ? '' : btn('×', 'back', 'close', false, 'aria-label="关闭"')}</header>
+      <div class="sub">${face()}<span>${safe(g.name)}　${army} · ${officerLevel(level)}</span><small>${safe(city.name)}</small></div>
+      <div class="body">${obj.body || obj}</div>${bottom || ''}
+    </section>`;
   }
   function draw(preserve = false) {
     const s = stack.at(-1),
@@ -830,9 +804,8 @@ export function mountOfficerBook(
     layers.innerHTML = s ? page(s) : '';
     if (s) {
       const control = focus && layers.querySelector('[data-go="' + CSS.escape(focus) + '"]');
-      (control || $('.book-panel header button')).focus({ preventScroll: true });
+      (control || layers.querySelector('[data-go="back"]')).focus({ preventScroll: true });
       $('.book-panel .body').scrollTop = y;
-      if (s.kind === 'troop') quantity(s.qty);
     }
   }
   function open(kind, id) {
@@ -842,7 +815,6 @@ export function mountOfficerBook(
     stack.push({
       kind,
       id,
-      qty: g.troops,
       choice: kind === 'branch' ? Math.max(0, branchIds.indexOf(active)) : 0,
       aim: 1,
       block: false,
@@ -862,9 +834,6 @@ export function mountOfficerBook(
     const { place, person, traveler } = resolve(idx);
     if (city !== place || g !== person || traveler) throw Error('武将已离开本城，请重新选择');
     switch (action) {
-      case 'assign':
-        game.distribute(city.id, g.id, s.qty);
-        return '带兵 ' + num(g.troops) + '　' + city.name + '余兵 ' + num(city.troops);
       case 'promote':
         return promoteArmy(game, city.id, g.id, branchIds[s.choice]);
       case 'change':
@@ -918,7 +887,7 @@ export function mountOfficerBook(
       draw();
     }
     const current = stack.length ? el('book-layers') : el('book-base');
-    current.querySelector('header [data-go="switch:' + direction + '"]')?.focus({ preventScroll: true });
+    current.querySelector('[data-go="switch:' + direction + '"]')?.focus({ preventScroll: true });
   }
   function dispatch(action) {
     const [k, id] = action.split(':'),
@@ -974,17 +943,10 @@ export function mountOfficerBook(
         );
         draw(true);
         break;
-      case 'delta':
-        quantity(s.qty + n);
-        break;
-      case 'amount':
-        quantity(n);
-        break;
       case 'confirm':
         return reviewGear();
       case 'promote':
-      case 'change':
-      case 'assign': {
+      case 'change': {
         const msg = commit(k, s);
         save();
         if (directPromotion) return exit(msg);
@@ -1001,9 +963,12 @@ export function mountOfficerBook(
         open(k, id);
     }
   }
-  root.addEventListener('input', (e) => {
-    if (['range', 'qty'].includes(e.target.id)) quantity(e.target.value, e.target.id === 'qty');
-  });
+  if (roster.length > 1) {
+    bindSwitchSwipe(root, target => !target.closest('button') && target.closest('#book-base .hero, .sheet-gear .sub'), (direction, banner) => {
+      const page = banner.closest('#book-base, .sheet-gear');
+      if (!page.closest('[inert]')) page.querySelector('[data-go="switch:' + direction + '"]')?.click();
+    });
+  }
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-go]');
     if (!b && e.target !== el('book-layers')) return;
@@ -1025,9 +990,8 @@ export function mountOfficerBook(
         controls.at(e.shiftKey ? -1 : 0)?.focus();
       }
     }
-    if (e.target.id === 'qty' && e.key === 'Enter') e.target.blur();
     if (e.target.matches('input')) return;
-    if (!stack.length && roster.length > 1 && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    if ((!stack.length || stack.at(-1).kind === 'gear') && roster.length > 1 && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault();
       switchTo(idx + (e.key === 'ArrowLeft' ? -1 : 1));
     }
@@ -1035,5 +999,5 @@ export function mountOfficerBook(
   select(idx);
   render();
   if (directPromotion) open('branch');
-  else $('header button').focus({ preventScroll: true });
+  else $('#book-base [data-go=back]').focus({ preventScroll: true });
 }

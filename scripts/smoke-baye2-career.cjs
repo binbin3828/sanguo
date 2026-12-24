@@ -50,7 +50,7 @@ const assert=require('node:assert/strict');
         await book.locator('.bondmore').first().tap();
         assert.ok(await book.locator('.sheet-bond .grid').isVisible());
         assert.ok(await page.evaluate(()=>window.bayeBack()));
-        const modal=page.locator('.bond-scroll[open]');
+        const modal=page.locator('.roll-sheet[data-page=squad][open]');
 
         assert.equal(await page.locator('.officer-book').count(),1);
         await loadTalents();
@@ -70,12 +70,12 @@ const assert=require('node:assert/strict');
         const roster=page.locator('[data-action="choose-general"]:not(:disabled)');
         for(const name of ['赵云','关羽','张飞'])await roster.filter({hasText:name}).first().tap();
         if(process.env.SCREEN)await page.screenshot({path:'test-results/bond-pick-'+width+'.jpg'});
-        await tap('deployment-bonds');
+        await page.locator('.roll-party').tap();
         assert.match(await modal.innerText(),/五虎协击/);
         assert.match(await modal.innerText(),/桃园结义/);
         assert.ok(await page.evaluate(()=>window.bayeBack()));
         await modal.waitFor({state:'hidden'});
-        assert.match(await page.locator('.expedition-summary').innerText(),/已选 3 \/ 10 将/);
+        assert.match(await page.locator('.expedition-summary').innerText(),/阵容 3\/10/);
         console.log(width,'武将详情、羁绊、出征预览与返回通过');
       }finally{console.log(errors);await page.close();assert.deepEqual(errors,[])}
     }

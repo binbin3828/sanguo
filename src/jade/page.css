@@ -29,9 +29,12 @@
   text-shadow:none; white-space:nowrap; touch-action:manipulation;
 }
 #app .task-bar .task-back {justify-self:start}
-.task-bar .task-back::before {
-  content:""; display:inline-block; width:9px; height:9px;
-  border:solid currentColor; border-width:0 0 2px 2px; transform:rotate(45deg); margin-left:4px;
+button svg.back-mark, #app button svg.back-mark {
+  width:18px; height:18px; flex:none; vertical-align:middle; pointer-events:none;
+}
+button .back-caption, #app button .back-caption {
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  white-space:nowrap; vertical-align:middle; color:inherit; font:inherit; pointer-events:none;
 }
 #app .task-bar .task-link {color:var(--jade-ink)}
 #app .task-head .task-banner, #app .task-head .task-subtitle {
@@ -83,30 +86,33 @@
 #app .jade-campaign .play-footer .play-end-month {padding-inline:0;letter-spacing:.05em}
 #app .world-city-detail, #app .world-city-owned-hints button {color:var(--jade-ink)}
 #app .ca-sheet [data-ca-step] {font:700 14px var(--jade-body);padding:0}
-#app .task-banner:has(.cp-switch) {touch-action:pan-y pinch-zoom;user-select:none;padding-inline-start:2cqw}
-#app .cp-switch {
-  display:grid;grid-template-columns:44px clamp(92px,24cqw,114px) 44px;
-  align-items:center;text-align:center;
+#app [data-command-group="city"]:has(.cp-switch) .task-banner {touch-action:pan-y pinch-zoom;user-select:none}
+#app [data-command-group="city"] .task-actions:has(.cp-switch) {
+  grid-template-columns:minmax(94px,32%) minmax(0,1fr);align-items:center;
 }
-#app .cp-switch:not([data-filter="owned"]) {grid-template-columns:44px clamp(112px,30cqw,140px) 44px}
-#app .cp-city-name {display:grid;justify-items:center;justify-content:center;gap:4px;text-shadow:0 1px 4px #fff9ed}
+#app .cp-switch {
+  display:grid;grid-template-columns:48px minmax(0,1fr) 48px;
+  justify-self:end;width:min(100%,clamp(176px,52cqw,230px));align-items:center;
+}
+#app .cp-city-name {display:grid;justify-items:center;min-width:28cqw;gap:4px;text-shadow:0 1px 4px #fff9ed}
 #app .cp-city-name small {white-space:nowrap;font-size:clamp(12px,3.25cqw,15px)}
-#app .cp-switch button {
-  display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;
+#app :is(.cp-switch,.officer-switch) button {
+  display:grid;place-items:center;width:48px;height:48px;margin:0;padding:0;
   border:0;border-radius:50%;background:none;color:var(--jade-ink);
 }
-#app .cp-switch svg {width:34px;filter:drop-shadow(0 1px 1px #79512840)}
-#app .cp-switch button:last-child svg {transform:scaleX(-1)}
-#app .cp-switch button:enabled:active {--disc:var(--jade-ink);color:#ffebbc;scale:.92}
-#app .cp-switch button:disabled {opacity:.35}
-#app .world-target-hint .play-menu-panel {top:auto;bottom:100%;right:0;z-index:10}
-#app .world-target-hint .jw-menu {position:relative;z-index:5}
-#app .world-target-hint .play-icon-button {color:var(--jade-ink)}
-#app .world-target-hint .jw-layers {padding-left:6px}
-@media(max-width:350px), (orientation:landscape) {
-  #app .world-target-hint .edict-art {display:none}
-  #app .world-target-hint .jw-layers svg {display:none}
+#app :is(.cp-switch,.officer-switch) svg {width:39px;filter:drop-shadow(0 1px 1px #79512840)}
+#app .cp-switch button[data-action="filter-city"] {
+  display:flex;align-items:center;justify-content:center;gap:6px;width:100%;
+  font:700 clamp(15px,4.4cqw,19px)/1 var(--jade-body);white-space:nowrap;border-radius:0;
 }
+#app .cp-switch button[data-action="filter-city"]::after {
+  content:"";width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+#app .cp-switch button[data-action="filter-city"]:active {color:var(--jade-ink);background:#af884d26}
+#app :is(.cp-switch,.officer-switch) button:last-child svg {transform:scaleX(-1)}
+#app :is(.cp-switch,.officer-switch) button:enabled:active {--disc:var(--jade-ink);color:#ffebbc;scale:.92}
+#app .cp-switch button:disabled {opacity:.35}
 
 /* Match the native disclosures with the annotations on the monthly report. */
 #app details > summary::marker {content:'＋ ';color:var(--jade-ink)}

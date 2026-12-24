@@ -1,3 +1,4 @@
+import { backCaption } from './page.js';
 import { embassyOptions } from '../game/Diplomacy.js';
 import { officerLevel } from './officerLevel.js';
 import { difficulties, difficultyOf, openingRisk, campaignGuidance } from '../game/Difficulty.js';
@@ -70,7 +71,7 @@ export function showDifficulty(root,{game,scenario,ruler,id,safe,onChoose,onPeac
       <p class="df-note">开局后难度固定，各方按相同规则征兵、筹粮与作战。</p>
     </div>
     <footer>${game?'':`<button type="button" data-df-close>取消</button>`}
-      <button type="button" data-df-confirm>${game?'返回战局':'选定难度'}</button></footer>`;
+      <button type="button" data-df-confirm>${game?backCaption:'选定难度'}</button></footer>`;
   const rules=sheet.querySelector('.df-rules'),scroll=sheet.querySelector('.df-scroll');
   let pending=active;
   const choose=level=>{

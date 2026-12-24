@@ -28,9 +28,11 @@ try {
       const game=new GameModel(await loadCatalog(),2,'刘备',53);
       const city=game.ownedCities()[0];
       for (const from of ['孙权','曹操']) proposeAI(game,{from,to:game.player,kind:'gift'},[]);
-      const host=document.createElement('div');
-      host.id='app';
-      document.querySelector('#app').replaceWith(host);
+      const app=document.createElement('div');
+      app.id='app';
+      document.querySelector('#app').replaceWith(app);
+      const host=app.appendChild(document.createElement('div'));
+      host.className='game-shell play-shell jade-campaign';
       const render=(draft=window.draft)=>{
         window.draft=draft;
         host.innerHTML=diplomacySheet(game,city,draft,window.sheetHelpers);
@@ -52,6 +54,12 @@ try {
     const open=draft=>page.evaluate(d=>window.render(d),draft);
     const action=name=>page.locator(`[data-action="${name}"]`);
     const back=()=>action('embassy-back').tap();
+    const checkBack=async destination=>{
+      const button=action('embassy-back');
+      assert.equal(await button.innerText(),'返回');
+      assert.equal(await button.getAttribute('aria-label'),destination);
+      assert.ok(await button.locator('svg.back-mark').isVisible());
+    };
     const shot=async name=>{
       await page.evaluate(()=>document.fonts.ready);
       const valid=await page.evaluate(()=>{
@@ -81,7 +89,7 @@ try {
       await shot(`confirm-${i}`);
       await action('embassy-answer').tap();
       assert.equal(await page.evaluate(()=>game.state.diplomacy.inbox.length),1-i);
-      assert.equal(await action('embassy-back').innerText(),originLabel);
+      await checkBack(originLabel);
       await shot(`receipt-${i}`);
       await back();
       assert.ok(await page.evaluate(()=>result.back));
@@ -91,7 +99,7 @@ try {
       assert.ok(await page.evaluate(()=>result.back));
     }
     await open({originLabel:'返回天下'});
-    assert.equal(await action('embassy-back').innerText(),'返回天下');
+    await checkBack('返回天下');
     assert.equal(await page.locator('.fo-city').count(),38);
     await page.locator(`[data-city="${ids.vacant}"]`).tap();
     const scout=action('scout-foreign');
@@ -135,7 +143,7 @@ try {
         assert.ok(await action('embassy-approach').last().evaluate(el=>
           el.getBoundingClientRect().bottom<=document.querySelector('footer').getBoundingClientRect().top));
         await action('embassy-approach').last().tap();
-        assert.equal(await action('embassy-back').innerText(),'返回'+label);
+        await checkBack('返回'+label);
         await back();
         assert.equal(await page.locator('[data-tab="military"]').getAttribute('aria-pressed'),'true');
       }

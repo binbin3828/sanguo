@@ -18,12 +18,28 @@ function fixture() {
     ] });
 }
 const safe = text => String(text ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const book = game => cityOrderBook(game, game.city(0), {
+const book = (game,marchesOnly=false) => cityOrderBook(game, game.city(0), {
+  marchesOnly,
   safe, fmt: n => n.toLocaleString('zh-CN'), reportTypeLabel: type => ORDER_RULES[type].label,
   renderDefender: person => safe(person.name)
 });
 const restore = game => GameModel.restore(JSON.parse(JSON.stringify(game.state)));
 const scout = (game, name) => game.issueOrders(0, 'scout', [name], { targetId: 1 })[0];
+
+test('出征令合并显示主将、目的城、军粮，展开保留随军人员和金钱', () => {
+  const game = fixture();
+  const order = game.orderExpedition(game.city(0), game.city(1), game.generals(0).slice(1,3), 300, 50);
+  const html = book(game);
+  assert.equal(html.match(/class="ledger-line"/g).length,1);
+  assert.match(html,/关羽等2将[\s\S]*襄阳[\s\S]*军粮 300[\s\S]*出征中/);
+  assert.match(html.replaceAll('<wbr>',''),/关羽、张飞[\s\S]*50 金/);
+  scout(game,'赵云');
+  assert.match(book(game,true),/出征中[\s\S]*军粮 300/);
+  assert.doesNotMatch(book(game,true),/政令|侦察|赵云/);
+  order.resolved = true;
+  assert.equal(book(game,true),'');
+  assert.doesNotMatch(book(game),/出征中/);
+});
 
 test('同月两次侦察分别留存当时的兵力和守将，读档后不会取用现况', () => {
   const game = fixture();

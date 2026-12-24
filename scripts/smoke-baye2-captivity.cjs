@@ -100,10 +100,11 @@ const assert=require('node:assert/strict');
    await page.locator('.play-city-main[data-id=city]').tap();
    await page.locator('[data-action=city-tab][data-id=officers]').tap();
    await page.locator('[data-action=officer-filter][data-id=captives]').tap();
-   await page.locator('.command-body [data-action=open-command][data-id=captives]').tap();
-   assert.match(await page.locator('[data-command-group=captives] .command-body').innerText(),/本月劝降未成/);
-   assert.equal(await page.locator('[data-action=menu-surrender-target]:disabled').count(),2);
-   assert.equal(await page.locator('[data-action=menu-surrender-target]:enabled').count(),0);
+   assert.equal(await page.locator('.command-body .roll-entry').count(),2);
+   assert.equal(await page.locator('.command-body [data-action=open-command],.command-body [data-action=open-disposal]').count(),0);
+   await tap('locate-city');
+   await chapter('personnel');
+   assert.ok(await entry('captives').isDisabled());
    await page.evaluate(async()=>{
      const {readCheckpoint,checkpoint}=await import('/src/game/SaveStore.js');
      const {state}=readCheckpoint();

@@ -153,47 +153,78 @@
   width: 35px;
   border: var(--line);
 }
-#app .officer-book header .back {
-  position: absolute;
-  left: 8px;
+#app .officer-book .officer-actions {
+  flex: none;
+  padding: 8px var(--pad) max(9px, env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+#app .officer-book .action-row,
+#app .officer-book .sheet-gear .action-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 700;
+  gap: 9px;
 }
-#app .officer-book .chev,
-#app .officer-book .arrow:before {
-  content: '';
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  transform: rotate(45deg);
-  border: solid;
-  border-width: 2px 2px 0 0;
+#app .officer-book .action-summary {
+  margin-bottom: 5px;
+  font-size: 15px;
+  color: #50391d;
 }
-#app .officer-book .chev,
-#app .officer-book .prev:before {
-  transform: rotate(225deg);
+#app .officer-book .sheet-gear .action-summary {
+  text-align: left;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: var(--line);
 }
-#app .officer-book .picker {
-  display: flex;
-  align-items: center;
-  position: absolute;
-  right: 1px;
-  color: var(--teal);
+#app .officer-book .officer-actions .primary {
+  padding-inline: 5px;
+  min-height: 48px;
+  font-size: clamp(18px, 5.2vw, 22px);
 }
-#app .officer-book .picker span {
-  white-space: nowrap;
-  font: 600 13px var(--jade-body);
+#app .officer-book .action-summary .primary {
+  flex: 0 0 34%;
 }
-#app .officer-book .arrow {
-  width: 44px;
+#app .officer-book .action-row :is(.plate, .primary) {
+  flex: 1;
+  padding-inline: 4px;
+}
+#app .officer-book .officer-actions .task-back {
+  min-height: 46px;
+  width: 30%;
+  min-width: 80px;
+  padding-inline: 4px;
+  font-size: clamp(15px, 4.4vw, 19px);
+}
+#app .officer-book .officer-actions .officer-switch {
   display: grid;
-  place-items: center;
-  padding: 0;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  width: clamp(166px, 55%, 230px);
+  margin: 0 0 0 auto;
+  color: var(--teal);
+  font: 600 16px var(--jade-numbers);
+  white-space: nowrap;
 }
-#app .officer-book .arrow:before {
-  box-sizing: content-box;
+#app .officer-book .officer-switch button {
+  width: 48px;
+  height: 48px;
+}
+#app .officer-book .officer-switch svg {
+  width: 39px;
+}
+#app .officer-book .officer-switch span {
+  word-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+}
+#app .officer-book #book-base:has(.officer-switch) .hero,
+#app .officer-book .sheet-gear:has(.officer-switch) .sub {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+@media (max-height: 650px) {
+  #app .officer-book .officer-actions {
+    padding-block: 5px max(5px, env(safe-area-inset-bottom));
+  }
 }
 #app .officer-book .body {
   overflow: auto;
@@ -255,15 +286,13 @@
 }
 #app .officer-book .row,
 #app .officer-book .buttons,
-#app .officer-book .skillturn,
 #app .officer-book .line {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 #app .officer-book .spread,
-#app .officer-book .line,
-#app .officer-book .skillturn {
+#app .officer-book .line {
   justify-content: space-between;
 }
 #app .officer-book .identity h1 {
@@ -502,9 +531,6 @@
 }
 #app .officer-book .troop small {
   display: block;
-}
-#app .officer-book .troop button {
-  margin-left: auto;
 }
 #app .officer-book .plate,
 #app .officer-book .primary {
@@ -805,14 +831,12 @@
 #app .officer-book .grid .block {
   background: repeating-linear-gradient(45deg, #c2b29b 0 4px, #e7d5b4 4px 8px);
 }
-#app .officer-book .buttons,
-#app .officer-book .skillturn {
+#app .officer-book .buttons {
   display: flex;
   gap: 8px;
   justify-content: center;
 }
-#app .officer-book .buttons > *:not(small),
-#app .officer-book .skillturn > * {
+#app .officer-book .buttons > *:not(small) {
   flex: 1;
   min-width: 0;
 }
@@ -877,6 +901,9 @@
   height: auto;
   max-height: 92%;
   border-top: 3px double var(--gold);
+}
+/* Full pages redraw on every switch. Only drawers slide in. */
+#app .officer-book .book-panel:not(.full) {
   animation: book-up 0.18s ease-out;
 }
 @keyframes book-up {
@@ -1036,33 +1063,10 @@
   text-align: center;
   box-shadow: 0 -3px 12px #845b1c12;
 }
-#app .officer-book footer > div:not(.buttons) {
+#app .officer-book .book-panel:not(.full) footer > div:not(.buttons) {
   margin-bottom: 8px;
   font-size: 15px;
   color: #50391d;
-}
-#app .officer-book .amount {
-  text-align: center;
-  font-size: 17px;
-  margin: 14px auto 0;
-}
-#app .officer-book .amount .row {
-  justify-content: center;
-  margin-top: 6px;
-}
-#app .officer-book #qty {
-  width: 120px;
-  font: bold 24px/1.4 var(--jade-numbers);
-  text-align: center;
-  color: var(--teal);
-  border: var(--line);
-  height: 45px;
-  background: #fffaec;
-}
-#app .officer-book #range {
-  width: 100%;
-  accent-color: var(--teal);
-  height: 44px;
 }
 #app .officer-book .branch button,
 #app .officer-book .duel > div {
@@ -1150,12 +1154,6 @@
   }
   #app .officer-book .title.compact {
     font-size: 17px;
-  }
-  #app .officer-book .picker span {
-    display: none;
-  }
-  #app .officer-book .arrow {
-    width: 44px;
   }
   #app .officer-book h3 {
     margin: 14px 0 8px;
@@ -1378,9 +1376,6 @@
 #app .officer-book .book-panel footer {
   flex-shrink: 0;
 }
-#app .officer-book button[data-go^='delta'] {
-  width: 48px;
-}
 #app .officer-book .book-panel .grid.demo {
   grid-auto-rows: 1fr;
 }
@@ -1475,7 +1470,8 @@
   #app .officer-book .book-panel footer {
     font-size: 14px;
   }
-  #app .officer-book .book-panel footer > div:not(.buttons) {
+  #app .officer-book .book-panel:not(.full) footer > div:not(.buttons),
+  #app .officer-book .book-panel .action-summary {
     font-size: 13px;
     margin-bottom: 4px;
   }
@@ -1631,9 +1627,6 @@
 #app .officer-book button.slot:disabled {
   opacity: 0.76;
 }
-#app .officer-book .troop button {
-  flex: none;
-}
 #app .officer-book .sheet-gear .slot b,
 #app .officer-book .pair .slot b {
   overflow-wrap: anywhere;
@@ -1659,9 +1652,6 @@
   }
   #app .officer-book .slot b {
     font-size: 17px;
-  }
-  #app .officer-book .troop button {
-    padding-inline: 9px;
   }
   #app .officer-book .troop b {
     font-size: 16px;

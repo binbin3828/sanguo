@@ -68,6 +68,7 @@ async function month({page,loc,tap,map,shot,trace},gesture){
   const before=[208,1,0,false],after=[208,2,1,false];
   assert.deepEqual(await page.evaluate(calendar),before);
   const start=loc('[data-action=month]');
+  assert.equal((await start.innerText()).trim(),'结束本月');
   const dialog=loc('.month-end-dialog[open]');
   if(gesture){
     // Use viewport coordinates twice: the original button disappears after tap one.
@@ -97,6 +98,7 @@ async function month({page,loc,tap,map,shot,trace},gesture){
   trace.push({interim});
   assert.deepEqual(interim,before,'确认前不得结月或产生月报');
   assert.ok(await dialog.isVisible(),'应停留在月末确认页');
+  assert.equal((await dialog.locator('[data-action=confirm-month]').innerText()).trim(),'确认结束本月');
   assert.equal(await loc('.dispatch-report[open]').count(),0);
   // A rectangular inset shadow is clipped away at the four diagonal edges.
   const frame=button=>{
@@ -137,32 +139,28 @@ async function month({page,loc,tap,map,shot,trace},gesture){
 async function foreign({loc,tap,back,map,shot,target}){
   await tap('[data-action=open-map-panel][data-id=enemies]');
   await tap(`dialog[open] [data-action=inspect-city][data-id="${target}"]`);
-  await tap('[data-action=city-tab][data-id=orders]');
-  const file=async()=>{
-    const title=await loc('#command-title').innerText();
-    assert.equal(title,'城池详情',`应直接回到庐江详情，实际页面：${title}`);
-    assert.match(await loc('[data-command-group=city] .command-head').innerText(),/庐江/);
-    assert.equal(await loc('[data-action=city-tab][data-id=orders]').getAttribute('aria-pressed'),'true');
-  };
-  await file();
-  await tap('.command-body [data-action=open-embassy]');
-  const profile=async()=>{
-    assert.match(await loc('.command-head').innerText(),/孙权/);
-    assert.equal(await loc('[data-action=scout-foreign]').getAttribute('data-id'),String(target),'外交侦察应保留庐江');
-  };
-  await shot('profile');
-  await profile();
-  await tap('[data-action=scout-foreign]');
-  assert.match(await loc('[data-order-type=scout] .order-dialog-head').innerText(),/江夏\s*→\s*庐江/);
-  await shot('scout');
-  await back('hardware');
-  await profile();
-  await back('Escape');
-  await file();
+  const file=loc('[data-command-group=city]');
+  assert.match(await file.locator('.command-head').innerText(),/庐江/);
+  assert.deepEqual(await file.locator('[data-action=city-tab]').allInnerTexts(),['概况','武将','特色']);
+  for(const tab of ['overview','officers','atlas']){
+    await tap(`[data-command-group=city] [data-action=city-tab][data-id=${tab}]`);
+    assert.equal(await file.locator('[data-action=scout-selected-city],[data-action=march-origins],[data-action=open-embassy],[data-action=open-map-panel]').count(),0);
+    await shot(tab);
+  }
   await back('hardware');
   assert.ok(await loc('.world-map-dialog[open][data-panel=enemies]').isVisible());
   await back('Escape');
   await map('江夏');
+  await tap(`.map-city[data-id="${target}"]`);
+  await tap('.play-city-main');
+  await tap('[data-action=locate-city]');
+  await map('庐江');
+  assert.ok(await loc('.world-city-neighbors [data-action=march-origins]').isVisible());
+  await tap('.world-city-neighbors [data-action=scout-selected-city]');
+  assert.match(await loc('[data-order-type=scout] .order-dialog-head').innerText(),/江夏\s*→\s*庐江/);
+  await shot('scout');
+  await back('hardware');
+  await map('庐江');
 }
 
 async function roster({loc,tap,back,map,shot}){
@@ -171,30 +169,41 @@ async function roster({loc,tap,back,map,shot}){
   for(let i=0;i<3;i++){
     await tap(`${personnel} [data-action=city-tab][data-id=officers]`);
     assert.ok(await loc('[data-command-group=city] [data-id=officers][aria-pressed=true]').isVisible());
-    await tap('.strategy-command-dock [data-action=open-command][data-id=personnel]');
+    assert.equal(await loc('.strategy-command-dock .task-back').innerText(),'回地图');
+    await back('hardware');
     assert.match(await loc(`${personnel} #command-title`).innerText(),/江夏 · 人事/);
   }
   await tap(`${personnel} [data-action=city-tab][data-id=officers]`);
   await shot('roster');
-  await back('hardware');
-  if(await loc(personnel).isVisible())await back('Escape');
+  await tap('.strategy-command-dock [data-action=locate-city]');
   await map('江夏');
 }
 
 async function modal({loc,tap,back,map,shot},action,selector,key){
-  await tap('.play-command-grid [data-id=military]');
-  await tap('[data-action=start-map-order][data-id=scout]');
-  const picker=loc('.jw-map-orders .task-head');
-  const title=await picker.innerText();
-  assert.match(title,/选择侦察城[\s\S]*江夏侦察/);
   await tap('.play-menu summary');
   await tap(`.play-menu [data-action=${action}]`);
   await loc(selector+'[open]').waitFor();
   await shot('dialog');
   await back(key);
   await loc(selector+'[open]').waitFor({state:'hidden'});
+  await map('江夏');
+}
+
+async function pickerModal({loc,tap,back,map,shot},layer,key){
+  await tap('.play-command-grid [data-id=military]');
+  await tap('[data-action=start-map-order][data-id=scout]');
+  const picker=loc('.jw-map-orders .task-head');
+  const title=await picker.innerText();
+  assert.match(title,/选择侦察城[\s\S]*江夏侦察/);
+  assert.equal(await loc('.play-menu').count(),0);
+  await tap(layer ? '.task-bar .jw-layers' : '[data-id=destinations]');
+  const panel=loc(layer ? '.jw-layer-panel[open]' : '.world-map-dialog[open]');
+  await panel.waitFor();
+  await shot('picker');
+  await back(key);
+  await panel.waitFor({state:'hidden'});
   assert.equal(await loc('dialog[open]').count(),0);
-  assert.ok(await picker.isVisible(),`${key} 关闭 ${action} 时误退侦察选城`);
+  assert.ok(await picker.isVisible(),`${key} 关闭浮层时误退侦察选城`);
   assert.equal(await picker.innerText(),title);
   await tap('[data-action=cancel-map-order]');
   assert.ok(await loc('.edict-book[data-chapter=military]').isVisible());
@@ -212,6 +221,10 @@ async function modal({loc,tap,back,map,shot},action,selector,key){
   ];
   for(const [action,selector] of [['open-game-help','.play-help-dialog'],['gallery59','.rv-dialog']]){
     for(const key of ['Escape','hardware'])cases.push([`${action}-${key}`,'刘备',ctx=>modal(ctx,action,selector,key)]);
+  }
+  for(const key of ['Escape','hardware']){
+    cases.push(['picker-layer-'+key,'刘备',ctx=>pickerModal(ctx,true,key)],
+      ['picker-list-'+key,'刘备',ctx=>pickerModal(ctx,false,key)]);
   }
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
   const zip=process.env.APK?archive(process.env.APK):null;

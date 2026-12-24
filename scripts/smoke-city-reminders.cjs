@@ -94,13 +94,12 @@ async function exercise(browser,width,height){
     await el('.play-city-main').tap();
     assert.equal(await el('.cp-city-name strong').innerText(),'庐江');
     await tap('filter-city');await tap('filter-select','distribution');
-    assert.match(await title(),/建业 · 军事/);
-    assert.equal(await el('.edict-action[data-id=distribution] .city-reminder').innerText(),'待配兵');
+    assert.equal(await el('.cp-city-name strong').innerText(),'建业');
+    assert.match(await el('.cp-city-name small').innerText(),/待配兵/);
     await tap('filter-city');await tap('filter-select','owned');
     assert.ok(await button('step-city',1).isEnabled());
-    await back();
-    assert.equal(await el('.cp-city-name strong').innerText(),'庐江');
-    await back();
+    await tap('locate-city');
+    assert.equal(await el('.map-city.selected').getAttribute('data-city'),'建业');
     await tap('open-command','intel');
     const task=(kind,id)=>el('[data-action=month-task][data-id^="'+kind+':'+id+'"]');
     await task('search',home).waitFor();

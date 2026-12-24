@@ -332,12 +332,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   padding-top:env(safe-area-inset-top);
 }
 .jade-campaign .jw-map-orders { container-type:inline-size }
-.jade-campaign .world-target-hint .jw-menu { display:flex; margin:0 }
-.jade-campaign .world-target-hint .jw-layers {
-  flex-direction:row; gap:4px; border-left:1px solid var(--jw-line); width:auto;
-  padding:0 0 0 10px; height:44px; color:var(--jade-ink);
-}
-.jade-campaign .world-target-hint .edict-art { flex:none; width:34px }
+.jade-campaign .world-target-hint .jw-menu { display:contents }
 .jade-campaign .world-target-hint > [aria-live] { flex:1; min-width:0 }
 .jade-campaign .world-target-hint strong { display:block; font-size:1.05em }
 .jade-campaign .world-target-hint {

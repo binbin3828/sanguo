@@ -4,6 +4,25 @@ import { realCatalog } from './real-catalog.mjs';
 import { GameModel } from '../src/game/GameModel.js';
 import { cityTreasureCounts, edictBook } from '../src/jade/edicts.js';
 import { citySequence } from '../src/jade/campaignAgenda.js';
+import { backCaption, taskReturn } from '../src/jade/page.js';
+
+test('普通返回统一图标和文字，保留去向标签、回地图和明确的决策文案', () => {
+  assert.match(backCaption, /width="18" height="18".*stroke-width="2".*<\/svg>返回<\/span>/);
+  for (const label of ['返回','返回选城','返回人事','返回修改','上一步']) {
+    const button = taskReturn('command-back', label);
+    assert.ok(button.includes(`aria-label="${label}"`));
+    assert.ok(button.includes(backCaption));
+  }
+  const secondary = taskReturn('command-back', '返回地图');
+  assert.match(secondary, /back-mark.*<\/svg>回地图<\/span>/);
+  assert.doesNotMatch(secondary, /campaign-primary-key/);
+  const primary = taskReturn('command-back', '返回地图', {primary:true});
+  assert.match(primary, /campaign-primary-key.*campaign-key-copy">回地图<\/span>/);
+  assert.doesNotMatch(primary, /back-mark/);
+  for (const label of ['继续编辑','暂不答复','重新商议']) {
+    assert.ok(taskReturn('command-back', label).endsWith('>'+label+'</button>'));
+  }
+});
 
 const catalog = await realCatalog();
 const chapterTitles = { domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交' };
@@ -64,7 +83,7 @@ test('四章入口顺序、插画、外交分栏与特殊处置，预览不改�
     assert.equal([...body.matchAll(/data-id="([^"]+)"/g)].map(m => m[1]).join(' '), ids);
     assert.equal(body.match(/data-illustration=/g).length, ids.split(' ').length);
     assert.equal(html.split(city.name).length, 2);
-    assert.match(footer, /class="[^"]*campaign-primary-key[^"]*" data-action="close-command" aria-label="返回详情">\s*<span class="campaign-key-copy">返回详情<\/span>/);
+    assert.ok(footer.includes(taskReturn('close-command','返回详情')));
   }
   assert.match(page('domestic'), /data-action="close-command" aria-label="返回地图">\s*<span class="campaign-key-copy">回地图<\/span>/);
   const diplomacy = page('diplomacy');

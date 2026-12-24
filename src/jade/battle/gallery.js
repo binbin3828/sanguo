@@ -1,3 +1,4 @@
+import { backCaption } from '../page.js';
 import { buildFrontMap, campaignFronts } from '../../game/BattleFronts.js';
 import { CITY_POSITIONS, expeditionApproach } from '../../game/MapData.js';
 import { frontArt } from './frontArt.js';
@@ -156,7 +157,7 @@ export function battleGallery(name='徐州',pair=null,difficulty='standard') {
       <b>${!pair?'出战':!pair.first?'选定':pair.first===from?'主攻':'合围'}</b>
     </button>`).join('');
   return `<main class="battle-gallery">
-    <header><button data-action="menu">返回首页</button><h1>天下战图</h1>
+    <header><button data-action="menu" aria-label="返回首页">${backCaption}</button><h1>天下战图</h1>
       <p>战场演练 · 独立于正式存档</p></header>
     <nav aria-label="选择地域">${provinces.map(p=>`<button data-action="front-city" data-city="${p.cities[0]}" aria-pressed="${p===active}">${p.region}</button>`).join('')}</nav>
     <section class="front-list">

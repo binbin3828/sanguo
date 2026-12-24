@@ -962,6 +962,7 @@
   list-style: none;
 }
 #app .ledger-line strong { max-width: 7em; font-weight: 700 }
+#app .ledger-line small { display:block; font-size:.94em; color:var(--leaf-dim) }
 #app .ledger-line b { font-weight: 600; color: var(--leaf-green); white-space: nowrap }
 #app summary.ledger-line { cursor: pointer }
 #app summary.ledger-line::-webkit-details-marker { display:none }

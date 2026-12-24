@@ -136,6 +136,26 @@
 .cp-governor .cp-policy-mark[data-state=off] {color:var(--jade-muted);border-color:#a8814c88}
 .cp-governor .cp-policy-mark[data-state=paused] {color:#89521c}
 .cp-governor strong { font-size:1.25em; color:var(--cp-ink) }
+.cp-governance summary {min-height:44px;cursor:pointer;list-style:none;margin:0}
+.cp-governance summary::-webkit-details-marker {display:none}
+.cp-policy-mark::after {
+  content:"";display:inline-block;margin:0 2px 3px 7px;width:6px;height:6px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
+.cp-governance[open] .cp-policy-mark::after {transform:translateY(3px) rotate(225deg)}
+.cp-governance .cp-note {margin:0 0 8px;color:var(--cp-wood)}
+.cp-roster-tools {
+  display:flex;align-items:center;margin:6px 0;
+  border-block:var(--cp-line);background:#f1dfbc35;
+}
+#app .cp-roster-tools .cp-tabs {flex:1;width:auto;margin:0;border:0;background:none}
+#app .cp-roster-tools [data-action=roll-sort] {
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  width:32%;min-height:44px;padding:0;border:0;box-shadow:none;
+  background:linear-gradient(#c9aa74aa,#c9aa74aa) left center/1px 56% no-repeat;
+  color:var(--jade-ink);font:600 clamp(14px,3.9cqw,17px)/1.25 var(--jade-body);
+}
+#app .cp-roster-tools [data-action=roll-sort]:enabled:active {background-color:#af884d26}
 #app .cp-heading {
   display:block; margin: .7em 0 .14em; color:var(--jade-ink);
   font:400 clamp(20px,5.7cqw,26px)/1.3 var(--jade-font); text-align:left;
@@ -237,7 +257,6 @@
 #app .month-urgent h4 {margin:0;color:#8e301e;font:700 16px/1.5 var(--jade-body)}
 #app .month-urgent .cp-entry .cp-action {color:#8e301e}
 #app .month-opportunities .cp-entry, #app .month-urgent .cp-entry {width:100%}
-#app .cp-entry.cp-upgrade {background:#d8e2ca88;padding-inline:8px}
 @media (max-height:660px) {
   #app .month-end-dialog[open] { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:8px }
   #app .month-end-dialog .month-end-head { padding-block:8px }

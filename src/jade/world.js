@@ -228,7 +228,7 @@ let currentState = null;
 let browse, picker;
 let unmount = null;
 
-export function mountWorld(root, game, render) {
+export function mountWorld(root, game, render, locateCity=false) {
   unmount?.();
   unmount = null;
   const layer = root.querySelector('.jade-atlas');
@@ -251,7 +251,7 @@ export function mountWorld(root, game, render) {
   // A zoom in the target picker must never crop a new regional scene.
   let focus = state.focus?.region === region ? state.focus : null;
   const changed = name !== state.city;
-  if (changed) active.classList.add('jw-landing');
+  if (changed || locateCity) active.classList.add('jw-landing');
   state.city = name;
   const [title, hint] = layers[state.layer];
   opener.dataset.current = state.layer;
@@ -336,7 +336,9 @@ export function mountWorld(root, game, render) {
   const center = (button, z) => {
     apply({ x: parseFloat(button.style.left) / 100, y: parseFloat(button.style.top) / 100, z });
   };
-  if (focus && changed) {
+  // The player can pan the selected city off screen before opening its details.
+  if (focus && locateCity) center(active, focus.z);
+  else if (focus && changed) {
     const x = parseFloat(active.style.left) / 100, y = parseFloat(active.style.top) / 100;
     if (Math.abs(focus.x - x) * focus.z > .46 || Math.abs(focus.y - y) * focus.z > .46) center(active, focus.z);
   }
