@@ -76,7 +76,7 @@ async function check(browser,width,height){
     await back();await dialog.waitFor();
   }
   await task('promotion').first().tap();
-  await tap('branch-confirm');
+  await page.locator('.sheet-branch [data-go=promote]').tap();
   await dialog.waitFor();
   assert.equal(await task('promotion').count(),0);
   assert.equal(await task('academy').count(),0);

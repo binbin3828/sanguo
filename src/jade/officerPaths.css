@@ -1,198 +1,1711 @@
-/* The officer's scroll sits above the underlying city sheet. All artwork uses
-   the campaign's local portrait and item atlases, including on Android. */
-#app .op-sheet {
-  --op-green:#184c40;--op-gold:#775027;--op-red:#9b351b;--op-ink:#332716;--op-line:#97703a60;
-  --op-pad:clamp(12px,4vw,22px);
-  --op-left:max(env(safe-area-inset-left),var(--op-pad));
-  --op-right:max(env(safe-area-inset-right),var(--op-pad));
-  position:fixed;inset:0;isolation:isolate;margin:auto;padding:0;
-  width:min(100vw,540px);height:min(100dvh,1000px);max-width:none;max-height:none;
-  overflow:hidden;border:1px solid #b08a4c;background:var(--jade-sheet);
-  color:var(--op-ink);box-shadow:0 15px 75px #05120ee0;
-  font:500 clamp(15px,4.1vw,17px)/1.55 var(--jade-body);font-synthesis:weight;
-  font-variant-numeric:tabular-nums;overscroll-behavior:contain;
-  grid-template-areas:"top" "hero" "paper" "foot";
-  grid-template-rows:auto auto minmax(0,1fr) auto;
+#app .strategy-command-overlay.book-overlay {
+  padding-block: 0;
 }
-#app .op-sheet[open] {display:grid}
-.op-sheet :is(h2,h3,h4,h5,ol,p,dl,dd) {margin:0;padding:0}
-.op-sheet :is(h2,h3,h4,h5) {font-family:var(--jade-font);font-weight:400;line-height:1.23}
-.op-sheet :is(h2,h3,h4,h5,p,li,span,button) {overflow-wrap:anywhere}
-#app .op-sheet button {
-  font:inherit;line-height:1.3;color:inherit;background:none;min-width:0;border:0;
-  text-shadow:none;box-shadow:none;border-radius:0;padding:0;touch-action:manipulation;
+#app .officer-book * {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
-#app .op-sheet :is(button,select,summary):focus-visible {outline:2px solid #ae4b1f;outline-offset:-2px}
-#app .op-sheet button:is(:active,:hover):not(:disabled) {background-color:#92631a10}
-#app .op-sheet select {
-  max-width:100%;min-width:0;min-height:40px;color:var(--op-green);font:bold 16px/1.3 var(--jade-body);
-  text-align:center;padding:0 4px;cursor:pointer;border:1px solid #9567257d;border-radius:2px;
-  background-color:#fff7e5db;box-shadow:none;
+#app .officer-book {
+  --teal: #144a3e;
+  --red: #9e351e;
+  --gold: #996e37;
+  --line: 1px solid #9e773b62;
+  --font: var(--jade-font);
+  --dark: #302417;
+  --soft: #705433;
+  --surface: var(--jade-grain), linear-gradient(110deg, #fff9eb, #f7eace 130%);
+  font-variant-numeric: tabular-nums;
 }
-.op-sheet header {
-  grid-area:top;display:flex;align-items:center;gap:4px;justify-content:space-between;
-  padding:env(safe-area-inset-top) max(4px,env(safe-area-inset-right)) 0 var(--op-left);
-  min-height:calc(50px + env(safe-area-inset-top));border-bottom:1px solid var(--op-line);
-  background:linear-gradient(90deg,#fff8e9 8%,#fffaed8a 64%,#fff5dc5c),url(../assets/jade/header.webp) center 42%/100% auto;
+#app .officer-book {
+  margin: 0;
+  color: var(--dark);
+  font: 500 16px/1.54 var(--jade-body);
+  background: transparent;
 }
-.op-sheet h2 {font-size:clamp(24px,7.5vw,32px);white-space:nowrap}
-.op-picker {margin-left:auto;display:flex;align-items:center;min-width:0}
-#app .op-sheet header select {width:clamp(86px,24vw,119px);padding:0 1px;background:#fff6e3a6;border:none}
-#app .op-sheet header button {font:28px/1 Georgia;flex:none;width:clamp(37px,10.3vw,45px);height:44px;color:var(--op-green)}
-#app .op-sheet [data-op-close] {font-size:29px;color:#52351f}
-.op-hero {
-  grid-area:hero;position:relative;isolation:isolate;display:grid;overflow:hidden;align-items:center;
-  grid-template-columns:39% 1fr;grid-template-rows:1fr auto;
-  background:linear-gradient(90deg,#f8edce00 15%,#fff6e1c9 50%,#fff5e0ae 76%,#ead6ac15),
-    url(../assets/jade/header.webp) center 17%/cover;
-  border-bottom:1px solid #947043;
+#app .officer-book button {
+  border-radius: 0;
+  text-shadow: none;
+  box-shadow: none;
+  letter-spacing: normal;
+  min-width: 0;
+  margin: 0;
 }
-.op-picture {align-self:stretch;position:relative;min-height:clamp(104px,min(33vw,16dvh),163px)}
-#app .op-picture .general-arm-frame {
-  position:absolute;width:108%;height:auto;aspect-ratio:1;left:-2%;top:45%;transform:translateY(-45%);
-  border:0;border-radius:0;box-shadow:none;margin:0;
-  mask-image:linear-gradient(90deg,#000 72%,transparent);
+#app .officer-book button,
+#app .officer-book input {
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
 }
-.op-identity {
-  position:relative;min-width:0;padding:8px var(--op-right) 9px 1vw;
-  text-shadow:0 1px 2px #fffae9,0 0 5px #fffae9;
+#app .officer-book button {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 6px;
+  line-height: 1.3;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  font-weight: 700;
 }
-.op-identity>div {display:flex;align-items:center;gap:8px}
-.op-identity h3 {font-size:clamp(33px,9.4vw,46px);letter-spacing:.035em}
-.op-seal {
-  display:inline-grid;place-items:center;flex:none;writing-mode:vertical-rl;
-  height:2.6em;padding:2px 3px;text-shadow:none;transform:rotate(5deg);
-  font:normal 14px/1.05 var(--jade-font);background:#a13621;color:#fff0c8;border-radius:3px 1px;
-  box-shadow:inset 0 0 0 1px #9a3216,inset 0 0 0 2px #ffd390ba;
+#app .officer-book button:hover:not(:disabled) {
+  filter: brightness(0.93);
 }
-.op-identity p {font-size:.93em;color:#553819;font-weight:bold;line-height:1.45}
-.op-identity>strong {display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:var(--op-green);font:clamp(21px,6vw,28px)/1.2 var(--jade-font);margin-top:5px}
-.op-identity small {font:700 14px/1.3 var(--jade-body);color:#6d321d}
-.op-sheet .op-stats {
-  grid-column:1/-1;position:relative;display:grid;grid-template-columns:repeat(3,1fr);
-  padding:8px env(safe-area-inset-right) 8px env(safe-area-inset-left);
-  background:var(--jade-key);box-shadow:inset 0 1px #947243,inset 0 3px #10372d;
+#app .officer-book button:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.88);
 }
-.op-stats>div {display:flex;align-items:center;justify-content:center;gap:6px;color:#ffebc0;line-height:1.05}
-.op-stats>div+div {border-left:1px solid #efdc9452}
-.op-stats dt {color:#e5ca8d;font-size:15px}
-.op-stats dd {font:bold 19px/1.1 var(--jade-numbers)}
-.op-paper {
-  grid-area:paper;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
-  padding:0 var(--op-right) 18px var(--op-left);scrollbar-color:#a4805096 transparent;scrollbar-width:thin;
-  -webkit-overflow-scrolling:touch;
+#app .officer-book button:disabled {
+  cursor: default;
+  color: #786c59;
 }
-.op-paper h4 {
-  display:flex;align-items:center;gap:9px;margin:16px 0 9px;
-  color:var(--op-green);font-size:clamp(20px,5.7vw,25px);
+#app .officer-book button:focus-visible,
+#app .officer-book summary:focus-visible {
+  outline: 2px solid #ae6322;
+  outline-offset: -2px;
 }
-.op-paper h4::before {content:"";width:7px;height:7px;flex:none;transform:rotate(45deg);background:var(--op-red);box-shadow:0 0 0 1px #fff1cf,0 0 0 2px #ab7746}
-.op-paper h4::after {content:"";height:1px;background:linear-gradient(90deg,#9c753f91,#9c753f12);flex:1}
-.op-paper h4 small,.op-paper h5 small {
-  font:600 .66em/1.35 var(--jade-body);color:var(--op-gold);order:2;margin-left:auto;
+#app .officer-book h1,
+#app .officer-book h2,
+#app .officer-book h3,
+#app .officer-book p,
+#app .officer-book ul {
+  margin: 0;
 }
-.op-paper .op-note {margin-top:10px;padding:7px 9px;border-left:2px solid #58806c;background:#60865d12;color:#274b37;font-size:.96em}
-.op-replace,.op-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#app .op-paper .op-replace button {
-  position:relative;min-height:43px;border:1px solid var(--op-line);border-radius:3px;
-  background:#fff6df99;color:var(--op-green);padding:6px 2px;font-weight:bold;
+#app .officer-book p {
+  margin: 8px 0;
 }
-#app .op-paper .op-replace button[aria-pressed=true] {
-  background:var(--jade-key);color:#fff0c4;box-shadow:inset 0 0 0 2px #153f36,inset 0 0 0 3px #c99851;
+#app .officer-book h1,
+#app .officer-book h2,
+#app .officer-book h3 {
+  font: 400 26px/1.2 var(--font);
 }
-.op-candidate {padding:10px 0;border-bottom:1px solid var(--op-line)}
-.op-paper h5 {
-  display:flex;align-items:center;gap:8px;margin-bottom:5px;
-  font-size:clamp(22px,6.2vw,26px);color:var(--op-green);
+#app .officer-book h1 {
+  font-size: 39px;
 }
-.op-changes {display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--op-green);font-weight:bold;margin-top:7px}
-.op-paper .op-down,.op-paper .op-warning {color:var(--op-red)}
-.op-paper .op-warning {font-weight:700;margin-top:6px}
-.op-school {margin-top:7px}
-.op-school b {color:var(--op-green)}
-
-
-.op-slot {
-  display:flex;align-items:center;gap:6px;padding:6px 4px;min-height:60px;
-  background:#b8833510;border:1px solid var(--op-line);border-radius:2px;line-height:1.3;
+#app .officer-book small {
+  font: 500 14px/1.45 var(--jade-body);
+  color: var(--soft);
 }
-.op-slot[data-replacing=true] {color:var(--op-red);background:#bd582518;border-color:#b06949}
-.op-slot small {display:block;font-size:.86em;color:var(--op-gold)}
-.op-sheet .jade-item-picture {width:clamp(39px,11vw,56px);height:auto;mix-blend-mode:multiply}
-.op-wish {display:flex;align-items:center;gap:10px;padding:6px 0}
-.op-wish strong {color:var(--op-green)}
-.op-empty {justify-content:center;color:#765b37;border-style:dashed;background:none}
-.op-compare-head {display:flex;align-items:center;gap:12px;padding:12px 0 9px}
-.op-compare-head h4 {flex:1;margin:0}
-.op-compare-head select {max-width:60%}
-.op-paper details {margin-top:4px}
-.op-paper summary {cursor:pointer;color:var(--op-green);padding:9px 0;font-weight:bold}
-.op-sheet footer {
-  grid-area:foot;display:flex;align-items:center;justify-content:space-between;
-  gap:10px;border-top:1px solid var(--op-line);padding:7px var(--op-right) max(7px,env(safe-area-inset-bottom)) var(--op-left);
-  background:#fff8e457;
+#app .officer-book b {
+  color: var(--teal);
 }
-#app .op-sheet footer button {
-  flex:1;min-height:44px;border:1px solid #977343;border-radius:3px;color:#543d23;
-  box-shadow:inset 0 0 0 2px #fff5de,inset 0 0 0 3px #b08a5782;
-  font:clamp(21px,6.1vw,26px)/1.15 var(--jade-font);
+#app .officer-book em {
+  font-style: normal;
 }
-#app .op-sheet footer button.op-primary {background:var(--jade-key);color:#fff0c4;box-shadow:inset 0 0 0 2px #153f36,inset 0 0 0 3px #c99851}
-@media(max-width:360px){
-  .op-sheet .op-identity {padding-left:1px}
-  .op-sheet .op-identity h3 {font-size:30px}
-  .op-sheet header {gap:0}
-  #app .op-sheet header select {width:86px;font-size:15px}
-  #app .op-sheet header button {width:35px}
-  .op-paper h4 {margin:12px 0 7px}
-  .op-stats>div {gap:4px}
-  #app .op-compare-head select {max-width:60%;font-size:15px}
-  .op-slot {gap:3px;padding:5px 2px}
+#app .officer-book ul {
+  padding-left: 20px;
 }
-@media (orientation:landscape) and (min-width:540px) {
-  #app .op-sheet {
-    width:min(100vw,940px);height:min(100dvh,660px);
-    grid-template-columns:clamp(184px,34%,310px) minmax(0,1fr);
-    grid-template-rows:auto minmax(0,1fr) auto;
-    grid-template-areas:"top top" "hero paper" "hero foot";
-    --op-pad:clamp(10px,2vw,20px);font-size:clamp(15px,2vw,17px);
+#app .officer-book li {
+  margin: 6px 0;
+}
+#app .officer-book {
+  position: relative;
+}
+#app .officer-book {
+  width: min(100vw, 426px);
+  height: min(94dvh, 900px);
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 2px #99723e,
+    0 0 0 5px #173f37,
+    0 0 0 6px #caaf72,
+    0 16px 70px #061e20bc;
+  --pad: 17px;
+  --hero: 182px;
+  background: var(--surface);
+}
+#app .officer-book #book-base,
+#app .officer-book .book-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+#app .officer-book header {
+  flex: none;
+  position: relative;
+  height: calc(52px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0;
+  display: flex;
+  align-items: center;
+  border-bottom: var(--line);
+  background:
+    linear-gradient(90deg, #fff6e6ed, #fff8e7c9, #faf1d9ba),
+    var(--valley) center 22% / cover;
+}
+#app .officer-book .title,
+#app .officer-book header h2 {
+  font: 400 26px/1.1 var(--font);
+  margin: auto;
+  letter-spacing: 1px;
+}
+#app .officer-book .title.compact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+  letter-spacing: 0;
+}
+#app .officer-book .compact small {
+  display: block;
+  font-size: 12px;
+}
+#app .officer-book .compact .face {
+  width: 35px;
+  border: var(--line);
+}
+#app .officer-book header .back {
+  position: absolute;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+#app .officer-book .chev,
+#app .officer-book .arrow:before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  transform: rotate(45deg);
+  border: solid;
+  border-width: 2px 2px 0 0;
+}
+#app .officer-book .chev,
+#app .officer-book .prev:before {
+  transform: rotate(225deg);
+}
+#app .officer-book .picker {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  right: 1px;
+  color: var(--teal);
+}
+#app .officer-book .picker span {
+  white-space: nowrap;
+  font: 600 13px var(--jade-body);
+}
+#app .officer-book .arrow {
+  width: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+#app .officer-book .arrow:before {
+  box-sizing: content-box;
+}
+#app .officer-book .body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  flex: 1;
+  min-height: 0;
+}
+#app .officer-book .body::-webkit-scrollbar {
+  display: none;
+}
+#app .officer-book .sprite {
+  flex: none;
+  display: inline-block;
+  width: 38px;
+  aspect-ratio: 1;
+  vertical-align: middle;
+  background-repeat: no-repeat;
+  mix-blend-mode: multiply;
+}
+#app .officer-book .face {
+  mix-blend-mode: normal;
+}
+#app .officer-book .hero {
+  height: var(--hero);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  background:
+    linear-gradient(90deg, #f4deb400 17%, #f9eddc8a 41%, #fcf5dded 53%, #fff9e68a 89%, #fff7e63b),
+    var(--valley) center 37% / cover;
+  overflow: hidden;
+}
+#app .officer-book .hero:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  height: 14%;
+  width: 100%;
+  background: linear-gradient(transparent, #f8e3b7a8);
+  pointer-events: none;
+}
+#app .officer-book .portrait {
+  position: absolute;
+  width: calc(var(--hero) * 1.13);
+  left: -2%;
+  top: -4%;
+  mask-image: linear-gradient(to right, black 74%, transparent 99%);
+  z-index: -1;
+}
+#app .officer-book .identity {
+  margin-left: 49%;
+  width: 49%;
+  padding-right: 12px;
+  text-shadow:
+    0 0 6px #fff6df,
+    0 0 3px #fffcf2;
+}
+#app .officer-book .row,
+#app .officer-book .buttons,
+#app .officer-book .skillturn,
+#app .officer-book .line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#app .officer-book .spread,
+#app .officer-book .line,
+#app .officer-book .skillturn {
+  justify-content: space-between;
+}
+#app .officer-book .identity h1 {
+  letter-spacing: 0.06em;
+}
+#app .officer-book .grade-seal {
+  display: grid;
+  align-items: center;
+  text-align: center;
+  transform: rotate(4deg);
+  background: #9d321c;
+  color: #ffefd0;
+  box-shadow:
+    inset 0 0 0 1px #8b270d,
+    inset 0 0 0 2px #f6d29d;
+  font: 15px/1.1 var(--font);
+  padding: 4px;
+  text-shadow: none;
+  border-radius: 2px;
+}
+#app .officer-book .grade-seal small {
+  color: inherit;
+  font: bold 11px/1 Georgia;
+  letter-spacing: 1px;
+}
+#app .officer-book .level {
+  margin: 6px 0 8px;
+  font-weight: 700;
+  color: #52371c;
+}
+#app .officer-book .level span {
+  color: var(--teal);
+}
+#app .officer-book .xp {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: #5b4328;
+  font-weight: 700;
+}
+#app .officer-book .track {
+  flex: 1;
+  display: block;
+  height: 6px;
+  background: #62441725;
+  box-shadow: inset 0 1px 2px #84501b39;
+  overflow: hidden;
+}
+#app .officer-book .track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#337263, #164439);
+}
+#app .officer-book .links {
+  display: flex;
+  gap: 11px;
+  position: relative;
+  z-index: 1;
+  margin-bottom: -6px;
+}
+#app .officer-book .links button {
+  flex: 1;
+  font-size: 15px;
+  white-space: nowrap;
+  position: relative;
+  padding: 0;
+}
+#app .officer-book .links button:after {
+  content: '';
+  position: absolute;
+  inset: 6px 0;
+  border: 1px solid #aa8859;
+  background: #fff9e7a8;
+  z-index: -1;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+#app .officer-book nav {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: grid;
+  grid-template-columns: 0.8fr 1.15fr 1.15fr 0.8fr;
+  background: var(--jade-key);
+  box-shadow:
+    0 2px 4px #77531d44,
+    inset 0 2px #cda962,
+    inset 0 -2px #ad894d;
+}
+#app .officer-book nav button {
+  color: #f1e0bc;
+  font-size: 17px;
+  height: 52px;
+  position: relative;
+  padding: 0;
+}
+#app .officer-book nav button + button:before {
+  content: '';
+  position: absolute;
+  width: 1px;
+  left: 0;
+  top: 29%;
+  bottom: 29%;
+  background: #dbb87870;
+}
+#app .officer-book nav .sel {
+  color: #fff1c0;
+  background: linear-gradient(transparent, #ebc66730);
+  font-size: 18px;
+}
+#app .officer-book nav .sel:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  height: 4px;
+  left: 14%;
+  right: 14%;
+  background: #edc679;
+  clip-path: polygon(0 60%, 15% 15%, 85% 0, 100% 42%, 88% 100%, 12% 100%);
+}
+#app .officer-book .content,
+#app .officer-book .book-panel .body {
+  padding: 0 var(--pad) calc(22px + env(safe-area-inset-bottom));
+}
+#app .officer-book .content {
+  min-height: 0;
+}
+#app .officer-book h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--teal);
+  font-size: 23px;
+  margin: 19px 0 10px;
+}
+#app .officer-book h3:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: #a93e20;
+  transform: rotate(45deg);
+  border: 1px solid #fff2cd;
+  outline: 1px solid #b98542;
+  margin-left: 2px;
+}
+#app .officer-book h3:after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #a58248, #b2996550);
+}
+#app .officer-book h3 > *:not(span) {
+  order: 2;
+}
+#app .officer-book h3 button {
+  margin: -9px 0;
+  font-size: 15px;
+  padding: 1px;
+}
+#app .officer-book .stats {
+  display: flex;
+  align-items: center;
+  padding: 17px 0 13px;
+}
+#app .officer-book .stats > div {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  line-height: 1.15;
+  font-size: 15px;
+  color: #664928;
+}
+#app .officer-book .stats > div + div {
+  border-left: var(--line);
+}
+#app .officer-book .stats b {
+  display: block;
+  font: bold 26px/1.2 var(--jade-numbers);
+}
+#app .officer-book .rates {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 2px;
+  font-size: 14px;
+  background: #ab824710;
+  border-block: var(--line);
+  color: #604423;
+}
+#app .officer-book .rates b {
+  font-size: 16px;
+}
+#app .officer-book .info {
+  min-width: 44px;
+  padding: 0;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#app .officer-book .ready {
+  color: var(--teal);
+}
+#app .officer-book .special {
+  font-size: 15px;
+}
+#app .officer-book .bars {
+  display: flex;
+  gap: 22px;
+}
+#app .officer-book .bars div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+}
+#app .officer-book .bars > div + div i {
+  background: linear-gradient(#d69a48, #956528);
+}
+#app .officer-book .troop {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 11px;
+  padding-bottom: 12px;
+  border-bottom: var(--line);
+  font-size: 15px;
+}
+#app .officer-book .troop .sprite {
+  width: 49px;
+}
+#app .officer-book .troop b {
+  font-size: 19px;
+}
+#app .officer-book .troop small {
+  display: block;
+}
+#app .officer-book .troop button {
+  margin-left: auto;
+}
+#app .officer-book .plate,
+#app .officer-book .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 45px;
+  position: relative;
+  isolation: isolate;
+  clip-path: var(--jade-cut);
+  background: var(--jade-edge);
+  padding: 4px 13px;
+  font-weight: bold;
+}
+#app .officer-book .plate:before,
+#app .officer-book .primary:before {
+  content: '';
+  position: absolute;
+  inset: 1px 1px 2px;
+  clip-path: inherit;
+  z-index: -1;
+  background: linear-gradient(145deg, #fffbed, #f6e6c6);
+}
+#app .officer-book .primary {
+  color: #fff2d0;
+  font: 22px var(--font);
+  min-height: 50px;
+}
+#app .officer-book .primary:before {
+  background: var(--jade-key);
+}
+#app .officer-book .primary:disabled {
+  color: #e5dbc4;
+}
+#app .officer-book .primary:disabled:before {
+  background: #837b69;
+}
+#app .officer-book .wide {
+  width: 100%;
+  margin-top: 14px;
+}
+#app .officer-book .wide .sprite {
+  width: 30px;
+}
+#app .officer-book .plain,
+#app .officer-book .link {
+  color: #185044;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #986c3980;
+}
+#app .officer-book .advice {
+  color: #51371b;
+  font-size: 16px;
+}
+#app .officer-book .talents {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 10px;
+}
+#app .officer-book .tal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  position: relative;
+  padding: 2px 0;
+}
+#app .officer-book .tal + .tal:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 7px;
+  border-left: var(--line);
+}
+#app .officer-book .tal .sprite {
+  width: 45px;
+}
+#app .officer-book .tal b {
+  font: 21px var(--font);
+}
+#app .officer-book .locked .sprite {
+  filter: grayscale(0.9);
+  opacity: 0.68;
+}
+#app .officer-book .locked b {
+  color: #6e5a41;
+}
+#app .officer-book .tal small {
+  font-size: 13px;
+}
+#app .officer-book .tip,
+#app .officer-book .warn {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-left: 2px solid #447764;
+  color: #234c3f;
+  background: #46776112;
+}
+#app .officer-book .warn {
+  border-color: #a84f2a;
+  color: #8f321e;
+  background: #aa40220e;
+}
+#app .officer-book .muted,
+#app .officer-book .legend {
+  color: #675036;
+  font-size: 14px;
+  margin: 12px 0;
+}
+#app .officer-book .legend {
+  text-align: center;
+}
+#app .officer-book .signature,
+#app .officer-book .memory-link,
+#app .officer-book .scene,
+#app .officer-book .army {
+  width: 100%;
+  position: relative;
+  isolation: isolate;
+  text-align: left;
+  overflow: hidden;
+}
+#app .officer-book .signature,
+#app .officer-book .memory-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 14px;
+  height: 120px;
+  background:
+    linear-gradient(90deg, #fff5dd 15%, #ffefcbbb 55%, #eddab766),
+    var(--valley) center 40% / cover;
+  border: 1px solid #b78e50;
+}
+#app .officer-book .signature .unit {
+  position: absolute;
+  width: 35%;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: -1;
+}
+#app .officer-book .signature b,
+#app .officer-book .memory-link strong {
+  font: 30px var(--font);
+}
+#app .officer-book .signature span,
+#app .officer-book .memory-link span {
+  font-size: 15px;
+  color: #50351e;
+}
+#app .officer-book .pair,
+#app .officer-book .skillgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#app .officer-book .sk,
+#app .officer-book .slot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: var(--line);
+  background: #fffaf06b;
+  min-height: 73px;
+  padding: 8px;
+  text-align: left;
+  width: 100%;
+}
+#app .officer-book .sk b,
+#app .officer-book .slot b {
+  font: 20px var(--font);
+}
+#app .officer-book .sk small,
+#app .officer-book .slot small {
+  display: block;
+  margin-top: 3px;
+}
+#app .officer-book .sk .sprite,
+#app .officer-book .slot .sprite,
+#app .officer-book .slot .jade-item-picture {
+  width: 43px;
+}
+#app .officer-book .empty {
+  color: #775e40;
+  margin: auto;
+}
+#app .officer-book .slot.warn {
+  margin: 0;
+  border: 1px solid #ad523b;
+}
+#app .officer-book details {
+  border-bottom: var(--line);
+  margin: 6px 0;
+}
+#app .officer-book summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  color: var(--teal);
+  font-weight: bold;
+  min-height: 48px;
+}
+#app .officer-book summary::-webkit-details-marker {
+  display: none;
+}
+#app .officer-book summary:before {
+  content: '＋';
+  margin-right: 7px;
+}
+#app .officer-book details[open] summary:before {
+  content: '−';
+}
+#app .officer-book details > div {
+  margin-bottom: 12px;
+}
+#app .officer-book .army {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 10px;
+  background:
+    linear-gradient(90deg, #ffefd748, #fff8ebdf 46%),
+    var(--valley) center 50% / cover;
+  border-block: var(--line);
+  margin: 12px 0;
+}
+#app .officer-book .army .sprite {
+  width: 27%;
+}
+#app .officer-book .army small {
+  display: block;
+}
+#app .officer-book .army .grid {
+  margin-left: auto;
+  width: 30%;
+}
+#app .officer-book .army h2 {
+  margin-bottom: 4px;
+}
+#app .officer-book .army > div:not(.grid) {
+  text-shadow: 0 0 5px #fff;
+}
+#app .officer-book .grid {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+  width: 100%;
+  max-width: 156px;
+  aspect-ratio: 1;
+  background: #b49765;
+  border: 1px solid #9e7845;
+  gap: 1px;
+  font-size: 12px;
+}
+#app .officer-book .grid i,
+#app .officer-book .grid button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-weight: bold;
+  font-style: normal;
+  background: #fff4d8;
+}
+#app .officer-book .grid .hit {
+  background: #2b6757;
+  color: white;
+}
+#app .officer-book .grid .self {
+  background: #edbf67;
+  color: #523319;
+}
+#app .officer-book .grid .enemy {
+  background: #a4492c;
+  color: #fff5de;
+}
+#app .officer-book .grid.medium,
+#app .officer-book .grid.demo {
+  width: 80%;
+  margin: 14px auto;
+  max-width: 218px;
+  font-size: 16px;
+}
+#app .officer-book .grid.demo {
+  width: 226px;
+  max-width: 100%;
+}
+#app .officer-book .grid .aimed {
+  background: #852712;
+  box-shadow: inset 0 0 0 3px #f4c456;
+}
+#app .officer-book .grid .block {
+  background: repeating-linear-gradient(45deg, #c2b29b 0 4px, #e7d5b4 4px 8px);
+}
+#app .officer-book .buttons,
+#app .officer-book .skillturn {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+#app .officer-book .buttons > *:not(small),
+#app .officer-book .skillturn > * {
+  flex: 1;
+  min-width: 0;
+}
+#app .officer-book .buttons .primary {
+  flex: 1.65;
+}
+#app .officer-book .fellows {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin: 17px 0 11px;
+}
+#app .officer-book .fellows > div {
+  max-width: 81px;
+  flex: 1;
+  text-align: center;
+}
+#app .officer-book .fellows b,
+#app .officer-book .fellows small {
+  display: block;
+}
+#app .officer-book .fellows .face {
+  width: 100%;
+  border: 1px solid #947443;
+}
+#app .officer-book .me .face {
+  outline: 2px solid var(--red);
+  outline-offset: 1px;
+}
+#app .officer-book .me b,
+#app .officer-book .me small {
+  color: var(--red);
+}
+#app .officer-book .memory-link {
+  background:
+    linear-gradient(90deg, #133b39 0%, #133b3985, transparent),
+    var(--moon) center/cover;
+  border-color: #866436;
+}
+#app .officer-book .memory-link strong,
+#app .officer-book .memory-link span {
+  color: #fff0c9;
+}
+#app .officer-book .bondmore {
+  min-width: 105px;
+  margin: 8px 0 12px auto;
+}
+#app .officer-book #book-layers:empty {
+  display: none;
+}
+#app .officer-book #book-layers {
+  position: absolute;
+  inset: 0;
+  background: #091e1adc;
+  display: flex;
+  align-items: flex-end;
+  z-index: 6;
+}
+#app .officer-book .book-panel {
+  background: var(--surface);
+  width: 100%;
+  height: auto;
+  max-height: 92%;
+  border-top: 3px double var(--gold);
+  animation: book-up 0.18s ease-out;
+}
+@keyframes book-up {
+  from {
+    transform: translateY(10px);
+    opacity: 0.5;
   }
-  .op-hero {
-    grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto auto;
-    border-bottom:none;border-right:1px solid #af8348;padding-left:env(safe-area-inset-left);
-    background:linear-gradient(0deg,#fff6df 10%,#fff4d6a1 53%,transparent),url(../assets/jade/header.webp) center 26%/auto 195%;
+}
+#app .officer-book .book-panel.full {
+  height: 100%;
+  max-height: 100%;
+  border: 0;
+}
+#app .officer-book .book-panel:not(.full) header {
+  height: 53px;
+  padding: 0 16px;
+}
+#app .officer-book .book-panel:not(.full) h2 {
+  margin-left: 0;
+}
+#app .officer-book .close {
+  font: 27px Georgia;
+  width: 44px;
+  color: #4e3b26;
+}
+#app .officer-book .book-panel .body {
+  padding-top: 12px;
+}
+#app .officer-book .book-panel .body > h3:first-child {
+  margin-top: 5px;
+}
+#app .officer-book .book-panel p {
+  line-height: 1.6;
+}
+#app .officer-book .sub {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: bold;
+  color: #ffeac3;
+  background: var(--jade-key);
+  padding: 5px var(--pad);
+  border-bottom: 2px solid #c3a461;
+}
+#app .officer-book .sub .face {
+  width: 35px;
+  border: 1px solid #cbac6c;
+}
+#app .officer-book .sub small {
+  margin-left: auto;
+  color: #f4d9a7;
+}
+#app .officer-book .line {
+  border-bottom: var(--line);
+  padding: 9px 0;
+  gap: 12px;
+}
+#app .officer-book .line b {
+  text-align: right;
+}
+#app .officer-book .loss {
+  color: var(--red);
+}
+#app .officer-book .gain {
+  color: #146150;
+}
+#app .officer-book .timeline {
+  padding: 0 10px 0 18px;
+}
+#app .officer-book .timeline > div {
+  position: relative;
+  padding: 6px 0 6px 15px;
+  border-left: var(--line);
+}
+#app .officer-book .timeline > div:before {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  left: -6px;
+  top: 14px;
+  transform: rotate(45deg);
+  background: #fff6de;
+  border: 1px solid #ad8e57;
+}
+#app .officer-book .timeline .lit:before {
+  background: var(--teal);
+}
+#app .officer-book .timeline strong {
+  margin-right: 15px;
+  color: var(--teal);
+}
+#app .officer-book .scene {
+  height: 184px;
+  background: var(--valley) center/cover;
+  margin: 0 0 12px;
+}
+#app .officer-book .actor {
+  position: absolute;
+  bottom: 0;
+  width: 186px;
+  mask-image: linear-gradient(90deg, black 58%, transparent);
+}
+#app .officer-book .scene small,
+#app .officer-book .scene h2 {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 6px 10px;
+  color: #ffedc6;
+  background: #153a33de;
+}
+#app .officer-book .scene.bio {
+  background: var(--valley) center 25% / cover;
+}
+#app .officer-book .scene h2 {
+  font-size: 30px;
+  writing-mode: vertical-rl;
+  letter-spacing: 4px;
+  border: 2px double #cfb178;
+}
+#app .officer-book .dialogue {
+  font-size: 20px;
+  min-height: 108px;
+}
+#app .officer-book .sheet-story .buttons {
+  border-top: var(--line);
+  padding-top: 8px;
+}
+#app .officer-book #book-toast {
+  position: absolute;
+  z-index: 8;
+  bottom: 8%;
+  left: 50%;
+  transform: translate(-50%, 10px);
+  background: #143f36;
+  color: #ffebc6;
+  padding: 12px 15px;
+  min-width: 60%;
+  width: max-content;
+  text-align: center;
+  max-width: 94%;
+  opacity: 0;
+  pointer-events: none;
+  border: 1px solid #d6b66e;
+  box-shadow: 0 4px 16px #0b2b2940;
+  transition: 0.18s;
+}
+#app .officer-book #book-toast.visible {
+  opacity: 1;
+  transform: translate(-50%);
+}
+#app .officer-book footer {
+  border-top: 1px solid #b58e4b;
+  padding: 9px var(--pad) calc(10px + env(safe-area-inset-bottom));
+  background: #f9efdb;
+  text-align: center;
+  box-shadow: 0 -3px 12px #845b1c12;
+}
+#app .officer-book footer > div:not(.buttons) {
+  margin-bottom: 8px;
+  font-size: 15px;
+  color: #50391d;
+}
+#app .officer-book .amount {
+  text-align: center;
+  font-size: 17px;
+  margin: 14px auto 0;
+}
+#app .officer-book .amount .row {
+  justify-content: center;
+  margin-top: 6px;
+}
+#app .officer-book #qty {
+  width: 120px;
+  font: bold 24px/1.4 var(--jade-numbers);
+  text-align: center;
+  color: var(--teal);
+  border: var(--line);
+  height: 45px;
+  background: #fffaec;
+}
+#app .officer-book #range {
+  width: 100%;
+  accent-color: var(--teal);
+  height: 44px;
+}
+#app .officer-book .branch button,
+#app .officer-book .duel > div {
+  border: 1px solid #b18d56;
+  background: #fff9e950;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 8px;
+}
+#app .officer-book .branch button b {
+  font: 24px var(--font);
+}
+#app .officer-book .branch p {
+  font-size: 15px;
+  text-align: left;
+  color: var(--dark);
+  font-weight: 500;
+  margin: 0 0 3px;
+}
+#app .officer-book .branch em {
+  margin-top: auto;
+}
+#app .officer-book button.chosen {
+  background: linear-gradient(130deg, #dbead4, #f5f3d8);
+  border-color: #235347;
+  box-shadow: inset 0 0 0 1px #235347;
+}
+#app .officer-book .wish {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+#app .officer-book .wish .sprite,
+#app .officer-book .wish .jade-item-picture {
+  width: 59px;
+}
+#app .officer-book .itemhero {
+  text-align: center;
+  padding: 10px;
+}
+#app .officer-book .itemhero i {
+  width: 112px;
+}
+@media (max-width: 850px), (max-height: 560px) {
+  #app .officer-book {
+    height: 100dvh;
+    width: min(100vw, 520px);
+    --hero: clamp(146px, 46vw, 218px);
   }
-  .op-picture {min-height:0}
-  #app .op-picture .general-arm-frame {width:100%;left:0;top:0;transform:none;mask-image:linear-gradient(#000 63%,transparent 98%)}
-  .op-identity {padding:8px 5px 12px;text-align:center}
-  .op-identity>div,.op-identity>strong {justify-content:center}
-  .op-identity h3 {font-size:clamp(29px,5vw,40px)}
-  .op-identity>strong {font-size:clamp(20px,3.2vw,26px);gap:5px}
-  .op-sheet .op-stats {padding:7px 0 max(7px,env(safe-area-inset-bottom))}
-  .op-stats>div {flex-direction:column;gap:3px}
-  .op-stats dt {font-size:14px}
-  .op-stats dd {font-size:17px}
-  .op-sheet footer,.op-sheet .op-paper {padding-left:var(--op-pad)}
-  .op-sheet h2 {font-size:28px}
-  #app .op-sheet header select {width:142px}
+  #app .officer-book .portrait {
+    width: 52%;
+  }
 }
-@media (orientation:landscape) and (max-height:430px) {
-  .op-sheet header {min-height:calc(42px + env(safe-area-inset-top))}
-  .op-sheet .op-picture .general-arm-frame {max-width:100%}
-  #app .op-sheet header button {height:40px}
-  .op-sheet .op-identity {padding:2px 4px 6px;background:linear-gradient(#fff4d900,#fff4dddb 24%,#fff2d8)}
-  .op-identity>strong {margin-top:2px}
-  .op-sheet .op-identity p {font-size:14px}
-  .op-sheet footer {padding-block:5px max(5px,env(safe-area-inset-bottom))}
-  #app .op-sheet footer button {min-height:40px;font-size:20px}
-  .op-paper h4 {margin:10px 0 7px;font-size:20px}
+@media (min-width: 851px) and (min-height: 561px) and (max-height: 850px) {
+  #app .officer-book {
+    --hero: 155px;
+  }
+  #app .officer-book .portrait {
+    left: 0;
+    width: 47%;
+    top: -8%;
+  }
+  #app .officer-book .stats {
+    padding: 10px 0;
+  }
+  #app .officer-book h3 {
+    margin: 15px 0 7px;
+  }
 }
-@media (max-width:539px) and (max-height:510px) {
-  .op-sheet .op-picture,.op-sheet .op-stats {display:none}
-  .op-sheet .op-hero {display:block}
-  .op-sheet .op-identity {display:flex;gap:6px;align-items:center;padding:6px 12px}
-  .op-sheet .op-identity h3 {font-size:23px}
-  .op-sheet .op-identity p,.op-sheet .op-seal {display:none}
-  .op-sheet .op-identity>strong {flex:1;justify-content:flex-end;margin:0;font-size:19px}
-  .op-sheet header {min-height:40px}
+@media (max-width: 370px), (max-height: 710px) {
+  #app .officer-book {
+    --pad: 12px;
+    font-size: 15px;
+    --hero: 145px;
+  }
+  #app .officer-book header {
+    height: calc(46px + env(safe-area-inset-top));
+  }
+  #app .officer-book .title,
+  #app .officer-book header h2 {
+    font-size: 22px;
+  }
+  #app .officer-book .title.compact {
+    font-size: 17px;
+  }
+  #app .officer-book .picker span {
+    display: none;
+  }
+  #app .officer-book .arrow {
+    width: 44px;
+  }
+  #app .officer-book h3 {
+    margin: 14px 0 8px;
+    font-size: 21px;
+  }
+  #app .officer-book .identity h1 {
+    font-size: 32px;
+  }
+  #app .officer-book .identity {
+    padding-right: 6px;
+  }
+  #app .officer-book .portrait {
+    width: 49%;
+  }
+  #app .officer-book .hero .row {
+    gap: 5px;
+  }
+  #app .officer-book .level {
+    margin: 3px 0;
+  }
+  #app .officer-book .xp,
+  #app .officer-book .links button {
+    font-size: 13px;
+  }
+  #app .officer-book .links {
+    gap: 6px;
+  }
+  #app .officer-book nav button {
+    height: 46px;
+    font-size: 16px;
+  }
+  #app .officer-book nav .sel {
+    font-size: 16px;
+  }
+  #app .officer-book .stats {
+    padding: 10px 0;
+  }
+  #app .officer-book .stats b {
+    font-size: 22px;
+  }
+  #app .officer-book .stats .sprite {
+    width: 31px;
+  }
+  #app .officer-book .rates {
+    font-size: 13px;
+  }
+  #app .officer-book .rates b {
+    font-size: 14px;
+  }
+  #app .officer-book .bars {
+    gap: 13px;
+  }
+  #app .officer-book .troop {
+    font-size: 14px;
+    gap: 5px;
+  }
+  #app .officer-book .troop .sprite {
+    width: 36px;
+  }
+  #app .officer-book .troop b {
+    font-size: 17px;
+  }
+  #app .officer-book .troop small {
+    font-size: 13px;
+  }
+  #app .officer-book .plate,
+  #app .officer-book .primary {
+    padding: 4px 8px;
+  }
+  #app .officer-book .tal b {
+    font-size: 19px;
+  }
+  #app .officer-book .sk,
+  #app .officer-book .slot {
+    padding: 5px;
+    gap: 4px;
+  }
+  #app .officer-book .sk b,
+  #app .officer-book .slot b {
+    font-size: 17px;
+  }
+  #app .officer-book .sk .sprite,
+  #app .officer-book .slot .sprite,
+  #app .officer-book .slot .jade-item-picture {
+    width: 33px;
+  }
+  #app .officer-book .slot small,
+  #app .officer-book .sk small {
+    font-size: 13px;
+  }
+  #app .officer-book .army {
+    gap: 8px;
+  }
+  #app .officer-book .army h2 {
+    font-size: 23px;
+  }
+  #app .officer-book .branch button b {
+    font-size: 21px;
+  }
+  #app .officer-book .primary {
+    font-size: 20px;
+  }
+  #app .officer-book .grid {
+    font-size: 10px;
+  }
+  #app .officer-book .advice {
+    font-size: 15px;
+  }
+  #app .officer-book .scene {
+    height: 135px;
+  }
+  #app .officer-book .actor {
+    width: 144px;
+  }
+}
+@media (min-width: 600px) and (max-height: 560px) {
+  #app .officer-book {
+    width: min(100vw, 920px);
+    --hero: 185px;
+  }
+  #app .officer-book #book-base .body {
+    display: grid;
+    grid-template-columns: 38% 62%;
+    grid-template-rows: 46px 1fr;
+    overflow: hidden;
+  }
+  #app .officer-book .paperhead {
+    grid-row: 1/3;
+    position: relative;
+    overflow: auto;
+    border-right: var(--line);
+    background:
+      linear-gradient(#fcf1dae6, #f9ebcd6e),
+      var(--valley) center/cover;
+  }
+  #app .officer-book .hero {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+    min-height: 241px;
+    background: none;
+  }
+  #app .officer-book .portrait {
+    position: relative;
+    inset: auto;
+    width: min(142px, 36dvh);
+    mask-image: linear-gradient(black 82%, transparent);
+  }
+  #app .officer-book .identity {
+    margin: 0;
+    padding: 0;
+    width: 86%;
+    text-align: center;
+  }
+  #app .officer-book .identity .row {
+    justify-content: center;
+  }
+  #app .officer-book .identity h1 {
+    font-size: 27px;
+  }
+  #app .officer-book .level {
+    margin: 0;
+  }
+  #app .officer-book .links {
+    margin-bottom: 0;
+  }
+  #app .officer-book .content {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  #app .officer-book .book-panel {
+    width: min(100%, 530px);
+    margin: auto;
+  }
+  #app .officer-book #book-layers {
+    align-items: center;
+  }
+  #app .officer-book .book-panel:not(.full) {
+    max-height: 99%;
+  }
+  #app .officer-book .book-panel:not(.full) header {
+    height: 44px;
+  }
+  #app .officer-book footer {
+    padding: 5px 10px;
+  }
+  #app .officer-book .sub {
+    padding: 2px 12px;
+  }
+  #app .officer-book .sub .face {
+    width: 29px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app .officer-book * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+#app .officer-book .links .link {
+  text-decoration: none;
+}
+#app .officer-book .links button:after {
+  clip-path: none;
+  border-radius: 2px;
+  background: linear-gradient(160deg, #fffcf0c9, #f7e7caaa);
+}
+#app .officer-book:before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 15%;
+  background: var(--valley) center 8% / cover;
+  mask-image: linear-gradient(transparent, #000);
+  opacity: 0.16;
+  z-index: -1;
+}
+#app .officer-book .book-panel footer {
+  flex-shrink: 0;
+}
+#app .officer-book button[data-go^='delta'] {
+  width: 48px;
+}
+#app .officer-book .book-panel .grid.demo {
+  grid-auto-rows: 1fr;
+}
+#app .officer-book .book-panel .grid.demo button {
+  min-height: 0;
+}
+#app .officer-book .tal {
+  padding-bottom: 10px;
+}
+#app .officer-book .tal:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 56%;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #b69a6c, transparent);
+}
+#app .officer-book .paperhead {
+  flex: none;
+}
+#app .officer-book #book-base header {
+  z-index: 3;
+}
+#app .officer-book .sub {
+  flex-shrink: 0;
+}
+#app .officer-book header {
+  flex-shrink: 0;
+}
+#app .officer-book .branchName {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: center;
+}
+#app .officer-book .branchName .sprite {
+  width: 34px;
+}
+#app .officer-book .grid.demo {
+  position: relative;
+}
+#app .officer-book .demo:after {
+  content: '';
+  position: absolute;
+  top: calc(40% - 9px);
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  background: #fff5c9;
+  clip-path: polygon(50% 0, 100% 62%, 64% 62%, 64% 100%, 36% 100%, 36% 62%, 0 62%);
+  transform-origin: 50% calc(50% + 22.4px);
+  transform: rotate(var(--dir));
+  pointer-events: none;
+}
+@media (max-width: 370px) {
+  #app .officer-book .branchName .sprite {
+    width: 29px;
+  }
+  #app .officer-book .book-panel .body {
+    padding-top: 9px;
+  }
+  #app .officer-book .identity .grade-seal {
+    font-size: 13px;
+  }
+  #app .officer-book .level {
+    font-size: 14px;
+  }
+  #app .officer-book .branch .grid {
+    max-width: 126px;
+  }
+}
+@media (min-width: 371px) and (max-width: 850px) and (max-height: 710px) and (min-height: 561px) {
+  #app .officer-book .portrait {
+    top: -10%;
+    width: 46%;
+    mask-image: linear-gradient(to right, black 70%, transparent);
+  }
+}
+@media (min-width: 851px) and (max-height: 710px) {
+  #app .officer-book .portrait {
+    top: -7%;
+    width: 45%;
+  }
+}
+@media (min-width: 600px) and (max-height: 560px) {
+  #app .officer-book .book-panel .body {
+    min-height: 52px;
+  }
+  #app .officer-book .book-panel .buttons .primary {
+    min-height: 44px;
+  }
+  #app .officer-book .book-panel footer {
+    font-size: 14px;
+  }
+  #app .officer-book .book-panel footer > div:not(.buttons) {
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+}
+#app .officer-book .signature,
+#app .officer-book .panorama {
+  background: #f5ead7;
+  position: relative;
+  isolation: isolate;
+  height: auto;
+  aspect-ratio: 3/1;
+  width: 100%;
+  overflow: hidden;
+}
+#app .officer-book .paint,
+#app .officer-book .paint:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-size: 100% 301%;
+  background-position: center top;
+  pointer-events: none;
+}
+#app .officer-book .painting1:before {
+  background-position: center center;
+}
+#app .officer-book .painting2:before {
+  background-position: center bottom;
+}
+#app .officer-book .signature .paint:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #fff1d9ed, #fff4e0d9 27%, #fff4df94 45%, transparent 64%);
+  pointer-events: none;
+}
+#app .officer-book .signature small,
+#app .officer-book .signature span,
+#app .officer-book .signature b {
+  text-shadow:
+    0 1px 2px #fff3df,
+    0 0 5px #fff4de;
+}
+#app .officer-book .panorama {
+  margin-top: 12px;
+  border: var(--line);
+}
+#app .officer-book .tal .newGlyph {
+  width: 52px;
+  clip-path: inset(0.8%);
+}
+#app .officer-book .traitart {
+  float: right;
+  margin: 7px 5px 8px 16px;
+  position: relative;
+}
+#app .officer-book .traitart .newGlyph {
+  width: 86px;
+  clip-path: inset(1%);
+}
+#app .officer-book .sheet-trait .tip {
+  min-height: 46px;
+}
+#app .officer-book .sheet-trait h3 {
+  margin-top: 27px;
+}
+@media (max-width: 370px) {
+  #app .officer-book .signature {
+    padding: 6px 10px;
+    gap: 1px;
+  }
+  #app .officer-book .signature b {
+    font-size: 25px;
+  }
+  #app .officer-book .signature span {
+    font-size: 14px;
+  }
+  #app .officer-book .tal .newGlyph {
+    width: 42px;
+  }
+}
+#app .officer-book {
+  --valley: url(../assets/jade/world/valley.webp);
+  --moon: url(../assets/jade/edicts/moon.webp);
+  max-width: 100%;
+}
+#app .officer-book .paint:not(.landscape):before {
+  background-image: url(../assets/jade/folio/arts.webp);
+}
+#app .officer-book .landscape {
+  background: var(--valley) center 48% / cover;
+}
+#app .officer-book .landscape .face {
+  position: absolute;
+  right: 0;
+  top: -4%;
+  width: 44%;
+  mask-image: linear-gradient(90deg, transparent, #000 27%);
+}
+#app .officer-book .xp progress {
+  flex: 1;
+  width: 0;
+  min-width: 12px;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  background: #62441725;
+  accent-color: var(--teal);
+}
+#app .officer-book .xp progress::-webkit-progress-bar {
+  background: #62441725;
+}
+#app .officer-book .xp progress::-webkit-progress-value {
+  background: linear-gradient(#337263, #164439);
+}
+#app .officer-book .xp progress::-moz-progress-bar {
+  background: #164439;
+}
+#app .officer-book .jade-item-picture {
+  display: inline-block;
+  aspect-ratio: 1;
+  flex: none;
+  mix-blend-mode: multiply;
+  height: auto;
+}
+#app .officer-book .identity .row {
+  gap: 5px;
+}
+#app .officer-book .identity h1 {
+  font-size: clamp(22px, 8.6vw, 37px);
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+}
+#app .officer-book .identity .grade-seal {
+  flex: none;
+}
+#app .officer-book .level {
+  white-space: nowrap;
+}
+#app .officer-book .sub {
+  overflow-wrap: anywhere;
+}
+#app .officer-book .sub small {
+  flex: none;
+}
+#app .officer-book .grid button {
+  padding: 0;
+}
+#app .officer-book .memory-link {
+  margin-bottom: 8px;
+}
+#app .officer-book button.slot:disabled {
+  opacity: 0.76;
+}
+#app .officer-book .troop button {
+  flex: none;
+}
+#app .officer-book .sheet-gear .slot b,
+#app .officer-book .pair .slot b {
+  overflow-wrap: anywhere;
+}
+#app .officer-book .sheet-gear .slot small {
+  line-height: 1.25;
+}
+@media (max-width: 370px) {
+  #app .officer-book .identity h1 {
+    font-size: 26px;
+  }
+  #app .officer-book .level {
+    font-size: 13px;
+  }
+  #app .officer-book .links {
+    gap: 6px;
+  }
+  #app .officer-book .level span {
+    font-size: 13px;
+  }
+  #app .officer-book .slot .jade-item-picture {
+    width: 34px;
+  }
+  #app .officer-book .slot b {
+    font-size: 17px;
+  }
+  #app .officer-book .troop button {
+    padding-inline: 9px;
+  }
+  #app .officer-book .troop b {
+    font-size: 16px;
+  }
+}
+@media (min-width: 600px) and (max-height: 560px) {
+  #app .officer-book .identity h1 {
+    font-size: 26px;
+  }
+}
+#app .officer-book .sheet-army {
+  background-image: url(../assets/jade/edicts/army.webp);
+}
+#app .officer-book .sheet-seals {
+  background-image: url(../assets/jade/edicts/seals.webp);
+}
+#app .officer-book .sheet-glyph {
+  background-image: url(../assets/jade/folio/talents.webp);
+}
+#app .officer-book .sheet-units {
+  background-image: url(../assets/jade/battle/units.png);
+}
+
+#app .officer-book .identity h1.long-name {
+  font-size: clamp(22px, 6.9vw, 30px);
+  white-space: nowrap;
+}
+#app .officer-book .level {
+  font-size: clamp(13px, 4vw, 16px);
+}
+#app .officer-book .signature b {
+  line-height: 1.1;
+}
+#app .officer-book .signature span {
+  line-height: 1.25;
+}
+@media (min-width: 371px) and (max-width: 420px) {
+  #app .officer-book .title.compact {
+    font-size: 17px;
+    transform: translateX(-15px);
+  }
+}
+@media (min-width: 540px) and (max-height: 560px) {
+  #app .officer-book .identity h1.long-name {
+    font-size: 25px;
+  }
 }

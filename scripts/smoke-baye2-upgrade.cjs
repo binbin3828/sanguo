@@ -70,7 +70,7 @@ async function readSaved(){
     await act('new');await tap('[data-action=scenario][data-id="5"]');
     await act('rulers');await tap('[data-ruler="张角"]');await act('start');
     await act('view-ruler');
-    assert.ok(await page.locator('.general-profile').isVisible());
+    assert.ok(await page.locator('.officer-book').isVisible());
     await page.evaluate(()=>window.bayeBack());
     await tap('.play-menu summary');await act('gallery59');
     assert.match(await page.locator('.rv-banner').innerText(),/黄巾|坛场/);

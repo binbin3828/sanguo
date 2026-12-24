@@ -17,7 +17,7 @@ async function exercise(browser,width,height){
   const shot=async title=>{
     await p.evaluate(()=>document.fonts.ready);
     const overflow=await p.evaluate(()=>{
-      const bad=[],root=document.querySelector('.sg-court[open],.sg-epilogue,.sg-history,.general-profile');
+      const bad=[],root=document.querySelector('.sg-court[open],.sg-epilogue,.sg-history,.officer-book');
       if(!root)return ['missing'];
       for(const node of [root,...root.querySelectorAll('nav,button,.sg-journal,li,h3,p,label,section,article')]){
         if(node.clientWidth&&node.scrollWidth>node.clientWidth+2)bad.push(node.className+' '+node.innerText.slice(0,26));
@@ -42,17 +42,15 @@ async function exercise(browser,width,height){
     await act('start');
     assert.equal(await p.locator('[data-action=open-saga]').count(),0);
     await act('view-ruler');
-    assert.match(await p.locator('.general-profile-head').innerText(),/刘备/);
-    const bonds=p.locator('.general-profile-abilities .sg-bonds');
-    assert.equal(await bonds.locator('h3.general-profile-section-title').innerText(),'羁绊');
-    assert.equal(await bonds.locator('summary').count(),0);
-    const peach=bonds.locator('li').filter({hasText:'桃园结义'});
-    assert.ok(await peach.isVisible());
-    assert.match(await peach.innerText(),/刘备、关羽、张飞/);
-    assert.match(await peach.locator('p').innerText(),/战意/);
-    await bonds.scrollIntoViewIfNeeded();
+    assert.match(await p.locator('.officer-book .hero').innerText(),/刘备/);
+    await tap('[data-go="tab:3"]');
+    const bonds=p.locator('.officer-book .tab3');
+    assert.equal(await bonds.locator('h3').first().innerText(),'桃园结义');
+    assert.deepEqual(await bonds.locator('.fellows').first().locator('b').allTextContents(),['刘备','关羽','张飞']);
+    assert.match(await bonds.locator('p').first().innerText(),/战意/);
     await shot('ruler');
-    await p.locator('.general-equipment-list').scrollIntoViewIfNeeded();
+    await tap('[data-go="tab:2"]');
+    assert.equal(await p.locator('.officer-book .slot').count(),2);
     await shot('equipment');
     await back();
     await p.evaluate(async()=>{

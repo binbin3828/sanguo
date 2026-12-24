@@ -6,7 +6,7 @@ const initial = () => ({
   commandMenu:null, mapPanel:null, confirmMonth:false, mapOrderDraft:null,
   pendingOrder:null, pendingDistribution:null, economyDraft:null,
   pendingItem:null, personnelReview:null, disposalSelection:[],
-  generalId:null, generalSkillId:null, directPromotion:false,
+  officerBook:null,
   diplomacyAction:null, embassy:null, realm:null,
   rescue:null, supplyDraft:null, raidReview:false,
   cityTab:'overview', officerFilter:'all', intelTab:'tasks',

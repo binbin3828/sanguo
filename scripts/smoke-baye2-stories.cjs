@@ -81,7 +81,8 @@ const assert=require('node:assert/strict');
         for(const who of id){
           assert.ok(await page.locator('[data-command-group=city] [data-id=officers][aria-pressed=true]').isVisible());
           await tap('view-general',who);
-          const link=page.locator('.general-profile .memory-link');
+          await page.locator('[data-go="tab:3"]').tap();
+          const link=page.locator('.officer-book .memory-link');
 
           assert.match(await link.innerText(),/望旗/);
           await link.scrollIntoViewIfNeeded();
@@ -105,7 +106,7 @@ const assert=require('node:assert/strict');
           assert.ok(await link.isVisible());
           assert.notEqual(await page.evaluate(()=>localStorage.getItem('sanguo-baye2-month-autoplay')),'1');
 
-          if(who===id[0])await tap('command-back');
+          if(who===id[0])await page.locator('#book-base [data-go=back]').tap();
         }
         await page.reload();
         await tap('open-chronicle-archive');

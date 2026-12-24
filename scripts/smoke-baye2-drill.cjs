@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
       page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
       const tap=(action,id)=>page.locator('[data-action="'+action+'"]'+(id===undefined?'':'[data-id="'+id+'"]')).first().tap();
       const shot=async stage=>{
-        const overflow=await page.locator('.drill,.drill button,.drill-changes dd,.strategy-command-dock button').evaluateAll(nodes=>
+        const overflow=await page.locator('.sheet-drill,.sheet-drill button,.drill,.drill button,.drill-changes dd,.strategy-command-dock button').evaluateAll(nodes=>
           nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
         assert.deepEqual(overflow,[]);
         if(process.env.SCREEN)await page.screenshot({path:'test-results/drill-'+stage+'-'+width+'.jpg'});
@@ -19,6 +19,7 @@ const assert=require('node:assert/strict');
         await tap('open-command','city');
         await tap('city-tab','officers');
         await page.locator('[data-action=view-general]').filter({hasText:'赵云'}).tap();
+        await page.locator('[data-go="tab:2"]').tap();
       };
       await page.goto(process.env.GAME_URL||'http://127.0.0.1:8080/');
       const load=async()=>{
@@ -43,8 +44,8 @@ const assert=require('node:assert/strict');
       });
       await load();
       await open();
-      assert.equal(await page.locator('[data-action=drill-open]').count(),0);
-      assert.equal(await page.locator('[data-action=branch-open]').count(),1);
+      assert.equal(await page.locator('[data-go=drill]').count(),0);
+      assert.equal(await page.locator('[data-go=branch]').count(),1);
       await load();
       await tap('open-command','personnel');
       await tap('open-command','items');
@@ -70,22 +71,23 @@ const assert=require('node:assert/strict');
       assert.deepEqual(after,['水军','水军',160,1,1,false]);
       await load();
       await open();
-      await tap('drill-open');
-      assert.match(await page.locator('.drill').innerText(),/免费切换/);
-      assert.equal(await page.locator('[data-action=drill-select]').count(),0);
-      assert.equal(await page.locator('[data-action=drill-confirm]').innerText(),'切换为弓兵');
+      await page.locator('[data-go=drill]').tap();
+      assert.match(await page.locator('.sheet-drill').innerText(),/免费切换/);
+      assert.equal(await page.locator('[data-go^="choose:"]').count(),0);
+      assert.equal(await page.locator('[data-go=change]').innerText(),'切换为弓兵');
       await shot('return');
-      await tap('drill-back');
-      assert.match(await page.locator('.general-profile-head').innerText(),/水军/);
+      await page.locator('.sheet-drill header button').tap();
+      assert.match(await page.locator('.officer-book .hero').innerText(),/水军/);
       for(const name of ['弓兵','水军','弓兵']){
-        await tap('drill-open');
-        await tap('drill-confirm');
-        assert.ok((await page.locator('.general-profile-head').innerText()).includes(name));
+        await page.locator('[data-go=drill]').tap();
+        await page.locator('[data-go=change]').tap();
+        assert.ok((await page.locator('.officer-book .hero').innerText()).includes(name));
       }
       await load();
       await open();
-      assert.match(await page.locator('.general-profile-head').innerText(),/弓兵/);
-      assert.match(await page.locator('[data-action=drill-open]').innerText(),/水军/);
+      assert.match(await page.locator('.officer-book .hero').innerText(),/弓兵/);
+      await page.locator('[data-go=drill]').tap();
+      assert.match(await page.locator('[data-go=change]').innerText(),/水军/);
       assert.deepEqual(await page.evaluate(async()=>{
         const {state}=(await import('/src/game/SaveStore.js')).readCheckpoint();
         return [state.cities.find(c=>c.name==='江夏').money,state.usedItems.length,state.orders.length];
@@ -105,12 +107,12 @@ const assert=require('node:assert/strict');
         },setup.officer);
         await load();
         await open();
-        await tap('drill-open');
-        assert.deepEqual(await page.locator('[data-action=drill-select]').evaluateAll(nodes=>nodes.map(n=>n.dataset.type)),['弓兵','水军']);
-        await page.locator('[data-action=drill-select][data-type="水军"]').tap();
+        await page.locator('[data-go=drill]').tap();
+        assert.deepEqual(await page.locator('[data-go^="choose:"]').evaluateAll(nodes=>nodes.map(n=>n.textContent.split(' · ')[0])),['弓兵','水军']);
+        await page.locator('[data-go="choose:1"]').tap();
         await shot('multiple');
-        await tap('drill-confirm');
-        assert.match(await page.locator('.general-profile-head').innerText(),/水军/);
+        await page.locator('[data-go=change]').tap();
+        assert.match(await page.locator('.officer-book .hero').innerText(),/水军/);
       }
       assert.deepEqual(errors,[]);
       console.log(width,'兵符解锁、冲突装备回库、同月免费切换和重载通过');

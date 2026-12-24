@@ -208,7 +208,7 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   const officer=page.locator('[data-action=view-general]').last();
   const id=await officer.getAttribute('data-id');
   await officer.tap();
-  await group('general');
+  await find('.officer-book[data-command-group=general]').waitFor();
   await back();
   await active('officer-filter','ready');
   assert.ok(await focused(`[data-action=view-general][data-id="${id}"]`));

@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
    page.on('console',m=>{if(/交互失败|绘制失败/.test(m.text()))errors.push(m.text())});
    const tap=a=>page.locator('[data-action="'+a+'"]').first().tap();
    const shot=async stage=>{
-     const overflow=await page.locator('.branch-compare,.branch-compare button,.drill,.drill-school,.drill-entry button,.strategy-command-dock button,.battle-detail-name,#branch-panel').evaluateAll(elements=>
+     const overflow=await page.locator('.sheet-branch,.branch button,.branch,.sheet-branch .body,.drill-entry button,.strategy-command-dock button,.battle-detail-name,#branch-panel').evaluateAll(elements=>
        elements.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.innerText));
      assert.deepEqual(overflow,[]);
      if(process.env.SCREEN)await page.screenshot({path:'test-results/branch-'+stage+'-'+width+'.jpg'});
@@ -46,12 +46,13 @@ const assert=require('node:assert/strict');
      await candidate.waitFor();
      await shot('roster');
      await candidate.tap();
-     await tap('branch-open');
-     assert.match(await page.locator('.drill-school').innerText(),/七进七出 × 神射兵[\s\S]*12 级生效[\s\S]*高望/);
+     await page.locator('[data-go="tab:2"]').tap();
+     await page.locator('[data-go=branch]').tap();
+     assert.match(await page.locator('.sheet-branch').innerText(),/七进七出 × 神射兵[\s\S]*高望[\s\S]*12 级习得战法后生效/);
      await shot('archer');
-     assert.match(await page.locator('.drill').innerText(),/神射兵/);
+     assert.match(await page.locator('.sheet-branch').innerText(),/神射兵/);
      assert.ok(await page.evaluate(()=>window.bayeBack()));
-     assert.equal(await page.locator('[data-action=drill-open]').count(),0);
+     assert.equal(await page.locator('[data-go=drill]').count(),0);
      // Use a separate cavalry fixture to test cavalry promotions and battle effects.
      await page.evaluate(async()=>{
        const {checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');
@@ -61,19 +62,21 @@ const assert=require('node:assert/strict');
      });
      await load();
      await open();
-     await tap('branch-open');
-     await page.locator('[data-action=branch-select][data-id=scout]').tap();
-     assert.match(await page.locator('.drill-school').innerText(),/轻骑兵[\s\S]*轻行/);
+     await page.locator('[data-go="tab:2"]').tap();
+     await page.locator('[data-go=branch]').tap();
+     await page.locator('[data-go="choose:1"]').tap();
+     assert.match(await page.locator('.sheet-branch').innerText(),/轻骑兵[\s\S]*轻行/);
      await shot('cavalry');
-     await page.locator('[data-action=branch-select][data-id=lancer]').tap();
-     await tap('branch-confirm');
-     assert.match(await page.locator('.general-profile-head').innerText(),/重骑兵/);
+     await page.locator('[data-go="choose:0"]').tap();
+     await page.locator('[data-go=promote]').tap();
+     assert.match(await page.locator('.officer-book .hero').innerText(),/重骑兵/);
      await load();
      await open();
-     await tap('branch-open');
-     await page.locator('[data-action=branch-select][data-id=scout]').tap();
-     assert.ok(await page.locator('[data-action=branch-confirm]').isDisabled());
-     assert.match(await page.locator('.drill').innerText(),/本月已进阶/);
+     await page.locator('[data-go="tab:2"]').tap();
+     await page.locator('[data-go=branch]').tap();
+     await page.locator('[data-go="choose:1"]').tap();
+     assert.equal(await page.locator('[data-go=promote]').count(),0);
+     assert.match(await page.locator('.sheet-branch').innerText(),/本月已进阶/);
      const scene=await page.evaluate(async()=>{
        const {GameModel}=await import('/src/game/GameModel.js');
        const {checkpoint,readCheckpoint}=await import('/src/game/SaveStore.js');

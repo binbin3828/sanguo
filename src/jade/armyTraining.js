@@ -1,11 +1,8 @@
-import {schoolText} from '../game/ArtTactics.js';
 import {combatRatings} from '../game/CombatRatings.js';
 import {commandOf} from '../game/Cultivation.js';
-import {arts, artId, ART_LEVEL} from '../game/BattleArts.js';
-import {activeBranch,armyTitle,branches,branchOptions,branchError,BRANCH_LEVEL} from '../game/ArmyBranches.js';
-import {branchPreview,alternateArmies,armyName,drillPreview,switchError,equipmentBattlePreview} from '../game/ArmyTraining.js';
+import {equipmentBattlePreview} from '../game/ArmyTraining.js';
 
-const roles={
+export const roles={
   步兵:'贴身作战，八面迎敌，近身克制弓兵。',
   骑兵:'机动突进，直线攻敌，平原克制步兵。',
   弓兵:'隔格射击，登山守城更远，提防近身。',
@@ -79,62 +76,4 @@ export function sealPreview(plan,safe){
   return `<div class="drill loadout-battle">
     <p class="drill-role">永久解锁${plan.type}，可免费切回原兵种</p>
     ${armyComparison(plan,safe)}</div>`;
-}
-
-export function switchArmySheet(game,city,g,chosen,{commandSheet,armyLabel,safe}){
-  const options=alternateArmies(game.state,g);
-  const plan=drillPreview(game,city,g,chosen);
-  const {type,after}=plan;
-  const error=switchError(game,g,type);
-  const choices=options.map(t=>`<button data-action="drill-select" data-type="${t}" aria-pressed="${type===t}">
-    ${armyLabel(t)}<small>${t===g.drill?.original?'原兵种':'兵符解锁'}</small></button>`).join('');
-  const body=`<div class="drill">
-    ${options.length>1?`<div class="drill-choices">${choices}</div>`:''}
-    <p class="drill-role">${roles[type]}</p>
-    ${armyComparison(plan,safe)}
-    <p class="drill-cost ${error?'drill-warn':''}" role="status">${safe(error||'免费切换 · 不消耗兵符和武将令')}</p>
-    <p>保留等级、兵力、专属战法和各兵种的进阶路线。未接令时可在原兵种与兵符解锁的兵种之间反复切换。</p>
-  </div>`;
-  const primary=`<button class="button primary" data-action="drill-confirm" data-type="${type}" ${error?'disabled':''}>切换为${after.title}</button>`;
-  return commandSheet(city,'切换兵种',body,{group:'drill',subtitle:g.name+' · '+armyTitle(g)+' · LV.'+g.level,
-    backAction:'drill-back',backLabel:'返回武将',primary});
-}
-
-export function promotionSheet(game,city,g,chosen,commandSheet,backLabel='返回武将'){
-  const options=branchOptions(g.armsType);
-  const type=armyName(g.armsType);
-  const terrain=type==='水军'?'水面':'平原';
-  const error=branchError(game,g,chosen);
-  const cards=options.map(id=>{
-    const info=branches[id],panel=branchPreview(game,city,g,id);
-    const tag=activeBranch(g)===id?'现役':info.title;
-    return `<button data-action="branch-select" data-id="${id}" aria-pressed="${chosen===id}">
-      <strong>${info.name}</strong><small>${tag}</small>
-      ${mask(panel.mask,info.name+terrain+'原地普攻范围')}
-      <b>移动 ${panel.move}</b>
-      <span>${info.text}</span>
-    </button>`;
-  }).join('');
-  const body=`<div class="drill">
-    <p class="drill-key">${terrain}原地普攻范围 · 计入现有装备</p>
-    <div class="branch-compare">${cards}</div>
-    <div class="drill-school" aria-live="polite">
-      <strong>${arts[artId(g)]?.name || '战法'} × ${branches[chosen].name}</strong>
-      <small>${g.level<ART_LEVEL?ART_LEVEL+' 级生效':'战法联动'}</small>
-      <p>${schoolText(chosen)}</p>
-    </div>
-    <p role="status" class="drill-cost">${error || '选定后本月不能更改'}</p>
-    <p>进阶免费，不占武将令。每月可选一次，转兵后保留已选路线，转回时自动生效。</p>
-  </div>`;
-  const primary=`<button class="button primary" data-action="branch-confirm" data-id="${chosen}" ${error?'disabled':''}>选定${branches[chosen].name}</button>`;
-  return commandSheet(city,'兵种进阶',body,{group:'promotion',subtitle:g.name+' · '+armyTitle(g)+' · LV.'+g.level,
-    backAction:'drill-back',backLabel,primary});
-}
-
-export function drillEntry(state,g){
-  const options=alternateArmies(state,g),current=branches[activeBranch(g)];
-  return `<div class="drill-entry">
-    <button data-action="branch-open"><strong>兵种进阶</strong><span>${current?current.name+' · '+current.title:g.level>=BRANCH_LEVEL?'可进阶':'10 级解锁'}</span></button>
-    ${options.length?`<button data-action="drill-open"><strong>切换兵种</strong><span>${options.length===1?options[0]:options.length+' 种可选'}</span></button>`:''}
-  </div>`;
 }

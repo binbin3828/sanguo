@@ -35,13 +35,18 @@ async function check(browser,width){
     await tap('city-tab','officers');
     for(const [i,id] of ids.entries()){
       await tap('view-general',id);
-      const panel=page.locator('.general-profile');
-      const xp=panel.locator('.general-experience');
+      const panel=page.locator('.officer-book');
+      const xp=panel.locator('.xp');
       assert.equal(await xp.locator('strong').innerText(),'经验');
       assert.match(await xp.locator('span').innerText(),i===6?/已满级/:/^67\//);
       assert.equal(await xp.locator('progress').evaluate(p=>p.value),i===6?100:67);
       assert.doesNotMatch(await panel.innerText(),/培养|研修|潜能|立志|精修|改修|undefined/);
       assert.ok(await xp.evaluate(p=>p.scrollWidth<=p.clientWidth+1));
+      await panel.locator('[data-go=growth]').tap();
+      assert.match(await panel.locator('.sheet-growth').innerText(),/如何获得经验/);
+      await panel.locator('.sheet-growth summary').first().tap();
+      assert.match(await panel.locator('.sheet-growth').innerText(),/在职每月/);
+      assert.ok(await page.evaluate(()=>window.bayeBack()));
       assert.ok(await page.evaluate(()=>window.bayeBack()));
       await page.locator('[data-action=view-general]').first().waitFor();
     }

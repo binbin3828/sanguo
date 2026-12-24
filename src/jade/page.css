@@ -82,7 +82,7 @@
 #app .jade-campaign .world-map-dialog header {background:none;border-bottom:var(--jade-border)}
 #app .jade-campaign .play-footer .play-end-month {padding-inline:0;letter-spacing:.05em}
 #app .world-city-detail, #app .world-city-owned-hints button {color:var(--jade-ink)}
-#app .ca-sheet [data-ca-step], #app .op-picker [data-op-step] {font:700 14px var(--jade-body);padding:0}
+#app .ca-sheet [data-ca-step] {font:700 14px var(--jade-body);padding:0}
 #app .task-banner:has(.cp-switch) {touch-action:pan-y pinch-zoom;user-select:none;padding-inline-start:2cqw}
 #app .cp-switch {
   display:grid;grid-template-columns:44px clamp(92px,24cqw,114px) 44px;
@@ -125,8 +125,7 @@
   .save-dialog .save-slot-actions button:is([data-action=save-slot],[data-action=load-slot]),
   .campaign-ending-footer button:is(:last-child,.chronicle-save):enabled,
   button.jade-key.is-main, .df-sheet [data-df-confirm], .df-choices button[aria-pressed=true],
-  .ca-sheet [data-ca-locate], .op-sheet footer button.op-primary,
-  .op-paper :is(.op-directions,.op-replace) button[aria-pressed=true],
+  .ca-sheet [data-ca-locate],
   .fo-replies button.fo-yes:enabled, .world-panel-primary:enabled,
   .rq-sheet .rq-next, .rq-recovery button
 ) {

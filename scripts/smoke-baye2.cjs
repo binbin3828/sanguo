@@ -35,15 +35,22 @@ await p.locator('.world-food-ledger').waitFor();
 await tap('close-map-panel');
 await openZhao();
 assert.equal(await p.locator('[data-action=train]').count(),0);
-assert.match(await p.locator('.general-talents').innerText(),/破阵突击/);
-await tap('open-loadout');
-await p.locator('[data-op-close]').tap();
+assert.match(await p.locator('.officer-book .talents').innerText(),/破阵突击/);
+await p.locator('[data-go="tab:2"]').tap();
+await p.locator('[data-go=gear]').tap();
+await p.locator('.sheet-gear [data-go=back]').first().tap();
 assert.equal(await p.evaluate(()=>window.bayeBack()),true);
 assert.ok(await p.locator('[data-command-group=city] [data-id=officers][aria-pressed=true]').isVisible());
 await p.reload();
 await p.locator('[data-action="load-slot"][data-slot="0"]').tap();
 await openZhao();
-assert.match(await p.locator('.general-experience').innerText(),/经验/);
+assert.match(await p.locator('.xp').innerText(),/经验/);
+// Read-only visits don't rotate autosaves. Make a real second revision
+// before exercising the two-generation recovery check below.
+await p.locator('[data-go=troop]').tap();
+await p.locator('#qty').fill('99');
+await p.locator('[data-go=assign]').tap();
+assert.match(await p.locator('.officer-book .troop b').innerText(),/^99$/);
 console.log('recovered');
 console.log(await p.evaluate(async()=>{
  const {loadCatalog}=await import('/src/game/GameData.js');
