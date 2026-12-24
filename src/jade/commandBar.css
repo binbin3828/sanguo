@@ -224,6 +224,18 @@
 }
 #app .world-target-hint {gap:8px;padding-inline:3.6%;font-size:clamp(13px,3.65vw,16px)}
 #app .world-target-hint .jw-layers {font-size:14px}
+#app .march-target-hint {flex-wrap:nowrap}
+#app .march-target-hint .jw-menu {display:contents}
+#app .world-target-hint.march-target-hint .march-cancel {
+  flex:none;white-space:nowrap;gap:5px;padding-inline:12px;font-size:15px;
+  color:#fff4d8;background:linear-gradient(#ab7937,#f4d594 48%,#805327);
+}
+#app .march-target-hint .march-cancel::before {
+  inset:1px 1px 2px;background:var(--jade-grain),linear-gradient(155deg,#384844,#202f30);
+  box-shadow:inset 0 0 0 2px #202f30,inset 0 0 0 3px #dbb67899;
+}
+#app .march-target-hint .march-cancel svg {color:#f4cf8e}
+#app .march-target-hint .march-cancel:active {transform:translateY(1px);filter:brightness(.82)}
 #app .world-target-hint:has(>button.button) {flex-wrap:wrap}
 #app .world-target-hint:has(>button.button)>[aria-live] {flex:0 0 100%;order:-1;text-align:center}
 #app .world-target-hint:has(>button.button) .button {flex:1}
@@ -240,6 +252,7 @@
 @media(orientation:landscape) {
   #app .world-target-hint {padding-inline:5px;gap:4px;font-size:13px}
   #app .world-target-hint .jw-layers svg {display:none}
+  #app .world-target-hint.march-target-hint .march-cancel {padding-inline:8px;font-size:14px}
   #app .play-header .jw-menu {margin-right:3px}
 }
 @media(max-height:500px) {
@@ -263,6 +276,47 @@
   #app .play-header .jw-menu .play-menu-panel {right:0}
   #app .play-city-dock .chapter-bar button {height:48px}
   #app .world-city-hints.world-city-owned-hints {margin-block:1px 4px}
+}
+
+/* Keep the route and its map control visible while adjusting supplies. */
+#app .convoy-destination {
+  position:relative;isolation:isolate;display:grid;grid-template-columns:23% minmax(0,1fr) auto;
+  width:100%;min-height:clamp(76px,22cqw,104px);align-items:center;text-align:left;
+  padding:6px 4% 6px 0;gap:2cqw;margin:0;border:0;border-block:var(--jade-border);
+  background:var(--jade-sheet);border-radius:0;box-shadow:none;color:var(--ink);
+  cursor:pointer;touch-action:manipulation;
+}
+#app .convoy-destination::before {
+  content:'';position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg,transparent,#fbf2da44 15%,#fbf2dbed 33%,#fbf2dbe6 52%,#fbf2db3d 87%),
+    url('../assets/jade/world/scroll.png') center 40%/100% auto no-repeat;
+}
+.convoy-town {
+  display:block;aspect-ratio:3/2;width:96%;justify-self:end;align-self:end;margin-bottom:3px;
+  background:url('../assets/jade/world/towns.webp') 0 100%/200% 200% no-repeat;
+  filter:drop-shadow(0 2px 2px #fff2ce);
+}
+.convoy-ends {display:grid;justify-items:start;gap:5px;text-shadow:0 1px 2px #fff9ea}
+.convoy-ends strong {font:400 clamp(19px,5.9cqw,28px)/1.14 var(--jade-font);white-space:nowrap}
+.convoy-arrow {color:var(--jade-ink);font:700 .9em/1 var(--jade-body)}
+#app .convoy-ends small {font:600 clamp(13px,3.6cqw,16px)/1.25 var(--jade-body);color:var(--jade-ink)}
+#app .convoy-ends .exposed {color:#932e17}
+#app .convoy-destination .ink-key {
+  min-width:clamp(78px,23cqw,108px);gap:5px;padding-inline:2.7cqw;
+  font-size:clamp(15px,4.3cqw,19px);white-space:nowrap;
+}
+#app .convoy-destination .ink-key::before {box-shadow:inset 0 0 0 2px #fff6db,inset 0 0 0 3px #cfb17a}
+#app .convoy-destination:enabled:active .ink-key {transform:translateY(2px);filter:brightness(.87)}
+#app .convoy-destination:focus-visible {outline:2px solid var(--jade-ink);outline-offset:-3px}
+#app .economy-form .convoy-note {margin:6px 0 0;font-size:clamp(13px,3.7cqw,16px)}
+#app .economy-form .provision-line .ink-key[aria-pressed=true] {color:var(--jade-ink)}
+#app .economy-form .provision-line .ink-key:disabled {color:#504532;opacity:.72}
+@media(max-height:480px) {
+  #app .convoy-destination {min-height:54px;padding-block:3px;grid-template-columns:16% minmax(0,1fr) auto}
+  .convoy-town {max-width:68px;margin:0}
+  .convoy-ends {gap:2px}
+  .convoy-ends strong {font-size:19px}
+  #app .convoy-ends small {font-size:13px}
 }
 
 /* Native ranges keep keyboard and screen reader support. The full row is touchable. */
@@ -321,6 +375,11 @@
 #app .march-check .provision-hint {line-height:1.45;font-size:clamp(13px,3.7cqw,16px)}
 
 #app .jw-map-orders .task-head {z-index:4}
+#app .jw-map-orders .task-bar .jw-layers {justify-self:start}
+#app .jw-map-orders .jw-layers:not([data-current=realm]) {color:var(--jade-red)}
+@container (max-width:302px) {
+  #app .jw-map-orders .task-bar .jw-layers svg {display:none}
+}
 #app .jw-map-orders[data-order=relief] .task-bar .world-map-tools {padding-inline:6px}
 @container (max-width:405px) {
   #app .jw-map-orders[data-order=relief] .task-bar .world-map-tools svg {display:none}

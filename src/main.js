@@ -1468,6 +1468,23 @@ function distributionMarch(){
   return ui.game.state.ruleset==='baye2' && order?.type==='battle' && order.sourceId===ui.cityId ? order.march || order : null;
 }
 
+function transportBanner(city,target,route,count) {
+  const name=route
+    ? `${safe(city.name)} <span class="convoy-arrow">→</span> ${safe(target.name)}`
+    : `${safe(city.name)}出发`;
+  const detail=route ? (route.risk?'途经前线':'腹地安全') : (count?`可运往 ${count} 座己城`:'暂无可达城池');
+  return `<button type="button" class="convoy-destination" data-action="economy-map-target" ${count?'':'disabled'}>
+    <span class="convoy-town" aria-hidden="true"></span>
+    <span class="convoy-ends"><strong>${name}</strong><small class="${route?.risk?'exposed':''}">${detail}</small></span>
+    <span class="ink-key">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 6l6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/>
+        <path d="M4.5 15.5q3-7 7-4t8-3" stroke-dasharray="1 3"/>
+      </svg>${route?'改选':'地图选城'}
+    </span>
+  </button>`;
+}
+
 function commandDialog(game,agenda) {
   const group = ui.commandMenu;
   if (!group) return '';
@@ -1524,7 +1541,7 @@ function commandDialog(game,agenda) {
     if (relicText[item.name]) return safe([relicRank[item.name], ...equipmentEffects(game,item.name)].join(' · '))+source;
     return safe((relicRank[item.name] ? relicRank[item.name] + ' · ' : '') + (good?.description || [good?.force ? `武力 +${good.force}` : '', good?.intelligence ? `智力 +${good.intelligence}` : '', good?.speed ? `移动 +${good.speed}` : '', good?.armyType ? `转为${armyName(good.armyType)}` : ''].filter(Boolean).join(' · ') || '道具'))+source;
   };
-  let body = '', footerAction = '';
+  let body = '', footerAction = '', banner = '';
   if (group === 'exchange') {
     const draft = ui.economyDraft;
     const max = exchangeLimit(city, draft.direction);
@@ -1536,12 +1553,16 @@ function commandDialog(game,agenda) {
   else if (group === 'transport') {
     const draft = ui.economyDraft;
     const targets = game.transportTargets(city.id);
-    const route=draft.targetId==null?null:convoyRoute(game,city.id,draft.targetId);
+    const target=targets.find(item=>item.city.id===draft.targetId)?.city;
+    const route=target && convoyRoute(game,city.id,target.id);
+    const via=route?.road.slice(1,-1).map(id=>safe(game.city(id).name)).join('、');
+    banner=transportBanner(city,target,route,targets.length);
     const risk=game.localBenefit(city,'risk'), loss=game.localBenefit(city,'loss');
     const relief=[risk && `遇劫率降低 ${risk} 个百分点`,loss && `遇劫损失率降低 ${loss} 个百分点`].filter(Boolean).join('，');
-    body = `<div class="economy-form"><p>月底送达，押送消耗 8 体力。腹地安全，前线可派高统率武将降低风险。${relief?'本城发运，'+relief+'。':''}</p>${route?`<p class="convoy-brief">${route.road.map(id=>safe(game.city(id).name)).join(' → ')} · ${route.risk?'途经前线，选将可查看风险':'腹地安全'}</p>`:''}<div class="command-detail-title">目的城</div><button class="economy-map-button" data-action="economy-map-target">${draft.targetId == null ? '打开天下地图选择目的城' : `目的城：${safe(game.city(draft.targetId)?.name || '')} · 重新选择`}</button>${[['food','粮草'],['money','金钱'],['troops','后备兵']].map(([key,label])=>
+    body = `<div class="economy-form"><p class="convoy-note">${via?`经${via}，`:''}月底送达，押送消耗 8 体力。${route?.risk?'选将时可查看遇劫风险，高统率有助于降低风险。':''}${relief?'本城发运，'+relief+'。':''}</p>${[['food','粮草'],['money','金钱'],['troops','后备兵']].map(([key,label])=>
       amountSlider('transport',key,label,draft[key],{max:city[key],hint:'本城现有 '+fmt(city[key])})).join('')}<div class="economy-preview">输送 ${fmt(draft.food)} 粮、${fmt(draft.money)} 金、${fmt(draft.troops)} 后备兵</div></div>`;
-    footerAction = btn('选择押送武将', 'economy-choose-general', 'primary', !targets.some(item => item.city.id === draft.targetId) ? '未选目的城' : economyReason(city, draft));
+    footerAction = route ? btn('选择押送武将','economy-choose-general','primary',economyReason(city,draft))
+      : btn('选择目的城','transport-pick-city','primary',targets.length?'':'无可达城池');
   }
   else if (group === 'items') {
     const {stored,captured} = cityTreasureCounts(city);
@@ -1635,7 +1656,7 @@ function commandDialog(game,agenda) {
   }
   const nested = ['distribution', 'captives', 'diplomacy-targets', 'exchange', 'transport', 'items', 'give', 'item-people', 'confiscate'].includes(group);
   return commandSheet(city, title, body, {
-    group, backAction: nested ? 'command-back' : 'close-command',
+    group, banner, backAction: nested ? 'command-back' : 'close-command',
     backLabel: ui.pendingItem?.fromWorldReport ? '返回月报'
       : group==='distribution' && ui.mapOrderDraft?.march ? '返回出征' : backLabel,
     primary: footerAction
@@ -1685,24 +1706,31 @@ function mapPickerFooter({targets,blocked,recovery,type}) {
   const hint=targets.length
     ? `<strong>点选亮起的${task.own?'己城':'城池'}</strong><small>${task.next}</small>`
     : `<strong>${safe(blocked || '暂无可选城池')}</strong><small>${recovery?'可先处理下方事项':'返回后可切换出发城'}</small>`;
+  const layers=`<div class="jw-menu">${worldScaleButton()}</div>`;
+  const message=`<div aria-live="polite">${hint}</div>${recovery ? btn(recovery.label,recovery.action,'quiet') : ''}`;
+  if(type==='battle')return `<div class="world-target-hint march-target-hint">
+    ${message}
+    <button type="button" class="ink-key march-cancel" data-action="cancel-map-order">
+      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg>取消操作
+    </button>${layers}</div>`;
   const back=type==='relief'?'取消':pages.label;
   return `<div class="world-target-hint">
     <button class="ink-key" data-action="cancel-map-order">${safe(back)}</button>
-    <div aria-live="polite">${hint}</div>${recovery ? btn(recovery.label,recovery.action,'quiet') : ''}
-    <div class="jw-menu">${worldScaleButton()}</div></div>`;
+    ${message}${layers}</div>`;
 }
 
 function mapToolbar(game, order) {
   if (!order) return '';
   const {title,action} = MAP_ORDERS[order.type];
   const relief=order.type==='relief';
+  const leading=order.type==='battle'?'<span data-layer-slot></span>':relief?'':playMenu(true);
   const choices=marchChoices(game,order);
   const list=order.targets.length ? `<button type="button" class="world-map-tools ink-key" data-action="open-map-panel" data-id="destinations" aria-haspopup="dialog">
     <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
       <path d="M1 4h3m3 0h12M1 10h3m3 0h12M1 16h3m3 0h12"/>
     </svg>${relief?'城池列表':'列表'}</button>` : '';
   return `<div class="jw-map-orders" data-order="${order.type}">
-    <div class="task-head">${taskBar(title,null,null,list,'target-title',relief?'':playMenu(true))}
+    <div class="task-head">${taskBar(title,null,null,list,'target-title',leading)}
       <div class="task-context">${safe(order.source.name)}${action} · ${order.targets.length} 城可选</div></div>
     <section class="jw-order-choices" aria-label="选择目标城池">
       ${mapCityRows(game,order.targets,order,choices)}
@@ -5227,7 +5255,7 @@ app.addEventListener('click', event => {
       draft.amount=draft.amounts[draft.direction] ?? exchangeDefault(ui.game,ui.game.city(draft.cityId),draft.direction);
     }
     else if (a === 'economy-preset') ui.economyDraft.amount = Number(t.dataset.id);
-    else if (a === 'economy-map-target')pages.open(t,{economyDraft:ui.economyDraft,mapOrderDraft:{type:'transport',sourceId:ui.economyDraft.cityId}});
+    else if (a === 'economy-map-target' || a === 'transport-pick-city')pages.open(t,{economyDraft:ui.economyDraft,mapOrderDraft:{type:'transport',sourceId:ui.economyDraft.cityId}});
     else if (a === 'economy-choose-general') {
       const draft = ui.economyDraft, city = ui.game.city(draft.cityId);
       if (draft.type === 'exchange') {
@@ -5912,7 +5940,8 @@ app.addEventListener('input', event => {
     const requested = draft.type==='transport'?readAmount(event.target):Number(event.target.value);
     draft[key] = Number.isSafeInteger(requested) && event.target.value !== '' ? requested : 0;
     if(key==='food')draft.foodManual=true;
-    setDisabledReason(app.querySelector('[data-action="economy-choose-general"]'), economyReason(city, draft));
+    const chooseGeneral=app.querySelector('[data-action="economy-choose-general"]');
+    if(chooseGeneral)setDisabledReason(chooseGeneral,economyReason(city,draft));
     app.querySelector('.economy-preview').textContent = draft.type === 'exchange' ? exchangePreview(ui.game,city,draft) : `输送 ${fmt(draft.food)} 粮、${fmt(draft.money)} 金、${fmt(draft.troops)} 后备兵`;
     if (draft.type === 'exchange') {
       app.querySelector('[data-exchange-amount]').innerHTML = `${fmt(draft.amount)} <small>/ 最多 ${fmt(max)}</small>`;

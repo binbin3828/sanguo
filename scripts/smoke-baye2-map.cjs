@@ -632,10 +632,15 @@ async function draft({page,find,click,tap,back,text,active,shot,checkMap,group,s
   await tap('switch-city',data.id);
   await click('.edict-book footer [data-id=domestic]');
   await tap('open-economy','transport');
-  await tap('economy-map-target');
-  await click('.map-city[data-city=吴]');
-  await click('[data-economy-input=food]');
+  const nextStep='[data-command-group=transport] footer .primary';
+  assert.equal(await text(nextStep),'选择目的城');
+  assert.match(await text('.convoy-destination'),/地图选城/);
   await click('[data-economy-input=money]');
+  await tap('transport-pick-city');
+  await click('.map-city[data-city=吴]');
+  assert.match(await text('.convoy-destination'),/吴[\s\S]*改选/);
+  assert.equal(await text(nextStep),'选择押送武将');
+  await click('[data-economy-input=food]');
   const cargo=()=>page.locator('[data-economy-input]').evaluateAll(els=>els.map(e=>e.value));
   const saved=await cargo();
   assert.ok(Number(saved[0])>0&&Number(saved[1])>0);

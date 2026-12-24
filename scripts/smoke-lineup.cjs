@@ -81,7 +81,19 @@ async function exercise(browser,width,height){
     await tap('open-command','military');await tap('open-command','distribution');
     await check('supply');await tap('distribute-all');await check('refill');await back();
     await tap('menu-distribute-general',id('关羽'));await check('distribute');await back();await back();
-    await tap('start-map-order','battle');await el('.map-city[data-id="'+target+'"]:visible').tap();
+    await tap('start-map-order','battle');
+    assert.equal(await el('#target-title').innerText(),'选择目标城');
+    assert.equal(await p.locator('.play-menu').count(),0);
+    const cancel=act('cancel-map-order'),layers=el('.jw-map-orders .task-bar .jw-layers');
+    assert.equal((await cancel.innerText()).trim(),'取消操作');
+    const left=await layers.boundingBox(),right=await cancel.boundingBox();
+    assert.ok(left.x+left.width<right.x && left.y+left.height<right.y);
+    assert.ok(Math.min(left.width,left.height,right.width,right.height)>=44);
+    await check('destination');
+    await layers.tap();await el('.jw-layer-panel[open]').waitFor();await back();
+    await cancel.tap();await el('.edict-book[data-chapter=military]').waitFor();
+    await tap('start-map-order','battle');
+    await el('.map-city[data-id="'+target+'"]:visible').tap();
     await el('.march-officer').waitFor();
     const shown=await p.locator('.roll-warrior').evaluateAll(nodes=>nodes.map(row=>{
       const read=q=>row.querySelector(q).textContent;

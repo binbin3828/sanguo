@@ -4388,7 +4388,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 
 /* Resource controls and lists use the campaign's wood and bronze palette. */
 .economy-form input[type="range"], .battle-cargo-controls input[type="range"], .strategy-distribution-body input[type="range"] { width:100%; min-height:44px; padding:0; border:0; background:transparent; accent-color:#d9a65e; }
-.economy-map-button { min-height:44px; padding:8px 12px; border:1px solid #a78358; border-radius:8px; background:#493629; color:#f3dfbc; text-align:left; }
 .general-arm-frame { display:grid; place-items:center; flex:none; width:40px; height:40px; margin-right:8px; border:1px solid #b18b5c; border-radius:6px; background:#32241b; }
 .general-arm-frame img { width:32px; height:32px; object-fit:contain; }
 .nowrap { white-space:nowrap; }

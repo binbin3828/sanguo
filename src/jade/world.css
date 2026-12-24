@@ -338,7 +338,7 @@ html[data-quality=light] .jade-atlas.jw-transition { transition:none }
   padding:0 0 0 10px; height:44px; color:var(--jade-ink);
 }
 .jade-campaign .world-target-hint .edict-art { flex:none; width:34px }
-.jade-campaign .world-target-hint > div:first-of-type { flex:1 }
+.jade-campaign .world-target-hint > [aria-live] { flex:1; min-width:0 }
 .jade-campaign .world-target-hint strong { display:block; font-size:1.05em }
 .jade-campaign .world-target-hint {
   display:flex; align-items:center; grid-area:auto; color:var(--jw-text); align-self:auto; gap:9px; min-height:54px; border-top:var(--jade-border);
