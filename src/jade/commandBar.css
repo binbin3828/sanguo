@@ -127,9 +127,24 @@
 #app .play-header .jw-menu :is(.play-icon-button,.cp-count) {
   display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;
   width:44px;height:clamp(46px,7.25dvh,67px);margin:0;padding-bottom:6px;
-  background:var(--jade-key);color:#fff4d1;border:1px solid #926231;
-  box-shadow:inset 0 0 0 2px var(--jade-ink), inset 0 0 0 3px #d5a75a;
-  clip-path:polygon(0 0,100% 0,100% 86%,50% 100%,0 86%);font:600 14px/1 var(--jade-body);
+  position:relative;isolation:isolate;color:#fff4d1;border:0;border-radius:0;box-shadow:none;
+  --flag-shape:polygon(0 0,100% 0,100% 86%,50% 100%,0 86%);
+  background:#ac7b39;clip-path:var(--flag-shape);font:600 14px/1 var(--jade-body);
+}
+#app .play-header .jw-menu :is(.play-icon-button,.cp-count)::before,
+#app .play-header .jw-menu :is(.play-icon-button,.cp-count)::after {
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+}
+#app .play-header .jw-menu :is(.play-icon-button,.cp-count)::before {
+  inset:1px;clip-path:var(--flag-shape);background:var(--jade-key);
+}
+/* Trace both slopes of the pennant, leaving the wave pattern visible inside. */
+#app .play-header .jw-menu :is(.play-icon-button,.cp-count)::after {
+  inset:3px;background:#d5a75a;
+  clip-path:polygon(evenodd,
+    0 0,100% 0,100% 86%,50% 100%,0 86%,0 0,
+    1px 1px,calc(100% - 1px) 1px,calc(100% - 1px) calc(86% - .7px),
+    50% calc(100% - 1px),1px calc(86% - .7px),1px 1px);
 }
 #app .play-header .cp-count b {font:700 12px/1.15 var(--jade-numbers)}
 #app .play-header .cp-reign strong {font-size:min(clamp(22px,7.8vw,36px),calc(98cqi / var(--jw-heading-chars)))}
@@ -137,10 +152,16 @@
   position:absolute;z-index:2;left:5px;top:calc(43% + 26px);display:flex;
   align-items:center;justify-content:center;flex-direction:column;gap:1px;
   width:44px;min-height:44px;padding:0;font:600 14px/1.1 var(--jade-body);
-  background:#fff9eaed;color:var(--jw-wood);border:1px solid #96703e77;border-radius:3px;
+  color:var(--jw-wood);
+}
+#app .play-map>:is(.jw-scale,.jw-layers) {
+  --play-key-corner:var(--corner);
+  --play-key-bevel:var(--jade-sheet);
+  clip-path:var(--jade-cut);isolation:isolate;border:0;border-radius:0;box-shadow:none;
+  background:linear-gradient(#c99747,#e3bd74 55%,#92612b);
 }
 #app .jade-map-window:has(.jr-local)~.jw-layers {top:52px}
-#app .play-map>.jw-layers:not([data-current=realm]) {background:var(--jade-ink);color:#fff7d9}
+#app .play-map>.jw-layers:not([data-current=realm]) {--play-key-bevel:var(--jade-ink);color:#fff7d9}
 #app .ca-city-line .world-city-identity {gap:3px 6px}
 #app .ca-city-line .world-city-identity small {border:0;padding:0;font-weight:500}
 #app .ca-city-line .world-city-detail {

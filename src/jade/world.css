@@ -82,14 +82,11 @@
   min-height: calc(var(--jw-bar) * .46); gap: 6px; color: #33291c;
   font: 600 clamp(15px,3.85vw,19px)/1.1 var(--jw-font); -webkit-text-stroke: 0;
 }
-.jade-campaign .play-header .play-icon-button::before,
-.jade-campaign .play-header .play-icon-button::after { display: none }
 .jade-campaign .play-menu-icon { width: 16px; height: 13px; border-width: 2px }
 .jade-campaign .play-menu-icon::after { height: 2px; margin-top: -1px }
 .jade-campaign .jw-scale {
   position:absolute; z-index:2; left:5px; top:43%; transform:translateY(-50%); flex-direction:column;
-  width:44px; min-height:44px; gap:2px; color:var(--jw-wood); background:#fff9ead9;
-  border:1px solid #96703e77; border-radius:3px; font-size:14px;
+  width:44px; min-height:44px; gap:2px; color:var(--jw-wood); font-size:14px;
 }
 .jade-campaign .jade-map-window:has(.jr-local) + .jw-scale { top:4px; transform:none }
 .jade-campaign .jw-menu .jw-layer-panel {
@@ -124,7 +121,6 @@
 .jade-campaign :is(.jw-mark,.jw-guide span).truce { background:#63407c }
 .jade-campaign :is(.jw-mark,.jw-guide span).hostile { background:#123535 }
 .jade-campaign :is(.jw-mark,.jw-guide span).neutral { background:#694f2b }
-.jade-campaign .jw-scale[aria-pressed="true"] { background: var(--jade-ink); color: #fff1c6 }
 .jade-campaign .play-menu-panel {
   z-index: 5; border-radius: 3px; padding: 5px 10px;
   background: var(--jw-grain) var(--jw-paper);
@@ -253,9 +249,6 @@
 }
 .jade-campaign .play-map .jr-local .map-city .jr-place .jr-alert { width: 30%; top: 12%; left: 1% }
 .jade-campaign .jr-local .jr-inscription .jw-name { font-family: var(--jw-heading) }
-.jade-campaign:has(.jr-local) .jw-scale[aria-pressed="true"] {
-  background: #fff7dfd6; color: #543718; border-color: #966931aa;
-}
 @media (prefers-reduced-motion: no-preference) {
   .jw-landing .jr-circle { animation: jw-ink .37s ease-out }
 }

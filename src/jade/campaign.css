@@ -359,7 +359,6 @@
 }
 #app .month-end-dialog .month-end-head h2 {text-shadow:0 1px 3px #fff7e2}
 #app .play-menu-panel button:active {background:#d1ac6d38}
-#app .jade-campaign .jw-scale {clip-path:var(--jade-cut);border-radius:0;background-color:#fff8e9ed}
 #app .play-city-dock .world-city-stats {background:var(--cp-sheen)}
 #app .play-city-dock .play-command-grid button::before {
   filter:saturate(.8);

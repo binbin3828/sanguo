@@ -197,6 +197,13 @@ async function inspect({page,find,click,tap,back,text,count,focused,shot,checkMa
   assert.ok(strip.every(([clip])=>clip.startsWith('polygon(')));
   assert.deepEqual(strip,await find('.play-footer .strategy-footer-key').evaluate(frame),
     '城池操作栏的铜边和四角应与天下按钮一致');
+  const side=await find('.play-map>.jw-scale').evaluate(frame);
+  assert.deepEqual(side,await find('.play-map>.jw-layers').evaluate(frame),'缩放与图层共用切角金边');
+  assert.ok(side.slice(0,2).every(([clip,,,border])=>clip.startsWith('polygon(')&&border==='0px'));
+  const flag=await find('.play-header .cp-count').evaluate(frame);
+  assert.deepEqual(flag,await find('.play-header .play-icon-button').evaluate(frame),'城池与选项共用旗形双金边');
+  assert.ok(flag.every(([clip])=>clip.includes('50% 100%')),'旗面和金线都要延伸到旗尖');
+  assert.ok(flag[2][0].startsWith('polygon(evenodd'),'内金线沿旗尖闭合');
   assert.equal(await count('.cp-alert'),0);
   await tap('open-map-panel','ready');
   await active('officer-filter','all');

@@ -3662,12 +3662,13 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 :is(.campaign-entry-secondary .campaign-secondary,.play-header .play-icon-button,.play-command-grid button,.play-footer .strategy-footer-key)::after,
 .world-city-owned-hints::before,
 .world-city-owned-hints::after,
+.play-map > :is(.jw-scale,.jw-layers)::before,
 .campaign-primary-key::before,
 .campaign-primary-key::after,
 .campaign-key-copy::before {
   --play-key-inset:1px;
   /* Keep the inset the same perpendicular distance from the straight and diagonal edges. */
-  --play-key-cut:calc(6px - var(--play-key-inset) * .5858);
+  --play-key-cut:calc(var(--play-key-corner,6px) - var(--play-key-inset) * .5858);
   content:''; position:absolute; inset:var(--play-key-inset); z-index:-1; pointer-events:none;
   clip-path:polygon(var(--play-key-cut) 0,calc(100% - var(--play-key-cut)) 0,100% var(--play-key-cut),
     100% calc(100% - var(--play-key-cut)),calc(100% - var(--play-key-cut)) 100%,var(--play-key-cut) 100%,
