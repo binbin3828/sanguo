@@ -179,25 +179,3 @@ export function discoveryArchive(game, query = '', equipmentEffects) {
     (cards.join('')||'<p>暂无传闻。可在己方城池的「内政 · 寻访」派人探听。</p>')+
     '<small>每城每月可另追查一条线索。暂停或撤回保留进度，已下达的政令本月照常执行。</small></div>';
 }
-
-const sections={stored:'城中府库',worn:'武将随身',captive:'在押携带',used:'已经使用'};
-const ranks=['神器','传世','珍宝','精品','良品'];
-export function treasureBook(game,itemPicture,effects) {
-  const rows=knownHoldings(game).sort((a,b)=>ranks.indexOf(a.rank)-ranks.indexOf(b.rank)||a.name.localeCompare(b.name,'zh-CN'));
-  const count=rows.filter(r=>r.group==='stored'||r.group==='worn').length;
-  const blocks=Object.entries(sections).map(([key,label])=>{
-    const group=rows.filter(r=>r.group===key);
-    if(!group.length) return '';
-    return '<details '+(key==='stored'||key==='worn'?'open':'')+'><summary>'+label+'　'+group.length+' 件</summary>'+
-      group.map(row=>{
-        const good=game.good(row.name);
-        const text=effects(game,row.name).join(' · ')||good?.description||'';
-        return '<article class="treasure-line" data-rank="'+row.rank+'">'+itemPicture(row.name)+
-          '<div><strong>'+safe(row.name)+'</strong><em>'+row.rank+'</em>　'+safe(row.location)+
-          (text?'<p>'+safe(text)+'</p>':'')+
-          '<small>'+safe(row.origin||'来历待考')+'</small></div></article>';
-      }).join('')+'</details>';
-  }).join('');
-  return '<section class="inquiry treasure-book"><div>现有 <b>'+count+'</b> 件 · 不含在押与已用</div>'+
-    (blocks||'<p>尚无宝物记载，可在「内政 · 寻访」寻宝。</p>')+'</section>';
-}

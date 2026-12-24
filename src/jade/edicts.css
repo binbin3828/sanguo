@@ -208,7 +208,6 @@
 }
 .edict-action.is-priority:is([data-id="govern"],[data-id="exchange"],[data-id="supply"],[data-id="rescue"]) strong {color:#8b2e1a}
 .edict-action.is-priority:is([data-id="items"],[data-id="search"]) .edict-detail,
-#app .command-entry .item-reminder {color:#90361c; font-style:normal; font-weight:700}
 .edict-action.is-priority.is-wide strong {font:400 clamp(22px,6.3cqw,31px)/1.15 var(--leaf-title)}
 .edict-book .edict-actions .is-caution {background:none; border-color:#ac422545}
 .edict-action.is-caution strong {color:#922c1b}
@@ -503,7 +502,7 @@
   }
 }
 
-#app .officer-roster-identity .army-mark, #app .give-item-review .army-mark {
+#app .officer-roster-identity .army-mark {
   filter: brightness(.46) saturate(.75);
 }
 
@@ -572,15 +571,6 @@
 }
 #app .strategy-personnel-review > strong .jade-item-picture { margin-inline-end: .45em }
 #app .strategy-personnel-review { padding: .65em .45em; border: 0; border-radius: 0; background: none }
-#app .give-item-review-icon { width: 52px; color: #8a5726 }
-#app .give-item-review-row {
-  grid-template-columns: 52px minmax(0,1fr);
-  align-items: center;
-}
-#app .give-item-review-row .general-arm-frame { width: 52px; height: 52px }
-#app .give-item-review-row .jade-item-picture { width: 52px; height: 52px }
-#app .give-item-review-name strong { font: bold 1.3em var(--leaf-type) }
-
 /* Provisioning, trade and automatic / manual troop assignment */
 #app :is(.economy-form, .battle-cargo, .commander-choice, .strategy-distribution-body) {
   color: var(--leaf-ink);

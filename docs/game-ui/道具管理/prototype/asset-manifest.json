@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "project": "三国霸业 Ⅱ · 道具管理可交互原型",
+  "style_anchor": {
+    "id": "jade",
+    "reference_path": "src/assets/jade/header.webp",
+    "status": "existing",
+    "notes": "暖色宣纸、青绿山水、金线切角按钮。标题和读数单独绘制。"
+  },
+  "assets": [
+    {
+      "id": "treasury",
+      "role": "本城府库卷首底图",
+      "family_id": "jade",
+      "source_type": "generated-raster",
+      "tool": "built-in image_gen",
+      "output": "docs/game-ui/道具管理/prototype/treasury.webp",
+      "generation_size": {
+        "width": 2172,
+        "height": 724
+      },
+      "alpha_required": false,
+      "dynamic_text": true,
+      "states": [
+        "vault"
+      ],
+      "prompt": "Create a single new extremely wide, full bleed 3:1 horizontal painted background illustration for the shallow title header of an elegant Three Kingdoms era Chinese historical strategy game's treasury. Pure background art, absolutely no letters or Chinese script, no logos, no stamps, no UI. Traditional Song dynasty gongbi ink and mineral watercolor on subtly warm ivory xuan paper with decorative muted malachite green, lapis turquoise and touches of vermilion. Compose as a continuous landscape handscroll. On the right half, in the foreground, the focal object is a richly detailed SMALL dark reddish lacquer coffer open and full of neatly bundled bamboo slips, a jade bi disc with a red knotted silk tassel spilling over the front, a bronze tiger tally with verdigris and gold highlights, and a tied scroll. Han bronze corner fittings, a faint gold cloud pattern on the lacquered surfaces. Crisp painterly ink contours still readable at tiny size. The coffer is centered at 78% across the width, around the mid-height, with the lid and the treasure within the middle 64% of the image height so that the top and bottom can be cropped. Behind on the far right are a shadowed timber pillar, very faint old palace storeroom lattice, traces of distant blue green misty peaks. All dark and richly colored forms stay in the right 48 percent of the image. LEFT HALF transitions to nearly BLANK pale creamy rice paper, a very faint washed-out river vista, mist, mountains on its distant horizon at far left, no foreground objects and no dark marks on left half. A graceful asymmetrical historical scroll painting. Bright and airy, exquisite ink detail in the chest, pleasing delicate color, never CGI, no human figures, no modern locks, no coins pouring out, no fantasy light effects, no border or frame.",
+      "conversion": "PNG → WebP, quality 91",
+      "status": "prototype-only"
+    },
+    {
+      "id": "portraits",
+      "role": "武将头像",
+      "source_type": "existing",
+      "paths": [
+        "src/assets/jade/folio/face-0.webp",
+        "src/assets/jade/folio/face-1.webp",
+        "src/assets/jade/folio/face-4.webp",
+        "src/assets/jade/folio/face-5.webp",
+        "src/assets/jade/folio/face-6.webp",
+        "src/assets/jade/folio/face-7.webp",
+        "src/assets/jade/folio/face-8.webp",
+        "src/assets/jade/folio/face-10.webp"
+      ]
+    },
+    {
+      "id": "treasures",
+      "role": "全部 46 种道具原画",
+      "source_type": "existing",
+      "paths": [
+        "src/assets/jade/folio/item-0.webp",
+        "src/assets/jade/folio/item-1.webp"
+      ]
+    },
+    {
+      "id": "jade",
+      "role": "题字、山水、底纹及人事插画",
+      "source_type": "existing",
+      "paths": [
+        "src/assets/jade/brush.woff2",
+        "src/assets/jade/waves.svg",
+        "src/assets/jade/header.webp",
+        "src/assets/jade/edicts/scholar.webp",
+        "src/assets/jade/world/valley.webp"
+      ]
+    },
+    {
+      "id": "controls",
+      "role": "图标、切角主次按钮、品级、提示和射程格",
+      "source_type": "inline-svg-css",
+      "paths": [
+        "docs/game-ui/道具管理/prototype/app.js",
+        "docs/game-ui/道具管理/prototype/prototype.css"
+      ]
+    },
+    {
+      "id": "receipt",
+      "role": "操作成功时的两声轻提示，可在切换场景中关闭",
+      "source_type": "Web Audio",
+      "paths": [
+        "docs/game-ui/道具管理/prototype/app.js"
+      ]
+    }
+  ]
+}

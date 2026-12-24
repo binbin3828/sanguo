@@ -320,13 +320,14 @@ async function exercise(browser,width,height) {
     }
     await tryOn(best);
     await go('confirm');
-    assert.match(await p.locator('.sheet-confirm').innerText(),/三略/);
+    assert.match(await p.locator('.vault-screen .check').innerText(),/三略/);
     await back();
     assert.equal(await chosenSlot.getAttribute('data-go'),'replace:'+best.slot);
     assert.deepEqual(await read(),reloaded,'取消换装不应改档');
     await go('confirm');
-    await go('give');
-    await p.locator('.sheet-confirm').waitFor({state:'hidden'});
+    await p.locator('.vault-screen [data-do="confirm"]').tap();
+    await p.locator('.vault-screen [data-do="finish"]').tap();
+    await p.locator('.vault-screen .check').waitFor({state:'hidden'});
     await reload();
     const equipped=await read();
     assert.ok(officer(equipped).equipment.some(i=>i.id===test.best.id));

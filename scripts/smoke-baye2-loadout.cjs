@@ -32,13 +32,15 @@ async function run(browser, width) {
       game.grantCityItem(city,sailor,stock('青囊书'));
       const bow = {person:archer.id, incoming:stock('火药弹'), outgoing:archer.equipment.find(item => item.name === '望月枪').id};
       const navy = {person:sailor.id, incoming:stock('走舸'), outgoing:sailor.equipment.find(item => item.name === '惊帆').id};
+      const fruit = stock('统率力果');
       checkpoint(game.state);
-      return {cityId:city.id,bow,navy};
+      return {cityId:city.id,bow,navy,fruit};
     });
 
     const action = (key, id) => page.locator(`[data-action="${key}"]${id == null ? '' : `[data-id="${id}"]`}:not([inert],[inert] *)`).first();
     const tap = (key, id) => action(key,id).tap();
-    const report = page.locator('.month-dispatch[open]');
+    const vault = id=>page.locator('.vault-screen [data-do="'+id+'"]');
+    const report = page.locator('.vault-screen .receipt');
     const load = async () => {
       await page.reload();
       await page.locator('[data-action=load-slot][data-slot="0"]').tap();
@@ -46,16 +48,16 @@ async function run(browser, width) {
     const swap = async ({person,incoming,outgoing}, rejected) => {
       assert.ok(await page.locator('.edict-book[data-chapter=personnel]').isVisible());
       await tap('open-command','items');
-      await tap('open-command','give');
-      await tap('select-give-item',incoming);
-      assert.ok(await action('review-give-item',rejected).isDisabled());
-      await tap('review-give-item',person);
-      await tap('choose-equipment-replacement',outgoing);
+      await vault('pick:'+incoming).tap();
+      assert.ok(await vault('review:'+rejected).isDisabled());
+      await vault('review:'+person).tap();
+      await vault('swap:'+outgoing).tap();
     };
     const confirm = async incoming => {
-      await tap('confirm-personnel-review');
-      assert.match(await report.innerText(),/换上.*退回江夏府库/);
-      await report.locator('[data-month-next]').tap();
+      await vault('confirm').tap();
+      assert.match(await report.innerText(),/已装备.*退回江夏府库/);
+      await vault('finish').tap();
+      await vault('back').tap();
       await page.waitForFunction(id => [0,1].some(slot => {
         const state = JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+slot))?.state;
         return state?.cities.some(city => city.generals.some(person => person.equipment.some(item => item.id === id)));
@@ -65,26 +67,55 @@ async function run(browser, width) {
     await load();
     await tap('city',fixture.cityId);
     await tap('open-command','personnel');
+    await tap('open-command','items');
+    await vault('filter:果实').tap();
+    await vault('pick:'+fixture.fruit).tap();
+    await vault('review:'+fixture.bow.person).tap();
+    const fruitPreview = await page.locator('.vault-screen .check').innerText();
+    assert.match(fruitPreview,/统率\s*94\s*→\s*96/);
+    assert.match(fruitPreview,/带兵上限\s*1,738\s*→\s*1,762/);
+    assert.equal(await page.locator('.vault-screen [data-do^="swap:"]').count(),0);
+    await vault('confirm').tap();
+    assert.match(await report.innerText(),/已使用统率力果/);
+    await vault('finish').tap();
+    await vault('book').tap();
+    await vault('filter:已用').tap();
+    assert.match(await page.locator('.vault-screen').innerText(),/赵云已使用/);
+    await vault('back').tap();
+    await vault('back').tap();
+    await load();
+    const saved = await page.evaluate(async ({cityId,bow,fruit}) => {
+      const { readCheckpoint } = await import('/src/game/SaveStore.js');
+      const { state } = readCheckpoint();
+      const city = state.cities.find(c=>c.id===cityId);
+      const z = city.generals.find(g=>g.id===bow.person);
+      return [z.leadership,z.force,z.intelligence,z.equipment.map(i=>i.name),state.usedItems.filter(i=>i.id===fruit).length];
+    },fixture);
+    assert.deepEqual(saved,[96,98,87,['望月枪','三略'],1]);
+    await tap('city',fixture.cityId);
+    await tap('open-command','personnel');
     await swap(fixture.bow,fixture.navy.person);
-    const review = page.locator('.give-item-review');
-    const grids = review.locator('.drill-range');
+    const review = page.locator('.vault-screen .check');
+    const grids = review.locator('.mask');
     // 两件武器同为武力 +3，换下三略才会引起实际攻防变化。
-    assert.doesNotMatch(await review.innerText(),/物攻 \d+ → \d+/);
+    assert.doesNotMatch((await review.innerText()).replace(/\s+/g,' '),/物攻 \d+ → \d+/);
     await review.getByRole('button',{name:'换下三略'}).tap();
-    assert.match(await review.innerText(),/物攻 \d+ → \d+/);
-    assert.match(await review.innerText(),/谋攻 \d+ → \d+/);
-    assert.ok(await review.locator('.loadout-battle').evaluate(el => el.scrollWidth <= el.clientWidth+1));
-    await tap('choose-equipment-replacement',fixture.bow.outgoing);
+    const stats=review.locator('summary').filter({hasText:'攻防变化'});
+    if(await stats.count())await stats.tap();
+    assert.match((await review.innerText()).replace(/\s+/g,' '),/物攻 \d+ → \d+/);
+    assert.match((await review.innerText()).replace(/\s+/g,' '),/谋攻 \d+ → \d+/);
+    assert.ok(await review.locator('.scroll').evaluate(el => el.scrollWidth <= el.clientWidth+1));
+    await vault('swap:'+fixture.bow.outgoing).tap();
     assert.equal(await grids.count(),2);
     assert.match(await grids.first().getAttribute('aria-label'),/平原普攻范围/);
     assert.equal(await grids.nth(0).locator('i').count(),8);
     assert.equal(await grids.nth(1).locator('i').count(),24);
-    assert.ok(await review.locator('.loadout-battle').evaluate(el => el.scrollWidth <= el.clientWidth+1));
+    assert.ok(await review.locator('.scroll').evaluate(el => el.scrollWidth <= el.clientWidth+1));
     await confirm(fixture.bow.incoming);
 
     await swap(fixture.navy,fixture.bow.person);
-    assert.match(await review.innerText(),/平原移动力 6 → 5/);
-    assert.match(await review.innerText(),/水面起步移动力 6 → 7/);
+    assert.match((await review.innerText()).replace(/\s+/g,' '),/平原移动力 6 → 5/);
+    assert.match((await review.innerText()).replace(/\s+/g,' '),/水面起步移动力 6 → 7/);
     await confirm(fixture.navy.incoming);
 
     const scene = await page.evaluate(async ({cityId,bow,navy}) => {
@@ -138,7 +169,7 @@ async function run(browser, width) {
     },scene.target);
     assert.equal(remaining,scene.remaining);
     assert.deepEqual(errors,[]);
-    console.log(`${width} 宽 · 赵云换火药弹、周仓换走舸、兵种拒绝、府库原物、出战兵损及读档通过`);
+    console.log(`${width} 宽 · 统率力果、赵云换火药弹、周仓换走舸、兵种拒绝、府库原物、出战兵损及读档通过`);
   } finally {
     await page.close();
   }

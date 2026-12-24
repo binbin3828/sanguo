@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "project": "三国霸业 Ⅱ · 道具管理",
+  "status": "第二阶段评审稿，尚未实装",
+  "game_context": {
+    "genre": [
+      "三国",
+      "回合策略"
+    ],
+    "game_fantasy": "在本城分配已知宝物，判断谁受益、谁会失去什么。",
+    "primary_verbs": [
+      "查详情",
+      "选武将",
+      "试装",
+      "使用",
+      "没收",
+      "继续分配"
+    ],
+    "camera": "top-down",
+    "platforms": [
+      "Android WebView",
+      "浏览器"
+    ],
+    "input_methods": [
+      "touch",
+      "keyboard-mouse"
+    ]
+  },
+  "direction": {
+    "ui_metaphor": "本城府库。题图放在卷首，物品原画和名称在同一列，功效与行动相邻。",
+    "material_language": {
+      "primary": "暖绢、墨字、细铜线。题图可取木匣与竹简的局部，不压正文。",
+      "secondary": "浅绢铜边进入下一步，墨绿底配金线只给最终确认。",
+      "surface_behavior": "按下微沉，松开生效。滑动取消点击。"
+    },
+    "shape_language": {
+      "corners": "动作切角，平面说明无按钮轮廓。",
+      "edges": "细线分行。键盘焦点用双线框，勾选用浅青底、勾和文字。",
+      "silhouettes": "mixed",
+      "asymmetry": "restrained"
+    },
+    "typography": {
+      "display_role": "沿用游戏毛笔字，题字 30 至 34 像素，道具名 19 至 21 像素。",
+      "body_role": "读数用楷宋体，正文 15 至 16，辅助 13 至 14。",
+      "numeric_role": "齐线等宽数字。武将等级用 Lv.1，习得条件和自然语言保留中文。",
+      "localization_notes": "中文长名与效果可换行。姓名、等级、数值和单位不要从中间断开。"
+    },
+    "palette": {
+      "neutral_surface": "#FAF2E1",
+      "text_primary": "#30261D",
+      "text_secondary": "#6B5136",
+      "accent_primary": "#16493F",
+      "focus": "#914C20",
+      "selection": "#D9E7CE",
+      "success": "#16493F",
+      "warning": "#81470F",
+      "danger": "#A43821",
+      "disabled": "#71695B",
+      "edge": "#AF884D"
+    },
+    "icon_language": {
+      "style": "pictorial",
+      "stroke_or_weight": "已有 46 种道具图和人物头像。道具名旁写品级，神器双线，传世单线，其余素签。头像底边居中叠品级，不加眼睛。",
+      "perspective": "front-facing",
+      "detail_level": "库存原画 52 至 56 像素，详情 96 至 112 像素。"
+    },
+    "motion_tone": {
+      "navigation": "换物从首位可用者开始，原物返回恢复焦点。",
+      "press": "只压暗当前目标，不改变行高。",
+      "panel": "详情层约 140 毫秒，开启减少动态效果时直接切换。",
+      "reward": "完成后更新归属、数量和人物回执，再播放成功音。"
+    },
+    "effects_budget": {
+      "glow": "无常驻发光",
+      "blur": "无遮字模糊",
+      "particles": "none",
+      "shake": "none"
+    }
+  },
+  "playfield": {
+    "critical_safe_zones": [
+      "城市、当前物品和武将",
+      "可见代价",
+      "底部操作与系统手势区"
+    ],
+    "persistent_hud_budget": "进入后阻断地图输入，卷首插画只在首页出现。",
+    "subtitle_zone": "确认键旁写操作对象和损失。",
+    "touch_zones": [
+      "左侧查详情或看人",
+      "中间文字与右侧动作共用触区",
+      "底部左返回，右确认"
+    ]
+  },
+  "accessibility": {
+    "minimum_text_strategy": "核心触区至少 44 × 44 逻辑像素。禁用原因不随图标淡化。",
+    "non_color_cues": true,
+    "reduced_motion": true,
+    "large_text": "planned",
+    "contrast_modes": [
+      "灰度验收"
+    ]
+  },
+  "layouts": {
+    "320x568": "边距 12。库存依次 48、间隔 8、160、间隔 8、72。显示至少 3 件。",
+    "390x844": "边距 16，行高 84 至 96。目标首屏 6 件。",
+    "430x932": "单列增宽，长名与说明优先。",
+    "568x320": "收起插画，至少露出一个完整人选。",
+    "844x390": "左侧固定当前物或旧装备，右侧放名单或变化明细。"
+  },
+  "reference_patterns": [
+    {
+      "case_id": "destiny-2-inventory-navigation",
+      "use": "区分查看、试装、已装备和提交，保留当前比较对象。",
+      "reject": "不复制光标方式、原作色板和布局。"
+    },
+    {
+      "case_id": "into-the-breach-tactical-clarity",
+      "use": "提交前核对范围、可用对象与确定后果。",
+      "reject": "不复制角色、图标与像素画。"
+    }
+  ],
+  "assumptions": [
+    "兵符一次性消耗，不占装备格。转兵只退回不兼容的装备。",
+    "统率力果拟永久增加统率 2 点，取消武力与智力加成。正式重做时同步修改规则。"
+  ],
+  "deliberate_exceptions": [
+    "宝物簿只查全境记录。府库只分配本城已发现的物品。",
+    "原有物品和武将品级各用自己的分级。朱砂风险文字不取代武将品级颜色。"
+  ]
+}

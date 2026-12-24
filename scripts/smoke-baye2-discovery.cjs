@@ -139,7 +139,8 @@ const assert=require('node:assert/strict');
    await page.reload();
    await page.locator('[data-action=load-slot][data-slot="2"]').tap();
     await discoveries(); await tap('open-command','treasure-book');
-   assert.match(await page.locator('.treasure-line').filter({hasText:'吴子兵法'}).innerText(),/襄平追查/);
+   await page.locator('.vault-screen .itemRow').filter({hasText:'吴子兵法'}).locator('.inspect').tap();
+   assert.match(await page.locator('.vault-shell dialog[open]').innerText(),/襄平追查/);
 
    const originalId=await page.evaluate(async()=>{
      const {GameModel}=await import('/src/game/GameModel.js');
@@ -195,23 +196,24 @@ const assert=require('node:assert/strict');
      assert.match(await items.innerText(),expected);
      await shot('treasure-'+action);
      await items.tap();
-     const target=page.locator('.command-entry[data-id="'+action+'"]');
-     assert.match(await target.innerText(),expected);
+     const target=page.locator('[data-do="tab:'+(action==='confiscate'?'prison':'store')+'"]');
+     assert.match((await target.innerText()).replace(/\s+/g,' '),expected);
      await shot('item-'+action);
      if(action==='confiscate'){
        await target.tap();
-       await page.locator('[data-action=review-confiscate-item][data-id="'+originalId+'"]').waitFor();
+       await page.locator('[data-do^="take:"][data-do$=":'+originalId+'"]').waitFor();
      }
    };
    await inspectItems(3,'confiscate',/俘虏携带 \d+ 件/);
    await ask(3);
    assert.match(await answer.innerText(),/徐州 · 关羽携带，可没收/);
    await tap('review-confiscate-item',originalId);
-   assert.match(await page.locator('.strategy-personnel-review').innerText(),/关羽（俘虏） · 爪黄飞电/);
-   await tap('cancel-personnel-review');
+   assert.match(await page.locator('.vault-screen .check').innerText(),/关羽[\s\S]*俘虏[\s\S]*爪黄飞电/);
+   await page.locator('.vault-screen [data-do=back]').tap();
    assert.match(await answer.innerText(),/关羽携带/);
    await tap('review-confiscate-item',originalId);
-   await tap('confirm-personnel-review');
+   await page.locator('.vault-screen [data-do=confirm]').tap();
+   await page.locator('.vault-screen [data-do=finish]').tap();
    await page.waitForFunction(id=>[0,1].some(slot=>{
      const state=JSON.parse(localStorage.getItem('sanguo-baye2-auto-'+slot))?.state;
      return state?.scenarioId===1 && state.cities.some(city=>city.name==='徐州' &&
@@ -221,7 +223,8 @@ const assert=require('node:assert/strict');
    await ask(0);
    assert.match(await answer.innerText(),/徐州 · 可赏赐/);
    await tap('open-command','treasure-book');
-   assert.match(await page.locator('.treasure-line').filter({hasText:'爪黄飞电'}).innerText(),/徐州 · 从关羽处收缴/);
+   await page.locator('.vault-screen .itemRow').filter({hasText:'爪黄飞电'}).locator('.inspect').tap();
+   assert.match(await page.locator('.vault-shell dialog[open]').innerText(),/徐州 · 从关羽处收缴/);
    // Separate save for a public patron requirement and an almost-complete lead.
    await page.reload();
    const visitors=await page.evaluate(async()=>{

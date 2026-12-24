@@ -1,4 +1,6 @@
 import { portraitStyle, itemPicture } from './art.js';
+import { mountTreasury } from './treasury.js';
+import { treasuryFor } from '../game/Treasury.js';
 import { officerLevel } from './officerLevel.js';
 import { memoryButtons } from './officerLegacy.js';
 import { roles, equipmentRatingChanges } from './armyTraining.js';
@@ -661,7 +663,7 @@ export function mountOfficerBook(
   function slotOf(d) {
     return d.replace ? g.equipment.indexOf(d.replace) : kit.length;
   }
-  function gear(confirm = false) {
+  function gear() {
     if (traveling) return { body: tip('调动途中，仅可查看随身装备。') + slots(kit) };
     const pool = options(),
       ref =
@@ -690,7 +692,9 @@ export function mountOfficerBook(
             `<div class="pair duel"><div>换装前${grid(ranges[0][key])}</div><div>换装后${grid(ranges[1][key])}</div></div>`
       )
       .join('');
+    const risk = treasuryFor(game, city).draft(g, d.item, d.replace?.id).lostSeal;
     const digest =
+      (risk ? '<p class="warn">换装后暂不能使用库中的' + safe(risk.name) + '。</p>' : '') +
       h('实战变化') +
       (changes
         .map((x) => {
@@ -704,20 +708,6 @@ export function mountOfficerBook(
       (old ? `<p class="warn">失去${safe(old)}的效果　${desc(old)}</p>` : '') +
       diagrams;
     const info = `<div class="wish">${art(name)}<div><b>${safe(name)}</b>　${relicRank[name] || '宝物'}<br>${desc(name)}${source(d.item)}</div></div>`;
-    if (confirm)
-      return {
-        body:
-          h('赏赐给' + safe(g.name), '<small>' + safe(city.name) + '府库</small>') +
-          info +
-          h('确认后的随身装备') +
-          slots(
-            d.after.equipment.map((i) => i.name),
-            false
-          ) +
-          tip(old ? safe(old) + ' 将退回' + safe(city.name) + '府库。' : '放入空装备栏。') +
-          digest,
-        bottom: footer(old ? '确认换装' : '确认赏赐', 'give', '', false, '返回修改')
-      };
     const items = [...new Set(pool.map((o) => o.item))];
     return {
       body:
@@ -794,7 +784,6 @@ export function mountOfficerBook(
       branch: '兵种进阶',
       drill: '切换兵种',
       gear: '推荐配装',
-      confirm: drafts.get(g.id)?.replace ? '确认换装' : '确认赏赐',
       item: item?.name,
       seal: '兵符说明'
     }[s.kind];
@@ -815,7 +804,6 @@ export function mountOfficerBook(
       branch: () => branch(s),
       drill: () => drill(s),
       gear: () => gear(),
-      confirm: () => gear(true),
       troop: () => troop(s),
       item: () =>
         `<div class="itemhero">${art(title)}<h2>${safe(title)}</h2><span>${relicRank[title] || '宝物'} · ${brief(title)}</span></div>` +
@@ -829,7 +817,7 @@ export function mountOfficerBook(
         '在人事的道具管理中赏赐。未接令时可免费切回原兵种或已解锁兵种。' +
         line('可切换', types.join('、') || '暂无')
     }[s.kind]();
-    const full = ['gear', 'confirm', 'skill', 'branch', 'drill'].includes(s.kind);
+    const full = ['gear', 'skill', 'branch', 'drill'].includes(s.kind);
     return `<section role="dialog" aria-modal="true" aria-label="${safe(title)}" class="book-panel ${full ? 'full' : ''} sheet-${s.kind}"><header>${full ? btn('<i class="chev"></i>返回', 'back', 'back') : ''}<h2>${safe(title)}</h2>${!full ? btn('×', 'back', 'close', false, 'aria-label="关闭"') : s.kind === 'gear' ? picker() : ''}</header><div class="sub">${face()}<span>${safe(g.name)}　${army} · ${officerLevel(level)}</span><small>${safe(city.name)}</small></div><div class="body">${obj.body || obj}</div>${obj.bottom || ''}</section>`;
   }
   function draw(preserve = false) {
@@ -881,14 +869,42 @@ export function mountOfficerBook(
         return promoteArmy(game, city.id, g.id, branchIds[s.choice]);
       case 'change':
         return switchUnlockedArmy(game, city.id, g.id, types[s.choice]);
-      case 'give': {
-        const d = drafts.get(g.id);
-        // Names may be shared by several objects. Check the physical pair again.
-        const current = loadoutOptions(game, city, g).find((o) => o.item === d.item && o.replace === d.replace);
-        if (!current) throw Error('装备或指令已改变，请重选');
-        game.manageItem(city.id, g.id, current.item.id, 'give', current.replace?.id);
-        return '已装备' + d.item.name + (d.replace ? '，' + d.replace.name + '已退库' : '');
+    }
+  }
+  // Preserve the selected officer, recommendation and scroll while the shared review is open.
+  function reviewGear() {
+    const draft = drafts.get(g.id);
+    const current = loadoutOptions(game, city, g).find(o => o.item === draft?.item && o.replace === draft.replace);
+    if (!current) throw Error('装备或指令已改变，请重选');
+    const host = document.createElement('div');
+    host.className = 'command-overlay strategy-command-overlay vault-overlay';
+    host.setAttribute('role', 'dialog');
+    host.setAttribute('aria-modal', 'true');
+    root.parentElement.after(host);
+    root.inert = true;
+    const entry = {page:'review',kind:'give',personId:g.id,itemId:current.item.id,oldId:current.replace?.id,fromOfficer:true};
+    function close(done,oldId) {
+      host.remove();
+      root.inert = false;
+      if (done) {
+        stack.length = 0;
+        drafts.clear();
+        select(idx);
+        draw();
+        render(true);
+        $('#book-base nav .sel').focus({preventScroll:true});
+      } else {
+        const change=options().find(o=>o.item===current.item && o.replace?.id===oldId);
+        if(change)drafts.set(g.id,change);
+        draw(true);
+        $('[data-go="confirm"]').focus({preventScroll:true});
       }
+    }
+    try {
+      mountTreasury(host,game,city,entry,{save,exit:close,backLabel:'返回修改'});
+    } catch (error) {
+      close(false);
+      throw error;
     }
   }
   function switchTo(i) {
@@ -964,9 +980,10 @@ export function mountOfficerBook(
       case 'amount':
         quantity(n);
         break;
+      case 'confirm':
+        return reviewGear();
       case 'promote':
       case 'change':
-      case 'give':
       case 'assign': {
         const msg = commit(k, s);
         save();

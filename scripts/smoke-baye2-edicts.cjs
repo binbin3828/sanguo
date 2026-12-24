@@ -54,7 +54,7 @@ async function run(browser, zip, width, height, known) {
   const loc = selector => page.locator(selector).first();
   const see = selector => loc(selector).waitFor({ state: 'visible' });
   const tap = selector => loc(selector).tap();
-  const back = () => tap('.strategy-command-sheet .task-back');
+  const back = () => tap('.strategy-command-sheet .task-back, .vault-screen [data-do=back]');
   const shot = name => page.screenshot({ path: `${prefix}-${name}.png` });
   const text = selector => loc(selector).innerText();
   let step = 'load', data, baseline;
@@ -204,8 +204,7 @@ async function run(browser, zip, width, height, known) {
           await tap(action('economy-choose-general'));
           await order(id);
         } else if (id === 'items') {
-          await see(action('open-command', 'give'));
-          await see(action('open-command', 'confiscate'));
+          for(const tab of ['store','army','prison'])await see('.vault-screen [data-do="tab:'+tab+'"]');
         } else if (id === 'treat-people') {
           await tap(action('choose-treat') + ':enabled');
           await tap(action('review-treat-batch'));

@@ -271,7 +271,7 @@
 #app .roll-review-row small {color:#1b5847}
 #app .roll-summary {margin:0;line-height:1.4;flex-basis:100%;color:#185143;font-size:14px}
 #app .roll-review-who {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-block:5px}
-#app .roll-review-who .officer-level,#app .give-item-review-name .officer-level {font-size:15px}
+#app .roll-review-who .officer-level {font-size:15px}
 #app .roll-entry .roll-check.single {border-radius:50%}
 #app .roll-entry[aria-pressed=true] .roll-check.single:before {content:'';width:9px;height:9px;background:#fff5df;border-radius:50%}
 

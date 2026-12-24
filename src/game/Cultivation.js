@@ -53,4 +53,9 @@ export const battleMaxMp = ({ force=0, intelligence=0, level=1 }) =>
   Math.floor(intelligence*80/100) + Math.floor(Math.sqrt(force)/2) + level;
 
 export const commandOf = g => g.leadership??g.force??0;
+export function applyFruitBonuses(general, good) {
+  if (good.leadership) general.leadership = commandOf(general) + good.leadership;
+  general.force += good.force || 0;
+  general.intelligence += good.intelligence || 0;
+}
 export const capacity = (level,leadership) => 500 + 110 * (level || 1) + 12 * leadership;

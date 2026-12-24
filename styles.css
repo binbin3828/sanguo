@@ -3766,17 +3766,6 @@ button.world-map-row:is(:active,:focus-visible) { background:#51392a }
 .strategy-command-sheet .economy-max { min-height:44px; padding:4px 10px; font-size:13px }
 .strategy-personnel-review { padding:9px 11px; border:1px solid var(--strategy-border); border-radius:11px; background:var(--strategy-key) }
 .strategy-personnel-review strong { color:var(--campaign-ink); font-size:17px }
-.give-item-review { padding:2px 11px }
-.give-item-review-row {
-  display:grid; grid-template-columns:42px minmax(0,1fr); align-items:center; gap:10px; padding:9px 0;
-}
-.give-item-review-item { border-top:1px solid #a67e526b }
-.give-item-review-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px }
-.give-item-review-name > span { color:var(--strategy-muted); font-size:13px }
-.give-item-review-name .army-label { align-self:center }
-.give-item-review-row .general-arm-frame { width:42px; height:42px; margin:0 }
-.give-item-review-icon { display:grid; place-items:center; width:42px; color:#efc276 }
-.give-item-review-icon :is(svg,img) { width:22px; height:22px }
 .disposal-review-names { display:grid; grid-template-columns:repeat(auto-fit,minmax(6em,1fr)); gap:4px 12px; margin:8px 0; padding-inline-start:1.2em; color:var(--campaign-ink); overflow-wrap:anywhere }
 .strategy-personnel-review p,.strategy-distribution-summary { margin:4px 0 2px; color:var(--strategy-muted); font-size:14px; line-height:1.45 }
 .strategy-distribution-summary { margin:0 0 7px; }

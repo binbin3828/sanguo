@@ -149,8 +149,8 @@ export function monthOpportunities(game,preferredId) {
     }
     const stored=city.items.filter(item=>item.found && game.awardableItem(city.id,item.id)).length;
     const gear=captives.reduce((n,p)=>n+(game.orderFor(p.id)?0:p.equipment.length),0);
-    if(!city.acted && (stored || gear))add(city,'items','宝物待安排',
-      [stored && `可赏赐 ${stored} 件`,gear && `俘虏携带 ${gear} 件`].filter(Boolean).join(' · '),'看道具');
+    if(stored)add(city,'items','府库赏赐',`可赏赐 ${stored} 件`,'去分配');
+    if(!city.acted && gear)add(city,'prison','俘虏携宝',`可没收 ${gear} 件`,'看装备');
   }
   // Numerous reserve garrisons should not bury rarer decisions.
   return tasks.sort((a,b)=>Number(a.kind==='distribution')-Number(b.kind==='distribution'));

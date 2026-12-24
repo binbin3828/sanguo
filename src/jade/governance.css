@@ -79,14 +79,6 @@
 #app .legend-path {margin:0 0 7px}
 #app .legend-path span {display:block;font-size:13px;margin-top:2px}
 #app .inquiry button.treasure-book-link {width:100%;margin:4px 0 10px;font-weight:700}
-#app .treasure-book details {border-block-start:1px solid #98744775;margin-top:7px}
-#app .treasure-line {display:grid;grid-template-columns:46px minmax(0,1fr);gap:11px;align-items:start;padding:10px 0;border-top:1px solid #ac936245;font-size:14px}
-#app .treasure-line .jade-item-picture {width:46px;height:46px;mix-blend-mode:multiply}
-#app .treasure-line strong {font-size:17px;margin-right:6px}
-#app .treasure-line em {font:inherit;font-weight:700;color:#316452;white-space:nowrap}
-#app .treasure-line[data-rank="神器"] em {color:#a23c21}
-#app .treasure-line[data-rank="传世"] em {color:#805016}
-#app .treasure-line p {margin:2px 0}
 #app .defense-pick, #app .defense-strength>div {display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
 #app .defense-pick {color:var(--leaf-ink);font-size:clamp(14px,3.9cqw,17px);font-weight:bold}
 #app .defense-pick button {min-height:44px;min-width:72px;border:0;background:transparent;padding:0 4px;color:#18584a;font:inherit;text-decoration:underline;text-underline-offset:4px}

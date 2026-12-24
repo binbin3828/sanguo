@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "project": "三国霸业 Ⅱ · 道具管理",
+  "status": "第二阶段评审稿，供确认后制作原型。",
+  "actions": {
+    "confirm": [
+      "tap",
+      "click",
+      "Enter",
+      "Space"
+    ],
+    "cancel": [
+      "返回",
+      "Escape",
+      "系统返回"
+    ],
+    "navigate": [
+      "touch",
+      "pointer",
+      "Tab",
+      "Shift+Tab"
+    ]
+  },
+  "state_rules": {
+    "ownership": "只有最上层接收输入。背景地图与底层控件不响应。焦点留在打开的页面内，关闭时恢复发起位置。",
+    "entry": "通过城池、来源、物品实例、武将身份和筛选条件恢复位置。换城或换物时重算可选者。原行消失时选最近有效行。",
+    "state": "只读项平铺。按下只反馈，松手触发。滚动时取消触发。焦点、选中、已装备、不可用和提交中各有独立标记。",
+    "commit": "确认前重新校验来源与归属、物品实例、人选、装备和限制。处理中防止重复提交。结果以游戏返回为准，状态已改变时保留有效选择并解释原因。",
+    "reminders": "按库存、己方装备、俘虏携带分别计件。只查看不会消除提醒。切换城市和操作完成后按最新城况刷新。",
+    "migration": "正式重做时同步更新统率力果的规则、旧存档中未用道具的定义、预览、回执和 AI 选择。既往已消耗的结果建议保持不变。"
+  },
+  "surfaces": [
+    {
+      "id": "vault",
+      "visibility": "从人事、各城可办或回执打开本城府库。",
+      "priority": "high",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "vault",
+      "initial_focus": "保留来源指定分组。普通进入先看库存，空时依次看俘虏携带、己方装备。",
+      "confirm": "点页签换分组，点库存筛选看全部、装备、果实或兵符。点图或详情查阅，点名称或选武将进名单。",
+      "cancel": "回来源城和发起行。",
+      "safe_zone_notes": "三个分组均按件计数。可赏赐、俘虏携宝独立提示。库存不当成待办。换城按新城重算。"
+    },
+    {
+      "id": "item-detail",
+      "visibility": "点击已知物品图或详情。",
+      "priority": "high",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "item-detail",
+      "initial_focus": "关闭按钮，随后按顺序访问详情、查阅来源及可用动作。",
+      "confirm": "库存可进入选人或看条件。己方随身可查看配装。俘虏可核对没收。宝物簿只查阅。",
+      "cancel": "回原物品和原滚动位置。若已进入下一步，返回原名单，不反复套用详情层。",
+      "safe_zone_notes": "先说明作用和触发条件，再列来源与去向。短屏可扩为全屏。"
+    },
+    {
+      "id": "award-candidates",
+      "visibility": "物品已定，尚未提交。",
+      "priority": "high",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "award-candidates",
+      "initial_focus": "换物定位首位可用者。原物返回恢复上次人选。无人可用时展开原因。",
+      "confirm": "头像进入武将速览。点姓名、数据或动作，按类型进入试装、果实收益或转兵预览。",
+      "cancel": "恢复来源列表、筛选和原物品。月报固定的人选不再重新选择。",
+      "safe_zone_notes": "可用者按原有综合分排序。不可用者可展开。已接令等原因按实际动作判定，不给所有赏赐统一加锁。"
+    },
+    {
+      "id": "officer-inspect",
+      "visibility": "从名单点头像。",
+      "priority": "high",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "officer-inspect",
+      "initial_focus": "关闭。",
+      "confirm": "查看现役兵种、天赋定位与属性。",
+      "cancel": "回同一人，不修改选择。",
+      "safe_zone_notes": "保留头像、底部居中的品级、Lv. 等级。俘虏明确写身份。"
+    },
+    {
+      "id": "equipment-review",
+      "visibility": "从府库、武将推荐配装或指定宝物入口核对试装。",
+      "priority": "critical",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [
+        "赏赐装备",
+        "确认换装"
+      ],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "equipment-review",
+      "initial_focus": "有空位先看结果。需替换时先聚焦合法旧装备，从库存进入时不预选。",
+      "confirm": "点旧装备只改预览。选择好旧装备后点确认换装，有空位时点确认赏赐。",
+      "cancel": "回名单或原试装草稿。",
+      "safe_zone_notes": "两格显示保留或将退库。使用同一份实战对比，列属性、攻防、移动、计谋点、攻击格及条件特效。若失去已知兵符使用资格，就近提醒。"
+    },
+    {
+      "id": "fruit-review",
+      "visibility": "使用武力果、智力果或统率力果前。",
+      "priority": "critical",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [
+        "确认使用果实"
+      ],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "fruit-review",
+      "initial_focus": "人物和预计变化。",
+      "confirm": "确认使用后消耗一枚，永久提高对应属性。",
+      "cancel": "原名单和人选。",
+      "safe_zone_notes": "不占装备格。统率力果按方案直接加统率 2 点，同时显示带兵上限变化。武力、智力、当前兵力不变。"
+    },
+    {
+      "id": "seal-review",
+      "visibility": "选择兵符，核对受赏者和新兵种。",
+      "priority": "critical",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [
+        "确认使用兵符"
+      ],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "seal-review",
+      "initial_focus": "当前和目标兵种。",
+      "confirm": "确认转为目标兵种，消耗一枚，永久解锁。",
+      "cancel": "回原人选，不消耗兵符。",
+      "safe_zone_notes": "一次性，不占装备格。满装可直接使用，不出现选替换步骤。只自动退回不兼容物品。列实际去向、移动、射程、计谋、可切回性和旧档例外。"
+    },
+    {
+      "id": "equipped-list",
+      "visibility": "查看己方装备或俘虏携带。",
+      "priority": "high",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "equipped-list",
+      "initial_focus": "首名持有人或上次操作的位置。",
+      "confirm": "按人显示已穿戴的物品。点图查效果，点没收进入单件核对，己方可进推荐配装。",
+      "cancel": "返回原入口。",
+      "safe_zone_notes": "空组明确显示本城状态。不能没收时原位说明原因，详情仍可看。"
+    },
+    {
+      "id": "confiscation-review",
+      "visibility": "核对没收一件指定装备。",
+      "priority": "critical",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [
+        "确认没收"
+      ],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "confiscation-review",
+      "initial_focus": "持有人身份与物品，先读风险。",
+      "confirm": "确认没收仅处理当前一件。",
+      "cancel": "回该人该物，保持列表位置。",
+      "safe_zone_notes": "集中展示归库城市、忠诚前后值及失去的所有条件效果。非君主扣 20，最低为 0。"
+    },
+    {
+      "id": "receipt",
+      "visibility": "已得到游戏完成回执。",
+      "priority": "high",
+      "classification": "blocking-overlay",
+      "allowed_game_actions": [],
+      "simulation": "查看和预览不推进回合，只有确认动作才提交。",
+      "camera": "blocked",
+      "pointer_lock": "off",
+      "supported_inputs": [
+        "touch",
+        "keyboard-mouse"
+      ],
+      "input_owner": "receipt",
+      "initial_focus": "完成。",
+      "confirm": "完成则回来源。自本城没收后，可接着为刚入库的物品选人或看条件。",
+      "cancel": "关闭和完成同义，不撤销结果。",
+      "safe_zone_notes": "保留实际结果。月报、访贤问宝及武将详情回原处。身份或物品不再有效时刷新可用性。"
+    }
+  ]
+}

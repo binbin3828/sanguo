@@ -42,6 +42,9 @@ async function run(browser, opening, path) {
       await action(name, id).tap();
       taps++;
     };
+    const vault = key=>page.locator('.vault-screen [data-do="'+key+'"]');
+    const choose = async key=>{await vault(key).tap();taps++;};
+    const receipt = page.locator('.vault-screen .receipt');
     const audience = page.locator('.month-dispatch[open]');
     const next = audience.locator('[data-month-next]');
     const advance = async () => {
@@ -57,8 +60,7 @@ async function run(browser, opening, path) {
     async function openCityVault(itemId) {
       await tap('open-command', 'personnel');
       await tap('open-command', 'items');
-      await tap('open-command', 'give');
-      await tap('select-give-item', itemId);
+      await choose('pick:'+itemId);
     }
     function waitForGear(itemId, returnedId) {
       return page.waitForFunction(({ cityId, recipient, itemId, returnedId }) => {
@@ -86,9 +88,9 @@ async function run(browser, opening, path) {
     assert.match(await page.locator('.toast').innerText(), /追查.*已下令.*月末执行/);
     assert.equal(await audience.count(), 0);
     assert.ok(await page.locator('[data-command-group=discoveries]').isVisible());
-    await tap('close-command');
+    await tap('command-back');
     assert.ok(await page.locator('[data-command-group=world]').isVisible());
-    await tap('close-command');
+    await tap('command-back');
 
     const award = audience.locator('[data-world-award][data-id="' + setup.itemId + '"]:visible');
     let monthAtAcquisition;
@@ -115,7 +117,7 @@ async function run(browser, opening, path) {
       await award.tap();
       taps++;
       if (process.env.CHECK_CANCEL) {
-        await tap('command-back');
+        await choose('back');
         assert.equal(await audience.locator('[data-month-position]').textContent(), reportPosition);
         await award.tap();
         taps++;
@@ -125,35 +127,34 @@ async function run(browser, opening, path) {
       if (setup.original) await tap('city', setup.cityId);
       await openCityVault(setup.itemId);
     }
-    const review = page.locator('.give-item-review');
-    if (setup.original) assert.match(await action('review-give-item', setup.recipient).innerText(), /可换装/);
-    await tap('review-give-item', setup.recipient);
-    assert.match(await review.innerText(), new RegExp(opening.item));
+    const review = page.locator('.vault-screen .check');
+    if (setup.original) assert.match(await vault('review:'+setup.recipient).innerText(), /需替换/);
+    await choose('review:'+setup.recipient);
+    assert.match((await review.innerText()).replace(/\s+/g,' '), new RegExp(opening.item));
     if (setup.original) {
-      assert.ok(await action('confirm-personnel-review').isDisabled());
-      assert.equal(await review.locator('[data-action=choose-equipment-replacement]').count(), 2);
-      await tap('choose-equipment-replacement', setup.retained.id);
-      assert.match(await review.innerText(), /方天画戟退回洛阳府库/);
+      assert.ok(await vault('confirm').isDisabled());
+      assert.equal(await review.locator('.swapChoice').count(), 2);
+      await choose('swap:'+setup.retained.id);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /方天画戟退回洛阳府库/);
       if (process.env.CHECK_CANCEL) {
-        await tap('cancel-personnel-review');
-        await tap('review-give-item', setup.recipient);
-        assert.ok(await action('confirm-personnel-review').isDisabled());
+        await choose('back');
+        await choose('review:'+setup.recipient);
+        assert.ok(await vault('confirm').isDisabled());
       }
-      await tap('choose-equipment-replacement', setup.original.id);
-      assert.match(await review.innerText(), /赤兔退回洛阳府库/);
-      assert.match(await review.innerText(), /平原移动力 8 → 5/);
-      assert.match(await review.innerText(), /移除赤兔的战斗效果.*普攻伤害提高15%/);
-      assert.ok(await review.locator('.realm-options').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await choose('swap:'+setup.original.id);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /赤兔退回洛阳府库/);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /平原移动力 8 → 5/);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /失去.*普攻与物理绝技增伤 15%/);
+      assert.ok(await review.locator('.swaps').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     }
-    await tap('confirm-personnel-review');
+    await choose('confirm');
     const equipped = performance.now();
     const awardTaps = taps - acquisitionTaps;
-    // Equipment uses the personnel report, distinct from the pursuit toast.
-    assert.ok(await audience.isVisible());
-    assert.ok((await audience.innerText()).includes(opening.item));
+    assert.ok(await receipt.isVisible());
+    assert.ok((await receipt.innerText()).includes(opening.item));
     await waitForGear(setup.itemId, setup.original?.id);
+    await choose('finish');
     if (path === 'shortcut') {
-      await advance();
       assert.ok(await audience.isVisible());
       assert.equal(await audience.locator('[data-month-position]').textContent(), reportPosition);
       assert.equal(await award.count(), 0);
@@ -174,20 +175,20 @@ async function run(browser, opening, path) {
       assert.deepEqual(equipped.vault.find(item => item.id === setup.original.id), { ...setup.original, found: true });
       await tap('city', setup.cityId);
       await openCityVault(setup.original.id);
-      await tap('review-give-item', setup.recipient);
-      await tap('choose-equipment-replacement', setup.itemId);
-      assert.match(await review.innerText(), /护心镜退回洛阳府库/);
-      assert.match(await review.innerText(), /平原移动力 5 → 8/);
-      assert.match(await review.innerText(), /移除护心镜的战斗效果.*该次兵力损失减少三分之一/);
-      await tap('confirm-personnel-review');
+      await choose('review:'+setup.recipient);
+      await choose('swap:'+setup.itemId);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /护心镜退回洛阳府库/);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /平原移动力 5 → 8/);
+      assert.match((await review.innerText()).replace(/\s+/g,' '), /失去.*兵损减少三分之一/);
+      await choose('confirm');
       await waitForGear(setup.original.id, setup.itemId);
-      assert.ok(await audience.isVisible());
-      assert.match(await audience.innerText(), /赤兔/);
+      assert.ok(await receipt.isVisible());
+      assert.match(await receipt.innerText(), /赤兔/);
       const restored = await readLoadout();
       assert.deepEqual(restored.equipment, [setup.retained, setup.original]);
       assert.deepEqual(restored.vault.find(item => item.id === setup.itemId), { ...equipped.equipment[1], found: true });
       assert.equal(restored.loyalty, equipped.loyalty);
-      await advance();
+      await choose('finish');
     }
     assert.deepEqual(errors, []);
     return { ...opening, path, seed, monthAtAcquisition, acquisitionTaps,

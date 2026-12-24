@@ -181,8 +181,11 @@ function actions(game, city, group, options, {marks,counts,grain,known,review,it
     ];
   }
   if (group === 'personnel') {
-    const {stored,captured,total} = items;
-    const holdings = [stored && `库存 ${stored} 件`, captured && `俘虏携带 ${captured} 件`].filter(Boolean);
+    const {stored,captured} = items;
+    const ready=city.items.filter(i=>i.found && game.awardableItem(city.id,i.id)).length;
+    const worn=game.generals(city.id).reduce((n,g)=>n+g.equipment.length,0);
+    const holdings = [stored && `库存 ${stored} 件`, captured && `俘虏携带 ${captured} 件`,
+      worn && `己方装备 ${worn} 件`,ready && `可赏赐 ${ready} 件`].filter(Boolean);
     const people = game.generals(city.id);
     const canTreat = people.some(person => !game.treatTargetReason(city, person));
     const {captives,willing,count,chance,promotions}=review;
@@ -192,7 +195,7 @@ function actions(game, city, group, options, {marks,counts,grain,known,review,it
       entry('officers', promotions.length ? `可进阶 ${promotions.length} 将` : `本城驻将 ${stationedOfficers(game,city).length} 人`, { action: 'city-tab', label:'武将名册', wide:true, highlight:true }),
       section('武将管理'),
       entry('move', '转城，月末抵达', { action: 'start-map-order', blocked: !game.transportTargets(city.id).length ? '无可达城池' : executor('move') }),
-      entry('items', holdings.join(' · ') || '赏赐或没收道具', { action: 'open-command', label: '道具管理', highlight:total>0 }),
+      entry('items', holdings.join(' · ') || '赏赐或没收道具', { action: 'open-command', label: '道具管理', highlight:!!(ready||captured) }),
       entry('treat-people', `体力 +${modern ? BANQUET_STAMINA : 50}，臣将忠诚 +1`, { action: 'open-command', label: '宴请武将',
         blocked: funds(BANQUET_COST) || (!canTreat && '无可宴请武将'), cost: `每人 ${BANQUET_COST} 金` }),
       entry('captives', wait ? wait.detail : captives.length ? `可劝降 ${count}/${captives.length} 人` : modern ? '最多两将依次劝降' : '多将依次劝降', {

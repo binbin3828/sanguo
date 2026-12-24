@@ -15,7 +15,7 @@ export async function loadCatalog() {
   if (!patch) throw new Error('剧本数据缺少 patch 节点');
   const goods = children(first(patch, '道具清单'), '道具').map(node => ({
     name: node.getAttribute('名称'), type: node.getAttribute('类型') || '装备',
-    force: number(node, '加武力'), intelligence: number(node, '加智力'),
+    force: number(node, '加武力'), intelligence: number(node, '加智力'), leadership: number(node, '加统率'),
     speed: number(node, '加速度'), armyType: node.getAttribute('变兵种') || '',
     description: node.getAttribute('描述') || ''
   }));

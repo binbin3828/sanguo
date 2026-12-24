@@ -37,7 +37,7 @@ import { strikePlan } from './StrikePlan.js';
 import { compareRoster } from './OfficerRosterOrder.js';
 import { reinforce } from './Reinforcement.js';
 import { distributeForMarch } from './MarchDistribution.js';
-import { openingResolve, tacticCost, battleMaxMp, commandOf, capacity, developmentAbility, civilTalent, administrationBonus } from './Cultivation.js';
+import { openingResolve, tacticCost, battleMaxMp, commandOf, capacity, developmentAbility, civilTalent, administrationBonus, applyFruitBonuses } from './Cultivation.js';
 import { openingResolveBonus, tacticRefund, troopDamage } from './Relics.js';
 import { EXPEDITION_NEIGHBORS } from './MapData.js?v=20261202-monthly-orders';
 import { scoutTranscript } from './ScoutIntel.js';
@@ -324,6 +324,13 @@ export class GameModel {
     const fireBomb = game.good('火药弹');
     const fireBombDefinition = catalog?.goods?.find(good => good.name === '火药弹');
     if (fireBomb && fireBombDefinition) fireBomb.description = fireBombDefinition.description;
+    // Saves carry their own catalog. Upgrade unused fruit only, never replay past grants.
+    const fruit = game.good('统率力果');
+    if (fruit && game.state.ruleset === 'baye2') {
+      const current = catalog?.goods?.find(good => good.name === fruit.name);
+      Object.assign(fruit, { force: 0, intelligence: 0, leadership: current?.leadership || 2,
+        description: current?.leadership ? current.description : '永久统率 +2' });
+    }
     if (game.state.battle && !game.state.battle.map) game.state.battle = null;
     if (game.state.battle && (game.state.battle.version !== 2 ||
       !Array.isArray(game.state.battle.units) || !Array.isArray(game.state.battle.map.tiles) ||
@@ -520,8 +527,7 @@ export class GameModel {
         if(this.state.ruleset==='baye2')switchArmy(this,city,general,good.armyType);
         else general.armsType = good.armyType;
       }
-      general.force += good.force || 0;
-      general.intelligence += good.intelligence || 0;
+      applyFruitBonuses(general, good);
     } else {
       const equipment = { id: item.id, name: item.name, ...(item.origin && {origin:item.origin}), ...(item.recovered && {recovered:item.recovered}) };
       if (replaced) general.equipment.splice(general.equipment.indexOf(replaced), 1, equipment);
@@ -552,7 +558,9 @@ export class GameModel {
       this.log(`${city.name}将${item.name}赏赐给${general.name}。`);
       const returned = good.armyType && general.drill?.returned?.length ? '，'+general.drill.returned.join('、')+'已退回府库' : '';
       const result = good.type === '使用'
-        ? `使用${item.name}${good.armyType ? `，兵种变为${general.armsType}${returned}` : `，武力 ${this.force(general)}、智力 ${this.intelligence(general)}`}`
+        ? `使用${item.name}${good.armyType ? `，兵种变为${general.armsType}${returned}` :
+            good.leadership ? `，统率 +${good.leadership}，现为 ${general.leadership}，带兵上限 ${this.maxTroops(general)}` :
+            `，武力 ${this.force(general)}、智力 ${this.intelligence(general)}`}`
         : `装备${item.name}`;
       return this.report({ type: '道具', cityId: city.id, personId: general.id, personName: general.name }, `${general.name}${result}；忠诚 ${general.loyalty}。`,
         { status: 'success', label: '已赏赐', summary: `${result}。`,
@@ -2072,6 +2080,7 @@ export class GameModel {
       if (good.armyType === '极兵') return force;
       return force + intelligence;
     }
+    if (good.leadership) return commandOf(general) * good.leadership;
     if (good.force || good.intelligence) return force * (good.force || 0) + intelligence * (good.intelligence || 0);
     return force;
   }

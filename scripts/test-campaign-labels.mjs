@@ -14,6 +14,7 @@ const view = {
   cityDevelopment: () => '',
   sortGenerals: (_, people) => people,
   officerRow: () => '',
+  rosterFinder: () => ({filter: rows => rows, controls: () => ''}),
   officerRoster: () => ''
 };
 
